@@ -28,11 +28,52 @@ export interface DiskCalls {
     'page.next': { args: { cursor: string }; result: DiskPage };
     'page.close': { args: { cursor: string }; result: void };
     stat: { args: { rootId: string; path: string }; result: DiskEntry | null };
+    mkdir: { args: { rootId: string; path: string }; result: void };
+    /** `newName` is a name, never a path. Refuses a taken name (`EEXIST`), allows a change of case. */
+    rename: { args: { rootId: string; path: string; newName: string }; result: void };
+    /** Within This PC. A folder's entry (`path` ending `/`) makes the folder. */
+    copy: { args: { rootId: string; path: string; toRootId: string; toPath: string; move: boolean }; result: { size: number } };
+    /** Fetches an http(s) link in the disk process and writes it, marked as downloaded. */
+    saveUrl: { args: { url: string; rootId: string; path: string }; result: { size: number } };
+    /** Copies a file the person picked or dropped, by the path the preload read from it. */
+    copyFromPath: { args: { from: string; rootId: string; path: string }; result: { size: number } };
+    /** `mark`: from another connector, so marked as downloaded. */
+    writeBytes: { args: { rootId: string; path: string; bytes: Uint8Array; mark: boolean }; result: { size: number } };
+    /** Folders a move emptied, removed deepest first; one that holds anything stays. */
+    removeEmptied: { args: { rootId: string; paths: string[] }; result: number };
+    /**
+     * Whether the folder `path` under `rootId` is, or holds, `innerPath` under `innerRootId`. Two
+     * roots can name one place (Documents lies under Home, Home under drive C), so a copy between
+     * them can land inside itself. Answered in main: it reads no disk.
+     */
+    holds: { args: { rootId: string; path: string; innerRootId: string; innerPath: string }; result: boolean };
+    /**
+     * Whether the bin would take each item, as `disk:trash` will check it: asked before a delete is
+     * offered with Undo, so what it will not take is never shown as gone. Deletes nothing.
+     */
+    trashable: { args: { items: DiskItem[] }; result: boolean[] };
 }
 
 export type DiskOp = keyof DiskCalls;
 
-export const DISK_OPS: readonly DiskOp[] = ['roots', 'page.open', 'page.next', 'page.close', 'stat'];
+export const DISK_OPS: readonly DiskOp[] = ['roots', 'page.open', 'page.next', 'page.close', 'stat',
+    'mkdir', 'rename', 'copy', 'saveUrl', 'copyFromPath', 'writeBytes', 'removeEmptied', 'holds', 'trashable'];
+
+/** One item of a delete, by root and id. */
+export interface DiskItem {
+    rootId: string;
+    path: string;
+}
+
+/**
+ * What became of each item of `disk:trash`, in order: in the Recycle Bin, deleted for good after
+ * the native dialog's yes, or kept, with why.
+ */
+export type TrashOutcome =
+    | { outcome: 'trashed' }
+    | { outcome: 'deleted' }
+    /** `declined`: offered for a permanent delete, and the person chose to keep it. */
+    | { outcome: 'kept'; reason: string; declined?: boolean };
 
 /** A one-fetch token is spent by the response it serves; a viewer's lasts until the page reloads. */
 export type TokenLifetime = 'fetch' | 'viewer';

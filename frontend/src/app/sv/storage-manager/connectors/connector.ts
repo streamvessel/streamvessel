@@ -315,6 +315,30 @@ export interface Connector {
     uploadParts?(scope: ConnectionScope, request: Omit<MultipartTransferRequest, 'scope'>): Observable<S3Object>;
 
     /**
+     * Writes `id` from an http(s) link the storage fetches itself, so none of its bytes pass the
+     * page (This PC, whose disk process fetches it). The link is signed where the source signs its
+     * links: no credential goes with it. A folder's `<name>/` id makes the folder. Emits the size
+     * written once; bytes so far go to `onProgress`. Delivers in the zone it is asked from.
+     * Absent: a copy reads the file and writes it.
+     */
+    saveFromUrl?(scope: ConnectionScope, id: string, url: string, onProgress?: BytesMoved): Observable<number>;
+
+    /**
+     * Whether folder `outerId` of `outer` is or holds `innerId` of `inner`, where the two are scopes
+     * of this connection that are not the same storage yet can reach one place (This PC's roots:
+     * Documents lies under Home). A copy there would list its own output, so it is refused.
+     * Absent: two roots of one connection never overlap.
+     */
+    holds?(outer: ConnectionScope, outerId: string, inner: ConnectionScope, innerId: string): Observable<boolean>;
+
+    /**
+     * Whether its trash would take each item, asked before a delete is shown as done with Undo:
+     * what it will not take is asked about at once instead (This PC's Recycle Bin refuses a file
+     * over its maximum). Deletes nothing. Absent: the trash takes whatever `delete` is given.
+     */
+    trashTakes?(scope: ConnectionScope, ids: readonly string[]): Observable<boolean[]>;
+
+    /**
      * Why the browser refused a read straight from storage, and the fix this user may apply.
      * Absent where reads are never refused that way.
      */

@@ -466,12 +466,14 @@ export class FileCopyMoveService {
         }
         const finish = () => {
             this.liveListings.delete(entry);
-            this.folderSettled(copyMoveFileDescriptor, !!listed);
-            // The refusal belongs to the paste, not to the item that met it first.
+            // The refusal belongs to the paste, not to the item that met it first. Released before
+            // the source is published: This PC removes the folders a move emptied on release, and
+            // the re-list the publish brings waits for that.
             if (![...this.liveListings].some(live => live.batchId === entry.batchId)) {
                 this.declinedHostGrantByBatch.delete(entry.batchId);
                 entry.release();
             }
+            this.folderSettled(copyMoveFileDescriptor, !!listed);
             resolve(!!listed && jobsOk);
         };
         // Drawn after the objects' own changes, which are already queued. A paste waits on all its
@@ -761,11 +763,38 @@ export class FileCopyMoveService {
                   destinationKey: string): Observable<FileCopiedMoved> {
         const reader = this.storage.for(descriptor.sourceStorageDescriptor);
         const writer = this.storage.for(descriptor.destinationStorageDescriptor);
+        if (writer.saveFromUrl && reader.streamingUrl) {
+            return this.relayByLink(descriptor, s3Object, destinationKey, reader, writer);
+        }
         // At or below one request, the destination would send the file in one PUT all the same,
         // and a whole read shows its progress as it reads. A folder's `<name>/` entry is empty.
         return reader.readRange && writer.uploadParts && s3Object.size > MULTIPART_THRESHOLD_BYTES
             ? this.relayInParts(descriptor, s3Object, destinationKey, reader, writer)
             : this.relayWhole(descriptor, s3Object, destinationKey, reader, writer);
+    }
+
+    /**
+     * The destination fetches the source's own link (S3 to This PC: the disk process fetches it), so
+     * no byte passes the page and nothing but the signed link leaves it. A source with no plain
+     * link for the object (inside an archive) is read whole, as any other relay.
+     */
+    private relayByLink(descriptor: CopyMoveFileDescriptor, s3Object: S3Object, destinationKey: string,
+                        reader: Connector, writer: Connector): Observable<FileCopiedMoved> {
+        const source = descriptor.sourceStorageDescriptor;
+        const destination = descriptor.destinationStorageDescriptor;
+        const report = (written: number) => this.transferProgress.objectProgress(descriptor, s3Object.key, written);
+        // A folder's `<name>/` entry needs no link: the destination makes the folder.
+        const link$ = s3Object.key.endsWith('/') ? of('') : reader.streamingUrl!(source, s3Object.key);
+        return defer(() => {
+            report(0);
+            return link$;
+        }).pipe(
+            switchMap(url => !s3Object.key.endsWith('/') && !/^https?:\/\//i.test(url ?? '')
+                ? this.relayWhole(descriptor, s3Object, destinationKey, reader, writer)
+                : writer.saveFromUrl!(destination, destinationKey, url ?? '', report).pipe(
+                    outsideZoneToSubscriber(this.zone),
+                    this.relayed(s3Object, destination, destinationKey))),
+        );
     }
 
     /**
@@ -780,7 +809,8 @@ export class FileCopyMoveService {
         const destination = descriptor.destinationStorageDescriptor;
         // No move to handle: clampCrossConnectionMove already downgraded it to a copy,
         // since the two ends never share a connection id.
-        const name = getFileNameFromPath(destinationKey);
+        // A folder's `<name>/` marker names its folder: the file name is only the Blob's label.
+        const name = getFileNameFromPath(destinationKey.replace(/\/+$/, ''));
         // Every byte crosses the browser twice, in and then out, so each crossing fills half
         // the row's bar. The readings come from outside the zone as well as inside it;
         // objectProgress keeps its own redraws to a few a second either way.

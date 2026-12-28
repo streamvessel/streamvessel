@@ -1,6 +1,6 @@
 import { Injectable, NgZone } from '@angular/core';
 import { catchError, defer, from, map, MonoTypeOperatorFunction, Observable, of, switchMap, throwError } from 'rxjs';
-import { Connector, FolderListing, FolderPage, ListOptions, PageOptions } from '../connector';
+import { Connector, FolderListing, FolderPage, ListOptions, PageOptions, QueuedCopy } from '../connector';
 import { ConnectorCapabilities, ItemCapabilities } from '../capabilities';
 import { ConnectionScope } from '../../common/connection-scope';
 import { ExplorerItem, parentOf } from '../../common/explorer-item';
@@ -9,7 +9,11 @@ import { ListPage } from '../../service/dto/list-page';
 import { ObjectMetadata } from '../../service/dto/ObjectMetadata';
 import { BatchPresignResult } from '../../service/dto/BatchPresignResult';
 import { FileCopiedMoved } from '../../file-actions/file-copy-move/FileCopiedMoved';
-import { UploadOutcome } from '../upload-progress';
+import { UploadOutcome, UploadProgress } from '../upload-progress';
+import { UploadingFile } from '../../service/dto/uploading-file';
+import { BytesMoved } from '../../service/bytes-moved';
+import { DeleteDeclinedError } from '../../service/dto/delete-summary';
+import { NameTakenError } from '../../service/dto/name-taken';
 import { UnsupportedByConnector } from '../../service/dto/unsupported-by-connector';
 import { PartSpan, rangeHeader } from '../../service/dto/byte-span';
 import { UnfinishedUpload, UnfinishedUploadParts } from '../../service/dto/unfinished-upload';
@@ -27,37 +31,50 @@ import { outsideZone, outsideZoneToSubscriber } from '../../../../utils/zone';
 import { readHeadToBlob, readToBlob } from '../../common/read-to-blob';
 import { SourceChangedError } from '../../service/multipart-errors';
 import { userFacing } from '../../../../service/user-facing-error';
-import { DiskEntry, DiskFailure, DiskPage, LocalDisk } from '../../../../service/runtime/local-disk';
+import { DiskEntry, DiskFailure, DiskItem, DiskPage, LocalDisk, TrashOutcome } from '../../../../service/runtime/local-disk';
 import { diskId, hiddenInViews } from './disk-ids';
 
 /**
- * Read only in this build: the writes, and with them `write`, `move`, `delete` and `rename`, come
- * with the main process's write half. `copy` is copying OUT, which the relay does from
- * `downloadStream`. `download` is off because a file on this computer needs no download.
+ * `download` is off because a file on this computer needs no download. Delete moves to the Recycle
+ * Bin (`trash`); what it will not take is deleted for good only after main's native dialog says
+ * yes. A folder stays when its last file leaves (`emptyFoldersVanish` false), and a folder's
+ * delete is one call that cannot stop part way (`stopFolderDelete` false).
  */
 const DISK_CAPABILITIES: ConnectorCapabilities = Object.freeze({
     view: true, properties: true, copy: true,
-    download: false, editText: false, move: false, delete: false, rename: false,
-    trash: false, export: false, addRoot: false, restore: false, history: false,
+    download: false, editText: true, move: true, delete: true, rename: true,
+    trash: true, export: false, addRoot: false, restore: false, history: false,
     share: 'none', search: 'client-walk',
-    write: false,
+    write: true,
     editProperties: false,
     emptyFoldersVanish: false,
     stopFolderDelete: false,
     caseInsensitiveNames: true,
 });
 
-/** Every row, the listed folder's included: nothing here can be changed yet. */
-const STAMP: PlacePermission = 'READ';
+/** Every row, the listed folder's included: what Windows refuses fails per file, with its words. */
+const STAMP: PlacePermission = 'FULL';
+
+/** Most items one call to the Recycle Bin takes, as main accepts (`TRASH_BATCH`). */
+const TRASH_BATCH = 1000;
+
+/** An http(s) link, which the disk process may fetch; anything else is read by the page. */
+function isFetchable(url: string | undefined): url is string {
+    return !!url && /^https?:\/\//i.test(url);
+}
+
 
 /** What a read the disk refused says, by Node's code; anything else keeps main's own words. */
 const SAID: Record<string, string> = {
     ENOENT: 'This is no longer on this computer.',
     ENOTDIR: 'This is no longer on this computer.',
-    EACCES: 'Windows did not allow this to be read.',
-    EPERM: 'Windows did not allow this to be read.',
+    EACCES: 'Windows did not allow this.',
+    EPERM: 'Windows did not allow this.',
     EBUSY: 'Another program is using this file.',
     ERESTARTED: 'The disk service restarted. Try again.',
+    ENOSPC: 'There is no space left on this drive.',
+    EROFS: 'This drive cannot be written to.',
+    ENAMETOOLONG: 'That path is longer than Windows allows.',
 };
 
 /** What an `svfile:` status says went wrong, as the disk would have said it. */
@@ -117,6 +134,18 @@ export class DiskConnector implements Connector {
 
     private readonly resumePoints = new WalkResumePoints();
 
+    /** Deletes asked for in this turn, sent to the Recycle Bin together (`trashSoon`). */
+    private trashQueue: { item: DiskItem; live: boolean; settle: (outcome: TrashOutcome | Error) => void }[] = [];
+    /** The last `disk:trash` sent: batches go one after another, each with its dialog. */
+    private trashing: Promise<unknown> = Promise.resolve();
+
+    /** Folders a move made, by batch, and the source folders it moved, to remove once emptied. */
+    private readonly batchFolders = new Map<string, { rootId: string; keys: Set<string> }>();
+    private readonly movedFolders = new Set<string>();
+
+    /** The removal of emptied folders under way: a listing waits for it, so a moved folder is not shown again. */
+    private cleanup: Promise<unknown> = Promise.resolve();
+
     constructor(private disk: LocalDisk, private zone: NgZone) {
     }
 
@@ -163,7 +192,7 @@ export class DiskConnector implements Connector {
                     if (!(error instanceof DiskFailure) || !CURSOR_GONE.has(error.code)) throw error;
                     return this.pageAfter(scope.rootId, folder, foldersOnly, resumed.shown);
                 })
-                : this.disk.openPage(scope.rootId, folder, foldersOnly);
+                : this.cleanup.then(() => this.disk.openPage(scope.rootId, folder, foldersOnly));
             return from(page).pipe(map(({ entries, cursor }) => {
                 const shown = (resumed?.shown ?? 0) + entries.length;
                 const rows = rowsOf(scope, folder, entries.filter(entry => !hiddenInViews(entry.name)));
@@ -367,7 +396,7 @@ export class DiskConnector implements Connector {
             this.explain(), outsideZoneToSubscriber(this.zone));
     }
 
-    /** No ETag: nothing is saved back in this build. */
+    /** No ETag: a save replaces the file whatever changed it since (`writeFile`). */
     readFile(scope: ConnectionScope, id: string): Observable<StoredFile> {
         return defer(() => this.fetched(scope, diskId(id))).pipe(
             switchMap(response => from(response.arrayBuffer())),
@@ -392,29 +421,155 @@ export class DiskConnector implements Connector {
             this.explain(), this.perObject());
     }
 
-    // ── Writes come with the main process's write half ─────────────────────────────────
-    createFolder(_scope: ConnectionScope, _parentId: string, _name: string): Observable<S3Object> {
-        return this.refuse('createFolder');
+    // ── Writes, through main and the disk process ─────────────────────────────────────
+    createFolder(scope: ConnectionScope, parentId: string, name: string): Observable<S3Object> {
+        return defer(() => {
+            const key = asFolderKey(asFolderKey(diskId(parentId ?? '')) + name);
+            return from(this.disk.mkdir(scope.rootId, key)).pipe(map(() => this.writtenRow(scope, key, 0)));
+        }).pipe(this.explain(), this.perObject());
     }
 
-    delete(_scope: ConnectionScope, _id: string): Observable<unknown> {
-        return this.refuse('delete');
+    /** To the Recycle Bin, with every other delete asked for in this turn. */
+    delete(scope: ConnectionScope, id: string): Observable<unknown> {
+        return this.trashed(scope, diskId(id));
     }
 
-    deletePrefix(_scope: ConnectionScope, _id: string): Observable<unknown> {
-        return this.refuse('deletePrefix');
+    /** One call: the folder goes to the Recycle Bin whole, or is kept whole. */
+    deletePrefix(scope: ConnectionScope, id: string): Observable<unknown> {
+        return this.trashed(scope, asFolderKey(diskId(id)));
     }
 
-    copy(): Observable<FileCopiedMoved> {
-        return this.refuse('copy');
+    rename(scope: ConnectionScope, id: string, newName: string): Observable<unknown> {
+        return defer(() => from(this.disk.rename(scope.rootId, diskId(id), newName))).pipe(
+            catchError(error => throwError(() =>
+                error instanceof DiskFailure && error.code === 'EEXIST' ? new NameTakenError(newName) : error)),
+            this.explain(), this.perObject());
     }
 
-    upload(): Observable<UploadOutcome> {
-        return this.refuse('upload');
+    /**
+     * Notes the folders of a batch, so that once a move of them is done (`releaseBatch`) the source
+     * folders it emptied are removed. A folder's own `<name>/` entry comes through `copy` too.
+     */
+    copiesQueued(scope: ConnectionScope, _destination: ConnectionScope, batchId: string, copies: readonly QueuedCopy[]): void {
+        const folders = copies.filter(copy => copy.sourceKey.endsWith('/'));
+        if (!folders.length) return;
+        const held = this.batchFolders.get(batchId) ?? { rootId: scope.rootId, keys: new Set<string>() };
+        folders.forEach(copy => held.keys.add(diskId(copy.sourceKey)));
+        this.batchFolders.set(batchId, held);
     }
 
-    writeFile(): Observable<WrittenFile> {
-        return this.refuse('writeFile');
+    /**
+     * Within This PC: the disk process copies or moves the file itself (a move on one drive is a
+     * rename). A folder's entry makes the folder; a moved folder is removed once the batch has
+     * emptied it (`releaseBatch`), never here, where its files may still be on their way.
+     */
+    copy(scope: ConnectionScope, sourceObject: S3Object, _destinationRootId: string, destinationId: string,
+         deleteAfterCopy: boolean, destinationScope?: ConnectionScope, onProgress?: BytesMoved): Observable<FileCopiedMoved> {
+        const destination = destinationScope ?? scope;
+        const sourceKey = diskId(sourceObject.key);
+        const to = diskId(destinationId);
+        if (sourceKey === to && destination.rootId === scope.rootId) {
+            return of({ sourceObject, destinationObject: sourceObject, moved: false, skipped: true } as FileCopiedMoved);
+        }
+        return defer(() => {
+            if (sourceKey.endsWith('/')) {
+                // Noted once the folder stands at the destination: a folder that could not be made
+                // there keeps its source, empty or not.
+                return from(this.disk.mkdir(destination.rootId, asFolderKey(to))).pipe(map(() => {
+                    if (deleteAfterCopy) this.movedFolders.add(this.folderRef(scope.rootId, sourceKey));
+                    return 0;
+                }));
+            }
+            // Stop reaches the disk process: a stopped move leaves the file where it was.
+            return this.abortable(signal => this.disk.copy(scope.rootId, sourceKey, destination.rootId, to, deleteAfterCopy, onProgress, signal))
+                .pipe(map(({ size }) => size));
+        }).pipe(
+            map(size => ({
+                sourceObject,
+                destinationObject: this.writtenRow(destination, to, size),
+                moved: deleteAfterCopy && !sourceKey.endsWith('/'),
+            })),
+            this.explain(), outsideZoneToSubscriber(this.zone));
+    }
+
+    /**
+     * A link the disk process fetches and writes, marked as downloaded, so no byte of it passes the
+     * page: S3 to This PC (`FileCopyMoveService.relay`). A folder's entry makes the folder.
+     */
+    /** Asked before a delete shows Undo: the bin's check, as the delete itself will run it. */
+    trashTakes(scope: ConnectionScope, ids: readonly string[]): Observable<boolean[]> {
+        const items = ids.map(id => ({ rootId: scope.rootId, path: diskId(id) }));
+        const batches: Promise<boolean[]>[] = [];
+        for (let at = 0; at < items.length; at += TRASH_BATCH) batches.push(this.disk.trashable(items.slice(at, at + TRASH_BATCH)));
+        return defer(() => from(Promise.all(batches).then(answers => answers.flat()))).pipe(this.explain());
+    }
+
+    /** Two roots of This PC can name one place: Documents lies under Home, Home under drive C. */
+    holds(outer: ConnectionScope, outerId: string, inner: ConnectionScope, innerId: string): Observable<boolean> {
+        return defer(() => from(this.disk.holds(outer.rootId, asFolderKey(diskId(outerId)), inner.rootId, diskId(innerId))))
+            .pipe(this.explain());
+    }
+
+    saveFromUrl(scope: ConnectionScope, id: string, url: string, onProgress?: BytesMoved): Observable<number> {
+        return defer(() => {
+            const key = diskId(id);
+            if (key.endsWith('/')) return from(this.disk.mkdir(scope.rootId, key)).pipe(map(() => 0));
+            if (!isFetchable(url)) throw new DiskFailure('EINVAL', 'Only an http or https link can be saved.');
+            return new Observable<number>(subscriber => {
+                const abort = new AbortController();
+                this.disk.saveUrl(url, scope.rootId, key, onProgress, abort.signal).then(({ size }) => {
+                    subscriber.next(size);
+                    subscriber.complete();
+                }, error => subscriber.error(error));
+                return () => abort.abort();
+            });
+        }).pipe(this.explain(), outsideZoneToSubscriber(this.zone));
+    }
+
+    /**
+     * A picked or dropped file, by its path where the preload can name one, so its bytes never pass
+     * the page; otherwise (a relay from another connector, a file made in the page) its bytes,
+     * marked as downloaded. A key ending in `/` is a folder.
+     */
+    upload(scope: ConnectionScope, file: UploadingFile, onProgress?: UploadProgress): Observable<UploadOutcome> {
+        return new Observable<UploadOutcome>(subscriber => {
+            const abort = new AbortController();
+            const body = file.fileHandle.file;
+            const key = diskId(file.key);
+            const total = body.size;
+            const report = (loaded: number) => onProgress?.(loaded, total);
+            const picked = !key.endsWith('/') && this.disk.isOnDisk(body);
+            const writing: Promise<unknown> = key.endsWith('/')
+                ? this.disk.mkdir(scope.rootId, key)
+                : picked
+                    ? this.disk.copyFromFile(body, scope.rootId, key, report, abort.signal)
+                    : body.arrayBuffer().then(buffer => this.disk.writeBytes(scope.rootId, key, new Uint8Array(buffer), true, abort.signal));
+            report(0);
+            writing.then(() => {
+                report(total);
+                subscriber.next({ status: 'completed', loaded: total, total, uploadingFile: file });
+                subscriber.complete();
+            }, error => subscriber.error(explained(error)));
+            return () => abort.abort();
+        }).pipe(outsideZoneToSubscriber(this.zone));
+    }
+
+    /** The editor's Save: the whole file, replaced at once; any downloaded-file mark it had stays. */
+    writeFile(scope: ConnectionScope, id: string, body: Blob, _ext?: string): Observable<WrittenFile> {
+        return defer(() => from(body.arrayBuffer())).pipe(
+            switchMap(buffer => from(this.disk.writeBytes(scope.rootId, diskId(id), new Uint8Array(buffer), false))),
+            map(({ size }) => this.writtenRow(scope, diskId(id), size) as WrittenFile),
+            this.explain(), this.perObject());
+    }
+
+    /** Shows the item in Explorer. */
+    showInFolder(scope: ConnectionScope, id: string): Observable<void> {
+        return this.ask(() => this.disk.showInFolder(scope.rootId, diskId(id)));
+    }
+
+    /** Opens the item with its default program; main asks first for anything that could run. */
+    openWithDefault(scope: ConnectionScope, id: string): Observable<boolean> {
+        return this.ask(() => this.disk.openWithDefault(scope.rootId, diskId(id)));
     }
 
     setProperties(): Observable<ObjectMetadata> {
@@ -454,10 +609,27 @@ export class DiskConnector implements Connector {
         return this.refuse('readBucketMetrics');
     }
 
-    releaseBatch(_batchId: string): void {
+    /**
+     * The batch is done: the source folders a move of it emptied are removed, deepest first. One
+     * that still holds anything (a file skipped or failed) stays. Listings wait for this.
+     */
+    releaseBatch(batchId: string): void {
+        const held = this.batchFolders.get(batchId);
+        this.batchFolders.delete(batchId);
+        if (!held) return;
+        const moved = [...held.keys].filter(key => this.movedFolders.delete(this.folderRef(held.rootId, key)));
+        if (!moved.length) return;
+        const removing = this.disk.removeEmptied(held.rootId, moved).catch(() => undefined);
+        this.cleanup = Promise.all([this.cleanup, removing]);
     }
 
+    /**
+     * Holds nothing per panel: a batch's folders are released by the copy that made it, as it
+     * finishes or is stopped (`releaseBatch`). An upload panel closing during a move within This PC
+     * must not drop that move's folders, or the source folders it empties would stay.
+     */
     releaseAll(): void {
+        // Nothing to release.
     }
 
     /** Main already answered folders alone where they were asked for. */
@@ -475,6 +647,7 @@ export class DiskConnector implements Connector {
                 const rows: S3Object[] = [];
                 const add = (entries: readonly DiskEntry[]) =>
                     rows.push(...rowsOf(scope, folder, entries.filter(entry => !hiddenInViews(entry.name))));
+                await this.cleanup;
                 let page = await this.disk.openPage(scope.rootId, folder, !!foldersOnly, abort.signal);
                 add(page.entries);
                 while (page.cursor) {
@@ -515,6 +688,75 @@ export class DiskConnector implements Connector {
             }
             return response;
         })());
+    }
+
+    private folderRef(rootId: string, key: string): string {
+        return `${rootId}:${key}`;
+    }
+
+    private writtenRow(scope: ConnectionScope, key: string, size: number): S3Object {
+        return { bucket: scope.rootId, key, size, lastModified: new Date().toISOString(), permission: STAMP };
+    }
+
+    /**
+     * One item's delete, sent with every other asked for in this turn: main checks a batch against
+     * the Recycle Bin at once and asks about what it will not take in one native dialog. Kept is a
+     * failure, with main's reason.
+     */
+    private trashed(scope: ConnectionScope, path: string): Observable<unknown> {
+        return new Observable<unknown>(subscriber => {
+            const entry = {
+                item: { rootId: scope.rootId, path },
+                live: true,
+                settle: (outcome: TrashOutcome | Error) => {
+                    if (!entry.live) return;
+                    if (outcome instanceof Error) subscriber.error(explained(outcome));
+                    else if (outcome.outcome === 'kept' && outcome.declined) subscriber.error(new DeleteDeclinedError(outcome.reason));
+                    else if (outcome.outcome === 'kept') subscriber.error(userFacing(new DiskFailure('EKEPT', outcome.reason)));
+                    else {
+                        subscriber.next(outcome);
+                        subscriber.complete();
+                    }
+                },
+            };
+            this.trashQueue.push(entry);
+            if (this.trashQueue.length === 1) queueMicrotask(() => this.flushTrash());
+            // Stopped before it was sent, it is never sent. Once sent, it runs to its end: main may
+            // already be showing its dialog.
+            return () => { entry.live = false; };
+        }).pipe(this.perObject());
+    }
+
+    private flushTrash(): void {
+        const queued = this.trashQueue.filter(entry => entry.live);
+        this.trashQueue = [];
+        for (let at = 0; at < queued.length; at += TRASH_BATCH) {
+            const batch = queued.slice(at, at + TRASH_BATCH);
+            // One after another: a delete of thousands asks about each batch's leftovers in turn,
+            // never in several dialogs at once. An item stopped while it waited is left out.
+            this.trashing = this.trashing.then(async () => {
+                const live = batch.filter(entry => entry.live);
+                if (!live.length) return;
+                try {
+                    const outcomes = await this.disk.trash(live.map(entry => entry.item));
+                    live.forEach((entry, i) => entry.settle(outcomes[i] ?? new DiskFailure('EIO', 'The disk service did not answer.')));
+                } catch (error) {
+                    live.forEach(entry => entry.settle(error instanceof Error ? error : new Error(String(error))));
+                }
+            });
+        }
+    }
+
+    /** A call the disk process gives up on when the subscriber leaves. */
+    private abortable<T>(call: (signal: AbortSignal) => Promise<T>): Observable<T> {
+        return new Observable<T>(subscriber => {
+            const abort = new AbortController();
+            call(abort.signal).then(value => {
+                subscriber.next(value);
+                subscriber.complete();
+            }, error => subscriber.error(error));
+            return () => abort.abort();
+        });
     }
 
     private ask<T>(call: () => Promise<T>): Observable<T> {

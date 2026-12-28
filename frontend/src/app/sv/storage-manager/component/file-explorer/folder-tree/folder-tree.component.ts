@@ -546,7 +546,8 @@ export class FolderTreeComponent implements OnChanges, AfterViewInit, OnDestroy 
      * breadcrumb already renders the bucket as its own segment there.
      */
     isBucketRoot(node: TreeNode<FolderData>): boolean {
-        return !this.storageDescriptor?.rootPrefix
+        // This PC's roots are folders, and look like them.
+        return !this.storageDescriptor?.rootPrefix && this.storageDescriptor?.connector !== 'disk'
             && node.data!.id === toAbsoluteKey(this.storageDescriptor!, '');
     }
 

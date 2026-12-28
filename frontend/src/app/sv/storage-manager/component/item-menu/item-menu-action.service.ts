@@ -1,4 +1,4 @@
-import { Inject, Injectable, inject } from '@angular/core';
+import { Inject, Injectable, Injector, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ServerFeatures } from '../../../../service/server-config/server-features.service';
 import { plural } from '../../common/plural';
@@ -30,6 +30,8 @@ import { AutomationDialogService } from "../../../automations/automation-dialog.
 import { VersionHistoryService } from '../../file-actions/version-history/version-history.service';
 import { isRecordingsConnector } from "../../service/dto/connection";
 import { CompareSelection } from "../../file-actions/compare/compare-selection.service";
+import { DiskConnector } from "../../connectors/disk/disk.connector";
+import { AppMessagesService } from "../../../../service/app-messages.service";
 
 export type ItemMenuEventAction = "view" | "edit" | "delete" | "download" | "share" | "properties" | "createFolder" | "searchFolder" | "upload" | "copy" | "cut" | "rename" | "paste";
 
@@ -152,6 +154,15 @@ function renameRefusalAt(event: ItemMenuEvent): string {
     return renameRefusal(event.storageDescriptor, event.item, event.parentPermission, HERE);
 }
 
+function isDisk(event: ItemMenuEvent): boolean {
+    return event.storageDescriptor.connector === 'disk';
+}
+
+/** What `isDisk` admits: This PC's connector, through the registry. */
+function diskConnectorOf(storage: ConnectorRegistry, event: ItemMenuEvent): DiskConnector {
+    return storage.for(event.storageDescriptor) as DiskConnector;
+}
+
 /** The actions that open the viewer, the only ones that read the row's listing. */
 const OPENS_VIEWER: ReadonlySet<ItemMenuEventAction> = new Set(['view', 'edit']);
 
@@ -162,6 +173,10 @@ export class ItemMenuActionService {
     private readonly compare = inject(CompareSelection);
     /** SvModule's; absent where a menu is built outside it, which then offers no history. */
     private readonly history = inject(VersionHistoryService, { optional: true });
+    /** Asked for on a failure alone: a menu is built where no toast is provided. */
+    private readonly injector = inject(Injector);
+    private readonly diskOf = (event: ItemMenuEvent) => diskConnectorOf(this.storage, event);
+    private readonly failed = (error: unknown, summary: string) => this.injector.get(AppMessagesService).showError(error, summary);
 
     actionMenuCapabilities: MenuCapability[] = [
         { itemType: 'object', group: 'open', name: 'View', action: 'view', shortcut: 'open', icon: 'sv-icon sv-icon-eye',
@@ -202,6 +217,15 @@ export class ItemMenuActionService {
             // A deleted file has no content to compare.
             available: e => !e.item.deleted && !this.compare.isFirst(e.storageDescriptor, e.item),
             command: e => this.compare.select(e.storageDescriptor, e.item) },
+        // This PC only: the item is a file on this computer, which Explorer and its programs reach.
+        { itemType: 'object', group: 'open', name: 'Open with default app', icon: 'sv-icon sv-icon-external-link',
+            available: e => isDisk(e),
+            command: e => this.diskOf(e).openWithDefault(e.storageDescriptor, e.item.id)
+                .subscribe({ error: error => this.failed(error, `Could not open ${e.item.name}`) }) },
+        { itemType: 'all', group: 'open', name: 'Show in folder', icon: 'sv-icon sv-icon-folder-open',
+            available: e => isDisk(e),
+            command: e => this.diskOf(e).showInFolder(e.storageDescriptor, e.item.id)
+                .subscribe({ error: error => this.failed(error, `Could not show ${e.item.name}`) }) },
         { itemType: 'object', group: 'open', name: 'Properties', action: 'properties', shortcut: 'properties', icon: 'sv-icon sv-icon-info',
             available: (e, c) => c.properties },
         // Left out rather than greyed where it is not offered: no grant would make it work.

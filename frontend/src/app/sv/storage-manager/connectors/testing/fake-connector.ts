@@ -9,7 +9,7 @@ import { ExplorerItem, parentOf, rowFor } from '../../common/explorer-item';
 export const CONNECTOR_METHODS = [
     'listRoots', 'createRoot', 'capabilities', 'itemCapabilities', 'openAsFolder', 'viewAs', 'list', 'listItems', 'listItemsPage', 'item', 'ancestors', 'locationAddresses', 'listPaged', 'createFolder',
     'delete', 'deletePrefix', 'rename', 'restore', 'copy', 'sameBucket', 'upload', 'uploadConcurrency', 'uploadsQueued', 'copiesQueued', 'releaseBatch', 'releaseAll',
-    'downloadStream', 'mediaUrl', 'streamingUrl', 'tabUrl', 'saveUrl', 'readHead', 'readRange', 'uploadParts', 'readFile', 'relativeRoot', 'writeFile',
+    'downloadStream', 'mediaUrl', 'streamingUrl', 'tabUrl', 'saveUrl', 'readHead', 'readRange', 'uploadParts', 'saveFromUrl', 'holds', 'trashTakes', 'readFile', 'relativeRoot', 'writeFile',
     'diagnoseBrowserRead', 'allowBrowserRead', 'applyCorsRule',
     'getProperties', 'setProperties', 'share', 'shareBatch',
     'listUnfinishedUploads', 'measureUnfinishedUpload', 'abortMultipartUpload',
@@ -85,6 +85,10 @@ export function fakeConnector(overrides: Partial<MockedObject<Connector>> = {}):
     // every other relay spec is about the whole-file path.
     delete fake.readRange;
     delete fake.uploadParts;
+    // Absent too: a destination that fetches a link itself is This PC's alone.
+    delete fake.saveFromUrl;
+    delete fake.holds;
+    delete fake.trashTakes;
     Object.assign(fake, overrides);
     return fake;
 }

@@ -1,5 +1,8 @@
 import { Injectable } from '@angular/core';
-import { DiskEntry, DiskFailure, DiskPage, LocalDisk, TokenLifetime } from '../local-disk';
+import { DiskEntry, DiskFailure, DiskItem, DiskPage, LocalDisk, OnDiskBytes, TokenLifetime, TrashOutcome } from '../local-disk';
+
+/** The preload's disk bridge, as `electron-api.d.ts` types it. */
+type DiskApi = NonNullable<NonNullable<Window['electronAPI']>['disk']>;
 
 /** What an `invoke` rejection carries: Electron's prefix, then main's `[CODE] message`. */
 const CODED = /\[([A-Z][A-Z0-9_]*)\]\s*([\s\S]*)$/;
@@ -52,17 +55,82 @@ export class DesktopLocalDisk extends LocalDisk {
         }
     }
 
-    private async call<T>(op: string, args: object, signal?: AbortSignal): Promise<T> {
+    mkdir(rootId: string, path: string): Promise<void> {
+        return this.call('mkdir', { rootId, path });
+    }
+
+    rename(rootId: string, path: string, newName: string): Promise<void> {
+        return this.call('rename', { rootId, path, newName });
+    }
+
+    copy(rootId: string, path: string, toRootId: string, toPath: string, move: boolean,
+         onBytes?: OnDiskBytes, signal?: AbortSignal): Promise<{ size: number }> {
+        return this.call('copy', { rootId, path, toRootId, toPath, move }, signal, onBytes);
+    }
+
+    saveUrl(url: string, rootId: string, path: string, onBytes?: OnDiskBytes, signal?: AbortSignal): Promise<{ size: number }> {
+        return this.call('saveUrl', { url, rootId, path }, signal, onBytes);
+    }
+
+    isOnDisk(file: File): boolean {
+        return window.electronAPI?.disk?.isOnDisk?.(file) ?? false;
+    }
+
+    copyFromFile(file: File, rootId: string, path: string, onBytes?: OnDiskBytes, signal?: AbortSignal): Promise<{ size: number }> {
+        return this.call('copyFromPath', { rootId, path }, signal, onBytes,
+            (api, id) => api.copyFromFile(id, file, rootId, path));
+    }
+
+    writeBytes(rootId: string, path: string, bytes: Uint8Array, mark: boolean, signal?: AbortSignal): Promise<{ size: number }> {
+        return this.call('writeBytes', { rootId, path, bytes, mark }, signal);
+    }
+
+    removeEmptied(rootId: string, paths: string[]): Promise<number> {
+        return this.call('removeEmptied', { rootId, paths });
+    }
+
+    holds(rootId: string, path: string, innerRootId: string, innerPath: string): Promise<boolean> {
+        return this.call('holds', { rootId, path, innerRootId, innerPath });
+    }
+
+    trashable(items: DiskItem[]): Promise<boolean[]> {
+        return this.call('trashable', { items });
+    }
+
+    trash(items: DiskItem[]): Promise<TrashOutcome[]> {
+        return this.bridged(() => window.electronAPI.disk.trash(items));
+    }
+
+    showInFolder(rootId: string, path: string): Promise<void> {
+        return this.bridged(() => window.electronAPI.disk.showInFolder(rootId, path));
+    }
+
+    openWithDefault(rootId: string, path: string): Promise<boolean> {
+        return this.bridged(() => window.electronAPI.disk.openWithDefault(rootId, path));
+    }
+
+    private async bridged<T>(send: () => Promise<T>): Promise<T> {
+        try {
+            return await send();
+        } catch (error) {
+            throw diskFailureOf(error);
+        }
+    }
+
+    private async call<T>(op: string, args: object, signal?: AbortSignal, onBytes?: OnDiskBytes,
+                          send?: (api: DiskApi, id: string) => Promise<unknown>): Promise<T> {
         signal?.throwIfAborted();
         const api = window.electronAPI.disk;
         const id = crypto.randomUUID();
         const abort = () => api.cancel(id);
         signal?.addEventListener('abort', abort, { once: true });
+        const unsubscribe = onBytes ? api.onProgress((callId, bytes) => { if (callId === id) onBytes(bytes); }) : undefined;
         try {
-            return await api.call(id, op, args) as T;
+            return await (send ? send(api, id) : api.call(id, op, args)) as T;
         } catch (error) {
             throw diskFailureOf(error);
         } finally {
+            unsubscribe?.();
             signal?.removeEventListener('abort', abort);
         }
     }

@@ -16,7 +16,7 @@ import { plural } from "../../common/plural";
 import { BucketSearchService } from "../../search/bucket-search.service";
 import { ConnectionScope, storageRef } from "../../common/connection-scope";
 import { ExplorerChange, FoldersLeft } from "../../common/explorer-change";
-import { DeletedPage, DeleteStoppedError, DeleteSummary } from "../../service/dto/delete-summary";
+import { DeletedPage, DeleteDeclinedError, DeleteStoppedError, DeleteSummary } from "../../service/dto/delete-summary";
 import { trashNameOf } from "../../connectors/connection-types";
 import { AppMessagesService, summarizeError } from "../../../../service/app-messages.service";
 import { fileEntry } from "../../common/explorer-entry";
@@ -25,6 +25,7 @@ import { DeletionProgress, deletionFailureText } from "../file-copy-move/transfe
 import { FolderDeletions } from "./folder-deletions.service";
 import { FolderDeleteState } from "./folder-delete-dialog.component";
 import { PageFlush } from '../../common/page-flush';
+import { isUserFacing } from '../../../../service/user-facing-error';
 import { BucketVersioningStore } from '../../service/bucket-versioning-store.service';
 import { historyOffered, restorableNote } from '../version-history/version-history-access';
 
@@ -124,11 +125,41 @@ export class DeleteObjectService {
     }
 
     /**
+     * Where the trash may refuse some of the files (`Connector.trashTakes`), asks first: what it
+     * takes is held for Undo, and what it will not is sent at once, so the connector asks about it
+     * there and then. A file is never shown as gone to a trash that did not take it.
+     */
+    private stage(event: DeleteObjectEvent): void {
+        const scope = event.storageDescriptor;
+        const connector = this.storage.for(scope);
+        if (!connector.trashTakes || !this.trashName(scope)) {
+            this.hold(event);
+            return;
+        }
+        connector.trashTakes(scope, event.items.map(item => item.id)).pipe(
+            take(1),
+            // Not known: nothing is shown as gone before the delete itself has run.
+            catchError(() => of(event.items.map(() => false))),
+        ).subscribe(takes => {
+            const taken = event.items.filter((_, i) => takes[i]);
+            const refused = event.items.filter((_, i) => !takes[i]);
+            if (taken.length) {
+                this.hold({ ...event, items: taken });
+            }
+            if (refused.length) {
+                const now = { ...event, items: refused };
+                void this.send({ event: now, staged: false, deleted: 0, emptied: new Set() })
+                    .then(failures => this.toastFailure(now, failures));
+            }
+        });
+    }
+
+    /**
      * Takes the files off screen and holds the delete back for the undo window. Nothing reaches the
      * server until it ends; a tab closed inside it sends nothing (UndoService), and the next listing
      * shows the files again.
      */
-    private stage(event: DeleteObjectEvent): void {
+    private hold(event: DeleteObjectEvent): void {
         event.items.forEach(item => this.publishRow(event.storageDescriptor, item, true, true));
         const what = this.what(event);
         const trashName = this.trashName(event.storageDescriptor);
@@ -198,6 +229,10 @@ export class DeleteObjectService {
         const trashName = this.trashName(event.storageDescriptor);
         const doing = trashName ? 'moving' : 'deleting';
         const objects = plural(sending.deleted, 'object');
+        if (failed.length && failed.every(({ failure }) => failure instanceof DeleteDeclinedError)) {
+            return { ok: true, title: `Kept ${failed.length === event.items.length ? what : plural(failed.length, 'item')}`,
+                detail: (failed[0].failure as Error).message };
+        }
         if (failed.length && failed.every(({ failure }) => failure instanceof PartialDeleteError && failure.stopped)) {
             const refused = refusedText(failed.map(({ failure }) => failure as PartialDeleteError));
             return { ok: false, title: `Stopped ${doing} ${what}`, detail: `${refused} ${objects} deleted; the rest is still there.` };
@@ -286,7 +321,14 @@ export class DeleteObjectService {
         );
     }
 
-    private toastFailure(event: DeleteObjectEvent, failures: DeleteOutcome[]): void {
+    private toastFailure(event: DeleteObjectEvent, all: DeleteOutcome[]): void {
+        const declined = all.filter(({ failure }) => failure instanceof DeleteDeclinedError);
+        if (declined.length) {
+            // Kept as the person chose: said, not reported as a failure.
+            const kept = declined.length === 1 && event.items.length === 1 ? event.items[0].name : `${declined.length} items`;
+            this.messageService.add({ severity: 'info', summary: `Kept ${kept}. ${(declined[0].failure as Error).message}` });
+        }
+        const failures = all.filter(({ failure }) => !(failure instanceof DeleteDeclinedError));
         if (!failures.length) {
             return;
         }
@@ -419,8 +461,9 @@ export class DeleteObjectService {
         }
     }
 
+    /** A failure already worded for people (This PC's "Too big for the Recycle Bin") says itself. */
     private removalFailureSummary(err: unknown): string {
-        return err instanceof PartialDeleteError ? err.message : 'Removal request failed.';
+        return err instanceof PartialDeleteError || isUserFacing(err) ? (err as Error).message : 'Removal request failed.';
     }
 
     private publishItemDeletedEvent(storage: ConnectionScope, item: ExplorerItem) {

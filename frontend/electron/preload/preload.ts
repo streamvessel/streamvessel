@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { AppMenuEntry, AppMenuState, NativeEditRole, StorageChangedEvent, UpdateCheckOutcome, UpdaterStatusEvent } from '../shared/ipc-channels';
 
 // Channel strings are inlined here because sandboxed preloads can only
@@ -28,6 +28,10 @@ const DEFAULT_APP_PROGRESS = 'default-app:progress';
 const DISK_CALL = 'disk:call';
 const DISK_CANCEL = 'disk:cancel';
 const DISK_TOKEN = 'disk:token';
+const DISK_PROGRESS = 'disk:progress';
+const DISK_TRASH = 'disk:trash';
+const DISK_SHOW_IN_FOLDER = 'disk:showInFolder';
+const DISK_OPEN_WITH_DEFAULT = 'disk:openWithDefault';
 
 /** Duplicated from `electron/main/ipc/probe.ts` — a sandboxed preload can only `require()`
  *  Electron's own built-ins, so an import reaching into `electron/main/` would fail to resolve
@@ -49,6 +53,17 @@ function runtimeArg(name: string): string | undefined {
 const version = runtimeArg('--sv-version=');
 // Only an explicit "false" warns: an argument that is missing says nothing either way.
 const storageEncrypted = runtimeArg('--sv-storage-encrypted=') !== 'false';
+/** Where a picked or dropped `File` is on this computer, or '' for one that is not a file here. */
+function pathOf(file: File): string {
+    try {
+        return webUtils.getPathForFile(file);
+    } catch {
+        return '';
+    }
+}
+
+// Only where main serves the disk: elsewhere (macOS, Linux) the page lists no This PC.
+const diskServed = runtimeArg('--sv-disk-served=') === 'true';
 
 contextBridge.exposeInMainWorld('electronAPI', {
     storage: {
@@ -114,11 +129,32 @@ contextBridge.exposeInMainWorld('electronAPI', {
     },
     // This PC (electron/main/ipc/disk.ts). Main answers these only while its disk switch is on;
     // otherwise every call rejects for want of a handler, which the page reads as no disk here.
-    disk: {
-        call: (callId: string, op: string, args: unknown): Promise<unknown> =>
-            ipcRenderer.invoke(DISK_CALL, callId, op, args),
+    disk: !diskServed ? undefined : {
+        // `copyFromPath` names a file by an absolute path, which only `copyFromFile` gives.
+        call: (callId: string, op: string, args: unknown): Promise<unknown> => op === 'copyFromPath'
+            ? Promise.reject(new Error('Upload a picked file through copyFromFile.'))
+            : ipcRenderer.invoke(DISK_CALL, callId, op, args),
         cancel: (callId: string): void => ipcRenderer.send(DISK_CANCEL, callId),
         token: (rootId: string, relPath: string, lifetime: 'fetch' | 'viewer'): Promise<string> =>
             ipcRenderer.invoke(DISK_TOKEN, rootId, relPath, lifetime),
+        trash: (items: { rootId: string; path: string }[]): Promise<unknown> => ipcRenderer.invoke(DISK_TRASH, items),
+        showInFolder: (rootId: string, relPath: string): Promise<void> =>
+            ipcRenderer.invoke(DISK_SHOW_IN_FOLDER, rootId, relPath),
+        openWithDefault: (rootId: string, relPath: string): Promise<boolean> =>
+            ipcRenderer.invoke(DISK_OPEN_WITH_DEFAULT, rootId, relPath),
+        /** Bytes written so far by a call; returns the unsubscribe. */
+        onProgress: (listener: (callId: string, bytes: number) => void): (() => void) => {
+            const wrapped = (_event: unknown, callId: string, bytes: number) => listener(callId, bytes);
+            ipcRenderer.on(DISK_PROGRESS, wrapped);
+            return () => { ipcRenderer.removeListener(DISK_PROGRESS, wrapped); };
+        },
+        /** Whether a picked or dropped file is a file on this computer. */
+        isOnDisk: (file: File): boolean => pathOf(file) !== '',
+        /** Copies a picked or dropped file by where it is, read here from the `File` itself. */
+        copyFromFile: (callId: string, file: File, rootId: string, relPath: string): Promise<unknown> => {
+            const from = pathOf(file);
+            if (!from) return Promise.reject(new Error('That is not a file on this computer.'));
+            return ipcRenderer.invoke(DISK_CALL, callId, 'copyFromPath', { from, rootId, path: relPath });
+        },
     },
 });

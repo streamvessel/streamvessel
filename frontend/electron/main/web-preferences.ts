@@ -9,6 +9,8 @@ export interface RuntimeFacts {
     version: string;
     /** Whether SafeKv encrypts with the OS; false shows the page's plaintext warning. */
     storageEncrypted: boolean;
+    /** Whether main serves This PC (`disk/disk-switch.ts`): the preload offers the page its disk only then. */
+    diskServed: boolean;
 }
 
 export function mainWindowPreferences(preload: string, facts: RuntimeFacts) {
@@ -24,10 +26,11 @@ export function mainWindowPreferences(preload: string, facts: RuntimeFacts) {
         preload,
         // Read by the preload from process.argv, rather than asked for over IPC as the page loads:
         // the window's first, blank document runs the preload too, with no URL the caller check
-        // could accept (ipc/caller.ts), and the two facts never change while the app runs.
+        // could accept (ipc/caller.ts), and the facts never change while the app runs.
         additionalArguments: [
             `${RUNTIME_ARGS.version}${facts.version}`,
             `${RUNTIME_ARGS.storageEncrypted}${facts.storageEncrypted}`,
+            `${RUNTIME_ARGS.diskServed}${facts.diskServed}`,
         ],
     } satisfies WebPreferences;
 }

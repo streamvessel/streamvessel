@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, net, protocol, shell, utilityProcess, webContents } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, MessageChannelMain, net, protocol, shell, utilityProcess, webContents } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import path from 'path';
 import { SafeKv } from './storage/safe-kv';
@@ -131,12 +131,19 @@ function start(): void {
                     startDisk({
                         ipc,
                         protocol,
-                        fork: () => utilityProcess.fork(path.join(__dirname, 'disk', 'disk-process.js'), [], {
+                        fork: () => utilityProcess.fork(path.join(__dirname, 'disk', 'disk-process.js'), [`--sv-journal=${path.join(app.getPath('userData'), 'disk-writes')}`], {
                             serviceName: 'Stream Vessel disk',
                             // A dead network drive holds a libuv thread; more of them keep the rest moving.
                             env: { ...process.env, UV_THREADPOOL_SIZE: '16' },
                             stdio: 'ignore',
                         }),
+                        channel: () => new MessageChannelMain(),
+                        shell,
+                        // Looked up on each call, so the e2e suite can answer the dialog.
+                        ask: options => {
+                            const window = BrowserWindow.getFocusedWindow();
+                            return window ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options);
+                        },
                         getPath: name => app.getPath(name as Parameters<typeof app.getPath>[0]),
                         platform: process.platform,
                     });
@@ -146,7 +153,7 @@ function start(): void {
 
                 configureSession();
                 handleViewerScheme(protocol, rendererRoot());
-                facts = { version: app.getVersion(), storageEncrypted: usingSafeStorage };
+                facts = { version: app.getVersion(), storageEncrypted: usingSafeStorage, diskServed: diskOn };
                 createMainWindow(facts);
                 step('window created');
                 ready = true;

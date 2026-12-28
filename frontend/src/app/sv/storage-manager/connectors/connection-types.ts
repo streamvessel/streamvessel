@@ -92,7 +92,10 @@ export const CONNECTION_TYPES: { [K in ConnectionConnectorId]: ConnectionTypeInf
         endpoint: () => '',
         account: () => '',
         editable: false, reauthorizes: false, maintenance: false,
-        trashName: 'the Recycle Bin',
+        // Windows' word for it, and macOS' and Linux's: what the delete's own dialog says too.
+        get trashName(): string {
+            return /Windows/.test(globalThis.navigator?.userAgent ?? '') ? 'the Recycle Bin' : 'the Trash';
+        },
     },
     drive: {
         label: 'Google Drive', tag: 'Drive', blurb: '',

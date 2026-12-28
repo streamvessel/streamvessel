@@ -1,9 +1,12 @@
+import path from 'path';
 import { Channels } from '../../shared/ipc-channels';
-import { DISK_OPS, DiskOp, TokenLifetime } from '../../shared/disk';
+import { DISK_OPS, DiskItem, DiskOp, TokenLifetime, TrashOutcome } from '../../shared/disk';
 import type { IpcRegistrar } from './caller';
 import { DiskError, DiskHost } from '../disk/disk-host';
-import { isCanonicalRelPath, Place, resolveIn, rootPath } from '../disk/disk-paths';
+import { isCanonicalRelPath, pathHolds, Place, resolveIn, rootPath } from '../disk/disk-paths';
 import { ReadTokens } from '../disk/read-tokens';
+import { windowsNameProblem, windowsPathProblem } from '../disk/windows-names';
+import { AskNatively, openWithDefault, trashOrAsk } from '../disk/disk-shell';
 
 /** The part of a `WebContents` these handlers use: who asked, and when that page goes away. */
 export interface DiskCaller {
@@ -19,7 +22,17 @@ export interface DiskDeps {
     /** Home and the known folders, read on every call: a test moves Home with `app.setPath`. */
     places(): Place[];
     platform: string;
+    /** Electron's `shell` and a native dialog, reached when a call needs them. */
+    shell: {
+        trashItem(file: string): Promise<void>;
+        showItemInFolder(file: string): void;
+        openPath(file: string): Promise<string>;
+    };
+    ask: AskNatively;
 }
+
+/** Most items one `disk:trash` takes; the page sends a larger delete in batches of this. */
+export const TRASH_BATCH = 1000;
 
 function refuse(message: string): never {
     throw new DiskError('EINVAL', message);
@@ -36,16 +49,76 @@ function refuse(message: string): never {
  * - `disk:token(rootId, relPath, lifetime)`: an `svfile:` URL for one file, after the disk process
  *   saw a file there. Tokens die with the page that minted them.
  */
+/** Why the shell is not given a name it would read as another (a trailing dot or space). */
+const SHELL_NAME = 'Windows cannot open this name. Rename it first.';
+
 export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
     const calls = new Map<string, number>();
     const watched = new Set<number>();
     const callKey = (sender: DiskCaller, callId: unknown) => `${sender.id}:${String(callId)}`;
+    // One `disk:trash` at a time, so two batches never show their native dialogs at once.
+    let trashing: Promise<unknown> = Promise.resolve();
+
+    /** A page that reloads, navigates or closes holds none of its tokens and waits on none of its calls. */
+    const watch = (sender: DiskCaller): void => {
+        if (watched.has(sender.id)) return;
+        watched.add(sender.id);
+        const gone = () => {
+            deps.tokens.pageGone(sender.id);
+            const prefix = `${sender.id}:`;
+            for (const [key, id] of calls) {
+                if (key.startsWith(prefix)) deps.host.cancel(id);
+            }
+        };
+        sender.on('did-navigate', gone);
+        sender.on('destroyed', () => {
+            gone();
+            watched.delete(sender.id);
+        });
+    };
 
     const where = (rootId: unknown, relPath: unknown): string => {
         const base = typeof rootId === 'string' ? rootPath(rootId, deps.places(), deps.platform) : undefined;
         if (base === undefined) refuse('There is no such place on this computer.');
         if (!isCanonicalRelPath(relPath)) refuse('That is not a path on this computer.');
         return resolveIn(base, relPath, deps.platform);
+    };
+
+    /** Where a write would create `relPath`: every name in it must be one Windows can keep. */
+    const target = (rootId: unknown, relPath: unknown): string => {
+        const file = where(rootId, relPath);
+        const problem = windowsPathProblem(relPath as string);
+        if (problem) throw new DiskError('EBADNAME', problem);
+        return file;
+    };
+
+    /** A file the person picked or dropped: an absolute path the preload read from a `File`. */
+    const picked = (from: unknown): string => {
+        if (typeof from !== 'string' || from.includes('\0') || from.length > 32_000) refuse('That is not a file on this computer.');
+        const win = deps.platform === 'win32';
+        const absolute = win ? path.win32.isAbsolute(from) : path.posix.isAbsolute(from);
+        // A drive's path on Windows: a share (`\\host\…`, a sign-in to any host) or a device path
+        // (`\\?\`, `\\.\`) is no file the person picked here, nor is a path that climbs.
+        const drive = !win || /^[A-Za-z]:[\\/]/.test(from);
+        const climbs = from.split(win ? /[\\/]/ : /\//).includes('..');
+        if (!absolute || !drive || climbs) refuse('That is not a file on this computer.');
+        return from;
+    };
+
+    /**
+     * A path the shell is given: on Windows it drops a name's trailing dot or space, which Node
+     * keeps, so the shell would open or trash another file than the one checked.
+     */
+    const forShell = (rootId: unknown, relPath: unknown): string => {
+        const file = where(rootId, relPath);
+        if (deps.platform === 'win32' && windowsPathProblem(relPath as string)) {
+            throw new DiskError('EBADNAME', SHELL_NAME);
+        }
+        return file;
+    };
+
+    const progressTo = (sender: DiskCaller, callId: unknown) => (bytes: number) => {
+        if (!sender.isDestroyed()) sender.send(Channels.DiskProgress, callId, bytes);
     };
 
     ipc.on(Channels.DiskCancel, ({ sender }: { sender: DiskCaller }, callId: unknown) => {
@@ -56,6 +129,16 @@ export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
     ipc.handle(Channels.DiskCall, async ({ sender }: { sender: DiskCaller }, callId: unknown, op: unknown, args: unknown): Promise<unknown> => {
         if (!DISK_OPS.includes(op as DiskOp)) refuse('Unknown disk operation.');
         const a = (args ?? {}) as Record<string, unknown>;
+        if (op === 'holds') {
+            return pathHolds(where(a.rootId, a.path), where(a.innerRootId, a.innerPath), deps.platform);
+        }
+        if (op === 'trashable') {
+            if (!Array.isArray(a.items) || a.items.length === 0 || a.items.length > TRASH_BATCH) refuse('Name what to delete.');
+            const files = (a.items as DiskItem[]).map(item => where(item?.rootId, item?.path));
+            const verdicts = await deps.host.call('binCheck', { paths: files });
+            return verdicts.map(verdict => verdict.trash);
+        }
+        watch(sender);
         const key = callKey(sender, callId);
         let started: { id: number; result: Promise<unknown> };
         switch (op as DiskOp) {
@@ -73,6 +156,53 @@ export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
             case 'stat':
                 started = deps.host.start('stat', { path: where(a.rootId, a.path) });
                 break;
+            case 'mkdir':
+                started = deps.host.start('mkdir', { path: target(a.rootId, a.path) });
+                break;
+            case 'rename': {
+                if (typeof a.newName !== 'string') refuse('A new name is needed.');
+                const problem = windowsNameProblem(a.newName);
+                if (problem) throw new DiskError('EBADNAME', problem);
+                const from = where(a.rootId, a.path);
+                const id = a.path as string;
+                if (id === '') refuse('A place on this computer cannot be renamed.');
+                const folder = id.endsWith('/');
+                const segments = (folder ? id.slice(0, -1) : id).split('/');
+                segments[segments.length - 1] = a.newName;
+                const to = where(a.rootId, segments.join('/') + (folder ? '/' : ''));
+                started = deps.host.start('rename', { from, to });
+                break;
+            }
+            case 'copy':
+                started = deps.host.start('copy', {
+                    from: where(a.rootId, a.path),
+                    to: target(a.toRootId, a.toPath),
+                    move: a.move === true,
+                }, undefined, progressTo(sender, callId));
+                break;
+            case 'saveUrl':
+                if (typeof a.url !== 'string') refuse('That is not a link.');
+                started = deps.host.start('saveUrl', { url: a.url, to: target(a.rootId, a.path) },
+                    undefined, progressTo(sender, callId));
+                break;
+            case 'copyFromPath':
+                started = deps.host.start('copyFromPath', { from: picked(a.from), to: target(a.rootId, a.path) },
+                    undefined, progressTo(sender, callId));
+                break;
+            case 'writeBytes':
+                if (!(a.bytes instanceof Uint8Array)) refuse('There are no bytes to write.');
+                started = deps.host.start('writeBytes', { to: target(a.rootId, a.path), bytes: a.bytes, mark: a.mark !== false });
+                break;
+            case 'removeEmptied':
+                if (!Array.isArray(a.paths)) refuse('No folders named.');
+                started = deps.host.start('removeEmptied', {
+                    // A folder only: a move empties folders, and only an empty one is removed.
+                    paths: a.paths.map(id => {
+                        if (typeof id !== 'string' || !id.endsWith('/')) refuse('That is not a folder on this computer.');
+                        return where(a.rootId, id);
+                    }),
+                });
+                break;
         }
         calls.set(key, started.id);
         try {
@@ -89,15 +219,56 @@ export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
         const file = where(rootId, relPath);
         const found = await deps.host.call('stat', { path: file });
         if (found?.kind !== 'file') throw new DiskError('ENOENT', 'This file is no longer there.');
-        if (!watched.has(sender.id)) {
-            watched.add(sender.id);
-            // A reload or a navigation is a new page, which holds none of the old one's tokens.
-            sender.on('did-navigate', () => deps.tokens.pageGone(sender.id));
-            sender.on('destroyed', () => {
-                deps.tokens.pageGone(sender.id);
-                watched.delete(sender.id);
-            });
-        }
+        watch(sender);
         return deps.tokens.mint(sender.id, { rootId: rootId as string, relPath: relPath as string }, lifetime as TokenLifetime);
+    });
+
+    const shellDeps = {
+        trashItem: (file: string) => deps.shell.trashItem(file),
+        showItemInFolder: (file: string) => deps.shell.showItemInFolder(file),
+        openPath: (file: string) => deps.shell.openPath(file),
+        ask: deps.ask,
+        binCheck: (paths: string[]) => deps.host.call('binCheck', { paths }),
+        remove: (paths: string[]) => deps.host.call('remove', { paths }),
+        platform: deps.platform,
+    };
+
+    /**
+     * `disk:trash(items)`: to the Recycle Bin, or, for what it will not take, deleted for good
+     * only after the native dialog's yes (`disk-shell.ts`). The page has no channel that deletes
+     * for good without that dialog.
+     */
+    ipc.handle(Channels.DiskTrash, async (_event: unknown, items: unknown): Promise<TrashOutcome[]> => {
+        if (!Array.isArray(items) || items.length === 0 || items.length > TRASH_BATCH) refuse('Name what to delete.');
+        const checked = (items as DiskItem[]).map(item => {
+            if (!item || item.path === '') refuse('A place on this computer cannot be deleted.');
+            try {
+                return forShell(item.rootId, item.path);
+            } catch (error) {
+                if (error instanceof DiskError && error.code === 'EBADNAME') return error;
+                throw error;
+            }
+        });
+        const files = checked.filter((file): file is string => typeof file === 'string');
+        const run = trashing.then(async () => {
+            const asked = files.length ? await trashOrAsk(files, shellDeps) : [];
+            let at = 0;
+            return checked.map((file): TrashOutcome => typeof file === 'string'
+                ? asked[at++]
+                : { outcome: 'kept', reason: SHELL_NAME });
+        });
+        trashing = run.catch((): undefined => undefined);
+        return run;
+    });
+
+    ipc.handle(Channels.DiskShowInFolder, async (_event: unknown, rootId: unknown, relPath: unknown): Promise<void> => {
+        deps.shell.showItemInFolder(forShell(rootId, relPath));
+    });
+
+    ipc.handle(Channels.DiskOpenWithDefault, async (_event: unknown, rootId: unknown, relPath: unknown): Promise<boolean> => {
+        const file = forShell(rootId, relPath);
+        const found = await deps.host.call('stat', { path: file });
+        if (!found) throw new DiskError('ENOENT', 'This file is no longer there.');
+        return openWithDefault(file, found.kind === 'folder', shellDeps);
     });
 }

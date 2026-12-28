@@ -1,12 +1,16 @@
 import { NgZone } from '@angular/core';
-import { firstValueFrom, lastValueFrom, toArray } from 'rxjs';
-import { DiskEntry, DiskFailure, DiskPage, LocalDisk, TokenLifetime } from '../../../../service/runtime/local-disk';
+import { firstValueFrom, lastValueFrom, Observable, toArray } from 'rxjs';
+import { DiskEntry, DiskFailure, DiskItem, DiskPage, LocalDisk, OnDiskBytes, TokenLifetime, TrashOutcome } from '../../../../service/runtime/local-disk';
+import { NameTakenError } from '../../service/dto/name-taken';
+import { FileHandle } from '../../../common/directives/file-drop-area/dropped-files';
+import { S3Object } from '../../service/dto/s3-object';
 import { ConnectionScope } from '../../common/connection-scope';
 import { isUserFacing } from '../../../../service/user-facing-error';
 import { UnsupportedByConnector } from '../../service/dto/unsupported-by-connector';
 import { DiskConnector } from './disk.connector';
 import { isDiskId } from './disk-ids';
 import { SourceChangedError } from '../../service/multipart-errors';
+import { DeleteDeclinedError } from '../../service/dto/delete-summary';
 
 /** A disk of folders, each a list of entries, paged `pageSize` at a time. */
 class FakeDisk extends LocalDisk {
@@ -62,6 +66,76 @@ class FakeDisk extends LocalDisk {
         return `svfile://r/token-${this.tokens.length}`;
     }
 
+    /** Every write asked of it, in order, as `op args…`. */
+    readonly writes: string[] = [];
+    /** What the next `trash` answers per item; trashed where absent. */
+    trashAnswer: (item: DiskItem) => TrashOutcome = () => ({ outcome: 'trashed' });
+    readonly trashCalls: DiskItem[][] = [];
+    picked = '';
+    failRename?: DiskFailure;
+    removing?: Promise<number>;
+
+    failMkdir?: DiskFailure;
+    async mkdir(rootId: string, path: string): Promise<void> {
+        if (this.failMkdir) throw this.failMkdir;
+        this.writes.push(`mkdir ${rootId}:${path}`);
+    }
+    async holds(rootId: string, path: string, innerRootId: string, innerPath: string): Promise<boolean> {
+        this.writes.push(`holds ${rootId}:${path} ${innerRootId}:${innerPath}`);
+        return rootId === 'home' && innerRootId === 'documents' && path === 'Documents/';
+    }
+    async rename(rootId: string, path: string, newName: string): Promise<void> {
+        if (this.failRename) throw this.failRename;
+        this.writes.push(`rename ${rootId}:${path} ${newName}`);
+    }
+    /** Holds each `copy` until released, where set; records whether it was given up on. */
+    copyHeld?: Promise<void>;
+    copyAborted = false;
+    async copy(rootId: string, path: string, toRootId: string, toPath: string, move: boolean, onBytes?: OnDiskBytes,
+               signal?: AbortSignal): Promise<{ size: number }> {
+        signal?.addEventListener('abort', () => { this.copyAborted = true; });
+        await this.copyHeld;
+        onBytes?.(3);
+        this.writes.push(`${move ? 'move' : 'copy'} ${rootId}:${path} ${toRootId}:${toPath}`);
+        return { size: 3 };
+    }
+    async saveUrl(url: string, rootId: string, path: string, onBytes?: OnDiskBytes): Promise<{ size: number }> {
+        onBytes?.(7);
+        this.writes.push(`saveUrl ${url} ${rootId}:${path}`);
+        return { size: 7 };
+    }
+    isOnDisk(): boolean { return this.picked !== ''; }
+    async copyFromFile(file: File, rootId: string, path: string): Promise<{ size: number }> {
+        this.writes.push(`copyFromFile ${file.name} ${rootId}:${path}`);
+        return { size: 2 };
+    }
+    async writeBytes(rootId: string, path: string, bytes: Uint8Array, mark: boolean): Promise<{ size: number }> {
+        this.writes.push(`writeBytes ${rootId}:${path} ${bytes.byteLength} ${mark ? 'marked' : 'unmarked'}`);
+        return { size: bytes.byteLength };
+    }
+    removeEmptied(rootId: string, paths: string[]): Promise<number> {
+        this.writes.push(`removeEmptied ${rootId}:${paths.join(',')}`);
+        return this.removing ?? Promise.resolve(paths.length);
+    }
+    /** Holds each `trash` until released, where set. */
+    trashHeld?: Promise<void>;
+    trashOpen = 0;
+    trashMostOpen = 0;
+    /** What `trashable` answers per item; all taken by default. */
+    takes: (item: DiskItem) => boolean = () => true;
+    async trashable(items: DiskItem[]): Promise<boolean[]> {
+        return items.map(item => this.takes(item));
+    }
+    async trash(items: DiskItem[]): Promise<TrashOutcome[]> {
+        this.trashCalls.push(items);
+        this.trashMostOpen = Math.max(this.trashMostOpen, ++this.trashOpen);
+        await this.trashHeld;
+        this.trashOpen--;
+        return items.map(item => this.trashAnswer(item));
+    }
+    async showInFolder(rootId: string, path: string): Promise<void> { this.writes.push(`show ${rootId}:${path}`); }
+    async openWithDefault(rootId: string, path: string): Promise<boolean> { this.writes.push(`open ${rootId}:${path}`); return true; }
+
     private page(open: { entries: DiskEntry[]; at: number }): DiskPage {
         const entries = open.entries.slice(open.at, open.at + this.pageSize);
         const at = open.at + entries.length;
@@ -82,13 +156,19 @@ describe('DiskConnector', () => {
         return new DiskConnector(disk, new NgZone({ enableLongStackTrace: false }));
     }
 
-    it('reads and never writes', () => {
+    it('reads and writes, deleting to the Recycle Bin', () => {
         const caps = connector(new FakeDisk({})).capabilities();
-        expect(caps.write).toBe(false);
+        expect(caps.write).toBe(true);
         expect(caps.copy).toBe(true);
+        expect(caps.move).toBe(true);
+        expect(caps.rename).toBe(true);
+        expect(caps.editText).toBe(true);
         expect(caps.view).toBe(true);
         expect(caps.download).toBe(false);
-        expect(caps.delete).toBe(false);
+        expect(caps.delete).toBe(true);
+        expect(caps.trash).toBe(true);
+        expect(caps.emptyFoldersVanish).toBe(false);
+        expect(caps.stopFolderDelete).toBe(false);
         expect(caps.caseInsensitiveNames).toBe(true);
         expect(caps.share).toBe('none');
         expect(caps.search).toBe('client-walk');
@@ -100,7 +180,7 @@ describe('DiskConnector', () => {
     });
 
     describe('a folder', () => {
-        it('pages it, with the folder read only and the Windows files left out of view', async () => {
+        it('pages it, with every row writable and the Windows files left out of view', async () => {
             const disk = new FakeDisk({
                 'docs/': [folder('a'), file('b.txt', 5, Date.UTC(2026, 0, 2)), file('desktop.ini'), file('Thumbs.db'), file('c.txt')],
             }, 3);
@@ -110,9 +190,9 @@ describe('DiskConnector', () => {
             expect(first.rows.map(r => r.name)).toEqual(['a', 'b.txt']);
             expect(first.rows[0]).toEqual(expect.objectContaining({ id: 'docs/a/', parentId: 'docs/', isFolder: true }));
             expect(first.rows[1]).toEqual(expect.objectContaining({
-                id: 'docs/b.txt', size: 5, lastModified: '2026-01-02T00:00:00.000Z', permission: 'READ',
+                id: 'docs/b.txt', size: 5, lastModified: '2026-01-02T00:00:00.000Z', permission: 'FULL',
             }));
-            expect(first.folderPermission).toBe('READ');
+            expect(first.folderPermission).toBe('FULL');
             expect(first.nextToken).toBe('3:c1');
 
             const second = await firstValueFrom(disks.listItemsPage(scope, 'docs/', { token: first.nextToken }));
@@ -142,7 +222,7 @@ describe('DiskConnector', () => {
             const listing = await firstValueFrom(connector(disk).listItems(scope, ''));
 
             expect(listing.rows.map(r => r.id)).toEqual(['1', '2', '3', 'x/']);
-            expect(listing.folderPermission).toBe('READ');
+            expect(listing.folderPermission).toBe('FULL');
         });
 
         it('says in words that a folder is gone', async () => {
@@ -176,7 +256,7 @@ describe('DiskConnector', () => {
     it('answers ancestors from the id', async () => {
         const chain = await firstValueFrom(connector(new FakeDisk({})).ancestors(scope, 'a/b/'));
 
-        expect(chain.map(i => [i.id, i.parentId, i.name])).toEqual([['', '', 'home'], ['a/', '', 'a'], ['a/b/', 'a/', 'b']]);
+        expect(chain.map(i => [i.id, i.parentId, i.name])).toEqual([['', '', 'Home'], ['a/', '', 'a'], ['a/b/', 'a/', 'b']]);
     });
 
     describe('the walk', () => {
@@ -381,13 +461,210 @@ describe('DiskConnector', () => {
         });
     });
 
-    it('refuses every write', async () => {
+    it('refuses what it never serves', async () => {
         const disks = connector(new FakeDisk({}));
-        for (const write of [
-            disks.createFolder(scope, '', 'x'), disks.delete(scope, 'a'), disks.deletePrefix(scope, 'a/'),
-            disks.copy(), disks.upload(), disks.writeFile(), disks.setProperties(), disks.share(),
-        ]) {
+        for (const write of [disks.setProperties(), disks.share(), disks.shareBatch()] as Observable<unknown>[]) {
             await expect(firstValueFrom(write)).rejects.toBeInstanceOf(UnsupportedByConnector);
         }
+    });
+
+    describe('writing', () => {
+        const row = (key: string, size = 0): S3Object => ({ bucket: 'home', key, size, lastModified: '' });
+
+        it('makes a folder under its parent', async () => {
+            const disk = new FakeDisk({});
+            const made = await firstValueFrom(connector(disk).createFolder(scope, 'docs', 'new'));
+            expect(disk.writes).toEqual(['mkdir home:docs/new/']);
+            expect(made).toEqual(expect.objectContaining({ key: 'docs/new/', permission: 'FULL' }));
+        });
+
+        it('sends the deletes of one turn to the Recycle Bin together, and fails what it kept', async () => {
+            const disk = new FakeDisk({});
+            disk.trashAnswer = item => item.path === 'big.iso'
+                ? { outcome: 'kept', reason: 'Too big for the Recycle Bin, or this drive has none.' }
+                : { outcome: 'trashed' };
+            const disks = connector(disk);
+            const results = await Promise.allSettled([
+                firstValueFrom(disks.delete(scope, 'a.txt')),
+                firstValueFrom(disks.delete(scope, 'big.iso')),
+                firstValueFrom(disks.deletePrefix(scope, 'docs')),
+            ]);
+            expect(disk.trashCalls).toEqual([[
+                { rootId: 'home', path: 'a.txt' }, { rootId: 'home', path: 'big.iso' }, { rootId: 'home', path: 'docs/' },
+            ]]);
+            expect(results.map(r => r.status)).toEqual(['fulfilled', 'rejected', 'fulfilled']);
+            const kept = (results[1] as PromiseRejectedResult).reason;
+            expect(kept.message).toBe('Too big for the Recycle Bin, or this drive has none.');
+            expect(isUserFacing(kept)).toBe(true);
+        });
+
+        it('stops a copy within This PC in the disk process when its subscriber leaves', async () => {
+            const disk = new FakeDisk({});
+            const disks = connector(disk);
+            disk.copyHeld = new Promise(() => undefined);
+            const to: ConnectionScope = { ...scope, rootId: 'documents' };
+            const moving = disks.copy(scope, row('a.jpg'), 'documents', 'a.jpg', true, to).subscribe();
+            moving.unsubscribe();
+            expect(disk.copyAborted).toBe(true);
+        });
+
+        it('calls a delete the person chose to keep a declined one, not a failure', async () => {
+            const disk = new FakeDisk({});
+            disk.trashAnswer = () => ({ outcome: 'kept', reason: 'Too big for the Recycle Bin, or this drive has none.', declined: true });
+            const kept = await firstValueFrom(connector(disk).delete(scope, 'big.iso')).catch((error: Error) => error) as Error;
+            expect(kept).toBeInstanceOf(DeleteDeclinedError);
+            expect(kept.message).toBe('Too big for the Recycle Bin, or this drive has none.');
+        });
+
+        it('asks the bin about a delete of thousands in batches, answering in order', async () => {
+            const disk = new FakeDisk({});
+            const asked: number[] = [];
+            disk.takes = item => item.path !== 'f3.txt';
+            const trashable = disk.trashable.bind(disk);
+            disk.trashable = async items => { asked.push(items.length); return trashable(items); };
+            const takes = await firstValueFrom(connector(disk).trashTakes(scope, Array.from({ length: 1500 }, (_, i) => `f${i}.txt`)));
+            expect(asked).toEqual([1000, 500]);
+            expect(takes.length).toBe(1500);
+            expect(takes.filter(take => !take)).toEqual([false]);
+            expect(takes[3]).toBe(false);
+        });
+
+        it('never sends a delete stopped in the turn it was asked', async () => {
+            const disk = new FakeDisk({});
+            const disks = connector(disk);
+            const stopped = disks.delete(scope, 'a.txt').subscribe();
+            const kept = firstValueFrom(disks.delete(scope, 'b.txt'));
+            stopped.unsubscribe();
+            await kept;
+            expect(disk.trashCalls).toEqual([[{ rootId: 'home', path: 'b.txt' }]]);
+        });
+
+        it('sends a delete of thousands in batches, one after another', async () => {
+            const disk = new FakeDisk({});
+            const disks = connector(disk);
+            let release: () => void;
+            disk.trashHeld = new Promise(resolve => release = resolve);
+            const all = Promise.all(Array.from({ length: 1500 }, (_, i) => firstValueFrom(disks.delete(scope, `f${i}.txt`))));
+            await new Promise(resolve => setTimeout(resolve));
+            expect(disk.trashCalls.map(batch => batch.length)).toEqual([1000]);
+            release!();
+            await all;
+            expect(disk.trashCalls.map(batch => batch.length)).toEqual([1000, 500]);
+            expect(disk.trashMostOpen).toBe(1);
+        });
+
+        it('keeps a move\'s folders when an upload panel closes in the middle of it', async () => {
+            const disk = new FakeDisk({ '': [] });
+            const disks = connector(disk);
+            const to: ConnectionScope = { ...scope, rootId: 'documents' };
+            disks.copiesQueued(scope, to, 'b1', [{ sourceKey: 'photos/', key: 'photos/' }, { sourceKey: 'photos/a.jpg', key: 'photos/a.jpg' }]);
+            await firstValueFrom(disks.copy(scope, row('photos/'), 'documents', 'photos/', true, to));
+            disks.releaseAll();
+            await firstValueFrom(disks.copy(scope, row('photos/a.jpg'), 'documents', 'photos/a.jpg', true, to));
+            disks.releaseBatch('b1');
+            expect(disk.writes.at(-1)).toBe('removeEmptied home:photos/');
+        });
+
+        it('removes no source folder of a move whose folder could not be made', async () => {
+            const disk = new FakeDisk({ '': [] });
+            const disks = connector(disk);
+            const to: ConnectionScope = { ...scope, rootId: 'documents' };
+            disks.copiesQueued(scope, to, 'b1', [{ sourceKey: 'empty/', key: 'empty/' }]);
+            disk.failMkdir = new DiskFailure('EPERM', 'Windows did not allow this.');
+            await expect(firstValueFrom(disks.copy(scope, row('empty/'), 'documents', 'empty/', true, to))).rejects.toThrow();
+            disks.releaseBatch('b1');
+            expect(disk.writes.filter(w => w.startsWith('removeEmptied'))).toEqual([]);
+        });
+
+        it('asks main whether one root holds a place under another, by folder', async () => {
+            const disk = new FakeDisk({});
+            const disks = connector(disk);
+            const documents: ConnectionScope = { ...scope, rootId: 'documents' };
+            expect(await firstValueFrom(disks.holds(scope, 'Documents', documents, 'Backup/'))).toBe(true);
+            expect(await firstValueFrom(disks.holds(scope, 'Music/', documents, 'Backup/'))).toBe(false);
+            expect(disk.writes[0]).toBe('holds home:Documents/ documents:Backup/');
+        });
+
+        it('renames, and says a taken name is taken', async () => {
+            const disk = new FakeDisk({});
+            const disks = connector(disk);
+            await firstValueFrom(disks.rename(scope, 'docs/a.txt', 'b.txt'));
+            expect(disk.writes).toEqual(['rename home:docs/a.txt b.txt']);
+            disk.failRename = new DiskFailure('EEXIST', 'That name is taken.');
+            await expect(firstValueFrom(disks.rename(scope, 'docs/a.txt', 'c.txt'))).rejects.toBeInstanceOf(NameTakenError);
+        });
+
+        it('moves within This PC, and removes the folders the batch emptied once it is done, before listing again', async () => {
+            const disk = new FakeDisk({ '': [] });
+            const disks = connector(disk);
+            const to: ConnectionScope = { ...scope, rootId: 'documents' };
+            disks.copiesQueued(scope, to, 'b1', [
+                { sourceKey: 'photos/', key: 'photos/' }, { sourceKey: 'photos/sub/', key: 'photos/sub/' },
+                { sourceKey: 'photos/a.jpg', key: 'photos/a.jpg' },
+            ]);
+            for (const key of ['photos/', 'photos/sub/', 'photos/a.jpg']) {
+                await firstValueFrom(disks.copy(scope, row(key), 'documents', key, true, to));
+            }
+            expect(disk.writes).toEqual([
+                'mkdir documents:photos/', 'mkdir documents:photos/sub/', 'move home:photos/a.jpg documents:photos/a.jpg',
+            ]);
+            let removed: (n: number) => void;
+            disk.removing = new Promise(resolve => removed = resolve);
+            disks.releaseBatch('b1');
+            expect(disk.writes.at(-1)).toBe('removeEmptied home:photos/,photos/sub/');
+            const listed = firstValueFrom(disks.listItemsPage(scope, ''));
+            await Promise.resolve();
+            expect(disk.opened).toEqual([]);
+            removed!(2);
+            await listed;
+            expect(disk.opened).toEqual(['']);
+        });
+
+        it('removes nothing after a copy', async () => {
+            const disk = new FakeDisk({});
+            const disks = connector(disk);
+            disks.copiesQueued(scope, scope, 'b2', [{ sourceKey: 'empty/', key: 'empty (copy)/' }]);
+            await firstValueFrom(disks.copy(scope, row('empty/'), 'home', 'empty (copy)/', false, scope));
+            disks.releaseBatch('b2');
+            expect(disk.writes).toEqual(['mkdir home:empty (copy)/']);
+        });
+
+        it('skips a copy onto itself', async () => {
+            const result = await firstValueFrom(connector(new FakeDisk({})).copy(scope, row('a.txt'), 'home', 'a.txt', false, scope));
+            expect(result.skipped).toBe(true);
+        });
+
+        it('uploads a picked file by its path, and other bytes marked as downloaded', async () => {
+            const disk = new FakeDisk({});
+            const disks = connector(disk);
+            const uploading = (key: string) => ({ batchId: 'u', storageDescriptor: scope, key, parentId: '',
+                fileHandle: new FileHandle('', new File(['hi'], 'x.txt')) });
+            disk.picked = 'C:\\Users\\ann\\x.txt';
+            expect((await firstValueFrom(disks.upload(scope, uploading('docs/x.txt')))).status).toBe('completed');
+            disk.picked = '';
+            await firstValueFrom(disks.upload(scope, uploading('docs/y.txt')));
+            await firstValueFrom(disks.upload(scope, uploading('docs/empty/')));
+            expect(disk.writes).toEqual([
+                'copyFromFile x.txt home:docs/x.txt', 'writeBytes home:docs/y.txt 2 marked', 'mkdir home:docs/empty/',
+            ]);
+        });
+
+        it('saves from a link in the disk process, and makes a folder for a folder\'s entry', async () => {
+            const disk = new FakeDisk({});
+            const disks = connector(disk);
+            const progress: number[] = [];
+            expect(await firstValueFrom(disks.saveFromUrl(scope, 'in/a.bin', 'https://bucket.example/a?X-Amz-Signature=s', n => progress.push(n)))).toBe(7);
+            expect(await firstValueFrom(disks.saveFromUrl(scope, 'in/sub/', ''))).toBe(0);
+            await expect(firstValueFrom(disks.saveFromUrl(scope, 'in/b.bin', 'blob:app/123'))).rejects.toThrow(/http/);
+            expect(disk.writes).toEqual(['saveUrl https://bucket.example/a?X-Amz-Signature=s home:in/a.bin', 'mkdir home:in/sub/']);
+            expect(progress).toEqual([7]);
+        });
+
+        it('saves the editor\'s text unmarked, keeping whatever mark the file had', async () => {
+            const disk = new FakeDisk({});
+            const written = await firstValueFrom(connector(disk).writeFile(scope, 'notes.txt', new Blob(['abc']), 'txt'));
+            expect(disk.writes).toEqual(['writeBytes home:notes.txt 3 unmarked']);
+            expect(written.size).toBe(3);
+        });
     });
 });

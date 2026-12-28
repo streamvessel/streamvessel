@@ -21,6 +21,10 @@ export const Channels = {
     DiskCall: 'disk:call',
     DiskCancel: 'disk:cancel',
     DiskToken: 'disk:token',
+    DiskProgress: 'disk:progress',
+    DiskTrash: 'disk:trash',
+    DiskShowInFolder: 'disk:showInFolder',
+    DiskOpenWithDefault: 'disk:openWithDefault',
 } as const;
 
 /**
@@ -31,6 +35,7 @@ export const Channels = {
 export const RUNTIME_ARGS = {
     version: '--sv-version=',
     storageEncrypted: '--sv-storage-encrypted=',
+    diskServed: '--sv-disk-served=',
 } as const;
 
 export type ChannelName = (typeof Channels)[keyof typeof Channels];

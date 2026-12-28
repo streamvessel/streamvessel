@@ -88,6 +88,14 @@ jobs:
               - 'frontend/e2e/specs/electron-update-check.spec.ts'
               - 'frontend/e2e/specs/electron-crash-recovery.spec.ts'
               - 'frontend/e2e/specs/electron-bucket-exposure.spec.ts'
+              - 'frontend/e2e/specs/electron-disk.spec.ts'
+              - 'frontend/e2e/specs/electron-disk-windows.spec.ts'
+              - 'frontend/e2e/specs/electron-disk-windows-writes.spec.ts'
+              - 'frontend/e2e/helpers/cloud-placeholders.ts'
+              - 'frontend/e2e/helpers/recycle-bin-volume.ts'
+              - 'frontend/e2e/helpers/explorer.ts'
+              - 'frontend/e2e/helpers/explorer-views.ts'
+              - 'frontend/e2e/fixtures/viewer/**'
               - 'frontend/e2e/playwright.electron.config.ts'
               - 'frontend/e2e/global-setup.ts'
               # This PC's connector, which only the desktop app has.
@@ -333,7 +341,8 @@ jobs:
           pnpm exec playwright test --config=e2e/playwright.electron.config.ts
           electron-drop-navigation electron-connection-crud electron-csp electron-menu
           electron-storage-warning electron-update-check electron-crash-recovery
-          electron-bucket-exposure
+          electron-bucket-exposure electron-disk.spec electron-disk-windows.spec
+          electron-disk-windows-writes
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0

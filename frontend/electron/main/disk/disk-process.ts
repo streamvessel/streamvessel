@@ -1,6 +1,9 @@
 import { execFile } from 'child_process';
 import { DiskOps, failureOf } from './disk-ops';
 import type { DiskRequest, DiskReply } from './disk-host';
+import { openRead } from './disk-reads';
+import { chunkPortOf, MainPortLike } from './read-stream';
+import { DiskWrites, SaveFetch } from './disk-writes';
 
 /**
  * The disk process's entry (`utilityProcess.fork`, spec § 12.1). It takes commands from main
@@ -8,15 +11,56 @@ import type { DiskRequest, DiskReply } from './disk-host';
  * than in main because a dead network drive can hold libuv's threads, and in main that would
  * freeze the settings store with them.
  */
-const ops = new DiskOps(process.platform, (file, args) => new Promise((resolve, reject) => {
+const run = (file: string, args: string[]) => new Promise<string>((resolve, reject) => {
     execFile(file, args, { windowsHide: true, timeout: 10_000 }, (error, stdout) => error ? reject(error) : resolve(String(stdout)));
-}));
+});
+const ops = new DiskOps(process.platform, run);
+
+/**
+ * Electron's `net.fetch` where this process has it (Chromium's network stack: the system's proxy
+ * and certificates, as main's Download uses), else Node's.
+ */
+function fetcher(): SaveFetch {
+    try {
+        const { net } = require('electron') as { net?: { fetch: SaveFetch } };
+        if (net?.fetch) return (url, init) => net.fetch(url, init);
+    } catch {
+        // Not in Electron.
+    }
+    return (url, init) => fetch(url, init);
+}
+/** Where writes note their temporary files (`DiskWrites`): main names it, in the app's user data. */
+const journal = process.argv.find(arg => arg.startsWith('--sv-journal='))?.slice('--sv-journal='.length) || undefined;
+const writes = new DiskWrites(process.platform, run, fetcher(), journal);
 
 /** Calls under way, and those of them main gave up on, whose answers are dropped. */
 const running = new Set<number>();
 const cancelled = new Set<number>();
 
-async function answer(request: Extract<DiskRequest, { op: string }>): Promise<unknown> {
+/** Stops a call main cancelled, where it can be stopped: a transfer's stream. */
+const aborts = new Map<number, AbortController>();
+
+async function answer(request: Extract<DiskRequest, { op: string }>, ports: readonly MainPortLike[]): Promise<unknown> {
+    const { id } = request;
+    const signal = new AbortController();
+    aborts.set(id, signal);
+    let last = 0;
+    // A few readings a second at most: each is a message to main and on to the page.
+    const onBytes = (bytes: number) => {
+        const now = Date.now();
+        if (now - last < 200) return;
+        last = now;
+        port.postMessage({ id, progress: bytes });
+    };
+    try {
+        return await serve(request, ports, onBytes, signal.signal);
+    } finally {
+        aborts.delete(id);
+    }
+}
+
+async function serve(request: Extract<DiskRequest, { op: string }>, ports: readonly MainPortLike[],
+                     onBytes: (bytes: number) => void, signal: AbortSignal): Promise<unknown> {
     const { op, args } = request;
     switch (op) {
         case 'roots': return ops.roots(args.places);
@@ -24,15 +68,33 @@ async function answer(request: Extract<DiskRequest, { op: string }>): Promise<un
         case 'page.next': return ops.next(args.cursor);
         case 'page.close': return ops.close(args.cursor);
         case 'stat': return ops.stat(args.path);
+        // The bytes of an `svfile:` response, read here rather than in main (spec § 12.1).
+        case 'read.open': return openRead(args, ports[0] ? chunkPortOf(ports[0]) : undefined);
+        case 'mkdir': return writes.mkdir(args.path);
+        case 'rename': return writes.rename(args.from, args.to);
+        case 'copy': return writes.copy(args.from, args.to, args.move, signal);
+        case 'saveUrl': return writes.saveUrl(args.url, args.to, onBytes, signal);
+        case 'copyFromPath': return writes.copyFromPath(args.from, args.to, onBytes, signal);
+        case 'writeBytes': return writes.writeBytes(args.to, args.bytes, args.mark, signal);
+        case 'remove': return writes.remove(args.paths);
+        case 'removeEmptied': return writes.removeEmptied(args.paths);
+        case 'binCheck': return writes.binCheck(args.paths);
         default: throw Object.assign(new Error(`Unknown operation ${String(op)}`), { code: 'EOP' });
     }
 }
 
-const port = (process as unknown as { parentPort: { on(event: 'message', fn: (e: { data: DiskRequest }) => void): void; postMessage(m: DiskReply): void } }).parentPort;
+interface ParentPort {
+    on(event: 'message', fn: (e: { data: DiskRequest; ports?: MainPortLike[] }) => void): void;
+    postMessage(m: DiskReply): void;
+}
 
-port.on('message', ({ data }) => {
+const port = (process as unknown as { parentPort: ParentPort }).parentPort;
+
+port.on('message', ({ data, ports }) => {
     if ('cancel' in data) {
+        ports?.forEach(p => p.close());
         if (running.has(data.cancel)) cancelled.add(data.cancel);
+        aborts.get(data.cancel)?.abort();
         return;
     }
     const { id } = data;
@@ -41,5 +103,5 @@ port.on('message', ({ data }) => {
         running.delete(id);
         if (!cancelled.delete(id)) port.postMessage(reply);
     };
-    answer(data).then(value => settle({ id, value }), error => settle({ id, error: failureOf(error) }));
+    answer(data, ports ?? []).then(value => settle({ id, value }), error => settle({ id, error: failureOf(error) }));
 });
