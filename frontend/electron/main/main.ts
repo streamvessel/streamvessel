@@ -20,8 +20,10 @@ import { startupSteps } from './startup-log';
 import { appUserModelId, displayName } from './app-identity';
 import { startedByAppImageUpdate, waitForInstanceLock } from './instance-lock';
 import { diskSwitchOn } from './disk/disk-switch';
+import { binOf } from './disk/recycle-bin';
 import { startDisk } from './disk/start-disk';
 import { SVFILE_PRIVILEGED } from './disk/svfile-protocol';
+import { DISK_JOURNAL_ARG } from '../shared/disk';
 
 // This PC: off in every release (disk/disk-switch.ts). Read once, before app.ready,
 // since the scheme it brings must join the one registration below.
@@ -131,7 +133,7 @@ function start(): void {
                     startDisk({
                         ipc,
                         protocol,
-                        fork: () => utilityProcess.fork(path.join(__dirname, 'disk', 'disk-process.js'), [`--sv-journal=${path.join(app.getPath('userData'), 'disk-writes')}`], {
+                        fork: () => utilityProcess.fork(path.join(__dirname, 'disk', 'disk-process.js'), [`${DISK_JOURNAL_ARG}${path.join(app.getPath('userData'), 'disk-writes')}`], {
                             serviceName: 'Stream Vessel disk',
                             // A dead network drive holds a libuv thread; more of them keep the rest moving.
                             env: { ...process.env, UV_THREADPOOL_SIZE: '16' },
@@ -153,7 +155,7 @@ function start(): void {
 
                 configureSession();
                 handleViewerScheme(protocol, rendererRoot());
-                facts = { version: app.getVersion(), storageEncrypted: usingSafeStorage, diskServed: diskOn };
+                facts = { version: app.getVersion(), storageEncrypted: usingSafeStorage, diskServed: diskOn, trashName: binOf(process.platform) };
                 createMainWindow(facts);
                 step('window created');
                 ready = true;

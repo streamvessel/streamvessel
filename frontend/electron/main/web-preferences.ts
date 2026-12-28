@@ -11,6 +11,8 @@ export interface RuntimeFacts {
     storageEncrypted: boolean;
     /** Whether main serves This PC (`disk/disk-switch.ts`): the preload offers the page its disk only then. */
     diskServed: boolean;
+    /** What This PC's Delete moves to here ('the Recycle Bin', 'the Trash'), as main's dialog says it. */
+    trashName: string;
 }
 
 export function mainWindowPreferences(preload: string, facts: RuntimeFacts) {
@@ -31,6 +33,7 @@ export function mainWindowPreferences(preload: string, facts: RuntimeFacts) {
             `${RUNTIME_ARGS.version}${facts.version}`,
             `${RUNTIME_ARGS.storageEncrypted}${facts.storageEncrypted}`,
             `${RUNTIME_ARGS.diskServed}${facts.diskServed}`,
+            `${RUNTIME_ARGS.trashName}${facts.trashName}`,
         ],
     } satisfies WebPreferences;
 }

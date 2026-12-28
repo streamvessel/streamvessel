@@ -36,6 +36,7 @@ export const RUNTIME_ARGS = {
     version: '--sv-version=',
     storageEncrypted: '--sv-storage-encrypted=',
     diskServed: '--sv-disk-served=',
+    trashName: '--sv-trash-name=',
 } as const;
 
 export type ChannelName = (typeof Channels)[keyof typeof Channels];

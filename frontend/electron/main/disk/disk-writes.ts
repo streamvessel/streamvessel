@@ -1,11 +1,13 @@
 import { randomBytes } from 'crypto';
 import { createReadStream, createWriteStream, promises as fs } from 'fs';
 import path from 'path';
-import { Readable, Transform } from 'stream';
+import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
 import type { ReadableStream as WebReadableStream } from 'stream/web';
 import { BinLimits, GONE, TrashCandidate, TrashVerdict, verdictOf } from './recycle-bin';
 import type { RunProgram } from './disk-ops';
+import { foldsCase } from './disk-paths';
+import { countBytes } from '../ipc/downloads';
 
 /** What the disk process fetches a link with: Electron's `net.fetch` there, Node's in the tests. */
 export type SaveFetch = (url: string, init: { signal?: AbortSignal }) => Promise<{
@@ -17,8 +19,6 @@ export type SaveFetch = (url: string, init: { signal?: AbortSignal }) => Promise
 /** Hears the running total of bytes written. */
 export type OnBytes = (written: number) => void;
 
-export { GONE } from './recycle-bin';
-
 const ALLOWED_SCHEMES = new Set(['http:', 'https:']);
 
 /** Windows' "downloaded from the internet" mark (spec § 1): what Explorer and SmartScreen read. */
@@ -26,12 +26,16 @@ const ZONE_MARK = '[ZoneTransfer]\r\nZoneId=3\r\n';
 
 /** The longest name a folder holds: 255 UTF-16 units on NTFS, 255 bytes on most other disks. */
 const NAME_MAX = 255;
-/** What a temporary name ends with: `.svpart-` and eight hex digits. */
-const TEMP_TAIL = /\.svpart-[0-9a-f]{8}$/;
 /** A temporary file nothing has written to for this long was left by a write that never ended. */
 const STALE_TEMP_MS = 60 * 60 * 1000;
 /** What the journal holds a temporary file's path in: one file per write, named by its random tail. */
 const JOURNAL_ENTRY = /^[0-9a-f]{8}\.txt$/;
+
+/** What one `binCheck` has learnt of the folders above its items: each drive and folder looked at once. */
+interface LinkWalk {
+    drives: Map<string, Promise<number | undefined>>;
+    folders: Map<string, Promise<boolean>>;
+}
 
 function coded(code: string, message: string): Error {
     return Object.assign(new Error(message), { code });
@@ -87,15 +91,15 @@ export class DiskWrites {
      * `fs.rename`, and across drives a copy and then the source removed.
      */
     async copy(from: string, to: string, move: boolean, signal?: AbortSignal): Promise<{ size: number }> {
-        const stats = await fs.stat(from);
         const own = await fs.stat(from, { bigint: true });
+        const size = Number(own.size);
         // Two roots, or two drive letters on one share, can name one entry twice: a copy onto
         // itself would empty it, and a move would then delete it.
         const there = await fs.stat(to, { bigint: true }).catch((): undefined => undefined);
         if (there && there.dev === own.dev && there.ino === own.ino && own.ino !== 0n) {
             throw coded('ESAME', 'It is already there: the two places are one.');
         }
-        if (stats.isDirectory()) {
+        if (own.isDirectory()) {
             // A folder's own entry in a walk: the folder is made, and a move removes the source
             // once it has emptied (releaseBatch on the page's side), never here.
             await this.mkdir(to);
@@ -106,7 +110,7 @@ export class DiskWrites {
             try {
                 signal?.throwIfAborted();
                 await fs.rename(from, to);
-                return { size: stats.size };
+                return { size };
             } catch (error) {
                 if ((error as NodeJS.ErrnoException).code !== 'EXDEV') throw error;
             }
@@ -116,7 +120,7 @@ export class DiskWrites {
             await fs.copyFile(from, temp);
         }, signal);
         if (move) await fs.rm(from, { force: true });
-        return { size: stats.size };
+        return { size };
     }
 
     /** Fetches an http(s) link and streams it to `to`, marked as from the internet. No byte passes the page. */
@@ -217,14 +221,16 @@ export class DiskWrites {
      */
     async binCheck(paths: readonly string[]): Promise<TrashVerdict[]> {
         const limits = new BinLimits(this.run, this.platform);
+        // Items of one batch share their folders: each folder is looked at once.
+        const walk: LinkWalk = { drives: new Map(), folders: new Map() };
         return Promise.all(paths.map(async (target): Promise<TrashVerdict> => {
-            const candidate = await this.candidate(target);
+            const candidate = await this.candidate(target, walk);
             if (!candidate) return { trash: false, reason: GONE };
             return verdictOf(candidate, await limits.limitFor(target), this.platform);
         }));
     }
 
-    private async candidate(target: string): Promise<TrashCandidate | undefined> {
+    private async candidate(target: string, walk: LinkWalk): Promise<TrashCandidate | undefined> {
         try {
             // A link whose target is gone is still an entry to delete: lstat, then what it names.
             const own = await fs.lstat(target);
@@ -235,7 +241,7 @@ export class DiskWrites {
                 // A dangling link goes to the bin as itself, at its own size.
                 size: stats.isFile() || stats.isSymbolicLink() ? stats.size : undefined,
                 // Only Windows reads a bin per volume; elsewhere the Trash takes it or refuses it.
-                throughLink: this.platform === 'win32' ? await this.throughLink(target) : undefined,
+                throughLink: this.platform === 'win32' ? await this.throughLink(target, walk) : undefined,
             };
         } catch {
             return undefined;
@@ -247,23 +253,31 @@ export class DiskWrites {
      * another volume than the drive's: its bin is then not the drive's. A volume mounted in a
      * folder (`\??\Volume{…}\`) is no link to `lstat`, so the volume itself is compared.
      */
-    private async throughLink(target: string): Promise<boolean> {
+    private async throughLink(target: string, walk: LinkWalk): Promise<boolean> {
         const { root } = path.parse(target);
-        const drive = await fs.stat(root).catch((): undefined => undefined);
-        if (!drive) return true;
-        let at = target;
-        while (at.length > root.length) {
-            const own = await fs.lstat(at).catch((): undefined => undefined);
-            if (!own || own.isSymbolicLink()) return true;
-            const reached = await fs.stat(at).catch((): undefined => undefined);
-            if (!reached || reached.dev !== drive.dev) return true;
-            at = path.dirname(at);
+        if (!walk.drives.has(root)) walk.drives.set(root, fs.stat(root).then(stats => stats.dev, (): undefined => undefined));
+        const drive = await walk.drives.get(root);
+        if (drive === undefined) return true;
+        return !(await this.plainTo(target, root, drive, walk));
+    }
+
+    /** Whether `at` and every folder above it, up to `root`, is no link and on the drive's own volume. */
+    private plainTo(at: string, root: string, drive: number, walk: LinkWalk): Promise<boolean> {
+        if (at.length <= root.length) return Promise.resolve(true);
+        if (!walk.folders.has(at)) {
+            walk.folders.set(at, (async () => {
+                const own = await fs.lstat(at).catch((): undefined => undefined);
+                if (!own || own.isSymbolicLink()) return false;
+                const reached = await fs.stat(at).catch((): undefined => undefined);
+                if (!reached || reached.dev !== drive) return false;
+                return this.plainTo(path.dirname(at), root, drive, walk);
+            })());
         }
-        return false;
+        return walk.folders.get(at);
     }
 
     private sameEntry(a: string, b: string): boolean {
-        return this.platform === 'win32' || this.platform === 'darwin' ? a.toLowerCase() === b.toLowerCase() : a === b;
+        return foldsCase(this.platform) ? a.toLowerCase() === b.toLowerCase() : a === b;
     }
 
     /** Runs `write` into a temporary name beside `target`, then renames it over the target; on any failure the temporary file goes. */
@@ -308,7 +322,6 @@ export class DiskWrites {
     private async note(hex: string, temp: string): Promise<string | undefined> {
         if (!this.journal) return undefined;
         try {
-            await fs.mkdir(this.journal, { recursive: true });
             // Security: `hex` is eight hex digits made here.
             const note = path.join(this.journal, `${hex}.txt`); // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
             await fs.writeFile(note, temp, { flag: 'wx' });
@@ -326,6 +339,8 @@ export class DiskWrites {
     private async sweep(): Promise<void> {
         if (!this.journal) return;
         const journal = this.journal;
+        // Made here, once, before the first note is written into it.
+        await fs.mkdir(journal, { recursive: true }).catch((): undefined => undefined);
         const notes = await fs.readdir(journal).catch((): string[] => []);
         const now = Date.now();
         await Promise.all(notes.filter(name => JOURNAL_ENTRY.test(name)).map(async name => {
@@ -333,7 +348,7 @@ export class DiskWrites {
             const note = path.join(journal, name); // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
             const temp = await fs.readFile(note, 'utf8').catch((): undefined => undefined);
             // The note's own name is the temporary file's tail: a note never names another file.
-            if (temp && TEMP_TAIL.test(temp) && temp.endsWith(`.svpart-${name.slice(0, 8)}`) && path.isAbsolute(temp)) {
+            if (temp && temp.endsWith(`.svpart-${name.slice(0, 8)}`) && path.isAbsolute(temp)) {
                 const stats = await fs.lstat(temp).catch((): undefined => undefined);
                 if (stats && !stats.isFile()) return;
                 if (stats && now - stats.mtimeMs <= STALE_TEMP_MS) return;
@@ -345,14 +360,8 @@ export class DiskWrites {
 
     private async pour(source: Readable, temp: string, onBytes?: OnBytes, signal?: AbortSignal): Promise<number> {
         let written = 0;
-        const count = new Transform({
-            transform(chunk: Buffer, _encoding, done) {
-                written += chunk.byteLength;
-                onBytes?.(written);
-                done(null, chunk);
-            },
-        });
-        await pipeline(source, count, createWriteStream(temp, { flags: 'wx' }), { signal });
+        await pipeline(source, countBytes(read => { written = read; onBytes?.(read); }),
+            createWriteStream(temp, { flags: 'wx' }), { signal });
         return written;
     }
 

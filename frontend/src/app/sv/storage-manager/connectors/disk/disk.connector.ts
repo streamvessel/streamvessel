@@ -33,6 +33,7 @@ import { SourceChangedError } from '../../service/multipart-errors';
 import { userFacing } from '../../../../service/user-facing-error';
 import { DiskEntry, DiskFailure, DiskItem, DiskPage, LocalDisk, TrashOutcome } from '../../../../service/runtime/local-disk';
 import { diskId, hiddenInViews } from './disk-ids';
+import { isFetchableLink } from '../../common/fetchable-link';
 
 /**
  * `download` is off because a file on this computer needs no download. Delete moves to the Recycle
@@ -57,11 +58,6 @@ const STAMP: PlacePermission = 'FULL';
 
 /** Most items one call to the Recycle Bin takes, as main accepts (`TRASH_BATCH`). */
 const TRASH_BATCH = 1000;
-
-/** An http(s) link, which the disk process may fetch; anything else is read by the page. */
-function isFetchable(url: string | undefined): url is string {
-    return !!url && /^https?:\/\//i.test(url);
-}
 
 
 /** What a read the disk refused says, by Node's code; anything else keeps main's own words. */
@@ -492,10 +488,11 @@ export class DiskConnector implements Connector {
             this.explain(), outsideZoneToSubscriber(this.zone));
     }
 
-    /**
-     * A link the disk process fetches and writes, marked as downloaded, so no byte of it passes the
-     * page: S3 to This PC (`FileCopyMoveService.relay`). A folder's entry makes the folder.
-     */
+    /** Main's word for where Delete goes here: the Recycle Bin on Windows, the Trash elsewhere. */
+    get trashName(): string | undefined {
+        return this.disk.trashName;
+    }
+
     /** Asked before a delete shows Undo: the bin's check, as the delete itself will run it. */
     trashTakes(scope: ConnectionScope, ids: readonly string[]): Observable<boolean[]> {
         const items = ids.map(id => ({ rootId: scope.rootId, path: diskId(id) }));
@@ -510,19 +507,16 @@ export class DiskConnector implements Connector {
             .pipe(this.explain());
     }
 
+    /**
+     * A link the disk process fetches and writes, marked as downloaded, so no byte of it passes the
+     * page: S3 to This PC (`FileCopyMoveService.relay`). A folder's entry makes the folder.
+     */
     saveFromUrl(scope: ConnectionScope, id: string, url: string, onProgress?: BytesMoved): Observable<number> {
         return defer(() => {
             const key = diskId(id);
             if (key.endsWith('/')) return from(this.disk.mkdir(scope.rootId, key)).pipe(map(() => 0));
-            if (!isFetchable(url)) throw new DiskFailure('EINVAL', 'Only an http or https link can be saved.');
-            return new Observable<number>(subscriber => {
-                const abort = new AbortController();
-                this.disk.saveUrl(url, scope.rootId, key, onProgress, abort.signal).then(({ size }) => {
-                    subscriber.next(size);
-                    subscriber.complete();
-                }, error => subscriber.error(error));
-                return () => abort.abort();
-            });
+            if (!isFetchableLink(url)) throw new DiskFailure('EINVAL', 'Only an http or https link can be saved.');
+            return this.abortable(signal => this.disk.saveUrl(url, scope.rootId, key, onProgress, signal)).pipe(map(({ size }) => size));
         }).pipe(this.explain(), outsideZoneToSubscriber(this.zone));
     }
 
@@ -532,33 +526,30 @@ export class DiskConnector implements Connector {
      * marked as downloaded. A key ending in `/` is a folder.
      */
     upload(scope: ConnectionScope, file: UploadingFile, onProgress?: UploadProgress): Observable<UploadOutcome> {
-        return new Observable<UploadOutcome>(subscriber => {
-            const abort = new AbortController();
-            const body = file.fileHandle.file;
-            const key = diskId(file.key);
-            const total = body.size;
-            const report = (loaded: number) => onProgress?.(loaded, total);
-            const picked = !key.endsWith('/') && this.disk.isOnDisk(body);
-            const writing: Promise<unknown> = key.endsWith('/')
-                ? this.disk.mkdir(scope.rootId, key)
-                : picked
-                    ? this.disk.copyFromFile(body, scope.rootId, key, report, abort.signal)
-                    : body.arrayBuffer().then(buffer => this.disk.writeBytes(scope.rootId, key, new Uint8Array(buffer), true, abort.signal));
+        const body = file.fileHandle.file;
+        const key = diskId(file.key);
+        const total = body.size;
+        const report = (loaded: number) => onProgress?.(loaded, total);
+        return this.abortable<unknown>(signal => {
             report(0);
-            writing.then(() => {
+            if (key.endsWith('/')) return this.disk.mkdir(scope.rootId, key);
+            return this.disk.isOnDisk(body)
+                ? this.disk.copyFromFile(body, scope.rootId, key, report, signal)
+                : body.arrayBuffer().then(buffer => this.disk.writeBytes(scope.rootId, key, new Uint8Array(buffer), true, signal));
+        }).pipe(
+            map((): UploadOutcome => {
                 report(total);
-                subscriber.next({ status: 'completed', loaded: total, total, uploadingFile: file });
-                subscriber.complete();
-            }, error => subscriber.error(explained(error)));
-            return () => abort.abort();
-        }).pipe(outsideZoneToSubscriber(this.zone));
+                return { status: 'completed', loaded: total, total, uploadingFile: file };
+            }),
+            this.explain(), outsideZoneToSubscriber(this.zone));
     }
 
     /** The editor's Save: the whole file, replaced at once; any downloaded-file mark it had stays. */
     writeFile(scope: ConnectionScope, id: string, body: Blob, _ext?: string): Observable<WrittenFile> {
+        const key = diskId(id);
         return defer(() => from(body.arrayBuffer())).pipe(
-            switchMap(buffer => from(this.disk.writeBytes(scope.rootId, diskId(id), new Uint8Array(buffer), false))),
-            map(({ size }) => this.writtenRow(scope, diskId(id), size) as WrittenFile),
+            switchMap(buffer => from(this.disk.writeBytes(scope.rootId, key, new Uint8Array(buffer), false))),
+            map(({ size }) => this.writtenRow(scope, key, size) as WrittenFile),
             this.explain(), this.perObject());
     }
 
@@ -629,7 +620,6 @@ export class DiskConnector implements Connector {
      * must not drop that move's folders, or the source folders it empties would stay.
      */
     releaseAll(): void {
-        // Nothing to release.
     }
 
     /** Main already answered folders alone where they were asked for. */

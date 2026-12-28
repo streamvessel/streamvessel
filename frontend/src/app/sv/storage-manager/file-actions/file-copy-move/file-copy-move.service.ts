@@ -4,7 +4,6 @@ import { DialogService, DynamicDialogRef } from "primeng/dynamicdialog";
 import { CopyMoveFileDescriptor, FileHandle } from "../../../common/directives/file-drop-area/dropped-files";
 import { FileTransferResult } from "./FileTransferResult";
 import { catchError, defer, EMPTY, filter, finalize, first, firstValueFrom, map, mergeMap, Observable, of, OperatorFunction, repeat, Subject, Subscription, switchMap, take, takeUntil, tap, throwError } from "rxjs";
-import { getFileNameFromPath } from "../../common/key-path";
 import { parentOf } from "../../common/explorer-item";
 import { HostGrantDeniedError } from "../../../../service/client-token";
 import { ConnectionScope, sameStorage, StorageRef, storageKey, storageRef } from "../../common/connection-scope";
@@ -35,6 +34,7 @@ import { MULTIPART_THRESHOLD_BYTES, RELAY_PART_CONCURRENCY, relayPartSize } from
 import { EtagUnreadableError } from '../../service/multipart-errors';
 import { countPartBytes } from '../../service/bytes-moved';
 import { baseName, mimeOf } from '../../common/file-types';
+import { isFetchableLink } from '../../common/fetchable-link';
 import { UndoService } from '../undo/undo.service';
 import { ExplorerItem } from '../../common/explorer-item';
 import { toRelativeKey } from '../../common/connection-scope';
@@ -784,12 +784,13 @@ export class FileCopyMoveService {
         const destination = descriptor.destinationStorageDescriptor;
         const report = (written: number) => this.transferProgress.objectProgress(descriptor, s3Object.key, written);
         // A folder's `<name>/` entry needs no link: the destination makes the folder.
-        const link$ = s3Object.key.endsWith('/') ? of('') : reader.streamingUrl!(source, s3Object.key);
+        const folder = s3Object.key.endsWith('/');
+        const link$ = folder ? of('') : reader.streamingUrl!(source, s3Object.key);
         return defer(() => {
             report(0);
             return link$;
         }).pipe(
-            switchMap(url => !s3Object.key.endsWith('/') && !/^https?:\/\//i.test(url ?? '')
+            switchMap(url => !folder && !isFetchableLink(url)
                 ? this.relayWhole(descriptor, s3Object, destinationKey, reader, writer)
                 : writer.saveFromUrl!(destination, destinationKey, url ?? '', report).pipe(
                     outsideZoneToSubscriber(this.zone),
@@ -810,7 +811,7 @@ export class FileCopyMoveService {
         // No move to handle: clampCrossConnectionMove already downgraded it to a copy,
         // since the two ends never share a connection id.
         // A folder's `<name>/` marker names its folder: the file name is only the Blob's label.
-        const name = getFileNameFromPath(destinationKey.replace(/\/+$/, ''));
+        const name = baseName(destinationKey);
         // Every byte crosses the browser twice, in and then out, so each crossing fills half
         // the row's bar. The readings come from outside the zone as well as inside it;
         // objectProgress keeps its own redraws to a few a second either way.

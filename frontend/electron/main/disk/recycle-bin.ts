@@ -130,12 +130,13 @@ export class BinLimits {
     }
 
     private async read(drive: string): Promise<BinLimit> {
-        const policy = await this.governed();
+        // Neither waits on the other.
+        const [policy, mounted] = await Promise.all([this.governed(), this.run('mountvol', [drive, '/L']).catch(() => '')]);
         // Turned off by policy: nothing goes to the bin. Sized by policy: its limit is not the
         // volume's, but the volume's own "delete at once" still holds.
         if (policy === 'off') return { nuke: true };
         // No GUID (a mapped or substituted drive among them): no bin this can read.
-        const guid = guidOf(await this.run('mountvol', [drive, '/L']).catch(() => ''));
+        const guid = guidOf(mounted);
         if (!guid) return { nuke: true };
         let values: string;
         try {

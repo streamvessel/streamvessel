@@ -665,6 +665,8 @@ describe('DeleteObjectService', () => {
             held = undefined;
             undo.offer.mockImplementation((offer: UndoOffer) => held = offer);
             s3Service.capabilities.mockReturnValue({ ...s3Service.capabilities(), trash: true });
+            // The connector's own word, as main gives it off Windows.
+            (s3Service as any).trashName = 'the Trash';
         });
 
         it('holds for Undo only what the bin takes, and sends the rest at once, never saying it moved', async () => {

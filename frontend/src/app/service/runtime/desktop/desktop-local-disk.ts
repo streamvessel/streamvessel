@@ -26,6 +26,7 @@ export function diskFailureOf(error: unknown): DiskFailure {
 @Injectable()
 export class DesktopLocalDisk extends LocalDisk {
     readonly available = !!window.electronAPI?.disk;
+    readonly trashName = window.electronAPI?.disk?.trashName;
 
     roots(): Promise<string[]> {
         return this.call('roots', {});
@@ -77,8 +78,7 @@ export class DesktopLocalDisk extends LocalDisk {
     }
 
     copyFromFile(file: File, rootId: string, path: string, onBytes?: OnDiskBytes, signal?: AbortSignal): Promise<{ size: number }> {
-        return this.call('copyFromPath', { rootId, path }, signal, onBytes,
-            (api, id) => api.copyFromFile(id, file, rootId, path));
+        return this.tracked((api, id) => api.copyFromFile(id, file, rootId, path), signal, onBytes);
     }
 
     writeBytes(rootId: string, path: string, bytes: Uint8Array, mark: boolean, signal?: AbortSignal): Promise<{ size: number }> {
@@ -117,21 +117,37 @@ export class DesktopLocalDisk extends LocalDisk {
         }
     }
 
-    private async call<T>(op: string, args: object, signal?: AbortSignal, onBytes?: OnDiskBytes,
-                          send?: (api: DiskApi, id: string) => Promise<unknown>): Promise<T> {
+    private call<T>(op: string, args: object, signal?: AbortSignal, onBytes?: OnDiskBytes): Promise<T> {
+        return this.tracked((api, id) => api.call(id, op, args), signal, onBytes);
+    }
+
+    /** One call by its id: cancelled with `signal`, its bytes reported to `onBytes`. */
+    private async tracked<T>(send: (api: DiskApi, id: string) => Promise<unknown>,
+                             signal?: AbortSignal, onBytes?: OnDiskBytes): Promise<T> {
         signal?.throwIfAborted();
         const api = window.electronAPI.disk;
         const id = crypto.randomUUID();
         const abort = () => api.cancel(id);
         signal?.addEventListener('abort', abort, { once: true });
-        const unsubscribe = onBytes ? api.onProgress((callId, bytes) => { if (callId === id) onBytes(bytes); }) : undefined;
+        if (onBytes) this.progressOf(api).set(id, onBytes);
         try {
-            return await (send ? send(api, id) : api.call(id, op, args)) as T;
+            return await send(api, id) as T;
         } catch (error) {
             throw diskFailureOf(error);
         } finally {
-            unsubscribe?.();
+            this.progress?.delete(id);
             signal?.removeEventListener('abort', abort);
         }
+    }
+
+    /** One listener for every call's bytes, by call id, rather than one listener per call. */
+    private progress?: Map<string, OnDiskBytes>;
+
+    private progressOf(api: DiskApi): Map<string, OnDiskBytes> {
+        if (!this.progress) {
+            const progress = this.progress = new Map<string, OnDiskBytes>();
+            api.onProgress((callId, bytes) => progress.get(callId)?.(bytes));
+        }
+        return this.progress;
     }
 }

@@ -57,6 +57,9 @@ export abstract class LocalDisk {
     /** Whether this target has a disk to reach at all. True on desktop even while main serves none: calls then fail. */
     abstract readonly available: boolean;
 
+    /** Where Delete moves things on this computer ('the Recycle Bin', 'the Trash'); undefined where there is no disk. */
+    abstract readonly trashName: string | undefined;
+
     /** The roots there are now: Home, the known folders that exist, every drive. */
     abstract roots(): Promise<string[]>;
 

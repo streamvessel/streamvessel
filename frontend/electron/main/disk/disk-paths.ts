@@ -71,12 +71,17 @@ export function resolveIn(base: string, relPath: string, platform: string): stri
  * Whether `outer` is `inner` or one of its ancestors, as the file system compares names: without
  * case on Windows and macOS. Both are absolute paths `resolveIn` made, so neither holds `..`.
  */
+/** Whether names on `platform`'s own disks ignore case: Windows' and macOS' do, Linux's do not. */
+export function foldsCase(platform: string): boolean {
+    return platform === 'win32' || platform === 'darwin';
+}
+
 export function pathHolds(outer: string, inner: string, platform: string): boolean {
     const p = platform === 'win32' ? path.win32 : path.posix;
     const fold = (value: string) => {
         const plain = p.normalize(value);
         const trimmed = plain.length > p.parse(plain).root.length ? plain.replace(/[\\/]+$/, '') : plain;
-        return platform === 'win32' || platform === 'darwin' ? trimmed.toLowerCase() : trimmed;
+        return foldsCase(platform) ? trimmed.toLowerCase() : trimmed;
     };
     const a = fold(outer);
     const b = fold(inner);

@@ -80,3 +80,6 @@ export type TokenLifetime = 'fetch' | 'viewer';
 
 /** At most this many entries a page, as the connector port asks. */
 export const DISK_PAGE_SIZE = 1000;
+
+/** The disk process's own command line: where its writes keep the journal of their temporary files. */
+export const DISK_JOURNAL_ARG = '--sv-journal=';

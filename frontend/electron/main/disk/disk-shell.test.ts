@@ -17,11 +17,9 @@ function shell(options: {
         asked, removed, platform: 'win32',
         trashItem: async file => { if (!(options.takes?.(file) ?? true)) throw new Error('refused'); },
         ask: async opts => { asked.push(`${opts.message} | ${opts.detail}`); return { response: options.answer ?? 1 }; },
-        showItemInFolder: () => undefined,
         openPath: async () => '',
-        binCheck: async paths => paths.length === 1 && options.gone
-            ? [options.gone(paths[0]) ? { trash: false, reason: GONE } : { trash: true }]
-            : options.verdicts,
+        binCheck: async () => options.verdicts,
+        exists: async file => !(options.gone?.(file) ?? false),
         remove: async paths => { removed.push(...paths); return paths.map(file => options.removes?.(file)); },
     };
 }

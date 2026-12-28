@@ -338,6 +338,15 @@ export interface Connector {
      */
     trashTakes?(scope: ConnectionScope, ids: readonly string[]): Observable<boolean[]>;
 
+    /** Where Delete moves things, worded where this runs ('the Trash' off Windows); absent: the type's. */
+    readonly trashName?: string;
+
+    /** Shows the item in the computer's own file manager. Absent: storage the computer cannot browse. */
+    showInFolder?(scope: ConnectionScope, id: string): Observable<void>;
+
+    /** Opens the item with the computer's default program; false where the person declined. Absent likewise. */
+    openWithDefault?(scope: ConnectionScope, id: string): Observable<boolean>;
+
     /**
      * Why the browser refused a read straight from storage, and the fix this user may apply.
      * Absent where reads are never refused that way.

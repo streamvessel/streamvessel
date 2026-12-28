@@ -6,7 +6,7 @@ import { fileEntry, folderEntry } from '../../common/explorer-entry';
 import { PlacePermission } from '../../common/access-level';
 import { FolderListing } from '../../connectors/connector';
 import { archiveSegmentLabel, isArchiveRootSegment } from '../../common/archive/archive-path';
-import { diskRootLabel } from '../../connectors/disk/disk-ids';
+import { rootLabelOf } from '../../connectors/connection-types';
 
 /** Prefix used for S3 calls is slash-free; this returns the listing prefix with a trailing slash. */
 function withSlash(prefix: string): string {
@@ -55,7 +55,7 @@ export function scopeRootLabel(sd: ConnectionScope): string {
 
 /** A root's id as it is shown: This PC's are words (`home` is Home), the rest are their own names. */
 export function rootIdLabel(sd: ConnectionScope): string {
-    return sd.connector === 'disk' ? diskRootLabel(sd.rootId) : sd.rootId;
+    return rootLabelOf(sd.connector, sd.rootId);
 }
 
 /**

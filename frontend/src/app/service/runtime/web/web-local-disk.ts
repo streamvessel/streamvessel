@@ -5,6 +5,7 @@ import { DiskFailure, LocalDisk } from '../local-disk';
 @Injectable()
 export class WebLocalDisk extends LocalDisk {
     readonly available = false;
+    readonly trashName = undefined;
 
     private refuse(): Promise<never> {
         return Promise.reject(new DiskFailure('ENOTSUP', 'Only the desktop app can open files on this computer.'));

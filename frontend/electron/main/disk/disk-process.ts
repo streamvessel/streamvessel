@@ -4,6 +4,7 @@ import type { DiskRequest, DiskReply } from './disk-host';
 import { openRead } from './disk-reads';
 import { chunkPortOf, MainPortLike } from './read-stream';
 import { DiskWrites, SaveFetch } from './disk-writes';
+import { DISK_JOURNAL_ARG } from '../../shared/disk';
 
 /**
  * The disk process's entry (`utilityProcess.fork`, spec § 12.1). It takes commands from main
@@ -30,7 +31,7 @@ function fetcher(): SaveFetch {
     return (url, init) => fetch(url, init);
 }
 /** Where writes note their temporary files (`DiskWrites`): main names it, in the app's user data. */
-const journal = process.argv.find(arg => arg.startsWith('--sv-journal='))?.slice('--sv-journal='.length) || undefined;
+const journal = process.argv.find(arg => arg.startsWith(DISK_JOURNAL_ARG))?.slice(DISK_JOURNAL_ARG.length) || undefined;
 const writes = new DiskWrites(process.platform, run, fetcher(), journal);
 
 /** Calls under way, and those of them main gave up on, whose answers are dropped. */

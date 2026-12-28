@@ -47,8 +47,10 @@ path under it (`disk-ids.ts`), so `rootPrefix` is never set. Rules that are load
   (`webUtils.getPathForFile`, `copyFromFile`): the page hands over the `File`, never a path, and
   `copyFromPath` is not on the page's generic channel. Main still refuses a path that is not a plain
   drive path (on Windows: no UNC, `\\?\` or `\\.\`) or that holds `..`. So its bytes never pass the page.
-- **Root ids are words on screen**: `home` is Home, `drive-c` is Drive C: (`diskRootLabel`), in the
-  picker, the tree and the breadcrumb, and a root shows a folder's icon, not a bucket's.
+- **Root ids are words on screen**: `home` is Home, `drive-c` is Drive C: (the connection type's
+  `rootLabel`, `diskRootLabel`), in the picker, the tree and the breadcrumb, and a root shows a
+  folder's icon, not a bucket's (`rootsAreFolders`). Show in folder and Open with default app are
+  optional `Connector` methods, so the item menu offers them wherever a connector has them.
 - **A move within This PC is the disk process's** (a rename on one drive). The folders it empties
   are removed on `releaseBatch`, deepest first, and only if empty (`removeEmptied`), so a file
   skipped or failed keeps its folder. `FileCopyMoveService` releases a batch before it publishes the
@@ -61,8 +63,8 @@ path under it (`disk-ids.ts`), so `rootPrefix` is never set. Rules that are load
   same place (refused, or a move would delete what it moved). A check that fails refuses: the guard
   fails closed. A file copied onto itself through two roots is refused in the disk process too
   (same device and inode).
-- **Delete is to the Recycle Bin on Windows, the Trash elsewhere** (`trash`; the type's `trashName`
-  follows the platform). Before Undo is offered the page asks main which items the bin will take
+- **Delete is to the Recycle Bin on Windows, the Trash elsewhere** (`trash`; main names it by
+  platform and the preload hands it to the page, `Connector.trashName`). Before Undo is offered the page asks main which items the bin will take
   (`Connector.trashTakes`, `disk:trashable`): only those are held for Undo and shown as moved; the
   rest are sent at once, so nothing is called moved that may not be. The deletes of one turn go to
   main as one `disk:trash`, which checks each against its volume's bin (`recycle-bin.ts`:

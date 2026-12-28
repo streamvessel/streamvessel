@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { promises as fs } from 'fs';
 import os from 'os';
 import path from 'path';
-import { DiskWrites, GONE, SaveFetch } from './disk-writes';
-import { UNKNOWN_LIMIT_BYTES } from './recycle-bin';
+import { DiskWrites, SaveFetch } from './disk-writes';
+import { GONE, UNKNOWN_LIMIT_BYTES } from './recycle-bin';
 
 const noPrograms = async (): Promise<string> => { throw new Error('no programs here'); };
 

@@ -48,6 +48,8 @@ export interface ElectronAPI {
     };
     /** This PC (`electron/main/ipc/disk.ts`): absent handlers reject while main serves no disk. */
     disk?: {
+        /** Where Delete moves things here, as main words it: 'the Recycle Bin', 'the Trash'. */
+        trashName: string;
         call(callId: string, op: string, args: unknown): Promise<unknown>;
         cancel(callId: string): void;
         token(rootId: string, relPath: string, lifetime: TokenLifetime): Promise<string>;

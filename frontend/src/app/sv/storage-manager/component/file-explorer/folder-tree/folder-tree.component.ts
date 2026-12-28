@@ -19,6 +19,7 @@ import { describeLoadError, loadProblemToast } from '../../../common/load-proble
 import { pagedFolder } from '../../../common/paged-folder';
 import { folderPage } from '../../../connectors/folder-page';
 import { revealDelta } from '../../../common/keyboard/current-row/reveal';
+import { rootsAreFolders } from '../../../connectors/connection-types';
 
 const NEVER_SUPERSEDED = (): boolean => false;
 
@@ -546,8 +547,7 @@ export class FolderTreeComponent implements OnChanges, AfterViewInit, OnDestroy 
      * breadcrumb already renders the bucket as its own segment there.
      */
     isBucketRoot(node: TreeNode<FolderData>): boolean {
-        // This PC's roots are folders, and look like them.
-        return !this.storageDescriptor?.rootPrefix && this.storageDescriptor?.connector !== 'disk'
+        return !this.storageDescriptor?.rootPrefix && !rootsAreFolders(this.storageDescriptor?.connector)
             && node.data!.id === toAbsoluteKey(this.storageDescriptor!, '');
     }
 

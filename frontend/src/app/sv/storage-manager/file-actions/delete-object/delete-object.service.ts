@@ -230,7 +230,7 @@ export class DeleteObjectService {
         const doing = trashName ? 'moving' : 'deleting';
         const objects = plural(sending.deleted, 'object');
         if (failed.length && failed.every(({ failure }) => failure instanceof DeleteDeclinedError)) {
-            return { ok: true, title: `Kept ${failed.length === event.items.length ? what : plural(failed.length, 'item')}`,
+            return { ok: true, title: this.kept(event, failed.length),
                 detail: (failed[0].failure as Error).message };
         }
         if (failed.length && failed.every(({ failure }) => failure instanceof PartialDeleteError && failure.stopped)) {
@@ -325,8 +325,7 @@ export class DeleteObjectService {
         const declined = all.filter(({ failure }) => failure instanceof DeleteDeclinedError);
         if (declined.length) {
             // Kept as the person chose: said, not reported as a failure.
-            const kept = declined.length === 1 && event.items.length === 1 ? event.items[0].name : `${declined.length} items`;
-            this.messageService.add({ severity: 'info', summary: `Kept ${kept}. ${(declined[0].failure as Error).message}` });
+            this.messageService.add({ severity: 'info', summary: `${this.kept(event, declined.length)}. ${(declined[0].failure as Error).message}` });
         }
         const failures = all.filter(({ failure }) => !(failure instanceof DeleteDeclinedError));
         if (!failures.length) {
@@ -387,10 +386,16 @@ export class DeleteObjectService {
     /** "the Zoom trash" where the connector's delete moves to a trash (`capabilities().trash`),
      *  else null: a delete for good. */
     private trashName(scope: ConnectionScope): string | null {
-        if (!this.storage.for(scope).capabilities().trash) {
+        const connector = this.storage.for(scope);
+        if (!connector.capabilities().trash) {
             return null;
         }
-        return trashNameOf(scope.connector);
+        return connector.trashName ?? trashNameOf(scope.connector);
+    }
+
+    /** "Kept notes.txt", or "Kept 2 items" where only some of a selection was kept. */
+    private kept(event: DeleteObjectEvent, count: number): string {
+        return `Kept ${count === event.items.length ? this.what(event) : plural(count, 'item')}`;
     }
 
     private what(event: DeleteObjectEvent): string {

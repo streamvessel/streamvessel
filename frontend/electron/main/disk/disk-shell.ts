@@ -17,9 +17,10 @@ export type AskNatively = (options: {
 export interface DiskShellDeps {
     trashItem(file: string): Promise<void>;
     ask: AskNatively;
-    showItemInFolder(file: string): void;
     openPath(file: string): Promise<string>;
     binCheck(paths: string[]): Promise<TrashVerdict[]>;
+    /** Whether anything is at `file` still: one `lstat`, not the bin's check again. */
+    exists(file: string): Promise<boolean>;
     remove(paths: string[]): Promise<(string | undefined)[]>;
     /** `process.platform`: what the bin is called, and what it does. */
     platform: string;
@@ -66,8 +67,7 @@ export async function trashOrAsk(files: readonly string[], deps: DiskShellDeps):
         } catch {
             // A volume with no bin, a folder holding a file over the bin's maximum, a file another
             // program holds, or one gone since the check: trashItem deleted nothing (spike 2).
-            const [again] = await deps.binCheck([files[i]]).catch((): TrashVerdict[] => []);
-            const gone = again?.trash === false && again.reason === GONE;
+            const gone = !(await deps.exists(files[i]).catch(() => true));
             outcomes[i] = { outcome: 'kept', reason: gone ? GONE : notTaken(deps.platform) };
             if (!gone) offered.push(i);
         }
@@ -104,6 +104,7 @@ export async function trashOrAsk(files: readonly string[], deps: DiskShellDeps):
  * which a default app shows rather than runs. Office's formats that can hold macros (the legacy
  * `doc`, `xls` and `ppt` among them), HTML, SVG and XML (a browser runs their script), scripts,
  * shortcuts, installers and anything unlisted ask first, in a native dialog.
+ * (`DEFAULT_APP_EXTENSIONS` in `ipc/default-app.ts` is a stricter list for a download: it refuses rather than asks.)
  */
 const PLAIN = new Set([
     'txt', 'md', 'log', 'csv', 'tsv', 'json', 'yaml', 'yml', 'rtf', 'pdf',

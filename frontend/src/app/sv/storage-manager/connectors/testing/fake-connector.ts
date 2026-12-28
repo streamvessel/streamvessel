@@ -9,7 +9,7 @@ import { ExplorerItem, parentOf, rowFor } from '../../common/explorer-item';
 export const CONNECTOR_METHODS = [
     'listRoots', 'createRoot', 'capabilities', 'itemCapabilities', 'openAsFolder', 'viewAs', 'list', 'listItems', 'listItemsPage', 'item', 'ancestors', 'locationAddresses', 'listPaged', 'createFolder',
     'delete', 'deletePrefix', 'rename', 'restore', 'copy', 'sameBucket', 'upload', 'uploadConcurrency', 'uploadsQueued', 'copiesQueued', 'releaseBatch', 'releaseAll',
-    'downloadStream', 'mediaUrl', 'streamingUrl', 'tabUrl', 'saveUrl', 'readHead', 'readRange', 'uploadParts', 'saveFromUrl', 'holds', 'trashTakes', 'readFile', 'relativeRoot', 'writeFile',
+    'downloadStream', 'mediaUrl', 'streamingUrl', 'tabUrl', 'saveUrl', 'readHead', 'readRange', 'uploadParts', 'saveFromUrl', 'holds', 'trashTakes', 'showInFolder', 'openWithDefault', 'readFile', 'relativeRoot', 'writeFile',
     'diagnoseBrowserRead', 'allowBrowserRead', 'applyCorsRule',
     'getProperties', 'setProperties', 'share', 'shareBatch',
     'listUnfinishedUploads', 'measureUnfinishedUpload', 'abortMultipartUpload',
@@ -19,7 +19,7 @@ export const CONNECTOR_METHODS = [
 ] as const;
 
 /** Connector members that are data, not methods: a spy leaves them unset, which is their default. */
-type CONNECTOR_PROPERTIES = 'readOnlyPlace';
+type CONNECTOR_PROPERTIES = 'readOnlyPlace' | 'trashName';
 
 /**
  * Adding a method to Connector without listing it above is otherwise invisible:
@@ -89,6 +89,8 @@ export function fakeConnector(overrides: Partial<MockedObject<Connector>> = {}):
     delete fake.saveFromUrl;
     delete fake.holds;
     delete fake.trashTakes;
+    delete fake.showInFolder;
+    delete fake.openWithDefault;
     Object.assign(fake, overrides);
     return fake;
 }

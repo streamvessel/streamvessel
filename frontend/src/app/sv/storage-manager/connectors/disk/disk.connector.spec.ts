@@ -15,6 +15,7 @@ import { DeleteDeclinedError } from '../../service/dto/delete-summary';
 /** A disk of folders, each a list of entries, paged `pageSize` at a time. */
 class FakeDisk extends LocalDisk {
     readonly available = true;
+    readonly trashName = 'the Trash';
     readonly opened: string[] = [];
     readonly closed: string[] = [];
     readonly tokens: [string, string, TokenLifetime][] = [];

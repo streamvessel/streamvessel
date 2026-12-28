@@ -6,7 +6,7 @@ import { DiskError, DiskHost } from '../disk/disk-host';
 import { isCanonicalRelPath, pathHolds, Place, resolveIn, rootPath } from '../disk/disk-paths';
 import { ReadTokens } from '../disk/read-tokens';
 import { windowsNameProblem, windowsPathProblem } from '../disk/windows-names';
-import { AskNatively, openWithDefault, trashOrAsk } from '../disk/disk-shell';
+import { AskNatively, DiskShellDeps, openWithDefault, trashOrAsk } from '../disk/disk-shell';
 
 /** The part of a `WebContents` these handlers use: who asked, and when that page goes away. */
 export interface DiskCaller {
@@ -38,6 +38,9 @@ function refuse(message: string): never {
     throw new DiskError('EINVAL', message);
 }
 
+/** Why the shell is not given a name it would read as another (a trailing dot or space). */
+const SHELL_NAME = 'Windows cannot open this name. Rename it first.';
+
 /**
  * This PC's channels (spec § 5), registered only while the main-process switch is on
  * (`disk-switch.ts`), and only through the guarded registrar, so the app's own window alone is
@@ -49,8 +52,6 @@ function refuse(message: string): never {
  * - `disk:token(rootId, relPath, lifetime)`: an `svfile:` URL for one file, after the disk process
  *   saw a file there. Tokens die with the page that minted them.
  */
-/** Why the shell is not given a name it would read as another (a trailing dot or space). */
-const SHELL_NAME = 'Windows cannot open this name. Rename it first.';
 
 export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
     const calls = new Map<string, number>();
@@ -223,13 +224,13 @@ export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
         return deps.tokens.mint(sender.id, { rootId: rootId as string, relPath: relPath as string }, lifetime as TokenLifetime);
     });
 
-    const shellDeps = {
-        trashItem: (file: string) => deps.shell.trashItem(file),
-        showItemInFolder: (file: string) => deps.shell.showItemInFolder(file),
-        openPath: (file: string) => deps.shell.openPath(file),
+    const shellDeps: DiskShellDeps = {
+        trashItem: file => deps.shell.trashItem(file),
+        openPath: file => deps.shell.openPath(file),
         ask: deps.ask,
-        binCheck: (paths: string[]) => deps.host.call('binCheck', { paths }),
-        remove: (paths: string[]) => deps.host.call('remove', { paths }),
+        binCheck: paths => deps.host.call('binCheck', { paths }),
+        exists: async file => (await deps.host.call('stat', { path: file })) !== null,
+        remove: paths => deps.host.call('remove', { paths }),
         platform: deps.platform,
     };
 

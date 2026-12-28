@@ -64,6 +64,7 @@ function pathOf(file: File): string {
 
 // Only where main serves the disk: elsewhere (macOS, Linux) the page lists no This PC.
 const diskServed = runtimeArg('--sv-disk-served=') === 'true';
+const trashName = runtimeArg('--sv-trash-name=') || 'the Recycle Bin';
 
 contextBridge.exposeInMainWorld('electronAPI', {
     storage: {
@@ -130,6 +131,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     // This PC (electron/main/ipc/disk.ts). Main answers these only while its disk switch is on;
     // otherwise every call rejects for want of a handler, which the page reads as no disk here.
     disk: !diskServed ? undefined : {
+        trashName,
         // `copyFromPath` names a file by an absolute path, which only `copyFromFile` gives.
         call: (callId: string, op: string, args: unknown): Promise<unknown> => op === 'copyFromPath'
             ? Promise.reject(new Error('Upload a picked file through copyFromFile.'))
