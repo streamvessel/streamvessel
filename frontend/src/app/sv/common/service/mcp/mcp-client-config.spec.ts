@@ -1,61 +1,58 @@
 import { claudeCodeCommand, codexCommand, cursorDeepLink, authorizationHeader, geminiCliCommand, mcpJsonConfig, mcpServerUrl, openCodeConfig, qwenCodeCommand, qwenCodeSignInCommand, tokenEnvExport, vsCodeDeepLink, windsurfConfig } from './mcp-client-config';
 
 import { environment } from '../../../../../environments/environment';
+import { useChosenServer } from '../../../../service/backend-url';
 
 describe('mcp-client-config', () => {
 
     const TOKEN = 'svmcp_8Kj2mQxR7vL0pAe4nT';
 
-    it('is the configured backend address, not the page the config came from', () => {
-        const originalTarget = environment.target;
-        const originalUrl = environment.backEndUrl;
-        const originalPort = environment.backEndPort;
-        const originalMcpUrl = environment.mcpUrl;
-        environment.backEndUrl = 'https://app.streamvessel.com';
-        environment.backEndPort = '';
-        environment.mcpUrl = '';
-        try {
-            const web = (environment.target = 'web', mcpServerUrl());
-            const extension = (environment.target = 'extension', mcpServerUrl());
-            const desktop = (environment.target = 'desktop', mcpServerUrl());
+    describe('the server address', () => {
+        const HOSTED = 'https://app.streamvessel.com';
+        const HOSTED_MCP = 'https://mcp.streamvessel.com';
+        const PAGE = window.location.origin;
+        let original: typeof environment;
 
-            expect(web).toBe('https://app.streamvessel.com/be/mcp');
-            expect([extension, desktop]).toEqual([web, web]);
-        }
-        finally {
-            environment.target = originalTarget;
-            environment.backEndUrl = originalUrl;
-            environment.backEndPort = originalPort;
-            environment.mcpUrl = originalMcpUrl;
-        }
-    });
+        beforeEach(() => {
+            original = { ...environment };
+            Object.assign(environment, { backEndUrl: HOSTED, backEndPort: '', mcpUrl: HOSTED_MCP });
+            useChosenServer('');
+        });
 
-    it('hands out the dedicated MCP host where one is configured', () => {
-        const originalMcpUrl = environment.mcpUrl;
-        environment.mcpUrl = 'https://mcp.streamvessel.com';
-        try {
-            expect(mcpServerUrl()).toBe('https://mcp.streamvessel.com');
-        }
-        finally {
-            environment.mcpUrl = originalMcpUrl;
-        }
-    });
+        afterEach(() => {
+            Object.assign(environment, original);
+            useChosenServer('');
+        });
 
-    it('carries a configured port into the URL it hands out', () => {
-        const originalUrl = environment.backEndUrl;
-        const originalPort = environment.backEndPort;
-        const originalMcpUrl = environment.mcpUrl;
-        environment.backEndUrl = 'http://localhost';
-        environment.backEndPort = '8080';
-        environment.mcpUrl = '';
-        try {
+        it('is the dedicated MCP host on the server it belongs to', () => {
+            environment.target = 'extension';
+            expect(mcpServerUrl()).toBe(HOSTED_MCP);
+
+            environment.target = 'desktop';
+            expect(mcpServerUrl()).toBe(HOSTED_MCP);
+
+            Object.assign(environment, { target: 'web', backEndUrl: PAGE });
+            expect(mcpServerUrl()).toBe(HOSTED_MCP);
+        });
+
+        it('is the page\'s own server in a web app hosted elsewhere, never the hosted service', () => {
+            environment.target = 'web';
+
+            expect(mcpServerUrl()).toBe(PAGE + '/be/mcp');
+        });
+
+        it('is the server the user chose in a packaged app', () => {
+            environment.target = 'extension';
+            useChosenServer('https://sv.example.com');
+
+            expect(mcpServerUrl()).toBe('https://sv.example.com/be/mcp');
+        });
+
+        it('is the server\'s own path where the build names no MCP host', () => {
+            Object.assign(environment, { target: 'extension', backEndUrl: 'http://localhost', backEndPort: '8080', mcpUrl: '' });
+
             expect(mcpServerUrl()).toBe('http://localhost:8080/be/mcp');
-        }
-        finally {
-            environment.backEndUrl = originalUrl;
-            environment.backEndPort = originalPort;
-            environment.mcpUrl = originalMcpUrl;
-        }
+        });
     });
 
     it('builds the claude mcp add command with the token inlined', () => {

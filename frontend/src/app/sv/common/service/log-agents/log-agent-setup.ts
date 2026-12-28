@@ -1,4 +1,4 @@
-import { backendOrigin, onDefaultServer } from '../../../../service/backend-url';
+import { defaultBackendOrigin, publicServerOrigin } from '../../../../service/backend-url';
 import { LogAgent, LogAgentSecret } from '../dto/LogAgent';
 
 /** The agent's public image, built from streamvessel/collector. */
@@ -13,7 +13,7 @@ const SECRET_FILE = 'sv_client_secret';
 /** What the agent is pointed at: the origin alone, no trailing slash. The agent adds
  *  `/be/ingest/oauth/token` and `/be/ingest/uploads` itself (streamvessel/collector's README). */
 export function ingestServerUrl(): string {
-    return backendOrigin();
+    return publicServerOrigin();
 }
 
 /** Where the image's own config keeps read offsets and the persistent queue. */
@@ -133,7 +133,7 @@ export function workerSecretsSnippet(): string {
 
 /** The Worker's own `SV_SERVER` is app.streamvessel.com; another server is set in its wrangler.toml. */
 export function workerServerOverride(): string | null {
-    return onDefaultServer() ? null : ingestServerUrl();
+    return ingestServerUrl() === defaultBackendOrigin() ? null : ingestServerUrl();
 }
 
 /**

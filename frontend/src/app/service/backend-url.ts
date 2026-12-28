@@ -23,6 +23,14 @@ export function onDefaultServer(): boolean {
 }
 
 /**
+ * The server's address as another program or person must use it. The web app is served by its own
+ * server, so there it is the page's origin: the build's address is only ever the hosted service's.
+ */
+export function publicServerOrigin(): string {
+    return packagedApp() ? backendOrigin() : window.location.origin;
+}
+
+/**
  * Web must stay relative: Angular's XSRF interceptor attaches `X-XSRF-TOKEN` only to
  * relative same-origin requests and skips absolute `http(s)://` URLs.
  */

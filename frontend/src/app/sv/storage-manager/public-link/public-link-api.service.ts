@@ -1,8 +1,7 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { Observable, map } from 'rxjs';
-import { backendBase, backendOrigin } from '../../../service/backend-url';
-import { packagedApp } from '../../../service/target';
+import { backendBase, publicServerOrigin } from '../../../service/backend-url';
 import { tabStorage } from '../../../service/tab-storage';
 
 /** A link as its owner sees it (the server's `PublicLinkDto`). `key` is absolute; a folder's ends in '/'. */
@@ -82,8 +81,7 @@ const GRANT_STORAGE_PREFIX = 'sv_public_link_grant:';
  * anyone else can open, so it hands out its server's.
  */
 export function publicLinkUrl(token: string): string {
-    const origin = packagedApp() ? backendOrigin() : window.location.origin;
-    return `${origin}/p/${encodeURIComponent(token)}`;
+    return `${publicServerOrigin()}/p/${encodeURIComponent(token)}`;
 }
 
 /** The refusal code in a visitor endpoint's error, or undefined for anything else. */

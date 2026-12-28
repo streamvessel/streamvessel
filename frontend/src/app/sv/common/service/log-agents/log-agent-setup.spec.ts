@@ -1,3 +1,4 @@
+import { environment } from '../../../../../environments/environment';
 import { LogAgentSecret } from '../dto/LogAgent';
 import { agentEnvVars, agentFolder, appSpecSnippet, composeSnippet, envSnippet, ingestServerUrl, isLiveSecret, LOG_AGENT_IMAGE, SECRET_FROM_ENV_CONFIG, secretFileCommand, workerSecretsSnippet, workerServerOverride } from './log-agent-setup';
 
@@ -92,7 +93,17 @@ describe('log agent setup', () => {
     });
 
     it('tells the Worker about a server only when it is not the default one', () => {
-        expect(workerServerOverride()).toBeNull();
+        const original = environment.backEndUrl;
+        try {
+            environment.backEndUrl = window.location.origin;
+            expect(workerServerOverride()).toBeNull();
+
+            environment.backEndUrl = 'https://app.streamvessel.com';
+            expect(workerServerOverride()).toBe(window.location.origin);
+        }
+        finally {
+            environment.backEndUrl = original;
+        }
     });
 
     // collector's README: where no file can be mounted, the config reads the variable instead.

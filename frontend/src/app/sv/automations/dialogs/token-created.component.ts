@@ -2,7 +2,7 @@ import { Component, ChangeDetectionStrategy } from '@angular/core';
 import { ButtonModule } from 'primeng/button';
 import { DynamicDialogConfig, DynamicDialogRef } from 'primeng/dynamicdialog';
 import { ClipboardService } from '../../../service/clipboard.service';
-import { backendOrigin } from '../../../service/backend-url';
+import { publicServerOrigin } from '../../../service/backend-url';
 import { CreatedMcpToken } from '../../common/service/dto/CreatedMcpToken';
 
 /** Shows the new app token once. It can't be shown again, so the dialog closes only after Copy. */
@@ -39,7 +39,7 @@ import { CreatedMcpToken } from '../../common/service/dto/CreatedMcpToken';
 })
 export class TokenCreatedComponent {
     readonly token: CreatedMcpToken;
-    readonly server = backendOrigin();
+    readonly server = publicServerOrigin();
     copied = false;
 
     constructor(public ref: DynamicDialogRef, config: DynamicDialogConfig<CreatedMcpToken>,

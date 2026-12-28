@@ -68,8 +68,8 @@ describe('LogAgentSecretBannerComponent', () => {
         expect(el('log-agent-worker-deploy')?.getAttribute('rel')).toContain('noopener');
         expect(el('log-agent-snippet-app-spec')?.textContent).not.toContain('svas_secret');
         expect(el('log-agent-snippet-worker')?.textContent).not.toContain('svas_secret');
-        // On the build's own server the Worker's default is right.
-        expect(el('log-agent-worker-server')).toBeNull();
+        // The page is not on the server the Worker defaults to, so the Worker needs this one's address.
+        expect(el('log-agent-worker-server')?.textContent).toContain(window.location.origin);
     });
 
     it('copies the secret through the clipboard service', () => {
