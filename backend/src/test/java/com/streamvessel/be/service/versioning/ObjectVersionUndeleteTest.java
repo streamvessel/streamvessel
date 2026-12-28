@@ -14,28 +14,41 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.streamvessel.be.activity.ConnectionActivityAction;
+import com.streamvessel.be.activity.ConnectionActivityRecorder;
+import com.streamvessel.be.activity.ConnectionActor;
 import com.streamvessel.be.controller.dto.UndeleteRequest;
 import com.streamvessel.be.controller.dto.UndeleteResultDto;
 import com.streamvessel.be.service.S3Service;
 import com.streamvessel.be.service.storage.DeleteMarkerNotLatestException;
 import com.streamvessel.be.service.storage.FileOperation;
+import com.streamvessel.be.service.storage.ObjectMeta;
 import com.streamvessel.be.service.storage.ObjectVersion;
 import com.streamvessel.be.service.storage.ObjectVersionPage;
 import com.streamvessel.be.service.storage.ScopeDeniedException;
+import com.streamvessel.be.service.storage.StorageException;
 import com.streamvessel.be.service.storage.StorageGateway;
 import java.time.Instant;
+import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 /** Undelete and purge in the service, over a stubbed gateway; the storage side is in the IT. */
 class ObjectVersionUndeleteTest {
+    private static final ConnectionActor ACTOR =
+            ConnectionActor.owner(UUID.fromString("00000000-0000-0000-0000-000000000001"), 1L);
+    private final ConnectionActivityRecorder activity = mock(ConnectionActivityRecorder.class);
 
     private static final String BUCKET = "bucket";
     private static final Instant AT = Instant.parse("2026-12-21T12:00:00Z");
 
     private final StorageGateway gw = mock(StorageGateway.class);
-    private final ObjectVersionService service = new ObjectVersionService(mock(S3Service.class));
+    private final ObjectVersionService service = new ObjectVersionService(mock(S3Service.class), activity);
 
     private static ObjectVersion marker(String key, String id, boolean latest) {
         return new ObjectVersion(key, id, latest, true, null, AT, null, null);
@@ -51,7 +64,7 @@ class ObjectVersionUndeleteTest {
     }
 
     private UndeleteResultDto undeleteKeys(String... keys) {
-        return service.undelete(gw, BUCKET, new UndeleteRequest(List.of(keys), null, null));
+        return service.undelete(gw, ACTOR, BUCKET, new UndeleteRequest(List.of(keys), null, null));
     }
 
     @Test
@@ -151,7 +164,7 @@ class ObjectVersionUndeleteTest {
                         "v5"));
         history("docs/a.txt", marker("docs/a.txt", "m1", true), version("docs/a.txt", "v1", false));
 
-        UndeleteResultDto result = service.undelete(gw, BUCKET, new UndeleteRequest(null, "docs/", null));
+        UndeleteResultDto result = service.undelete(gw, ACTOR, BUCKET, new UndeleteRequest(null, "docs/", null));
 
         assertThat(result.restored()).containsExactly("docs/a.txt");
         assertThat(result.nextKeyMarker()).isEqualTo("docs/b.txt");
@@ -163,7 +176,8 @@ class ObjectVersionUndeleteTest {
         when(gw.listVersionsPage(eq(BUCKET), eq("docs/"), isNull(), anyInt(), eq("docs/a.txt"), isNull()))
                 .thenReturn(new ObjectVersionPage(List.of(marker("docs/c.txt", "m9", false)), List.of(), null, null));
 
-        UndeleteResultDto result = service.undelete(gw, BUCKET, new UndeleteRequest(null, "docs/", "docs/a.txt"));
+        UndeleteResultDto result =
+                service.undelete(gw, ACTOR, BUCKET, new UndeleteRequest(null, "docs/", "docs/a.txt"));
 
         assertThat(result.restored()).isEmpty();
         assertThat(result.nextKeyMarker()).isNull();
@@ -171,16 +185,72 @@ class ObjectVersionUndeleteTest {
 
     @Test
     void keysAndPrefixTogetherOrNeitherIsABadRequest() {
-        assertThatThrownBy(() -> service.undelete(gw, BUCKET, new UndeleteRequest(List.of("a"), "p/", null)))
+        assertThatThrownBy(() -> service.undelete(gw, ACTOR, BUCKET, new UndeleteRequest(List.of("a"), "p/", null)))
                 .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> service.undelete(gw, BUCKET, new UndeleteRequest(List.of(), null, null)))
+        assertThatThrownBy(() -> service.undelete(gw, ACTOR, BUCKET, new UndeleteRequest(List.of(), null, null)))
                 .isInstanceOf(ResponseStatusException.class);
     }
 
     @Test
     void aPurgeHandsTheGatewayEverythingSoOnlyTheDecoratorNarrowsIt() {
-        service.purge(gw, BUCKET, "a.txt", "v1");
+        service.purge(gw, ACTOR, BUCKET, "a.txt", "v1");
 
         verify(gw).deleteObjectVersion(BUCKET, "a.txt", "v1", FileOperation.all());
+    }
+
+    @Test
+    void aPurgeIsRefusedWhenItsActivityRowCannotBeWritten() {
+        when(activity.startPurge(ACTOR, BUCKET, "a.txt", "v1", null))
+                .thenThrow(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE));
+
+        assertThatThrownBy(() -> service.purge(gw, ACTOR, BUCKET, "a.txt", "v1"))
+                .isInstanceOf(ResponseStatusException.class);
+
+        verify(gw, never()).deleteObjectVersion(any(), any(), any(), any());
+    }
+
+    @Test
+    void aPurgesRowNamesTheVersionByWhenItWasWritten() {
+        Date written = Date.from(Instant.parse("2026-12-20T08:00:00Z"));
+        Map<String, Object> raw = new LinkedHashMap<>();
+        raw.put("Last-Modified", written);
+        when(gw.getObjectVersionMetadata(BUCKET, "a.txt", "v1")).thenReturn(new ObjectMeta(raw, Map.of(), null));
+        // A delete marker has nothing to read: its row keeps the id alone.
+        when(gw.getObjectVersionMetadata(BUCKET, "b.txt", "m1"))
+                .thenThrow(StorageException.service("MethodNotAllowed", 405, "delete marker", null));
+
+        service.purge(gw, ACTOR, BUCKET, "a.txt", "v1");
+        service.purge(gw, ACTOR, BUCKET, "b.txt", "m1");
+
+        verify(activity).startPurge(ACTOR, BUCKET, "a.txt", "v1", written.toInstant());
+        verify(activity).startPurge(ACTOR, BUCKET, "b.txt", "m1", null);
+        verify(gw).deleteObjectVersion(BUCKET, "b.txt", "m1", FileOperation.all());
+    }
+
+    @Test
+    void aPurgeMarksItsRowWithHowItEnded() {
+        when(activity.startPurge(ACTOR, BUCKET, "a.txt", "v1", null)).thenReturn(7L);
+        when(activity.startPurge(ACTOR, BUCKET, "b.txt", "v2", null)).thenReturn(8L);
+        doThrow(new IllegalStateException("refused"))
+                .when(gw)
+                .deleteObjectVersion(BUCKET, "b.txt", "v2", FileOperation.all());
+
+        service.purge(gw, ACTOR, BUCKET, "a.txt", "v1");
+        assertThatThrownBy(() -> service.purge(gw, ACTOR, BUCKET, "b.txt", "v2"))
+                .isInstanceOf(IllegalStateException.class);
+
+        verify(activity).finishPurge(7L, true);
+        verify(activity).finishPurge(8L, false);
+    }
+
+    @Test
+    void eachFileUndeletedIsRecorded() {
+        history("a.txt", marker("a.txt", "m1", true), version("a.txt", "v1", false));
+        history("b.txt", version("b.txt", "v2", true));
+
+        undeleteKeys("a.txt", "b.txt");
+
+        verify(activity).recordDone(ACTOR, ConnectionActivityAction.UNDELETE, BUCKET, "a.txt", null, null);
+        verify(activity, never()).recordDone(ACTOR, ConnectionActivityAction.UNDELETE, BUCKET, "b.txt", null, null);
     }
 }

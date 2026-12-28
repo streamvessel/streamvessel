@@ -16,7 +16,6 @@ import com.streamvessel.be.mcp.token.McpScope;
 import com.streamvessel.be.mcp.token.TokenScopes;
 import com.streamvessel.be.repository.entity.Connector;
 import com.streamvessel.be.repository.entity.S3ConnectionEntity;
-import com.streamvessel.be.repository.entity.SharePermission;
 import com.streamvessel.be.service.BucketExposureService;
 import com.streamvessel.be.service.S3ClientProvider;
 import com.streamvessel.be.service.UserService;
@@ -152,7 +151,7 @@ class McpExposureToolsTest {
                 TokenScopes.of(List.of(McpTestAccess.scope(CONNECTION, BUCKET, "team/"))));
         S3ConnectionEntity connection = new S3ConnectionEntity();
         when(s3ConnectionService.getConnection(1L, CONNECTION)).thenReturn(connection);
-        Grant teamOnly = new Grant(List.of(new ShareScope(BUCKET, "team/", SharePermission.FULL)));
+        Grant teamOnly = new Grant(List.of(ShareScope.place(BUCKET, "team/")));
         when(bucketExposureService.checkExposure(connection, BUCKET, teamOnly)).thenReturn(publicDto());
 
         assertThat(tools.checkBucketExposure(CONNECTION, BUCKET).bucket()).isEqualTo(BUCKET);

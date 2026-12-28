@@ -1,3 +1,4 @@
+import type { HistoryAccess } from '../../common/history-access';
 import { TreeNode } from "primeng/api";
 import { PlacePermission } from "../../common/access-level";
 
@@ -11,6 +12,8 @@ export interface S3ObjectNode {
     lastModified?: string;
     /** The level held AT this row — for a folder, the level inside it. Absent is no answer. */
     permission?: PlacePermission;
+    /** What the caller may do with this file's history on a shared connection. Absent is no answer. */
+    history?: HistoryAccess;
     /** The position the listing row asked for. Read by the default order only. */
     rank?: number;
     /**

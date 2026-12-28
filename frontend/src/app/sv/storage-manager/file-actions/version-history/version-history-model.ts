@@ -24,7 +24,7 @@ export interface HistoryRow {
 const DAY = 24 * 60 * 60 * 1000;
 
 /** A version's date and time to the second: "21 Oct 2026, 09:40:12". */
-export function versionMoment(version: ObjectVersion, locale?: string): string {
+export function versionMoment(version: Pick<ObjectVersion, 'lastModified'>, locale?: string): string {
     const when = toDate(version.lastModified);
     return when ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'medium' }).format(when) : '';
 }
@@ -165,6 +165,10 @@ export interface RowActions {
     undelete?: boolean;
     /** Said in the action bar instead of a primary action. */
     explanation?: string;
+    /** Why the shown Restore this version or Undo deletion is greyed: the share's level or history refuses it. */
+    restoreRefused?: string;
+    /** Why the shown Delete version is greyed: the share does not allow deleting versions for good. */
+    purgeRefused?: string;
 }
 
 export function actionsFor(row: HistoryRow): RowActions {

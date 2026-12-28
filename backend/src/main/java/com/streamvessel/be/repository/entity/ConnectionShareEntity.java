@@ -51,6 +51,15 @@ public class ConnectionShareEntity {
     @Enumerated(EnumType.STRING)
     private SharePermission permission;
 
+    /**
+     * What the recipient may do with a file's history here, clamped to the level wherever it is
+     * read. {@code NONE} for every share until its owner sets it, and always for a share added
+     * from a public link.
+     */
+    @Column(nullable = false, length = 16)
+    @Enumerated(EnumType.STRING)
+    private HistoryAccess historyAccess = HistoryAccess.NONE;
+
     @Column(nullable = false)
     private LocalDateTime createdAt;
 

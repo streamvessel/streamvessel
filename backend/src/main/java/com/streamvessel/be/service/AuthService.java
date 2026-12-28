@@ -1,5 +1,9 @@
 package com.streamvessel.be.service;
 
+import com.streamvessel.be.activity.ActingGateway;
+import com.streamvessel.be.activity.ActivityChannel;
+import com.streamvessel.be.activity.ActorKind;
+import com.streamvessel.be.activity.ConnectionActor;
 import com.streamvessel.be.mcp.transport.McpTokenAuthentication;
 import com.streamvessel.be.repository.entity.S3ConnectionEntity;
 import com.streamvessel.be.repository.entity.User;
@@ -66,6 +70,29 @@ public class AuthService {
         var access = connectionShareService.resolveAccess(getUser(), connectionId);
         // UNRESTRICTED: a session caller carries no second restriction, where an MCP token does.
         return s3ClientProvider.getStorageGateway(access, Grant.UNRESTRICTED, bucket);
+    }
+
+    /** As {@link #getS3Client}, with who is calling, for the changes the connection's activity records. */
+    public ActingGateway getActingS3Client(UUID connectionId, String bucket) {
+        if (bucket == null || bucket.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A bucket is required");
+        }
+        User user = getUser();
+        var access = connectionShareService.resolveAccess(user, connectionId);
+        StorageGateway gateway = s3ClientProvider.getStorageGateway(access, Grant.UNRESTRICTED, bucket);
+        McpTokenAuthentication key =
+                SecurityContextHolder.getContext().getAuthentication() instanceof McpTokenAuthentication mcp
+                        ? mcp
+                        : null;
+        ConnectionActor actor = new ConnectionActor(
+                connectionId,
+                access.connection().getUserId(),
+                user.getId(),
+                access.owner() ? ActorKind.OWNER : ActorKind.RECIPIENT,
+                key == null ? ActivityChannel.WEB : ActivityChannel.MCP,
+                key == null ? null : key.getTokenId(),
+                key == null ? null : key.getTokenName());
+        return new ActingGateway(gateway, actor);
     }
 
     /** Owner-only: hands back the connection row itself, resolved by {@code (userId, connectionId)}

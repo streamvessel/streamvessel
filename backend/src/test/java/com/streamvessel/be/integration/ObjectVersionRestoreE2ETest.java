@@ -15,8 +15,8 @@ import software.amazon.awssdk.services.s3.model.BucketVersioningStatus;
 
 /**
  * Restore over a real socket: the owner lists a file's history, restores the first version on top
- * pinned to what they saw as current, and loses a restore whose pin went stale. A recipient of a
- * FULL share is refused the history outright.
+ * pinned to what they saw as current, and loses a restore whose pin went stale. A recipient sees
+ * and restores history only where the owner set the share's History.
  */
 class ObjectVersionRestoreE2ETest extends AbstractS3E2ETest {
 
@@ -148,25 +148,32 @@ class ObjectVersionRestoreE2ETest extends AbstractS3E2ETest {
                 .body("metadata.find { it.key == 'x-amz-version-id' }.value", equalTo(first));
     }
 
-    /** History is the owner's alone: even a whole-bucket FULL share reads none of it. */
-    @Test
-    void aFullShareRecipientIsRefusedTheHistory() {
+    private Session recipientWith(String permission, String history) {
         seedUser(RECIPIENT);
         Session recipient = login(RECIPIENT);
+        String historyField = history == null ? "" : ",\"history\":\"" + history + "\"";
         as(ownerSession)
                 .contentType(ContentType.JSON)
                 .body("""
-                      {"connectionId":"%s","recipientEmail":"%s","bucket":"%s","keyPrefix":"","permission":"FULL"}
-                      """.formatted(connectionId, RECIPIENT, bucket))
+                      {"connectionId":"%s","recipientEmail":"%s","bucket":"%s","keyPrefix":"","permission":"%s"%s}
+                      """.formatted(connectionId, RECIPIENT, bucket, permission, historyField))
                 .when()
                 .post("/api/s3/shares")
                 .then()
-                .statusCode(200);
+                .statusCode(200)
+                .body("history", equalTo(history == null ? "NONE" : history));
         as(recipient)
                 .when()
                 .post("/api/s3/shares/received/" + connectionId + "/accept")
                 .then()
                 .statusCode(204);
+        return recipient;
+    }
+
+    /** A share starts with No history: even a whole-bucket FULL share reads none of it. */
+    @Test
+    void aFullShareWithNoHistoryIsRefusedTheHistory() {
+        Session recipient = recipientWith("FULL", null);
 
         as(recipient)
                 .queryParam("connectionId", connectionId.toString())
@@ -185,6 +192,86 @@ class ObjectVersionRestoreE2ETest extends AbstractS3E2ETest {
                 .get("/api/s3/list/page")
                 .then()
                 .statusCode(200)
-                .body("items", hasSize(1));
+                .body("items", hasSize(1))
+                .body("items[0].history", equalTo("NONE"));
+    }
+
+    /** Read and write with history: the recipient lists, restores pinned to what they saw, and the file is the old one. */
+    @Test
+    void aRecipientWithHistoryRestoresTheFirstVersion() {
+        Session recipient = recipientWith("WRITE", "SEE");
+        JsonPath before = history(recipient);
+        assertThat(before.getList("versions")).hasSize(3);
+        String current = before.getString("versions[0].versionId");
+        String first = before.getString("versions[2].versionId");
+
+        as(recipient)
+                .contentType(ContentType.JSON)
+                .queryParam("connectionId", connectionId.toString())
+                .queryParam("bucket", bucket)
+                .body(restoreBody(first, current))
+                .when()
+                .post("/api/s3/object/versions/restore")
+                .then()
+                .statusCode(200)
+                .body("restoredFromVersionId", equalTo(first))
+                .body("replacedVersionId", equalTo(current));
+
+        assertThat(history(ownerSession).getList("versions")).hasSize(4);
+        String content = as(recipient)
+                .queryParam("connectionId", connectionId.toString())
+                .queryParam("bucket", bucket)
+                .queryParam("key", KEY)
+                .when()
+                .get("/api/s3/object/content")
+                .then()
+                .statusCode(200)
+                .extract()
+                .asString();
+        assertThat(content).isEqualTo("one");
+        // A WRITE share cannot delete a version for good.
+        as(recipient)
+                .queryParam("connectionId", connectionId.toString())
+                .queryParam("bucket", bucket)
+                .queryParam("key", KEY)
+                .queryParam("versionId", first)
+                .when()
+                .delete("/api/s3/object/versions")
+                .then()
+                .statusCode(403);
+    }
+
+    /** Read only with history looks but cannot restore: restoring overwrites the file. */
+    @Test
+    void aReadOnlyRecipientWithHistoryCannotRestore() {
+        Session recipient = recipientWith("READ", "SEE");
+        JsonPath seen = history(recipient);
+
+        as(recipient)
+                .contentType(ContentType.JSON)
+                .queryParam("connectionId", connectionId.toString())
+                .queryParam("bucket", bucket)
+                .body(restoreBody(seen.getString("versions[2].versionId"), seen.getString("versions[0].versionId")))
+                .when()
+                .post("/api/s3/object/versions/restore")
+                .then()
+                .statusCode(403);
+    }
+
+    /** Deleting versions for good needs Full, and Upload only takes no history. */
+    @Test
+    void theShareApiRefusesPurgeBelowFullAndHistoryOnUploadOnly() {
+        seedUser(RECIPIENT);
+        for (String[] body : new String[][] {{"WRITE", "PURGE"}, {"WRITE_ONLY", "SEE"}}) {
+            as(ownerSession)
+                    .contentType(ContentType.JSON)
+                    .body("""
+                          {"connectionId":"%s","recipientEmail":"%s","bucket":"%s","permission":"%s","history":"%s"}
+                          """.formatted(connectionId, RECIPIENT, bucket, body[0], body[1]))
+                    .when()
+                    .post("/api/s3/shares")
+                    .then()
+                    .statusCode(400);
+        }
     }
 }

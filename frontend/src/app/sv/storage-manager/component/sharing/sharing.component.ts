@@ -23,6 +23,8 @@ import { ShareListComponent, ShareRow } from '../manage-access/share-list.compon
 import { ConnectionShareService } from '../../connectors/s3/backend/connection-share.service';
 import { DynamicS3ConnectionService } from '../../service/dynamic-s3-connection.service';
 import { AccessLevel, isInvitationResendLimit, revokeSucceeded } from '../../service/dto/connection-share';
+import { clampHistory } from '../../common/access-level';
+import { HistoryAccess } from '../../common/history-access';
 import { McpTokenService } from '../../../common/service/mcp/mcp-token.service';
 import { McpTokenPlacesService } from '../../../common/service/mcp/mcp-token-places.service';
 import { ServerFeatures } from '../../../../service/server-config/server-features.service';
@@ -265,8 +267,16 @@ export class SharingComponent implements OnInit, OnDestroy {
             .subscribe(() => this.load());
     }
 
+    /** A row that names its history sends it lowered to the new level, so the PUT says what the row will hold. */
     changePermission(share: ShareRow, permission: AccessLevel): void {
-        this.rowAction(this.busyShareIds, share.shareId, this.shareService.updatePermission(share.shareId, permission));
+        this.rowAction(this.busyShareIds, share.shareId, share.history === undefined
+            ? this.shareService.updatePermission(share.shareId, permission)
+            : this.shareService.updatePermission(share.shareId, permission, clampHistory(permission, share.history)));
+    }
+
+    changeHistory(share: ShareRow, history: HistoryAccess): void {
+        this.rowAction(this.busyShareIds, share.shareId,
+            this.shareService.updatePermission(share.shareId, share.permission, history));
     }
 
     revoke(share: ShareRow): void {

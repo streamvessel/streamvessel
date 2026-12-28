@@ -1,5 +1,6 @@
 package com.streamvessel.be.service.storage;
 
+import com.streamvessel.be.repository.entity.HistoryAccess;
 import com.streamvessel.be.repository.entity.SharePermission;
 import com.streamvessel.be.service.share.Grant;
 import java.io.InputStream;
@@ -21,9 +22,10 @@ import java.util.function.Supplier;
  * A caller without {@link FileOperation#REPLACE} may only create: every write first asks whether
  * the name is taken and refuses with {@link NameTakenException} if it is.
  *
- * Only the connection's owner reaches a file's history ({@link FileOperation#HISTORY}): a recipient
- * and a public link's visitor are refused every version operation, and a key holds no permission
- * that grants it. See docs/design-notes/versioning.md.
+ * A file's history ({@link FileOperation#HISTORY}, {@link FileOperation#PURGE}) is reached where
+ * the grant's scope there holds it ({@link Grant#operationsAt}): the owner's own scope always does,
+ * a share only where its owner set its History. A public link's visitor is refused every version
+ * operation whatever its grant says. See docs/design-notes/versioning.md.
  *
  * Every interface method must be implemented to compile, so a new storage operation cannot
  * silently bypass the grant — it fails closed by construction. Every storage call it makes goes
@@ -60,9 +62,9 @@ public class ScopedStorageGateway implements StorageGateway {
     private final Caller caller;
 
     /**
-     * Who is calling, which {@code S3ClientProvider} decides when it builds the gateway. Only the
-     * owner may reach a file's history, and everyone else reads provider refusals with the owner's
-     * account masked.
+     * Who is calling, which {@code S3ClientProvider} decides when it builds the gateway. A public
+     * link's visitor never reaches a file's history, and everyone but the owner reads provider
+     * refusals with the owner's account masked.
      */
     public enum Caller {
         OWNER,
@@ -508,24 +510,40 @@ public class ScopedStorageGateway implements StorageGateway {
     }
 
     /**
-     * Each entry and folder is filtered against the grant; the provider's two markers pass through
-     * untouched, as {@link #listMultipartUploads} does, so a page the filter empties still leads on.
+     * Answered only from scopes that list and show history ({@link Grant#historyListing}). Each
+     * entry and folder is filtered against the grant, so a deleted folder never shows where the
+     * caller holds no history; the provider's two markers pass through untouched, as {@link
+     * #listMultipartUploads} does, so a page the filter empties still leads on. Above every such
+     * scope the page is the folders leading down to one, as {@link #listPage}'s is; beside them
+     * the call is refused rather than filtered page after page to nothing.
      */
     @Override
     public ObjectVersionPage listVersionsPage(
             String bucket, String prefix, String delimiter, int maxKeys, String keyMarker, String versionIdMarker) {
         requireHistoryHeld();
+        requireHeld(FileOperation.LIST);
         String requested = prefix == null ? "" : prefix;
-        String listable = grant.listing().listablePrefix(bucket, requested).orElseThrow(this::denied);
+        Grant withHistory = grant.historyListing();
+        Optional<String> scoped = withHistory.listablePrefix(bucket, requested);
+        if (scoped.isEmpty()) {
+            List<String> towardScopes =
+                    "/".equals(delimiter) ? withHistory.pathsTowardScopes(bucket, requested) : List.of();
+            if (towardScopes.isEmpty()) {
+                throw denied();
+            }
+            return new ObjectVersionPage(List.of(), towardScopes, null, null);
+        }
+        String listable = scoped.get();
         ObjectVersionPage page = relay(
                 () -> delegate.listVersionsPage(bucket, listable, delimiter, maxKeys, keyMarker, versionIdMarker));
         return new ObjectVersionPage(
                 page.versions().stream()
-                        .filter(entry -> allowsAt(bucket, entry.key(), FileOperation.LIST))
+                        .filter(entry -> allowsAt(bucket, entry.key(), FileOperation.LIST)
+                                && allowsAt(bucket, entry.key(), FileOperation.HISTORY))
                         .toList(),
                 page.commonPrefixes().stream()
                         .filter(folder ->
-                                grant.listing().listablePrefix(bucket, folder).isPresent())
+                                withHistory.listablePrefix(bucket, folder).isPresent())
                         .toList(),
                 page.nextKeyMarker(),
                 page.nextVersionIdMarker());
@@ -565,7 +583,7 @@ public class ScopedStorageGateway implements StorageGateway {
         requireHistoryHeld();
         requireHeld(FileOperation.PURGE);
         Set<FileOperation> here = operationsAt(bucket, key);
-        if (!here.contains(FileOperation.PURGE)) {
+        if (!here.containsAll(EnumSet.of(FileOperation.HISTORY, FileOperation.PURGE))) {
             throw denied();
         }
         here.retainAll(held);
@@ -580,6 +598,7 @@ public class ScopedStorageGateway implements StorageGateway {
     @Override
     public void removeDeleteMarker(String bucket, String key, String markerVersionId) {
         requireHistoryHeld();
+        require(bucket, key, FileOperation.HISTORY);
         require(bucket, key, FileOperation.WRITE);
         require(bucket, key, FileOperation.REPLACE);
         if (NewestEntryGuard.NULL_VERSION_ID.equals(markerVersionId)) {
@@ -655,6 +674,19 @@ public class ScopedStorageGateway implements StorageGateway {
         return SharePermission.lower(mine, underneath);
     }
 
+    /**
+     * The lower of the grant's history at the key and the delegate's, held only as far as the
+     * caller holds the operations: a key without history sees none, a visitor never does.
+     */
+    @Override
+    public HistoryAccess historyAt(String bucket, String key) {
+        if (caller == Caller.PUBLIC_LINK_VISITOR || !operations.contains(FileOperation.HISTORY)) {
+            return HistoryAccess.NONE;
+        }
+        HistoryAccess here = HistoryAccess.lower(grant.historyAt(bucket, key), delegate.historyAt(bucket, key));
+        return operations.contains(FileOperation.PURGE) ? here : HistoryAccess.lower(here, HistoryAccess.SEE);
+    }
+
     /** The provider's, unchanged: a scope narrows what may be reached, not what the provider honours. */
     @Override
     public ProviderCapabilities capabilities() {
@@ -682,15 +714,16 @@ public class ScopedStorageGateway implements StorageGateway {
         }
     }
 
-    /** History, and OPEN at the key, which the grant's level must allow. */
+    /** History and OPEN at the key, both of which the grant there must allow. */
     private void requireHistoryToOpen(String bucket, String key) {
         requireHistoryHeld();
         require(bucket, key, FileOperation.OPEN);
+        require(bucket, key, FileOperation.HISTORY);
     }
 
-    /** Only the owner holds history; anyone else is refused before the key is looked at. */
+    /** A visitor is refused before the key is looked at, whatever its grant says; anyone else must hold history. */
     private void requireHistoryHeld() {
-        if (caller != Caller.OWNER) {
+        if (caller == Caller.PUBLIC_LINK_VISITOR) {
             throw denied();
         }
         requireHeld(FileOperation.HISTORY);
@@ -703,24 +736,13 @@ public class ScopedStorageGateway implements StorageGateway {
     }
 
     private boolean allowsAt(String bucket, String key, FileOperation operation) {
-        return operations.contains(operation)
-                && FileOperation.allowedBy(grant.effectivePermission(bucket, key))
-                        .contains(operation);
+        return operations.contains(operation) && grant.operationsAt(bucket, key).contains(operation);
     }
 
-    /**
-     * What the caller may do at the key. History and purge are not share levels: they hold where the
-     * caller holds them and the grant gives full access, as an owner's own scope does.
-     */
+    /** What the caller may do at the key: what it holds, as far as the grant there allows. */
     private Set<FileOperation> operationsAt(String bucket, String key) {
-        Set<FileOperation> here = EnumSet.noneOf(FileOperation.class);
-        boolean full = grant.effectivePermission(bucket, key) == SharePermission.FULL;
-        for (FileOperation operation : operations) {
-            boolean outsideLevels = !FileOperation.onCurrentFile().contains(operation);
-            if (outsideLevels ? full : allowsAt(bucket, key, operation)) {
-                here.add(operation);
-            }
-        }
+        Set<FileOperation> here = grant.operationsAt(bucket, key);
+        here.retainAll(operations);
         return here;
     }
 
@@ -798,6 +820,11 @@ public class ScopedStorageGateway implements StorageGateway {
         if (!wholeBucket) {
             throw denied();
         }
+    }
+
+    /** Whether this gateway serves someone the connection was shared with. */
+    public boolean servesShareRecipient() {
+        return caller == Caller.SHARE_RECIPIENT;
     }
 
     /** Whether provider refusals reach this gateway's caller with the owner's account masked. */

@@ -48,7 +48,8 @@ public class InstallConfigController {
                 WebexAvailability.of(switches.webex(), webex, companyWebex.getIfAvailable() != null),
                 connectionReports.report().enabled(),
                 switches.maintenance(),
-                switches.assistant());
+                switches.assistant(),
+                switches.sharing());
         var front = provider.dedicated() ? providerFront.getObject() : null;
         // Asked again on every read: a switch changed at the next deploy must not be served stale.
         return ResponseEntity.ok()

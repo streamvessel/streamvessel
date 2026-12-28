@@ -1,5 +1,6 @@
 package com.streamvessel.be.service.storage;
 
+import com.streamvessel.be.repository.entity.HistoryAccess;
 import com.streamvessel.be.repository.entity.SharePermission;
 import java.io.InputStream;
 import java.util.Date;
@@ -437,6 +438,13 @@ public interface StorageGateway {
      * unrestricted access.
      */
     SharePermission permissionAt(String bucket, String key);
+
+    /**
+     * What the caller may do with the history at {@code key}: {@code PURGE} on an unrestricted
+     * gateway, {@code NONE} where they see no old versions. Not a default method, for the reason
+     * {@link #permissionAt} is not.
+     */
+    HistoryAccess historyAt(String bucket, String key);
 
     /**
      * How long a presigned URL from this gateway will actually last, which may be less than asked

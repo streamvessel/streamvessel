@@ -29,6 +29,7 @@ import { recordingsProvider } from "../recordings-provider";
 import { RecordingsConnectDialogService } from "../recordings-connect/recordings-connect-dialog.service";
 import type { RecordingsConnectData, RecordingsConnectResult } from "../recordings-connect/recordings-connect.component";
 import { RecordingsArchiveDialogService } from "../recordings-archive/recordings-archive-dialog.service";
+import { ConnectionActivityDialogService } from "../connection-activity/connection-activity-dialog.service";
 import { accountOfferable } from "../../../../service/login-availability";
 import { AccountAccess, AuthService } from "../../../../service/auth.service";
 import { AddConnectionAnswer, AddConnectionComponent, AddConnectionData } from "../add-connection/add-connection.component";
@@ -118,6 +119,7 @@ export class S3ConnectionsComponent implements OnInit {
     private readonly githubDialog = inject(GitHubConnectDialogService);
     private readonly recordingsConnectDialog = inject(RecordingsConnectDialogService);
     private readonly recordingsArchiveDialog = inject(RecordingsArchiveDialogService);
+    private readonly activityDialog = inject(ConnectionActivityDialogService);
     private readonly destroyRef = inject(DestroyRef);
     private authAccess: AccountAccess = 'signed-out';
     private accountUnreadable = false;
@@ -480,6 +482,16 @@ export class S3ConnectionsComponent implements OnInit {
     showMaintenance(connection: Connection): boolean {
         return maintenanceFor(this.server, connection.type === ConnectionTypeEnum.cloud)
             && connectionTypeOf(connection).maintenance && connection.owned !== false;
+    }
+
+    /** An account S3 connection the user owns: the server keeps its activity for the owner only. */
+    offersActivity(connection: Connection): boolean {
+        return isShareableConnection(connection) && !!connection.connectionId && !this.turnedOff(connection);
+    }
+
+    onActivity(connection: Connection): void {
+        if (!this.offersActivity(connection)) { return; }
+        this.activityDialog.open({ connectionId: connection.connectionId, connectionName: connection.connectionName });
     }
 
     onMaintenance(connection: Connection): void {

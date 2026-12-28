@@ -2,6 +2,9 @@ package com.streamvessel.be.service.versioning;
 
 import static com.streamvessel.be.service.storage.NewestEntryGuard.NULL_VERSION_ID;
 
+import com.streamvessel.be.activity.ConnectionActivityAction;
+import com.streamvessel.be.activity.ConnectionActivityRecorder;
+import com.streamvessel.be.activity.ConnectionActor;
 import com.streamvessel.be.controller.dto.ObjectVersionPageDto;
 import com.streamvessel.be.controller.dto.PresignedLinkDto;
 import com.streamvessel.be.controller.dto.RestoredVersionDto;
@@ -16,6 +19,7 @@ import com.streamvessel.be.service.storage.FileOperation;
 import com.streamvessel.be.service.storage.ObjectMeta;
 import com.streamvessel.be.service.storage.ObjectVersion;
 import com.streamvessel.be.service.storage.ObjectVersionPage;
+import com.streamvessel.be.service.storage.ScopedStorageGateway;
 import com.streamvessel.be.service.storage.ServerSideMultipartCopy;
 import com.streamvessel.be.service.storage.StorageException;
 import com.streamvessel.be.service.storage.StorageGateway;
@@ -55,7 +59,23 @@ public class ObjectVersionService {
      */
     static final int UNDELETE_PAGE_SIZE = 200;
 
+    /**
+     * What a share recipient's restore does on a provider that does not honour {@code If-Match} on
+     * a copy (everyone but AWS), where the HEAD before the copy leaves a small race, as save does.
+     */
+    enum RecipientRestoreWithoutIfMatch {
+        /** HEAD the current file, then copy: the design's choice, the race accepted. */
+        CHECKED_BEFORE_WRITE,
+        /** Refuse the restore; only the owner restores there. */
+        REFUSED
+    }
+
+    /** The one place that open question is decided. Flip to {@code REFUSED} to refuse rather than race. */
+    static final RecipientRestoreWithoutIfMatch RECIPIENT_RESTORE_WITHOUT_IF_MATCH =
+            RecipientRestoreWithoutIfMatch.CHECKED_BEFORE_WRITE;
+
     private final S3Service s3Service;
+    private final ConnectionActivityRecorder activity;
 
     /**
      * One page of the history of exactly {@code key}, or of everything under {@code prefix}. Exactly
@@ -115,12 +135,14 @@ public class ObjectVersionService {
      * version id always, the ETag where the provider does not honour {@code If-Match}. Where it does,
      * the ETag also rides on the copy itself, so only the version-id half has a gap between the two.
      */
-    public RestoredVersionDto restore(StorageGateway gw, String bucket, VersionRestoreRequest request) {
+    public RestoredVersionDto restore(
+            StorageGateway gw, ConnectionActor actor, String bucket, VersionRestoreRequest request) {
         String key = request.key();
         String versionId = request.versionId();
         requireVersion(key, versionId);
         String expectedVersionId = blankToNull(request.expectedCurrentVersionId());
         String expectedETag = blankToNull(request.expectedCurrentETag());
+        requireRestoreAllowed(gw, RECIPIENT_RESTORE_WITHOUT_IF_MATCH);
 
         ObjectMeta version = gw.getObjectVersionMetadata(bucket, key, versionId);
         ObjectMeta current = currentOrNull(gw, bucket, key);
@@ -140,8 +162,21 @@ public class ObjectVersionService {
             }
             throw e;
         }
+        activity.recordDone(actor, ConnectionActivityAction.RESTORE, bucket, key, versionId, version.lastModified());
         return new RestoredVersionDto(
                 key, made.versionId(), made.eTag(), size, made.lastModified(), versionId, undoTo(replaced, made));
+    }
+
+    /** Refuses a share recipient's restore where the provider cannot pin the copy and {@code choice} says so. */
+    static void requireRestoreAllowed(StorageGateway gw, RecipientRestoreWithoutIfMatch choice) {
+        boolean recipient = gw instanceof ScopedStorageGateway scoped && scoped.servesShareRecipient();
+        if (recipient
+                && choice == RecipientRestoreWithoutIfMatch.REFUSED
+                && !gw.capabilities().honoursIfMatch()) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    "This storage cannot check that the file is unchanged while restoring; ask the owner to restore it");
+        }
     }
 
     /**
@@ -151,7 +186,8 @@ public class ObjectVersionService {
      * left as they are. With a prefix, one page of its history per call. Every key's markers are read
      * before any is removed, so a blank key or one the scope refuses changes nothing.
      */
-    public UndeleteResultDto undelete(StorageGateway gw, String bucket, UndeleteRequest request) {
+    public UndeleteResultDto undelete(
+            StorageGateway gw, ConnectionActor actor, String bucket, UndeleteRequest request) {
         boolean byKeys = request.keys() != null && !request.keys().isEmpty();
         if (byKeys == (request.prefix() != null)) {
             throw badRequest("Give either keys or prefix");
@@ -160,7 +196,7 @@ public class ObjectVersionService {
             if (request.keys().stream().anyMatch(key -> isBlank(key))) {
                 throw badRequest("A key is required");
             }
-            return undeleteAll(gw, bucket, request.keys()).answer(null);
+            return undeleteAll(gw, actor, bucket, request.keys()).answer(null);
         }
         ObjectVersionPage page = gw.listVersionsPage(
                 bucket, request.prefix(), null, UNDELETE_PAGE_SIZE, blankToNull(request.keyMarker()), null);
@@ -169,17 +205,23 @@ public class ObjectVersionService {
                 .filter(entry -> entry.latest() && entry.deleteMarker())
                 .map(ObjectVersion::key)
                 .toList();
-        return undeleteAll(gw, bucket, deleted).answer(nextKeyAfter(page));
+        return undeleteAll(gw, actor, bucket, deleted).answer(nextKeyAfter(page));
     }
 
-    private static Undeleted undeleteAll(StorageGateway gw, String bucket, List<String> keys) {
+    private Undeleted undeleteAll(StorageGateway gw, ConnectionActor actor, String bucket, List<String> keys) {
         Map<String, MarkersAbove> read = new LinkedHashMap<>();
         for (String key : keys) {
             read.put(key, markersAbove(gw, bucket, key));
         }
         Undeleted outcome = new Undeleted();
-        read.forEach((key, above) -> outcome.add(
-                key, above.settled() != null ? above.settled() : removeMarkers(gw, bucket, key, above.markers())));
+        read.forEach((key, above) -> {
+            UndeleteOutcome done =
+                    above.settled() != null ? above.settled() : removeMarkers(gw, bucket, key, above.markers());
+            if (done == UndeleteOutcome.RESTORED) {
+                activity.recordDone(actor, ConnectionActivityAction.UNDELETE, bucket, key, null, null);
+            }
+            outcome.add(key, done);
+        });
         return outcome;
     }
 
@@ -265,11 +307,35 @@ public class ObjectVersionService {
     /**
      * Permanently deletes one version or delete marker. What purging the key's newest entry also
      * needs is the gateway's to check, against everything here: who may purge at all is the
-     * decorator's (docs/design-notes/versioning.md).
+     * decorator's (docs/design-notes/versioning.md). Its activity row is written before the purge
+     * is sent, and the purge is refused when that fails. The row names the version by when it was
+     * written too, read just before, since nothing can read it after.
      */
-    public void purge(StorageGateway gw, String bucket, String key, String versionId) {
+    public void purge(StorageGateway gw, ConnectionActor actor, String bucket, String key, String versionId) {
         requireVersion(key, versionId);
-        gw.deleteObjectVersion(bucket, key, versionId, FileOperation.all());
+        Long row = activity.startPurge(actor, bucket, key, versionId, lastModifiedOrNull(gw, bucket, key, versionId));
+        try {
+            gw.deleteObjectVersion(bucket, key, versionId, FileOperation.all());
+        } catch (RuntimeException e) {
+            activity.finishPurge(row, false);
+            throw e;
+        }
+        activity.finishPurge(row, true);
+    }
+
+    /**
+     * When a version was written, or null where the provider answers none: a delete marker has no
+     * metadata to read, and a failed read must not stop a purge the caller may make.
+     */
+    private static Instant lastModifiedOrNull(StorageGateway gw, String bucket, String key, String versionId) {
+        try {
+            ObjectMeta version = gw.getObjectVersionMetadata(bucket, key, versionId);
+            return version == null ? null : version.lastModified();
+        } catch (StorageException e) {
+            log.debug(
+                    "No date for version {} of {} in {} before its purge: {}", versionId, key, bucket, e.getMessage());
+            return null;
+        }
     }
 
     /**

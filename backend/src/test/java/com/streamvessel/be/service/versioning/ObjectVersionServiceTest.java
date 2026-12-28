@@ -13,6 +13,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.streamvessel.be.activity.ConnectionActivityAction;
+import com.streamvessel.be.activity.ConnectionActivityRecorder;
+import com.streamvessel.be.activity.ConnectionActor;
 import com.streamvessel.be.controller.dto.RestoredVersionDto;
 import com.streamvessel.be.controller.dto.VersionRestoreRequest;
 import com.streamvessel.be.service.S3Service;
@@ -25,21 +28,26 @@ import com.streamvessel.be.service.storage.ProviderCapabilities;
 import com.streamvessel.be.service.storage.ServerSideMultipartCopy;
 import com.streamvessel.be.service.storage.StorageException;
 import com.streamvessel.be.service.storage.StorageGateway;
+import java.time.Instant;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 class ObjectVersionServiceTest {
+    private static final ConnectionActor ACTOR =
+            ConnectionActor.owner(UUID.fromString("00000000-0000-0000-0000-000000000001"), 1L);
+    private final ConnectionActivityRecorder activity = mock(ConnectionActivityRecorder.class);
 
     private static final String BUCKET = "bucket";
     private static final String KEY = "notes.txt";
 
     private final StorageGateway gw = mock(StorageGateway.class);
-    private final ObjectVersionService service = new ObjectVersionService(mock(S3Service.class));
+    private final ObjectVersionService service = new ObjectVersionService(mock(S3Service.class), activity);
 
     private static ObjectMeta meta(String versionId, String eTag, long size, String storageClass) {
         Map<String, Object> raw = new LinkedHashMap<>();
@@ -65,12 +73,26 @@ class ObjectVersionServiceTest {
         provider(ProviderCapabilities.Provider.AWS);
         versions(meta("v1", "\"e1\"", 3, "STANDARD_IA"), meta("v3", "\"e3\"", 5, null));
 
-        RestoredVersionDto restored = service.restore(gw, BUCKET, new VersionRestoreRequest(KEY, "v1", "v3", "\"e3\""));
+        RestoredVersionDto restored =
+                service.restore(gw, ACTOR, BUCKET, new VersionRestoreRequest(KEY, "v1", "v3", "\"e3\""));
 
         verify(gw).copyObject(BUCKET, KEY, "v1", BUCKET, KEY, "STANDARD_IA", null, "\"e3\"");
         assertThat(restored.versionId()).isEqualTo("v4");
         assertThat(restored.restoredFromVersionId()).isEqualTo("v1");
         assertThat(restored.replacedVersionId()).isEqualTo("v3");
+    }
+
+    @Test
+    void aRestoresActivityNamesTheVersionByWhenItWasWritten() {
+        provider(ProviderCapabilities.Provider.AWS);
+        ObjectMeta old = meta("v1", "\"e1\"", 3, null);
+        Date written = Date.from(Instant.parse("2026-12-20T08:00:00Z"));
+        old.rawMetadata().put("Last-Modified", written);
+        versions(old, meta("v3", "\"e3\"", 5, null));
+
+        service.restore(gw, ACTOR, BUCKET, new VersionRestoreRequest(KEY, "v1", "v3", "\"e3\""));
+
+        verify(activity).recordDone(ACTOR, ConnectionActivityAction.RESTORE, BUCKET, KEY, "v1", written.toInstant());
     }
 
     /** The version id catches what an ETag cannot: a metadata-only edit, or A then B then A again. */
@@ -79,7 +101,8 @@ class ObjectVersionServiceTest {
         provider(ProviderCapabilities.Provider.AWS);
         versions(meta("v1", "\"e1\"", 3, null), meta("v5", "\"e3\"", 5, null));
 
-        assertThatThrownBy(() -> service.restore(gw, BUCKET, new VersionRestoreRequest(KEY, "v1", "v3", "\"e3\"")))
+        assertThatThrownBy(
+                        () -> service.restore(gw, ACTOR, BUCKET, new VersionRestoreRequest(KEY, "v1", "v3", "\"e3\"")))
                 .isInstanceOf(WriteConflictException.class);
         verify(gw, never()).copyObject(any(), any(), any(), any(), any(), any(), any(), any());
     }
@@ -90,7 +113,8 @@ class ObjectVersionServiceTest {
         provider(ProviderCapabilities.Provider.S3_COMPATIBLE);
         versions(meta("v1", "\"e1\"", 3, null), meta("v3", "\"changed\"", 5, null));
 
-        assertThatThrownBy(() -> service.restore(gw, BUCKET, new VersionRestoreRequest(KEY, "v1", null, "\"e3\"")))
+        assertThatThrownBy(
+                        () -> service.restore(gw, ACTOR, BUCKET, new VersionRestoreRequest(KEY, "v1", null, "\"e3\"")))
                 .isInstanceOf(WriteConflictException.class);
         verify(gw, never()).copyObject(any(), any(), any(), any(), any(), any(), any(), any());
     }
@@ -103,7 +127,8 @@ class ObjectVersionServiceTest {
         when(gw.copyObject(any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenThrow(StorageException.service("PreconditionFailed", 412, "precondition failed", null));
 
-        assertThatThrownBy(() -> service.restore(gw, BUCKET, new VersionRestoreRequest(KEY, "v1", "v3", "\"e3\"")))
+        assertThatThrownBy(
+                        () -> service.restore(gw, ACTOR, BUCKET, new VersionRestoreRequest(KEY, "v1", "v3", "\"e3\"")))
                 .isInstanceOf(WriteConflictException.class);
     }
 
@@ -116,7 +141,8 @@ class ObjectVersionServiceTest {
         when(gw.copyObject(any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(new CopiedObject(new Date(), "v4", "\"e1\""));
 
-        RestoredVersionDto restored = service.restore(gw, BUCKET, new VersionRestoreRequest(KEY, "v1", null, null));
+        RestoredVersionDto restored =
+                service.restore(gw, ACTOR, BUCKET, new VersionRestoreRequest(KEY, "v1", null, null));
 
         assertThat(restored.replacedVersionId()).isNull();
         verify(gw).copyObject(eq(BUCKET), eq(KEY), eq("v1"), eq(BUCKET), eq(KEY), isNull(), isNull(), isNull());
@@ -127,7 +153,8 @@ class ObjectVersionServiceTest {
     void aDeletedFilePinnedToItsDeleteMarkerIsRestored() {
         deletedUnder("m9");
 
-        RestoredVersionDto restored = service.restore(gw, BUCKET, new VersionRestoreRequest(KEY, "v1", "m9", null));
+        RestoredVersionDto restored =
+                service.restore(gw, ACTOR, BUCKET, new VersionRestoreRequest(KEY, "v1", "m9", null));
 
         assertThat(restored.versionId()).isEqualTo("v4");
         assertThat(restored.replacedVersionId()).isNull();
@@ -138,7 +165,7 @@ class ObjectVersionServiceTest {
     void aDeletedFilePinnedToAnotherVersionIsAWriteConflict() {
         deletedUnder("m9");
 
-        assertThatThrownBy(() -> service.restore(gw, BUCKET, new VersionRestoreRequest(KEY, "v1", "v3", null)))
+        assertThatThrownBy(() -> service.restore(gw, ACTOR, BUCKET, new VersionRestoreRequest(KEY, "v1", "v3", null)))
                 .isInstanceOf(WriteConflictException.class);
         verify(gw, never()).copyObject(any(), any(), any(), any(), any(), any(), any(), any());
     }
@@ -148,7 +175,8 @@ class ObjectVersionServiceTest {
     void aDeletedFilePinnedToAnETagIsAWriteConflict() {
         deletedUnder("m9");
 
-        assertThatThrownBy(() -> service.restore(gw, BUCKET, new VersionRestoreRequest(KEY, "v1", null, "\"e3\"")))
+        assertThatThrownBy(
+                        () -> service.restore(gw, ACTOR, BUCKET, new VersionRestoreRequest(KEY, "v1", null, "\"e3\"")))
                 .isInstanceOf(WriteConflictException.class);
         verify(gw, never()).copyObject(any(), any(), any(), any(), any(), any(), any(), any());
     }
@@ -160,7 +188,7 @@ class ObjectVersionServiceTest {
         versions(meta("v1", "\"e1\"", 3, null), meta(null, "\"e3\"", 5, null));
 
         RestoredVersionDto restored =
-                service.restore(gw, BUCKET, new VersionRestoreRequest(KEY, "v1", "null", "\"e3\""));
+                service.restore(gw, ACTOR, BUCKET, new VersionRestoreRequest(KEY, "v1", "null", "\"e3\""));
 
         // The copy made a new version, so the "null" one survives and can be restored.
         assertThat(restored.replacedVersionId()).isEqualTo("null");
@@ -175,7 +203,7 @@ class ObjectVersionServiceTest {
                 .thenReturn(new CopiedObject(new Date(), "null", "\"e1\""));
 
         RestoredVersionDto restored =
-                service.restore(gw, BUCKET, new VersionRestoreRequest(KEY, "v1", "null", "\"e3\""));
+                service.restore(gw, ACTOR, BUCKET, new VersionRestoreRequest(KEY, "v1", "null", "\"e3\""));
 
         assertThat(restored.replacedVersionId()).isNull();
     }
@@ -209,7 +237,8 @@ class ObjectVersionServiceTest {
         made.rawMetadata().put("Last-Modified", madeAt);
         when(gw.getObjectVersionMetadata(BUCKET, KEY, "v4")).thenReturn(made);
 
-        RestoredVersionDto restored = service.restore(gw, BUCKET, new VersionRestoreRequest(KEY, "v1", "v3", "\"e3\""));
+        RestoredVersionDto restored =
+                service.restore(gw, ACTOR, BUCKET, new VersionRestoreRequest(KEY, "v1", "v3", "\"e3\""));
 
         assertThat(restored.versionId()).isEqualTo("v4");
         assertThat(restored.etag()).isEqualTo("\"e4-2\"");
@@ -232,7 +261,8 @@ class ObjectVersionServiceTest {
         when(gw.getObjectVersionMetadata(BUCKET, KEY, "v4"))
                 .thenThrow(StorageException.service("InternalError", 500, "try again", null));
 
-        RestoredVersionDto restored = service.restore(gw, BUCKET, new VersionRestoreRequest(KEY, "v1", "v3", "\"e3\""));
+        RestoredVersionDto restored =
+                service.restore(gw, ACTOR, BUCKET, new VersionRestoreRequest(KEY, "v1", "v3", "\"e3\""));
 
         assertThat(restored.versionId()).isEqualTo("v4");
         assertThat(restored.lastModified()).isNull();
@@ -250,7 +280,8 @@ class ObjectVersionServiceTest {
         when(gw.completeMultipartUpload(any(), any(), any(), any(), eq("\"e3\"")))
                 .thenThrow(StorageException.service("PreconditionFailed", 412, "precondition failed", null));
 
-        assertThatThrownBy(() -> service.restore(gw, BUCKET, new VersionRestoreRequest(KEY, "v1", "v3", "\"e3\"")))
+        assertThatThrownBy(
+                        () -> service.restore(gw, ACTOR, BUCKET, new VersionRestoreRequest(KEY, "v1", "v3", "\"e3\"")))
                 .isInstanceOf(WriteConflictException.class);
         verify(gw).abortMultipartUpload(BUCKET, KEY, "upload-1");
     }
