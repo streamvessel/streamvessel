@@ -1,0 +1,97 @@
+<div class="audit-details" data-testid="audit-log-details">
+    <dl class="audit-details-grid">
+        <dt>Action</dt>
+        <dd>
+            <span>{{ action }}</span>
+            <code class="audit-details-code ml-2">{{ entry.action }}</code>
+            <button pButton type="button" class="p-button-text p-button-sm audit-details-inline" icon="pi pi-filter"
+                    pTooltip="Show only this action" aria-label="Show only this action"
+                    data-testid="audit-log-narrow-action" (click)="by('action', entry.action)"></button>
+        </dd>
+
+        <dt>Result</dt>
+        <dd>{{ outcomeHint }}</dd>
+
+        <dt>When</dt>
+        <dd>
+            <div>{{ localTime }} <span class="text-500">(your time)</span></div>
+            <div class="text-500">{{ utcTime }}</div>
+        </dd>
+
+        <dt>Took</dt>
+        <dd>{{ duration }}</dd>
+
+        <dt>By</dt>
+        <dd>
+            @if (entry.tokenId) {
+                <span>{{ entry.tokenName ?? 'Unknown app' }}</span>
+                <span class="text-500 ml-2">{{ tokenKindLabel }}</span>
+                @if (entry.tokenRevoked) {
+                    <p-tag severity="secondary" value="Revoked" styleClass="ml-2" data-testid="audit-log-revoked"></p-tag>
+                }
+                <button pButton type="button" class="p-button-text p-button-sm audit-details-inline" icon="pi pi-filter"
+                        pTooltip="Show only this app" aria-label="Show only this app"
+                        data-testid="audit-log-narrow-token" (click)="by('token', entry.tokenId)"></button>
+            } @else {
+                <span>Made on the web, signed in to your account</span>
+            }
+        </dd>
+
+        @if (entry.connectionId) {
+            <dt>Connection</dt>
+            <dd>
+                @if (entry.connectionName) {
+                    <span>{{ entry.connectionName }}</span>
+                } @else {
+                    <span class="text-500" data-testid="audit-log-connection-gone">Deleted or no longer shared</span>
+                }
+                <button pButton type="button" class="p-button-text p-button-sm audit-details-inline" icon="pi pi-filter"
+                        pTooltip="Show only this connection" aria-label="Show only this connection"
+                        data-testid="audit-log-narrow-connection" (click)="by('connection', entry.connectionId)"></button>
+            </dd>
+        }
+
+        @if (entry.bucket) {
+            <dt>Bucket</dt>
+            <dd>
+                <span class="audit-details-value">{{ entry.bucket }}</span>
+                <button pButton type="button" class="p-button-text p-button-sm audit-details-inline" icon="pi pi-filter"
+                        pTooltip="Show only this bucket" aria-label="Show only this bucket"
+                        data-testid="audit-log-narrow-bucket" (click)="by('bucket', entry.bucket)"></button>
+            </dd>
+        }
+
+        @if (entry.objectKey) {
+            <dt>Object</dt>
+            <dd>
+                <span class="audit-details-value" data-testid="audit-log-key">{{ entry.objectKey }}</span>
+                <button pButton type="button" class="p-button-text p-button-sm audit-details-inline" icon="sv-icon sv-icon-copy"
+                        pTooltip="Copy" aria-label="Copy object key"
+                        data-testid="audit-log-copy-key" (click)="copy(entry.objectKey, 'Key')"></button>
+            </dd>
+        }
+
+        @if (entry.target) {
+            <dt>Target</dt>
+            <dd>
+                <span class="audit-details-value" data-testid="audit-log-target">{{ entry.target }}</span>
+                <button pButton type="button" class="p-button-text p-button-sm audit-details-inline" icon="sv-icon sv-icon-copy"
+                        pTooltip="Copy" aria-label="Copy target"
+                        data-testid="audit-log-copy-target" (click)="copy(entry.target, 'Target')"></button>
+            </dd>
+        }
+
+        <dt>Entry id</dt>
+        <dd>
+            <code class="audit-details-code">{{ entry.id }}</code>
+            <button pButton type="button" class="p-button-text p-button-sm audit-details-inline" icon="sv-icon sv-icon-copy"
+                    pTooltip="Copy" aria-label="Copy entry id"
+                    data-testid="audit-log-copy-id" (click)="copy(entry.id, 'Entry id')"></button>
+        </dd>
+    </dl>
+
+    @if (canOpenFolder) {
+        <button pButton type="button" class="p-button-outlined p-button-sm mt-2" icon="pi pi-folder-open"
+                label="Open folder" data-testid="audit-log-open-folder" (click)="openFolder.emit(entry)"></button>
+    }
+</div>

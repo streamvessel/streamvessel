@@ -1,0 +1,75 @@
+<div class="explorer-shell" appKeepFocus appExplorerKeys>
+    <p-toolbar *ngIf="!isNarrow" styleClass="shell-toolbar">
+        <!-- The outlet stays wrapped in a structural directive: unwrapped, it is
+             re-evaluated every tick, and that churn raced PrimeNG's dropdown
+             close-animation teardown into leaving two panels briefly alive. -->
+        <div class="p-toolbar-start flex align-items-center gap-2">
+            <app-bucket-selector *ngIf="paneRowReady && shellHostsSelector"
+                                 [connectionId]="$safeNavigationMigration(focusedDescriptor?.connectionId)"
+                                 [bucket]="$safeNavigationMigration(focusedDescriptor?.rootId)"
+                                 (bucketSelect)="onFocusedBucketSelect($event)"></app-bucket-selector>
+            <ng-container *ngIf="toolbarTemplate">
+                <ng-container *ngTemplateOutlet="toolbarTemplate"></ng-container>
+            </ng-container>
+        </div>
+
+        <!-- At the far end, so it stays put while the actions beside the focused pane change. -->
+        <div class="p-toolbar-end flex align-items-center gap-2">
+            <p-button *ngIf="assistantShown" icon="pi pi-sparkles" label="Assistant" size="small"
+                      [text]="!assistantOpen" [outlined]="assistantOpen"
+                      data-testid="assistant-toggle" [attr.aria-pressed]="assistantOpen"
+                      (onClick)="toggleAssistant()"></p-button>
+            <p-selectButton *ngIf="paneRowReady"
+                            data-testid="explorer-view-toggle"
+                            [options]="viewOptions" optionLabel="label" optionValue="value"
+                            [ngModel]="renderedView" (ngModelChange)="onViewChange($event)"
+                            [allowEmpty]="false">
+                <!-- Hierarchy vs. split panes is the convention every major icon set uses
+                     for these two modes: Finder's List/Column buttons, Material's
+                     account_tree/vertical_split, and these two. -->
+                <ng-template let-item pTemplate="item">
+                    <i [class]="'view-toggle-icon sv-icon ' + (item.value === 'tree-table' ? 'sv-icon-folder-tree' : 'sv-icon-panel-left')"
+                       [pTooltip]="item.tooltip" tooltipPosition="top"
+                       [attr.data-testid]="'explorer-view-option-' + item.value"></i>
+                </ng-template>
+            </p-selectButton>
+        </div>
+    </p-toolbar>
+
+    <div class="explorer-body">
+        <div class="explorer-panes" [class.panes-scroll]="panes.renderedPanes.length > 1"
+             #paneRow *ngIf="paneRowReady">
+            <ng-container *ngFor="let pane of panes.renderedPanes; let i = index; trackBy: paneId">
+                <div *ngIf="i > 0" class="pane-gutter" data-testid="pane-gutter"
+                     role="separator" aria-orientation="vertical" tabindex="0"
+                     [attr.aria-label]="'Resize panes ' + i + ' and ' + (i + 1)"
+                     aria-valuemin="0" aria-valuemax="100"
+                     [attr.aria-valuenow]="gutterValue(i)"
+                     (pointerdown)="startPaneDrag($event, i)"
+                     (keydown)="onGutterKey($event, i)"></div>
+                <app-explorer-pane [pane]="pane"
+                                   [style.flexGrow]="pane.weight ?? 1"
+                                   [view]="renderedView"
+                                   [focused]="pane.id === panes.focusedId"
+                                   [multiPane]="panes.renderedPanes.length > 1"
+                                   [showHeader]="isNarrow"
+                                   [addable]="panes.canAdd && !isNarrow && i === panes.renderedPanes.length - 1"
+                                   (addRequested)="addPane()"
+                                   (focusRequested)="panes.focus(pane.id)"
+                                   (closeRequested)="closePane(pane.id)"
+                                   (descriptorChange)="panes.setDescriptor(pane.id, $event)"></app-explorer-pane>
+            </ng-container>
+        </div>
+        <app-assistant-dock *ngIf="assistantOpened" [hidden]="!assistantOpen" [open]="assistantOpen"
+                            [treeTable]="renderedView === 'tree-table'"
+                            (closeRequested)="toggleAssistant()"></app-assistant-dock>
+    </div>
+
+    <app-explorer-status-strip [selectionCount]="selectionCount"></app-explorer-status-strip>
+
+    <app-file-downloader></app-file-downloader>
+    <p-confirmDialog></p-confirmDialog>
+    <app-shortcut-list></app-shortcut-list>
+    <app-pane-transfer-dialog></app-pane-transfer-dialog>
+</div>
+<app-undo-bar></app-undo-bar>

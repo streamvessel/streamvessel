@@ -1,0 +1,27 @@
+<p-dialog [header]="title()" [visible]="!!transfers.request()" (visibleChange)="$event || close()"
+          [modal]="true" [dismissableMask]="true" [closeOnEscape]="true" [draggable]="false"
+          [resizable]="false" [style]="{ width: 'min(92vw, 30rem)' }" styleClass="pane-transfer"
+          appendTo="body">
+    <div *ngIf="transfers.request() as request" data-testid="pane-transfer">
+        <div class="choices" role="radiogroup" [attr.aria-label]="verb() + ' to'" (keydown.enter)="confirm($event)">
+            <div *ngFor="let choice of request.choices" class="choice">
+                <p-radioButton name="pane-transfer-destination" [value]="choice.paneId"
+                               [ngModel]="chosen()" (ngModelChange)="chosen.set($event)"
+                               [disabled]="!!choice.refusal" [inputId]="'pane-transfer-' + choice.paneId"
+                               [autofocus]="choice.paneId === request.preselected"></p-radioButton>
+                <div class="choice-text">
+                    <label [for]="'pane-transfer-' + choice.paneId" [class.refused]="choice.refusal">
+                        {{ choice.destination.label }}
+                    </label>
+                    <small *ngIf="choice.refusal">{{ choice.refusal }}</small>
+                </div>
+            </div>
+        </div>
+        <div class="buttons">
+            <button pButton type="button" label="Cancel" class="p-button-text" (click)="close()"
+                    data-testid="pane-transfer-cancel"></button>
+            <button pButton type="button" [label]="verb()" [disabled]="!canConfirm()" (click)="confirm()"
+                    data-testid="pane-transfer-confirm"></button>
+        </div>
+    </div>
+</p-dialog>

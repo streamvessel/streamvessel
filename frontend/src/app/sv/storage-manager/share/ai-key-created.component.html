@@ -1,0 +1,43 @@
+<div class="sv-note ai-ok" data-testid="ai-key-created">
+    <i class="pi pi-check-circle" aria-hidden="true"></i>
+    <span><b>Key created for {{ appName }}.</b> Copy it now: it’s never shown again. It reaches only
+        <b class="white-space-nowrap">{{ placeLabel }}</b>@if (place.bucket && place.keyPrefix) { in <span class="white-space-nowrap">{{ place.bucket }}</span>},
+        {{ level.toLowerCase() }}, until <span class="white-space-nowrap">{{ expiresAt | date:'mediumDate' }}</span>.</span>
+</div>
+
+<app-mcp-connect-kit [token]="created.token" [app]="app" [emphasise]="true"
+                     (tokenHandedOff)="handedOff.emit()"></app-mcp-connect-kit>
+
+<div class="ai-key-row">
+    <span class="ai-label">Key</span>
+    <code class="ai-key" data-testid="ai-created-key">{{ created.token }}</code>
+    <button pButton type="button" class="p-button-text p-button-sm" icon="pi pi-copy" label="Copy key only"
+            data-testid="ai-copy-key" (click)="copyKey()"></button>
+</div>
+
+<div class="flex justify-content-between align-items-center">
+    <span class="ai-label">Then ask it</span>
+    <button pButton type="button" class="p-button-text p-button-sm" [icon]="promptCopied ? 'pi pi-check' : 'pi pi-copy'"
+            [label]="promptCopied ? 'Copied' : 'Copy prompt'" data-testid="ai-copy-prompt" (click)="copyPrompt()"></button>
+</div>
+<pre class="ai-cmd" data-testid="ai-prompt">{{ starterPrompt }}</pre>
+
+<!-- The question takes the footer's place, so it is on screen wherever the panel is scrolled. -->
+<div class="sv-share-footer" [class.ai-footer-ask]="confirmingLeave">
+    @if (confirmingLeave) {
+        <div class="ai-confirm-leave" role="alertdialog" aria-labelledby="ai-leave-text" data-testid="ai-leave-confirm">
+            <span id="ai-leave-text"><b>You haven’t copied the key.</b> It’s never shown again:
+                {{ leaving === 'page' ? 'leaving this page' : 'closing' }} now means creating another one.</span>
+            <span class="ai-confirm-actions">
+                <button pButton type="button" class="p-button-sm p-button-text p-button-danger"
+                        [label]="leaving === 'page' ? 'Leave without copying' : 'Close without copying'"
+                        data-testid="ai-leave-anyway" (click)="leaveAnyway.emit()"></button>
+                <button #stayButton pButton type="button" class="p-button-sm"
+                        [label]="leaving === 'page' ? 'Stay on this page' : 'Keep it open'"
+                        data-testid="ai-leave-back" (click)="stay.emit()"></button>
+            </span>
+        </div>
+    } @else {
+        <button pButton type="button" label="Done" data-testid="ai-done" (click)="done.emit()"></button>
+    }
+</div>

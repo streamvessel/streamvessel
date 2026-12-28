@@ -1,0 +1,67 @@
+:host {
+    flex: 0 0 auto;
+}
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.explorer-status-strip {
+    display: flex;
+    min-height: 2.5rem;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.25rem 0.75rem;
+    border-top: 1px solid var(--surface-border);
+    color: var(--text-color-secondary);
+    background-color: var(--surface-ground);
+}
+
+.selection-status,
+.clipboard-status {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.selection-status {
+    flex: 0 0 auto;
+    color: var(--primary-color);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.status-divider {
+    flex: 0 0 auto;
+    width: 1px;
+    height: 1.25rem;
+    background-color: var(--surface-border);
+}
+
+.clipboard-status {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.clipboard-status-text {
+    flex: 1 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+    .explorer-status-strip {
+        gap: 0.5rem;
+        padding-inline: 0.5rem;
+    }
+}

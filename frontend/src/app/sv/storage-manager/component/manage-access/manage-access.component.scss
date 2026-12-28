@@ -1,0 +1,68 @@
+.muted { color: var(--text-color-secondary); }
+
+// PrimeFlex gives .field a 1rem bottom margin on top of the form's gap, which left the caption
+// tight under the buttons and a wide gap after it.
+form .field { margin-bottom: 0.25rem; }
+.level-caption { margin-top: 0.5rem; }
+
+/*
+ * PrimeNG sizes each p-inputGroup member `width: 1%`, the dropdown's inner .p-select included,
+ * which is why the dropdown takes styleClass="w-full". The bases keep a bucket name readable
+ * beside the prefix at desktop width; the minimums keep the row inside the dialog on a phone.
+ * PrimeNG's rules are in @layer primeng, so these need no extra specificity to win.
+ */
+.scope-bucket {
+    flex: 1 1 15rem;
+    min-width: 7rem;
+}
+
+.scope-prefix {
+    flex: 1 1 8rem;
+    min-width: 5rem;
+}
+
+// Embedded in the Share dialog: everyone, or a search, scrolls inside the panel, never the dialog.
+.share-people-scroll {
+    max-height: 22rem;
+    overflow-y: auto;
+}
+
+.share-people-more {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-top: 0.25rem;
+}
+
+// The invite's button sits where every Share dialog way's main action does, at the right.
+.share-invite-actions {
+    display: flex;
+    justify-content: flex-end;
+}
+
+.share-people-heading {
+    margin-top: 0;
+    color: var(--p-heading-color);
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+// In the Share dialog: a column, so the footer takes the bottom of a phone's sheet, and labels as
+// the AI apps way writes them.
+:host(.in-share-dialog) {
+    display: flex;
+    flex-direction: column;
+    flex: 1 0 auto;
+
+    .sv-share-footer { margin-top: auto; }
+
+    form label.block,
+    form .field > span.block {
+        color: var(--p-heading-color);
+        font-size: 0.875rem;
+        font-weight: 600;
+    }
+}
+
+:host(.in-share-dialog[hidden]) { display: none; }

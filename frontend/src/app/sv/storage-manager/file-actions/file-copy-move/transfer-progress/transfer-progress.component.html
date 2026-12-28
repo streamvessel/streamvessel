@@ -1,0 +1,17 @@
+<app-progress-panel data-testid="transfer-progress-strip"
+                    prefix="transfer"
+                    [frame]="frame"
+                    [overall]="overall"
+                    [groups]="groups"
+                    [showList]="showList"
+                    [closeLabel]="closeLabel"
+                    [retryableCount]="retryableCount"
+                    [collapsible]="collapsible"
+                    [showBytes]="showBytes"
+                    [showDestinations]="showDestinations"
+                    skippedText="Already at the destination"
+                    [announcement]="announcement"
+                    (retry)="retry()"
+                    (closeRequest)="onCloseButtonClick()">
+    <app-deletion-rows class="deletion-list" *ngIf="deletions.length" data-testid="transfer-deletions" [rows]="deletions"></app-deletion-rows>
+</app-progress-panel>

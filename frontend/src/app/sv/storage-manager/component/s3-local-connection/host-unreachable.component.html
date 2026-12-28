@@ -1,0 +1,39 @@
+<div class="surface-100 border-round p-3" data-testid="host-unreachable">
+    <ng-container *ngIf="state.variant === 'aws'">
+        <strong class="block mb-1">Stream Vessel couldn't reach AWS</strong>
+        <p class="mt-0 mb-0 text-sm">
+            The address is AWS's own, so this is almost certainly your internet connection or a
+            firewall. Check you're online and try again.
+        </p>
+    </ng-container>
+
+    <ng-container *ngIf="state.variant === 'sts'">
+        <strong class="block mb-1">Stream Vessel couldn't reach the STS host</strong>
+        <p class="mt-0 mb-2 text-sm">
+            The role-assumption service didn't answer. Your storage endpoint hasn't been tested yet.
+        </p>
+    </ng-container>
+
+    <ng-container *ngIf="state.variant === 'endpoint'">
+        <strong class="block mb-1">Stream Vessel couldn't reach this host</strong>
+        <p class="mt-0 mb-1 text-sm">It is usually one of these:</p>
+        <ul class="text-sm mt-0 mb-2" data-testid="host-unreachable-causes">
+            <li>The address or port is wrong, or the server isn't running.</li>
+            <li>It needs http:// where you have https://, or the other way round.</li>
+            <li>Its certificate is self-signed or not trusted. Open it in a tab and accept it there.</li>
+            <li>A VPN or firewall is in the way, or you are offline.</li>
+        </ul>
+    </ng-container>
+
+    <div *ngIf="state.tryPathStyle" class="mb-2" data-testid="host-unreachable-path-style">
+        <p class="mt-0 mb-2 text-sm">
+            This connection sends requests to <em>bucket.host</em>, which most self-hosted servers
+            don't answer. Path-style addressing sends them to <em>host/bucket</em> instead.
+        </p>
+        <button pButton type="button" class="p-button-sm" data-testid="host-unreachable-try-path-style"
+                (click)="tryPathStyle.emit()">Try path-style addressing</button>
+    </div>
+
+    <button *ngIf="state.url" pButton type="button" class="p-button-sm p-button-outlined"
+            data-testid="host-unreachable-open" (click)="open()">Open {{ state.url }}</button>
+</div>

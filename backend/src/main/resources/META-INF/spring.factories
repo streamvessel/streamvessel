@@ -1,0 +1,2 @@
+org.springframework.boot.autoconfigure.AutoConfigurationImportFilter=com.streamvessel.be.config.JdbcSessionSwitch
+org.springframework.context.ApplicationContextInitializer=com.streamvessel.be.security.EncryptionKeyCheck

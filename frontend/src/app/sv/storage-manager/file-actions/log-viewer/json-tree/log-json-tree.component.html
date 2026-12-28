@@ -1,0 +1,31 @@
+<ul class="tree">
+    <li *ngFor="let e of entries; trackBy: byKey">
+        <div class="tree-line">
+            <button *ngIf="e.branch" type="button" class="tree-toggle" (click)="toggle(e)"
+                    [attr.aria-expanded]="isOpen(e)" [attr.aria-label]="(isOpen(e) ? 'Fold ' : 'Unfold ') + e.key">
+                <i class="pi" [class.pi-chevron-down]="isOpen(e)" [class.pi-chevron-right]="!isOpen(e)"></i>
+            </button>
+            <span *ngIf="!e.branch" class="tree-spacer"></span>
+            <span class="tree-key">{{ e.key }}</span>
+            <span *ngIf="e.branch" class="tree-summary">{{ summary(e.value) }}</span>
+            <ng-container *ngIf="!e.branch">
+                <span class="tree-value tree-{{ kind(e.value) }}" data-testid="log-viewer-tree-value">{{ text(e.value) }}</span>
+                <span class="tree-actions">
+                    <button type="button" (click)="emit(e, 'eq')" pTooltip="Filter for this value"
+                            [attr.aria-label]="'Filter for ' + e.key" data-testid="log-viewer-include">
+                        <i class="pi pi-filter"></i>
+                    </button>
+                    <button type="button" (click)="emit(e, 'neq')" pTooltip="Filter out this value"
+                            [attr.aria-label]="'Filter out ' + e.key" data-testid="log-viewer-exclude">
+                        <i class="pi pi-filter-slash"></i>
+                    </button>
+                    <button type="button" (click)="copy(e)" pTooltip="Copy value" [attr.aria-label]="'Copy ' + e.key">
+                        <i class="pi pi-copy"></i>
+                    </button>
+                </span>
+            </ng-container>
+        </div>
+        <app-log-json-tree *ngIf="e.branch && isOpen(e)" [value]="e.value" [path]="e.path"
+                           [openDepth]="openDepth" (pick)="pick.emit($event)"></app-log-json-tree>
+    </li>
+</ul>

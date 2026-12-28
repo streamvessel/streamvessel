@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <!--
+      Runs only in <iframe sandbox="allow-scripts">, with no network. The PDF page's policy word
+      for word: the extension manifest has one `sandbox` policy for both pages.
+    -->
+    <meta http-equiv="Content-Security-Policy"
+          content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval'; worker-src blob:; style-src 'self' 'unsafe-inline'; img-src blob: data:; font-src blob: data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+    <meta name="referrer" content="no-referrer">
+    <title>Document</title>
+    <link rel="stylesheet" href="viewer.css">
+    <script src="viewer.js" defer></script>
+</head>
+
+<body>
+    <div class="toolbar" id="toolbar" hidden>
+        <div class="cell-bar" id="cellBar" hidden>
+            <span id="cellAddress" class="cell-address" aria-label="Selected cell"></span>
+            <output id="cellContent" class="cell-content" aria-live="polite"></output>
+        </div>
+        <div class="find" id="find" hidden>
+            <input id="findInput" type="search" placeholder="Find" aria-label="Find in sheet"
+                   autocomplete="off" spellcheck="false">
+            <span id="findCount" class="find-count" aria-live="polite"></span>
+            <button type="button" id="findPrevious" title="Previous match (Shift+Enter)" aria-label="Previous match">&uarr;</button>
+            <button type="button" id="findNext" title="Next match (Enter)" aria-label="Next match">&darr;</button>
+        </div>
+        <div class="zoom">
+            <button type="button" id="zoomOut" title="Zoom out" aria-label="Zoom out">&minus;</button>
+            <span id="zoomLevel" class="zoom-level" aria-live="polite"></span>
+            <button type="button" id="zoomIn" title="Zoom in" aria-label="Zoom in">+</button>
+            <button type="button" id="fitWidth" title="Fit to width">Fit width</button>
+        </div>
+    </div>
+    <div id="status" class="status" role="status">Loading…</div>
+    <main id="document" class="document" tabindex="0" aria-label="Document" hidden></main>
+    <main id="sheet" class="sheet" tabindex="0" aria-label="Sheet" hidden></main>
+    <p id="notice" class="notice" role="note" hidden></p>
+    <nav id="sheetTabs" class="sheet-tabs" role="tablist" aria-label="Sheets" hidden></nav>
+</body>
+
+</html>

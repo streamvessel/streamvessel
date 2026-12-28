@@ -1,0 +1,691 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+    paths: &paths
+      - '**'
+      - '!**/*.md'
+      - 'frontend/src/**/*.md'   # shown in the app
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      frontend: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.frontend == 'true' }}
+      backend: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.backend == 'true' }}
+      electron: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.electron == 'true' }}
+      browser: ${{ github.event_name == 'workflow_dispatch' || steps.browser-filter.outputs.browser == 'true' }}
+      frontend-licenses: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.frontend == 'true' || steps.filter.outputs.licenses == 'true' }}
+      backend-licenses: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.backend == 'true' || steps.filter.outputs.licenses == 'true' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0   # the filter compares with the commit before the push, and cannot fetch it itself
+      - name: Detect changes
+        id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            licenses:
+              - '.github/scripts/check-licenses.py'
+              - '.github/scripts/license-allowlist.txt'
+              - '.github/scripts/license-report.init.gradle'
+            frontend:
+              - 'frontend/**'
+              - '.github/workflows/ci.yml'
+              - '.github/actions/setup-frontend/**'
+              - '.github/actions/setup-playwright/**'
+              - '.github/actions/cached-image/**'
+            backend:
+              - 'backend/**'
+              - 'Dockerfile'   # its Java settings are tested there
+              - '.github/workflows/ci.yml'
+              - '.github/actions/setup-backend/**'
+            electron:
+              - 'frontend/electron/**'
+              - 'frontend/src/environments/environment.electron*.ts'
+              - 'frontend/src/app/service/runtime/desktop/**'
+              - 'frontend/src/app/service/runtime/*.ts'
+              - 'frontend/angular.json'
+              - 'frontend/package.json'
+              - 'frontend/pnpm-lock.yaml'
+              - 'frontend/pnpm-workspace.yaml'
+              - 'frontend/tsconfig.json'
+              - 'frontend/.nvmrc'
+              - 'frontend/e2e/installer/**'
+              - 'frontend/e2e/playwright.installer.config.ts'
+              # What the installer suite imports.
+              - 'frontend/e2e/playwright.base.ts'
+              - 'frontend/e2e/env.ts'
+              - 'frontend/e2e/fixtures/electron-app.ts'
+              - 'frontend/e2e/fixtures/ministack.ts'
+              - 'frontend/e2e/helpers/selectors.ts'
+              - 'frontend/e2e/helpers/connection-dialog.ts'
+              - 'frontend/e2e/helpers/toast.ts'
+              # The desktop specs frontend-build-windows runs, and what they need beyond the above.
+              - 'frontend/e2e/specs/electron-drop-navigation.spec.ts'
+              - 'frontend/e2e/specs/electron-connection-crud.spec.ts'
+              - 'frontend/e2e/specs/electron-csp.spec.ts'
+              - 'frontend/e2e/specs/electron-menu.spec.ts'
+              - 'frontend/e2e/specs/electron-storage-warning.spec.ts'
+              - 'frontend/e2e/specs/electron-update-check.spec.ts'
+              - 'frontend/e2e/specs/electron-crash-recovery.spec.ts'
+              - 'frontend/e2e/specs/electron-bucket-exposure.spec.ts'
+              - 'frontend/e2e/playwright.electron.config.ts'
+              - 'frontend/e2e/global-setup.ts'
+              # This PC's connector, which only the desktop app has.
+              - 'frontend/src/app/sv/storage-manager/connectors/disk/**'
+              - '.github/workflows/ci.yml'
+              - '.github/actions/setup-frontend/**'
+              - '.github/actions/desktop-installer-smoke/**'
+      # The web app and the extension are built from the same code, so any change to it tests both.
+      # The desktop's main process and the unit tests are in neither.
+      - name: Detect changes to the web app or the extension
+        id: browser-filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          predicate-quantifier: every   # a file counts only when it matches every line
+          filters: |
+            browser:
+              - '{frontend/**,.github/workflows/ci.yml,.github/actions/{setup-frontend,setup-playwright,cached-image}/**}'
+              - '!frontend/electron/**'
+              - '!frontend/src/**/*.spec.ts'
+              - '!frontend/*.md'
+              - '!frontend/!(src)/**/*.md'   # those in src are shown in the app
+
+  # --- Frontend -----------------------------------------------------------------------------------
+
+  frontend-install:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-frontend
+
+  frontend-lint:
+    needs: frontend-install
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-frontend
+      # Type-aware linting on e2e holds the whole TS program; the default heap is tight.
+      - name: Lint
+        run: pnpm run lint
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+      # Own tsconfig, no chrome/node/jasmine types: the app build would compile a stray import.
+      - name: Type-check s3-endpoint-kit (standalone, zero-dep)
+        run: pnpm run check:kit
+      # Playwright transpiles specs without checking them, so nothing else would.
+      - name: Type-check e2e
+        run: pnpm run check:e2e
+      - name: Unit tests — e2e support modules
+        run: pnpm run test:e2e-support
+      - name: Unit tests — extension service worker
+        run: pnpm run test:extension-worker
+
+  frontend-licenses:
+    needs: changes
+    if: needs.changes.outputs.frontend-licenses == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-frontend
+      # Every installed package, development tools included. Reads the installed tree, which
+      # `pnpm licenses` cannot do under the hoisted node_modules layout.
+      - name: List dependency licenses
+        working-directory: frontend
+        run: >-
+          npx --yes license-checker-rseidelsohn@5.0.1 --json --excludePrivatePackages
+          --out "$RUNNER_TEMP/licenses.json"
+      - name: Check dependency licenses
+        run: python3 .github/scripts/check-licenses.py npm "$RUNNER_TEMP/licenses.json"
+
+  frontend-test:
+    needs: frontend-install
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-frontend
+      # The unit tests run in Playwright's Chromium.
+      - uses: ./.github/actions/setup-playwright
+      - name: Unit tests — sv (headless)
+        run: pnpm test sv --watch=false
+
+  frontend-without-ee:
+    # The AGPL code must build and pass its tests alone: the ee/ folders hold the Enterprise code
+    # (frontend/src/app/ee/README.md). `rm` without -f, so a folder that moved fails here.
+    needs: frontend-install
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-frontend
+      - name: Delete the Enterprise code
+        run: rm -r src/app/ee e2e/ee
+      - name: Community build
+        run: pnpm run build-community
+      - uses: ./.github/actions/setup-playwright
+      - name: Unit tests without the Enterprise code
+        run: pnpm run test:community --watch=false
+
+  frontend-test-electron-main:
+    # The main-process suites and the electron/ type-check would otherwise run only when a desktop
+    # release is built. Both are platform-independent (tsx + tsc), so they run on every change here
+    # rather than inside the path-gated Windows packaging job.
+    needs: frontend-install
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-frontend
+      - name: Type-check main + preload
+        run: pnpm run build:electron-main
+      - name: Main-process unit tests
+        run: pnpm run test:electron-main
+
+  frontend-build-prod:
+    needs: [changes, frontend-install]
+    if: needs.changes.outputs.browser == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-frontend
+      - name: Production build
+        run: pnpm run build-prod
+      # frontend-e2e-web tests this bundle instead of compiling its own.
+      - name: Upload production build
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: build-prod
+          path: frontend/dist/sv
+          retention-days: 1
+
+  frontend-build-extension:
+    needs: [changes, frontend-install]
+    if: needs.changes.outputs.browser == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-frontend
+      - name: Extension build
+        run: pnpm run build-extension
+      # What the Web Store has refused (*.min.* files, core-js), plus common obfuscator fingerprints.
+      - name: Nothing the Web Store reads as obfuscated in the extension
+        run: |
+          found=$(find dist/extension -name '*.min.*'
+                  grep -rlE 'IE_PROTO|core-js|_0x[0-9a-f]{4,}|eval\((atob|function\(p,a,c,k,e)' --include='*.js' --include='*.mjs' dist/extension || true)
+          if [ -n "$found" ]; then echo "::error::Code the Web Store may refuse as obfuscated: ${found//$'\n'/ }"; exit 1; fi
+      - name: Package the community extension, as the release does
+        run: node scripts/community-extension.mjs
+      - name: Upload extension build
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: build-extension
+          path: frontend/dist/extension
+          retention-days: 1
+
+  frontend-build-windows:
+    # Packages the desktop installer whenever the desktop surface changes, on pull requests and on
+    # pushes to main, so a packaging regression shows before a release is cut. The installer is
+    # installed, updated, uninstalled and then discarded: the release workflow builds its own.
+    #
+    # Unsigned, like the release build (frontend/electron/README.md, "Signing").
+    needs: changes
+    if: needs.changes.outputs.electron == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-frontend
+      # Paths, drive letters and the caller check behave differently here than on Linux.
+      - name: Main-process unit tests
+        run: pnpm run test:electron-main
+      - name: Build desktop installer (unsigned)
+        # `pnpm run build:electron` = renderer build + main tsc + electron-builder NSIS.
+        # The script passes --publish never, so nothing is uploaded to GitHub Releases.
+        run: pnpm run build:electron
+      - name: Assert installer was produced
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path release -Filter *.exe -ErrorAction Stop | Select-Object -First 1
+          if (-not $exe) { throw "No .exe produced under release/" }
+          Write-Host "Installer: $($exe.Name)"
+          Write-Host "Size: $([math]::Round($exe.Length / 1MB, 2)) MB"
+      - name: Assert the updater will not demand a signature
+        # Installers are unsigned, so a publisherName here stops every update
+        # (frontend/electron/README.md, "Signing"). Checks the generated file, not the
+        # config: electron-builder has moved the key before.
+        shell: pwsh
+        run: |
+          $yml = Get-Content -Raw -Path release/win-unpacked/resources/app-update.yml -ErrorAction Stop
+          Write-Host $yml
+          if ($yml -match 'publisherName') {
+            throw 'app-update.yml carries a publisherName; installed copies would refuse every unsigned update'
+          }
+      # The runner has no Docker, so the specs that need MiniStack or WebDAV run in
+      # frontend-e2e-electron only. Listed by name, so a new spec is added here on purpose.
+      - name: Desktop specs without a server
+        run: >-
+          pnpm exec playwright test --config=e2e/playwright.electron.config.ts
+          electron-drop-navigation electron-connection-crud electron-csp electron-menu
+          electron-storage-warning electron-update-check electron-crash-recovery
+          electron-bucket-exposure
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: playwright-report-electron-windows
+          path: frontend/e2e/playwright-report-electron
+          retention-days: 3
+      - name: Install, update and uninstall the app
+        uses: ./.github/actions/desktop-installer-smoke
+
+  frontend-build-linux:
+    # The Linux AppImage, built, started and updated from one build to the next. Runs when the
+    # desktop surface changes, as frontend-build-windows does, and is discarded in the same way.
+    #
+    # Both AppImages are built for a loopback feed (frontend/e2e/installer/feed-builder.config.js).
+    # xvfb is required, as in frontend-e2e-electron.
+    needs: changes
+    if: needs.changes.outputs.electron == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: frontend
+        shell: bash
+    env:
+      SV_SMOKE_FEED_PORT: '47380'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-frontend
+      - name: Build desktop renderer
+        run: pnpm run build:electron-renderer
+      - name: Build desktop main process
+        run: pnpm run build:electron-main
+      - name: Build this version's AppImage and the next one's, the update feed
+        run: |
+          version=$(node -p "require('./electron/package.json').version")
+          IFS=. read -r major minor patch <<< "${version%%-*}"
+          next="$major.$minor.$((patch + 1))"
+          pnpm exec electron-builder --config e2e/installer/feed-builder.config.js --linux --publish never
+          pnpm exec electron-builder --config e2e/installer/feed-builder.config.js --linux --publish never \
+            "-c.extraMetadata.version=$next" "-c.directories.output=$PWD/release-next"
+          cat release-next/latest-linux.yml
+          appimage=$(ls "$PWD"/release/*.AppImage)
+          ls -l "$appimage"
+          {
+            echo "SV_SMOKE_APPIMAGE=$appimage"
+            echo "SV_SMOKE_NEXT_DIR=$PWD/release-next"
+            echo "SV_SMOKE_NEXT_VERSION=$next"
+          } >> "$GITHUB_ENV"
+      - name: Start, update and relaunch the AppImage
+        run: xvfb-run --auto-servernum pnpm run e2e:installer
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: playwright-report-installer-linux
+          path: frontend/e2e/playwright-report-installer
+          retention-days: 3
+
+  frontend-e2e-extension:
+    # Split across machines: the suite shares one browser and one bucket, so on one machine it can
+    # only run one test at a time.
+    needs: frontend-build-extension
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    defaults:
+      run:
+        working-directory: frontend
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-frontend
+
+      # The published build. extension.setup.ts patches its environment into two
+      # copies and the suite loads those; nothing loads this directory directly.
+      - name: Download extension build
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: build-extension
+          path: frontend/dist/extension
+
+      - uses: ./.github/actions/cached-image
+        with:
+          service: ministack
+
+      # Named, not the whole compose file: it also holds the WebDAV server, which this
+      # suite never talks to and which the WebDAV job starts for itself.
+      - name: Start MiniStack
+        run: pnpm exec tsx e2e/compose.ts up -d --wait ministack
+
+      - uses: ./.github/actions/setup-playwright
+
+      - name: Run e2e tests (extension projects)
+        run: xvfb-run --auto-servernum pnpm exec playwright test --config=e2e/playwright.config.ts --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+
+      - name: Stop MiniStack
+        if: always()
+        run: pnpm exec tsx e2e/compose.ts down -v
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: playwright-report-extension-${{ matrix.shard }}
+          path: frontend/e2e/playwright-report-extension
+          retention-days: 1
+
+  frontend-e2e-webdav:
+    # The WebDAV suite, against a real Apache mod_dav rather than MiniStack. Its own job so a
+    # failure names WebDAV, and so the extension suite keeps depending on one container.
+    needs: frontend-build-extension
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-frontend
+
+      # webdav.setup.ts patches its environment into two copies and the suite loads
+      # those; nothing loads this directory directly.
+      - name: Download extension build
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: build-extension
+          path: frontend/dist/extension
+
+      - uses: ./.github/actions/cached-image
+        with:
+          service: webdav
+
+      # Only this service: the suite never talks to MiniStack.
+      - name: Start WebDAV server
+        run: pnpm exec tsx e2e/compose.ts up -d --wait webdav
+
+      - uses: ./.github/actions/setup-playwright
+
+      # xvfb as belt-and-braces, like the extension job: the fixture runs headless=new,
+      # but an MV3 extension needs a display in the classic headless mode.
+      - name: Run e2e tests (WebDAV)
+        run: xvfb-run --auto-servernum pnpm exec playwright test --config=e2e/playwright.webdav.config.ts
+
+      - name: Stop WebDAV server
+        if: always()
+        run: pnpm exec tsx e2e/compose.ts down -v
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: playwright-report-webdav
+          path: frontend/e2e/playwright-report-webdav
+          retention-days: 1
+
+  frontend-e2e-web:
+    # Web specs need neither Docker nor a built extension, only frontend-build-prod's bundle,
+    # which playwright.web.config.ts serves from E2E_WEB_DIST.
+    needs: frontend-build-prod
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      E2E_WEB_DIST: dist/sv
+    defaults:
+      run:
+        working-directory: frontend
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-frontend
+
+      - name: Download production build
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: build-prod
+          path: frontend/dist/sv
+
+      - uses: ./.github/actions/setup-playwright
+
+      - name: Run web e2e tests
+        run: pnpm exec playwright test --config=e2e/playwright.web.config.ts
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: playwright-report-web
+          path: frontend/e2e/playwright-report-web
+          retention-days: 1
+
+  frontend-e2e-electron:
+    # Drives the packaged desktop renderer via _electron.launch. No extension build, no dev
+    # server. xvfb is required: Electron has no headless mode on Linux and
+    # fixtures/electron-app.ts launches a real window. MiniStack is for electron-s3.spec.ts and
+    # WebDAV for electron-webdav.spec.ts.
+    needs: frontend-install
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-frontend
+
+      - name: Build desktop renderer
+        run: pnpm run build:electron-renderer
+
+      - name: Build desktop main process
+        run: pnpm run build:electron-main
+
+      - uses: ./.github/actions/cached-image
+        with:
+          service: ministack
+
+      - uses: ./.github/actions/cached-image
+        with:
+          service: webdav
+
+      # Both services by name: the compose file holds exactly these two today, but
+      # naming them keeps a third from starting here unasked.
+      - name: Start MiniStack and WebDAV server
+        run: pnpm exec tsx e2e/compose.ts up -d --wait ministack webdav
+
+      - name: Run electron e2e tests
+        run: xvfb-run --auto-servernum pnpm exec playwright test --config=e2e/playwright.electron.config.ts
+
+      - name: Stop MiniStack and WebDAV server
+        if: always()
+        run: pnpm exec tsx e2e/compose.ts down -v
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: playwright-report-electron
+          path: frontend/e2e/playwright-report-electron
+          retention-days: 1
+
+  # --- Backend ------------------------------------------------------------------------------------
+
+  backend-build:
+    name: backend-build (no tests)
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-backend
+
+      # Formatting drift fails here, before anything compiles. Fix: ./gradlew spotlessApply
+      - name: Check formatting
+        run: ./gradlew --no-daemon --stacktrace spotlessCheck
+
+      # Compiles main + test once (incl. Hibernate bytecode enhancement) and builds the
+      # deployable jar. With org.gradle.caching=true, the compile outputs land in the local
+      # build cache (backend/.gradle-build-cache, relocated there in CI via settings.gradle),
+      # which the test jobs reuse instead of recompiling.
+      - name: Assemble + compile tests (seeds the build cache)
+        run: ./gradlew --no-daemon --stacktrace assemble testClasses
+
+      # Hand the compile outputs to the test jobs via the Actions cache (run-scoped key) instead
+      # of an artifact, so it doesn't appear in the run's Artifacts list.
+      - name: Save the build cache for the test jobs
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: backend/.gradle-build-cache
+          key: gradle-build-cache-${{ github.run_id }}
+
+  backend-licenses:
+    needs: changes
+    if: needs.changes.outputs.backend-licenses == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-backend
+
+      - name: List dependency licenses
+        working-directory: backend
+        run: ./gradlew --no-daemon --stacktrace --init-script ../.github/scripts/license-report.init.gradle generateLicenseReport
+
+      - name: Check dependency licenses
+        run: python3 .github/scripts/check-licenses.py gradle backend/build/reports/dependency-license/index.json
+
+  backend-test:
+    name: backend-test (${{ matrix.suite.name }})
+    needs: backend-build # reuse the compile from the build job's build cache
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false # one suite failing must not cancel the others
+      matrix:
+        suite:
+          - { name: Unit,        task: test,            docker: false }
+          - { name: Integration, task: integrationTest, docker: true }
+          - { name: E2E,         task: e2eTest,         docker: true }
+          # The code under the AGPL must build and pass its tests without the Enterprise code.
+          - { name: Unit without ee/, task: assemble test, docker: false, without: ee }
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-backend
+
+      - name: Restore the build cache from the build job
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: backend/.gradle-build-cache
+          key: gradle-build-cache-${{ github.run_id }}
+          fail-on-cache-miss: false # on a miss, Gradle recompiles and the tests still pass
+
+      - name: Delete the folder this run does without
+        if: ${{ matrix.suite.without }}
+        env:
+          FOLDER: ${{ matrix.suite.without }}
+        run: rm -r "${FOLDER:?}"
+
+      - name: Verify Docker is available (for Testcontainers / MiniStack)
+        if: ${{ matrix.suite.docker }}
+        run: docker info
+
+      # Per-test results + full stack traces stream to this step's logs (testLogging).
+      - name: Run ${{ matrix.suite.name }} tests
+        run: ./gradlew --no-daemon --stacktrace ${{ matrix.suite.task }}

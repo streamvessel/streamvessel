@@ -1,0 +1,45 @@
+// A token or app table as stacked cards on a narrow screen: each cell a "title · value" line (the
+// title from data-label, so it stays out of the cell's text), and the row's Revoke in reach
+// instead of off the right edge. Not PrimeNG's responsiveLayout="stack": PrimeNG 17 hands the
+// renderer a SafeValue as the stylesheet's innerHTML, so the style element holds its toString(),
+// "SafeValue must use [property]=binding: …", and the stack rules never apply.
+@mixin stacked-table {
+    :host ::ng-deep .p-datatable {
+        // Keep in sync with NARROW_SCREEN_QUERY (layout/service/app.layout.service.ts), as the
+        // Connections table's own stacked layout is.
+        @media (max-width: 767.98px) {
+            .p-datatable-thead {
+                display: none;
+            }
+
+            .p-datatable-tbody > tr {
+                display: block;
+                padding: 0.5rem 0;
+                border-bottom: 1px solid var(--surface-border);
+
+                > td {
+                    display: flex;
+                    align-items: center;
+                    justify-content: space-between;
+                    gap: 1rem;
+                    width: 100%;
+                    padding: 0.35rem 0.75rem;
+                    border: 0;
+                    text-align: right;
+                }
+
+                > td:last-child {
+                    justify-content: flex-end;
+                }
+            }
+
+            .p-datatable-tbody > tr > td[data-label]::before {
+                content: attr(data-label);
+                display: block;
+                flex: none;
+                font-weight: 600;
+                text-align: left;
+            }
+        }
+    }
+}

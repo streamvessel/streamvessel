@@ -1,0 +1,12 @@
+{
+    "extends": "../tsconfig.json",
+    "compilerOptions": {
+        "types": ["node", "chrome"],
+        "outDir": "./.cache/tsc",
+        "rootDir": "..",
+        "noEmit": true,
+        "strict": false
+    },
+    "include": ["**/*.ts"],
+    "exclude": ["node_modules", "playwright-report", "test-results", ".cache"]
+}

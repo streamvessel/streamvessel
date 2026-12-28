@@ -1,0 +1,124 @@
+@if (revealed) {
+    <app-log-agent-secret-banner [agentName]="revealed.agentName" [clientId]="revealed.clientId"
+                                 [secret]="revealed.value" [rotation]="revealed.rotation"
+                                 (dismiss)="dismissSecret()"></app-log-agent-secret-banner>
+}
+
+<div class="card" data-testid="log-agents">
+    <div class="flex justify-content-between align-items-center mb-2">
+        <h5 class="m-0">Log agents</h5>
+        @if (canMint) {
+            <button pButton type="button" label="New agent" icon="pi pi-plus"
+                    data-testid="log-agent-new" [disabled]="!!revealed"
+                    pTooltip="Copy and dismiss the new secret first" tooltipPosition="left"
+                    (click)="openCreate()"></button>
+        }
+    </div>
+    <small class="block text-500 mb-3">
+        An agent ships your servers' logs straight into a folder of your own bucket, where View logs opens them.
+        It can add files there and do nothing else.
+        Rotating? Add a second secret, roll it out, then delete the old one.
+    </small>
+    @if (!canMint) {
+        <small class="block text-500 mb-3" data-testid="log-agent-web-only">
+            Agents and their secrets are created signed in to {{ webHost }} in a browser.
+        </small>
+    }
+
+    @if (loadFailed) {
+        <div class="mb-3" data-testid="log-agent-load-failed">
+            <p-message severity="error" styleClass="w-full" text="Couldn't load your log agents."></p-message>
+            <button pButton type="button" label="Retry" class="p-button-text p-button-sm mt-2"
+                    data-testid="log-agent-retry" (click)="load()"></button>
+        </div>
+    }
+
+    <p-table [value]="agents" [loading]="loading" dataKey="id" data-testid="log-agent-table">
+        <ng-template pTemplate="header">
+            <tr>
+                <th>Name</th>
+                <th>Writes to</th>
+                <th>Client id</th>
+                <th>Secrets</th>
+                <th>Instances</th>
+                <th></th>
+            </tr>
+        </ng-template>
+
+        <ng-template pTemplate="body" let-agent>
+            <tr data-testid="log-agent-row" [class.text-500]="isRevoked(agent)">
+                <td>
+                    {{ agent.name }}
+                    @if (isRevoked(agent)) {
+                        <p-tag severity="secondary" value="revoked" styleClass="ml-2"></p-tag>
+                    }
+                </td>
+                <td data-testid="log-agent-place">
+                    <div>{{ connectionLabel(agent) }}</div>
+                    <!-- An id-long path: broken anywhere, or it pushes the actions off the table. -->
+                    <code class="text-sm" style="word-break: break-all;">{{ agent.bucket }}/{{ folder(agent) }}</code>
+                </td>
+                <td><code class="text-sm" style="word-break: break-all;">{{ agent.clientId }}</code></td>
+                <td data-testid="log-agent-secrets">
+                    @for (secret of agent.secrets; track secret.id) {
+                        <div class="flex align-items-center gap-1" data-testid="log-agent-secret">
+                            <span class="text-sm" [class.text-500]="!live(secret)">
+                                Created {{ secret.createdAt | date:'mediumDate' }}
+                                &middot; last used {{ secret.lastUsedAt ? (secret.lastUsedAt | date:'short') : 'never' }}
+                                &middot; {{ secret.expiresAt ? ((live(secret) ? 'expires ' : 'expired ') + (secret.expiresAt | date:'mediumDate')) : 'no expiry' }}
+                            </span>
+                            @if (!isRevoked(agent)) {
+                                <button pButton type="button" icon="pi pi-trash"
+                                        class="p-button-text p-button-danger p-button-sm"
+                                        aria-label="Delete secret"
+                                        [attr.data-testid]="'log-agent-delete-secret-' + secret.id"
+                                        (click)="confirmDeleteSecret(agent, secret)"></button>
+                            }
+                        </div>
+                    } @empty {
+                        <span class="text-500">None</span>
+                    }
+                    @if (canAddSecret(agent)) {
+                        <button pButton type="button" label="Add secret" icon="pi pi-plus"
+                                class="p-button-text p-button-sm" [disabled]="!!revealed || !!addingSecretFor"
+                                [loading]="addingSecretFor === agent.id"
+                                [attr.data-testid]="'log-agent-add-secret-' + agent.id"
+                                (click)="addSecret(agent)"></button>
+                    }
+                </td>
+                <td data-testid="log-agent-instances">
+                    @for (instance of agent.instances; track instance.name) {
+                        <div class="text-sm">
+                            <code>{{ instance.name }}</code>
+                            <span class="text-500"> &middot; last seen {{ instance.lastSeenAt | date:'short' }}</span>
+                        </div>
+                    } @empty {
+                        <span class="text-500">Nothing uploaded yet</span>
+                    }
+                </td>
+                <td>
+                    <div class="flex flex-column align-items-start white-space-nowrap">
+                        <button pButton type="button" icon="pi pi-folder-open" label="Open logs"
+                                class="p-button-text p-button-sm"
+                                [attr.data-testid]="'log-agent-open-' + agent.id"
+                                (click)="openLogs(agent)"></button>
+                        @if (!isRevoked(agent)) {
+                            <button pButton type="button" icon="pi pi-ban" label="Revoke"
+                                    class="p-button-text p-button-danger p-button-sm"
+                                    [attr.data-testid]="'log-agent-revoke-' + agent.id"
+                                    (click)="confirmRevoke(agent)"></button>
+                        }
+                    </div>
+                </td>
+            </tr>
+        </ng-template>
+
+        <ng-template pTemplate="emptymessage">
+            @if (!loadFailed) {
+                <tr><td colspan="6" data-testid="log-agent-empty">No log agents yet.</td></tr>
+            }
+        </ng-template>
+    </p-table>
+</div>
+
+<p-confirmDialog></p-confirmDialog>

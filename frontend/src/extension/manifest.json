@@ -1,0 +1,44 @@
+{
+    "manifest_version": 3,
+    "name": "S3 Browser, WebDAV Client & Cloud Storage Manager — Stream Vessel",
+    "version": "1.11.0",
+    "description": "Browse, search, edit and move files on S3, S3-compatible storage and WebDAV (Nextcloud, NAS). Let AI agents work on S3 via MCP.",
+    "background": {
+        "service_worker": "background.js",
+        "type": "module"
+    },
+    "action": {
+        "default_icon": {
+            "16": "assets/icons/16w/sv_icon_circle.png",
+            "48": "assets/icons/48w/sv_icon_circle.png",
+            "128": "assets/icons/128w/sv_icon_circle.png"
+        }
+    },
+    "icons": {
+        "16": "assets/icons/16w/sv_icon_circle.png",
+        "48": "assets/icons/48w/sv_icon_circle.png",
+        "128": "assets/icons/128w/sv_icon_circle.png"
+    },
+    "permissions": [
+        "storage",
+        "alarms",
+        "identity"
+    ],
+    "host_permissions": [
+        "https://www.google-analytics.com/*"
+    ],
+    "optional_permissions": [
+        "downloads"
+    ],
+    "optional_host_permissions": [
+        "https://*/*",
+        "http://*/*"
+    ],
+    "sandbox": {
+        "pages": ["assets/pdf-viewer/viewer.html", "assets/office-viewer/viewer.html"]
+    },
+    "content_security_policy": {
+        "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; style-src 'unsafe-inline'",
+        "sandbox": "sandbox allow-scripts; default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval'; worker-src blob:; style-src 'self' 'unsafe-inline'; img-src blob: data:; font-src blob: data:; connect-src 'none'; form-action 'none'; base-uri 'none'"
+    }
+}

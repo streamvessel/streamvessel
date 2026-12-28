@@ -1,0 +1,26 @@
+<div class="presigned-panel" data-testid="presigned-link-panel">
+    <p class="m-0 text-600">Your bucket's own address for this file, signed by your bucket. It does not go through
+        Stream Vessel. Anyone with it can download the file until it expires.</p>
+    <div class="field m-0">
+        <label for="presignedExpiry" class="block mb-1 font-semibold">Expires after</label>
+        <p-select inputId="presignedExpiry" [options]="durations" optionLabel="label" optionValue="seconds"
+                    [ngModel]="seconds" (ngModelChange)="onDurationChange($event)" appendTo="body"
+                    styleClass="expiry-dropdown" data-testid="presigned-expiry"></p-select>
+    </div>
+    <div class="field m-0">
+        <label for="presignedUrl" class="block mb-1 font-semibold">Link</label>
+        <div class="link-row">
+            <input pInputText id="presignedUrl" readonly class="link-input" data-testid="presigned-link-url"
+                   [value]="generating ? 'Signing…' : link" (focus)="$any($event.target).select()">
+            <button pButton type="button" icon="sv-icon sv-icon-copy" label="Copy" [disabled]="!link || generating"
+                    (click)="copy()" data-testid="presigned-link-copy"></button>
+        </div>
+        @if (error) {
+            <small class="p-error block mt-1" data-testid="presigned-link-error">{{ error }}</small>
+        }
+    </div>
+    <div class="sv-note sv-note-warn">
+        <i class="sv-icon sv-icon-info" aria-hidden="true"></i>
+        <span>This link can't be revoked.@if (publicAlternative) { To stop it early, use a public link instead.}</span>
+    </div>
+</div>

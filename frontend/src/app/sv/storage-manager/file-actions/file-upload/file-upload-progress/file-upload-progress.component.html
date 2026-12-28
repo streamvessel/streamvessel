@@ -1,0 +1,17 @@
+<app-progress-panel data-testid="upload-progress-strip"
+                    prefix="upload"
+                    [frame]="frame"
+                    [overall]="overall"
+                    [groups]="groups"
+                    [showList]="showList"
+                    [closeLabel]="closeLabel"
+                    [retryableCount]="retryableCount"
+                    [collapsible]="collapsible"
+                    [showDestinations]="showDestinations"
+                    noun="files"
+                    skippedText="Replaced by a newer file"
+                    [announcement]="announcement"
+                    (retry)="retry()"
+                    (sendAs)="uploadAs($event)"
+                    (closeRequest)="onCloseButtonClick()">
+</app-progress-panel>

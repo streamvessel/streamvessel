@@ -1,0 +1,12 @@
+<div class="surface-ground flex align-items-center justify-content-center min-h-screen p-3"
+     data-testid="server-unreachable" role="alert">
+    <div class="surface-card border-round p-5 text-center" style="max-width: 28rem;">
+        <i class="pi pi-cloud text-4xl mb-3" style="color: var(--p-text-muted-color);"></i>
+        <h1 class="text-2xl font-medium mt-0 mb-2" style="color: var(--p-text-color);">Can't reach Stream Vessel</h1>
+        <p class="line-height-3 mt-0 mb-4" style="color: var(--p-text-muted-color);">
+            The server isn't answering right now. This page keeps trying and opens the app as soon as it does.
+        </p>
+        <button pButton type="button" label="Retry" icon="pi pi-refresh"
+                data-testid="server-unreachable-retry" (click)="retry()"></button>
+    </div>
+</div>

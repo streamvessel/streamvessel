@@ -1,0 +1,33 @@
+// The name cell's text and, on a phone, the "size · date" line under it, as both explorer
+// views draw them. Shared through each component's styleUrls, so one change reaches both.
+
+// `min-width: 0` lets the name ellipsise inside its flex row rather than widening it.
+.entry-name {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+// Every phone row is two lines tall, a folder's too: the scroller sizes every row from
+// the first one, which is usually a folder.
+.entry-name.two-line {
+    min-height: 2.25rem;
+    justify-content: center;
+}
+
+.entry-meta {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.8125rem;
+    color: var(--text-color-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+// Figures line up down the column. Right-aligning Size is per view: each table's own
+// theme selector has to be out-specified.
+td.size-cell,
+td.date-cell {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}

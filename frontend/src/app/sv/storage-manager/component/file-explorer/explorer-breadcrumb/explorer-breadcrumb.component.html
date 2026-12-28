@@ -1,0 +1,79 @@
+<!-- The scheme sits outside the <nav>: it is not a place you can navigate to, and the
+     wrapper keeps `[data-testid="explorer-breadcrumb"] nav` resolving as before.
+     nav > ol > li is the WAI-ARIA breadcrumb structure, and it is what gives a screen
+     reader "item 3 of 4" — with every separator aria-hidden, the bare anchors PrimeNG
+     used to wrap would otherwise be announced as four unrelated words. -->
+<div class="explorer-breadcrumb" data-testid="explorer-breadcrumb">
+    <!-- *ngIf, not an empty string: a connector with no scheme should not leave an
+         element behind for the stylesheet to put margin around. -->
+    <span class="scheme" *ngIf="scheme" aria-hidden="true">{{ scheme }}</span>
+    <nav aria-label="Breadcrumb">
+        <ol>
+            <li *ngFor="let segment of segments; let i = index; let last = last; trackBy: trackSegment"
+                [class.root-split]="i === 0 && !!switchRootLabel"
+                (contextmenu)="onSegmentContextMenu($event, i, copyMenu)">
+                <span class="sep" *ngIf="i > 0" aria-hidden="true">/</span>
+
+                <!-- tabindex + role because an <a> with no href maps to `generic` and is
+                     not focusable; an href would navigate the page out of the extension.
+                     Enter only — Space is the activation key for buttons, not links, and
+                     binding it would scroll the page on every keyboard activation. -->
+                <!-- Beside the link, not in it: the link's underline and focus ring are the
+                     name's, and the icon only says what kind of step this is. -->
+                <app-entry-icon *ngIf="segment.archive" class="archive-icon" [name]="segment.label"></app-entry-icon>
+                <a *ngIf="segment.navigable" class="seg" [class.current]="last"
+                   [class.is-empty]="segment.label === ''"
+                   tabindex="0" role="link"
+                   [attr.aria-current]="last ? 'location' : null"
+                   [attr.aria-label]="segment.label === '' ? 'Unnamed folder' : null"
+                   [attr.data-testid]="'breadcrumb-segment-' + i"
+                   (click)="onSegmentClick(segment)"
+                   (keydown.enter)="onSegmentClick(segment)">{{ segment.label }}</a>
+
+                <!-- Past this point the path is a view of one file, so nothing in it can be
+                     changed; said here because the write controls are simply absent. -->
+                <span *ngIf="segment.archive" class="archive-chip"
+                      [attr.data-testid]="'breadcrumb-archive-readonly-' + i"
+                      [pTooltip]="readOnlyReason"
+                      tooltipPosition="bottom">Read-only</span>
+
+                <span *ngIf="!segment.navigable" class="seg out-of-scope"
+                      [class.is-empty]="segment.label === ''"
+                      [attr.data-testid]="'breadcrumb-segment-' + i">{{ segment.label }}</span>
+
+                <!-- The name goes to the root; this caret switches it. -->
+                <button *ngIf="i === 0 && switchRootLabel" type="button" class="root-caret"
+                        data-testid="bucket-switch" aria-haspopup="listbox"
+                        [attr.aria-label]="switchRootLabel" [pTooltip]="switchRootLabel" tooltipPosition="bottom"
+                        (click)="switchRoot.emit($event)">
+                    <i class="sv-icon sv-icon-chevron-down" aria-hidden="true"></i>
+                </button>
+            </li>
+        </ol>
+    </nav>
+
+    <!-- Only where the connector gave this place an address: Zoom and Webex have none. -->
+    <span class="copy-path" *ngIf="here">
+        <button type="button" class="copy-button" data-testid="copy-path"
+                [attr.aria-label]="copyLabel" [pTooltip]="copyLabel" tooltipPosition="bottom"
+                (click)="copyDefault()">
+            <i [class]="copied ? 'pi pi-check' : 'sv-icon sv-icon-copy'" aria-hidden="true"></i>
+        </button>
+        <button *ngIf="offersChoices" type="button" class="copy-button copy-toggle"
+                data-testid="copy-path-menu-toggle" aria-haspopup="menu" aria-label="More ways to copy"
+                pTooltip="More ways to copy" tooltipPosition="bottom"
+                (click)="openCopyMenu($event, copyMenu)">
+            <i class="sv-icon sv-icon-chevron-down" aria-hidden="true"></i>
+        </button>
+    </span>
+</div>
+
+<p-menu #copyMenu [model]="menuItems" [popup]="true" appendTo="body" styleClass="copy-path-menu">
+    <ng-template pTemplate="item" let-item>
+        <a class="p-menu-item-link copy-path-item" [attr.data-testid]="item.state?.testid">
+            <i *ngIf="item.icon" [class]="item.icon + ' p-menu-item-icon'" aria-hidden="true"></i>
+            <span class="p-menu-item-label">{{ item.label }}</span>
+            <code *ngIf="item.state?.preview" class="copy-preview" [attr.title]="item.state?.full">{{ item.state?.preview }}</code>
+        </a>
+    </ng-template>
+</p-menu>

@@ -1,0 +1,45 @@
+@if (here.length) {
+    <div class="ai-section" data-testid="ai-here">
+        <button type="button" class="ai-here-toggle" [attr.aria-expanded]="open" data-testid="ai-here-toggle"
+                (click)="toggle()">
+            <i class="pi" [class.pi-chevron-right]="!open" [class.pi-chevron-down]="open" aria-hidden="true"></i>
+            {{ here.length }} AI {{ here.length === 1 ? 'app reaches' : 'apps reach' }} this {{ placeKind }}
+        </button>
+        @if (open) {
+            @for (row of here; track row.token.id) {
+                <div class="ai-key-item" data-testid="ai-here-row" [attr.data-token-id]="row.token.id">
+                    <div class="ai-key-text">
+                        <b>{{ row.token.name }}</b>
+                        <span class="ai-badge" [class.ai-badge-key]="!row.signsIn">{{ row.signsIn ? 'Signs in' : 'Key' }}</span>
+                        <small>{{ row.level }} · {{ row.reach }}
+                            @if (row.token.expiresAt) { · Expires {{ row.token.expiresAt | date:'mediumDate' }} }</small>
+                    </div>
+                    @if (row.action === 'manage') {
+                        <button pButton type="button" class="p-button-outlined p-button-sm" label="Manage"
+                                data-testid="ai-here-manage" (click)="manage.emit()"></button>
+                    } @else {
+                        <button pButton type="button" class="p-button-outlined p-button-sm p-button-danger" [label]="actionLabel(row)"
+                                data-testid="ai-here-action" (click)="confirmingId = row.token.id; error = null"></button>
+                    }
+                    @if (confirmingId === row.token.id) {
+                        <div class="ai-confirm" data-testid="ai-here-confirm">
+                            <span>@if (row.action === 'remove') { Take “{{ place.name }}” off <b>{{ row.token.name }}</b>? It keeps its other places. }
+                                @else { {{ actionLabel(row) }} <b>{{ row.token.name }}</b>? It loses access immediately. }</span>
+                            <span class="ai-confirm-actions">
+                                <button pButton type="button" class="p-button-sm p-button-danger" [label]="actionLabel(row)"
+                                        [loading]="busy" data-testid="ai-here-confirm-yes" (click)="apply(row)"></button>
+                                <button pButton type="button" class="p-button-sm p-button-outlined" label="Cancel"
+                                        data-testid="ai-here-confirm-no" (click)="confirmingId = null"></button>
+                            </span>
+                        </div>
+                    }
+                    @if (error?.tokenId === row.token.id) {
+                        <small class="p-error block ai-row-error" data-testid="ai-here-error">{{ error!.text }}</small>
+                    }
+                </div>
+            }
+        }
+    </div>
+} @else {
+    <small class="ai-hint" data-testid="ai-here-none">No AI app has access to only this {{ placeKind }} yet.</small>
+}

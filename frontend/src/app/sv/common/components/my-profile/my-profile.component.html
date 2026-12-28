@@ -1,0 +1,41 @@
+<div class="grid">
+    <div class="col-12 md:col-6">
+        <div class="card p-fluid">
+            <form [formGroup]="accountForm" (ngSubmit)="onSubmit()">
+                <div class="field">
+                    <input pInputText id="accessKey" type="text" formControlName="id" hidden/>
+                </div>
+                <div class="field">
+                    <label htmlFor="email">Email</label>
+                    <input pInputText id="email" type="text" formControlName="email" readonly/>
+                </div>
+                <div class="field" *ngIf="serverHost">
+                    <label htmlFor="server">Server</label>
+                    <input pInputText id="server" type="text" [value]="serverHost" readonly/>
+                    <small class="block text-600 mt-1" data-testid="profile-server-note">
+                        Your account lives on this server. To use another one, sign out and change it on the
+                        sign-in page.
+                    </small>
+                </div>
+                <div class="field">
+                    <label htmlFor="firstName">First name</label>
+                    <input pInputText id="firstName" type="text" formControlName="firstName"/>
+                    <app-validation-error [control]="accountForm.controls.firstName"></app-validation-error>
+                </div>
+                <div class="field">
+                    <label htmlFor="lastName">Last name</label>
+                    <input pInputText id="lastName" type="text" formControlName="lastName"/>
+                    <app-validation-error [control]="accountForm.controls.lastName"></app-validation-error>
+                </div>
+                <div class="field">
+                    <div class="flex align-items-center gap-1">
+                        <p-checkbox id="acceptedTermsOfService" formControlName="acceptedTermsOfService" [binary]="true"/>
+                        <label htmlFor="acceptedTermsOfService">I accept the <a *ngIf="termsUrl; else plainTerms" [href]="termsUrl" target="_blank" rel="noopener">terms of service</a><ng-template #plainTerms>terms of service</ng-template></label>
+                    </div>
+                    <app-validation-error [control]="accountForm.controls.acceptedTermsOfService"></app-validation-error>
+                </div>
+                <button pButton label="Save" type="submit"></button>
+            </form>
+        </div>
+    </div>
+</div>

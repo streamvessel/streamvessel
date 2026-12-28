@@ -1,0 +1,35 @@
+.field {
+    margin: 0;
+}
+
+.advanced-toggle {
+    background: none;
+    border: none;
+    color: var(--primary-color);
+    cursor: pointer;
+    padding: 8px 0;
+    font-size: 14px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+
+    .pi {
+        font-size: 11px;
+    }
+
+    &:hover {
+        text-decoration: underline;
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--primary-color);
+        outline-offset: 2px;
+        border-radius: 2px;
+    }
+}
+
+.advanced-content {
+    margin-top: 8px;
+    padding-top: 12px;
+    border-top: 1px solid var(--surface-border);
+}

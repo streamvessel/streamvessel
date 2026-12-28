@@ -1,0 +1,187 @@
+<div class="card mx-auto" style="max-width: 36rem;" data-testid="mcp-consent">
+    @switch (view) {
+        @case ('redirecting') {
+            <p class="m-0" data-testid="mcp-consent-redirecting">Signed in. Taking you back to finish connecting&hellip;</p>
+        }
+        @case ('invalid') {
+            <h5 class="mt-0">This link can't be used</h5>
+            <p class="m-0 line-height-3 p-error" data-testid="mcp-consent-invalid">
+                Start connecting from your AI app again.
+            </p>
+        }
+        @case ('untrusted') {
+            @if (addedNoRetry) {
+                <h5 class="mt-0" data-testid="mcp-consent-untrusted-added-title">Address trusted</h5>
+                <p class="line-height-3">
+                    <strong>{{ untrustedHost }}</strong> can now sign in to <strong>{{ email ?? 'your account' }}</strong>.
+                </p>
+                <p class="m-0 line-height-3" data-testid="mcp-consent-untrusted-added">
+                    Start connecting from the app again. You can remove it on the
+                    <a routerLink="/mcp" data-testid="mcp-consent-untrusted-mcp">MCP page</a>.
+                </p>
+            } @else {
+                <h5 class="mt-0">This app can't sign in to your account yet</h5>
+                <p class="line-height-3" data-testid="mcp-consent-untrusted">
+                    It asked to send you back to <strong>{{ untrustedHost }}</strong>, which isn't one of your
+                    trusted app addresses. Nothing was sent there.
+                </p>
+                <p class="line-height-3" data-testid="mcp-consent-untrusted-account">
+                    Signed in as <strong>{{ email ?? 'your signed-in account' }}</strong>.
+                </p>
+                <p class="line-height-3 mb-1">The full address it named:</p>
+                <code class="block p-2 mb-3 surface-100 border-round text-sm" style="overflow-wrap: anywhere;"
+                      data-testid="mcp-consent-untrusted-uri">{{ untrustedUri }}</code>
+                <div class="flex align-items-start gap-2 p-3 mb-3 border-round border-1 border-orange-300 bg-orange-50 text-orange-900">
+                    <i class="pi pi-exclamation-triangle mt-1"></i>
+                    <span class="line-height-3">
+                        If someone sent you this link, or told you to add this address, close this page. An app
+                        you trust gets access to your storage.
+                    </span>
+                </div>
+                <p class="line-height-3">
+                    If this is an app you set up yourself, you can trust its address for this account. It can
+                    then ask for access to your storage, and you choose how much on the next screen. We'll
+                    email you that it was added, and you can remove it on the
+                    <a routerLink="/mcp" data-testid="mcp-consent-untrusted-mcp">MCP page</a>.
+                </p>
+                <form (ngSubmit)="trustAndContinue()">
+                    <div class="field">
+                        <label for="mcp-consent-untrusted-confirm">To trust it, type <strong>{{ untrustedHost }}</strong></label>
+                        <input id="mcp-consent-untrusted-confirm" name="typedHost" type="text" pInputText class="w-full"
+                               autocomplete="off" autocapitalize="off" spellcheck="false"
+                               [(ngModel)]="typedHost">
+                    </div>
+                    @if (trustError) {
+                        <small class="block p-error mb-2" data-testid="mcp-consent-untrusted-error">{{ trustError }}</small>
+                    }
+                    <div class="flex justify-content-end">
+                        <button pButton type="submit" label="Trust and continue" data-testid="mcp-consent-untrusted-trust"
+                                [disabled]="!typedHostMatches || trusting"></button>
+                    </div>
+                </form>
+            }
+        }
+        @case ('loading') {
+            <p class="m-0 text-500" data-testid="mcp-consent-loading">Loading&hellip;</p>
+        }
+        @case ('load-failed') {
+            <h5 class="mt-0">Something went wrong</h5>
+            <p class="line-height-3 p-error" data-testid="mcp-consent-load-failed">
+                Couldn't load the details of the app asking to connect.
+            </p>
+            <div class="flex justify-content-end gap-2">
+                <button pButton type="button" label="Deny" class="p-button-text"
+                        data-testid="mcp-consent-deny" (click)="deny()"></button>
+                <button pButton type="button" label="Retry" data-testid="mcp-consent-retry"
+                        (click)="loadClient()"></button>
+            </div>
+        }
+        @case ('submitted') {
+            <p class="m-0" data-testid="mcp-consent-submitted">Sending you back&hellip;</p>
+        }
+        @case ('ready') {
+            <h5 class="mt-0 mb-1">Connect an AI app to Stream Vessel</h5>
+            <p class="mt-0 text-lg font-semibold mb-1" data-testid="mcp-consent-client-name">{{ client.name }}</p>
+            <small class="block text-500 mb-3" data-testid="mcp-consent-self-declared">
+                This name was chosen by the app itself. Stream Vessel has not checked it.
+            </small>
+            @if (client.documentHost) {
+                <p class="mt-0 line-height-3" data-testid="mcp-consent-document-host">
+                    Stream Vessel read this app's details from <strong>{{ client.documentHost }}</strong>.
+                    Check that this is the company behind the app.
+                </p>
+            }
+
+            <p class="line-height-3" data-testid="mcp-consent-started-here">
+                Approve only if you just asked this app to connect to Stream Vessel. If you didn’t, deny.
+            </p>
+
+            <p class="line-height-3" data-testid="mcp-consent-redirect-hosts">
+                Approving sends you back to <strong>{{ client.redirectHost ?? client.redirectHosts.join(', ') }}</strong>.
+            </p>
+
+            @if (client.redirectBasis === 'TRUSTED') {
+                <div class="flex align-items-start gap-2 p-3 mb-3 border-round border-1 border-orange-300 bg-orange-50 text-orange-900"
+                     data-testid="mcp-consent-trusted-by-you">
+                    <i class="pi pi-info-circle mt-1"></i>
+                    <span class="line-height-3">
+                        You trusted this address yourself{{ client.trustedSince ? ' on ' + (client.trustedSince | date: 'mediumDate') : '' }}.
+                        Stream Vessel hasn't checked this app. Give it only the access it needs.
+                    </span>
+                </div>
+            }
+
+            @if (client.loopbackOnly) {
+                <div class="flex align-items-start gap-2 p-3 mb-3 border-round border-1 border-orange-300 bg-orange-50 text-orange-900"
+                     data-testid="mcp-consent-loopback">
+                    <i class="pi pi-exclamation-triangle mt-1"></i>
+                    <span class="line-height-3">
+                        Approving hands access to a program on this computer, not to a website.
+                        Any program running here could be the one asking. Approve only if you just
+                        started connecting from an app on this computer.
+                    </span>
+                </div>
+            }
+
+            <p class="line-height-3" data-testid="mcp-consent-account">
+                Approving as <strong>{{ email ?? 'your signed-in account' }}</strong>.
+            </p>
+
+            <form [formGroup]="form" (ngSubmit)="approve()">
+                @if (suggestionShown) {
+                    <!-- The place itself shows in the list below: this line only says where it came from. -->
+                    <p class="consent-suggested" data-testid="mcp-consent-suggested">
+                        <i class="pi pi-compass" aria-hidden="true"></i>
+                        <span>Suggested from the explorer: <b>{{ suggestionLabel }}</b></span>
+                        <button type="button" class="consent-link" data-testid="mcp-consent-suggested-clear"
+                                (click)="clearSuggestion()">Clear</button>
+                    </p>
+                }
+                <app-mcp-places credential="app" [filePermissions]="form.controls.filePermissions.value"
+                                [initialPlace]="suggestedPlace"></app-mcp-places>
+                <app-mcp-file-permissions [control]="form.controls.filePermissions" [offered]="offeredPermissions"
+                                          credential="app" idPrefix="mcp-consent-permission">
+                    <small class="block text-500 mt-2" data-testid="mcp-consent-ceiling">
+                        This is what the app asked for. You can give it less, not more.
+                    </small>
+                </app-mcp-file-permissions>
+
+                <div class="field">
+                    <label for="mcp-consent-expiry">Expires</label>
+                    <p-select inputId="mcp-consent-expiry" styleClass="w-full" appendTo="body"
+                                scrollHeight="260px"
+                                [options]="expiryPresets" formControlName="expiryPreset"
+                                optionLabel="label" optionValue="value"></p-select>
+                    <small class="block text-500">The connection ends then, after at most a year. You can revoke it sooner on the AI apps page.</small>
+                </div>
+
+                @if (isCustom) {
+                    <div class="field">
+                        <label for="mcp-consent-custom-days">Days</label>
+                        <input id="mcp-consent-custom-days" type="number" pInputText class="w-full"
+                               min="1" [max]="maxDays" step="1" formControlName="customDays">
+                        @if (form.controls.customDays.touched) {
+                            @if (form.controls.customDays.hasError('required')) {
+                                <small class="block p-error" data-testid="mcp-consent-days-required">Enter a number of days.</small>
+                            } @else if (form.controls.customDays.invalid) {
+                                <small class="block p-error" data-testid="mcp-consent-days-range">Enter a whole number of days from 1 to {{ maxDays }}.</small>
+                            }
+                        }
+                    </div>
+                }
+
+
+                @if (automationsOn) {
+                    <app-mcp-automations-choice [control]="form.controls.automations" credential="connection"></app-mcp-automations-choice>
+                }
+
+                <!-- Held at the bottom of the screen: the form runs long, and these are what it is for. -->
+                <div class="consent-footer">
+                    <button pButton type="button" label="Deny" class="p-button-text"
+                            data-testid="mcp-consent-deny" (click)="deny()"></button>
+                    <button pButton type="submit" label="Approve" data-testid="mcp-consent-approve"></button>
+                </div>
+            </form>
+        }
+    }
+</div>

@@ -1,0 +1,184 @@
+import { EnvironmentProviders, Provider } from '@angular/core';
+import { HttpXsrfTokenExtractor, provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { BaseEvent, EventType, RunAgentInput } from '@ag-ui/core';
+import { MessageService } from 'primeng/api';
+import { of } from 'rxjs';
+import { AuthService } from '../../../service/auth.service';
+import { DynamicS3ConnectionService } from '../../storage-manager/service/dynamic-s3-connection.service';
+import { ExplorerPanesService } from '../../storage-manager/service/explorer-panes.service';
+import { FolderOpener } from '../../storage-manager/service/folder-opener.service';
+import { ExplorerToolbarSlotRegistry } from '../../storage-manager/service/explorer-toolbar-slot-registry.service';
+import { KeyValueStorage } from '../../../service/runtime/key-value-storage';
+import { FakeKeyValueStorage } from '../../../service/runtime/testing/fake-key-value-storage';
+import { AiService, Consent } from './api/assistant-api.types';
+
+/** Waits, 20 ms at a time and at most 2 s, until `done` holds. */
+/** Waits up to 2 s for `done`, and fails the spec if it never comes: a wait that times out is no pass. */
+export async function waitUntil(done: () => unknown): Promise<void> {
+    for (let i = 0; i < 100; i++) {
+        if (done()) return;
+        await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    if (!done()) throw new Error(`waitUntil timed out: ${done.toString()}`);
+}
+
+export function sseResponse(events: BaseEvent[], everyMs = 0): Response {
+    const encoder = new TextEncoder();
+    let next = 0;
+    const body = new ReadableStream<Uint8Array>({
+        async pull(controller) {
+            if (next >= events.length) {
+                controller.close();
+                return;
+            }
+            if (everyMs) await new Promise(resolve => setTimeout(resolve, everyMs));
+            controller.enqueue(encoder.encode(`data: ${JSON.stringify(events[next++])}\n\n`));
+        },
+    });
+    return new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+}
+
+/** A response whose events the spec sends when it likes, and ends when it likes. */
+export interface OpenStream {
+    response: Response;
+    send(...events: BaseEvent[]): void;
+    end(): void;
+}
+
+/** A response body the spec writes to; like fetch's, it fails when the run's signal aborts. */
+export function openStream(signal?: AbortSignal | null): OpenStream {
+    const encoder = new TextEncoder();
+    let controller: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({ start: c => { controller = c; } });
+    signal?.addEventListener('abort', () => controller.error(new DOMException('The run was aborted.', 'AbortError')));
+    return {
+        response: new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }),
+        send: (...events) => events.forEach(event => controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`))),
+        end: () => controller.close(),
+    };
+}
+
+/** A run that answers `deltas` as one streamed text message. */
+export function textRun(input: RunAgentInput, deltas: string[], messageId = 'answer-1'): BaseEvent[] {
+    const { threadId, runId } = input;
+    return [
+        { type: EventType.RUN_STARTED, threadId, runId } as BaseEvent,
+        { type: EventType.TEXT_MESSAGE_START, messageId, role: 'assistant' } as BaseEvent,
+        ...deltas.map(delta => ({ type: EventType.TEXT_MESSAGE_CONTENT, messageId, delta }) as BaseEvent),
+        { type: EventType.TEXT_MESSAGE_END, messageId } as BaseEvent,
+        { type: EventType.RUN_FINISHED, threadId, runId } as BaseEvent,
+    ];
+}
+
+/** The run a fake `fetch` was asked for. */
+export function runInput(init: RequestInit): RunAgentInput {
+    return JSON.parse(init.body as string) as RunAgentInput;
+}
+
+/** The explorer a panel spec stands in: one pane, one connection, a folder and a selection. */
+export interface FakeExplorer {
+    connectionId: string;
+    connectionName: string;
+    bucket: string | null;
+    /** The folder on screen, as the explorer holds it: an absolute id, inside the scope. */
+    prefix: string;
+    /** Selected items' ids, absolute like every `ExplorerItem.id`. */
+    selected: string[];
+    /** A scoped connection's root, as `ConnectionScope.rootPrefix`. */
+    rootPrefix?: string;
+    connector?: string;
+    owned?: boolean;
+    /** Whether a new pane fits beside the others (`ExplorerPanesService.canAdd`); true unless set. */
+    canAddPane?: boolean;
+    /** What the panel asked the explorer to open, as `FolderOpener.open` was called. */
+    opened?: { connectionId: string; bucket: string; folder: string; pane?: string; reveal?: string; view?: true }[];
+}
+
+export function fakeExplorer(overrides: Partial<FakeExplorer> = {}): FakeExplorer {
+    return { connectionId: 'c-1', connectionName: 'Main', bucket: 'photos', prefix: '2024/', selected: [], opened: [], ...overrides };
+}
+
+/** Providers the panel's module reads from its host: the explorer's services and the session's. */
+export function assistantHostProviders(explorer: FakeExplorer): (Provider | EnvironmentProviders)[] {
+    // Each spec is a new tab: no conversation kept from the one before.
+    sessionStorage.removeItem('assistant_thread_id');
+    return [
+        // Fresh per spec: no size kept from the one before.
+        { provide: KeyValueStorage, useValue: new FakeKeyValueStorage() },
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: HttpXsrfTokenExtractor, useValue: { getToken: () => 'token' } },
+        { provide: AuthService, useValue: { login: () => undefined } },
+        MessageService,
+        {
+            // A connection the user has is opened; one named "gone" is not among them.
+            provide: FolderOpener, useValue: {
+                open: (connectionId: string, bucket: string, folder: string,
+                       options: { pane?: string; reveal?: { id: string; view?: boolean } } = {}) => {
+                    if (connectionId === 'gone') return of('connectionGone');
+                    // The item revealed is recorded where it is not the folder itself, and view where asked.
+                    explorer.opened?.push({ connectionId, bucket, folder, pane: options.pane,
+                        ...(options.reveal && options.reveal.id !== folder ? { reveal: options.reveal.id } : {}),
+                        ...(options.reveal?.view ? { view: true as const } : {}) });
+                    return of('opened');
+                },
+            },
+        },
+        {
+            provide: ExplorerPanesService, useValue: {
+                get focusedId() { return 'pane-1'; },
+                get canAdd() { return explorer.canAddPane ?? true; },
+                get panes() {
+                    return [{
+                        id: 'pane-1', prefix: explorer.prefix,
+                        storageDescriptor: explorer.bucket
+                            ? { connectionId: explorer.connectionId, rootId: explorer.bucket, connector: explorer.connector, rootPrefix: explorer.rootPrefix }
+                            : null,
+                    }];
+                },
+            },
+        },
+        {
+            provide: ExplorerToolbarSlotRegistry, useValue: {
+                selectionCount: () => explorer.selected.length,
+                actionTargetFor: () => ({
+                    rows: () => explorer.selected.map(id => ({ item: { id } })),
+                    destination: () => null,
+                }),
+            },
+        },
+        {
+            provide: DynamicS3ConnectionService, useValue: {
+                getConnections: () => of([{
+                    connectionId: explorer.connectionId, connectionName: explorer.connectionName,
+                    owned: explorer.owned ?? true, connector: explorer.connector,
+                }]),
+            },
+        },
+    ];
+}
+
+/** Answers the reads a panel makes as it opens. */
+export function answerPanelReads(http: HttpTestingController, aiServices: AiService[] = [AI_SERVICE], consents: Consent[] = []): void {
+    http.match(request => request.url.endsWith('/api/assistant/ai-services') && request.method === 'GET')
+        .forEach(request => request.flush(aiServices));
+    http.match(request => request.url.endsWith('/api/assistant/consents') && request.method === 'GET')
+        .forEach(request => request.flush(consents));
+    answerThread(http);
+}
+
+/** Answers the read of the tab's conversation a chat makes as it starts: by default, the server knows none. */
+export function answerThread(http: HTTPTestingControllerLike, thread: object | null = null): void {
+    http.match(request => /\/api\/assistant\/threads\/[^/]+$/.test(request.url) && request.method === 'GET')
+        .forEach(request => thread
+            ? request.flush(thread)
+            : request.flush({ httpStatus: 404, message: 'x' }, { status: 404, statusText: 'Not Found' }));
+}
+
+type HTTPTestingControllerLike = Pick<HttpTestingController, 'match'>;
+
+export const AI_SERVICE: AiService = {
+    id: 'ai-1', kind: 'ANTHROPIC', name: 'Work', baseUrl: null, model: 'a-model', isDefault: true,
+    createdAt: '2026-12-01T00:00:00Z',
+};

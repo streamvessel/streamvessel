@@ -1,0 +1,50 @@
+<div class="card mcp-new-token" role="status">
+    <div class="flex justify-content-between align-items-center gap-3 mb-2">
+        <h5 class="m-0"><i class="pi pi-check-circle text-green-500 mr-2"></i>Key created</h5>
+        <button pButton type="button" label="Dismiss" icon="pi pi-times" class="p-button-text p-button-sm"
+                data-testid="mcp-dismiss-token" (click)="askDismiss()"></button>
+    </div>
+
+    @if (confirmingDismiss) {
+        <div class="mcp-dismiss-confirm" role="alertdialog" aria-labelledby="mcp-dismiss-confirm-text"
+             data-testid="mcp-dismiss-confirm">
+            <i class="pi pi-exclamation-triangle"></i>
+            <span id="mcp-dismiss-confirm-text"><strong>You haven't copied this token.</strong>
+                It can't be shown again: once dismissed, you would have to create another.</span>
+            <span class="mcp-dismiss-actions">
+                <button #keepButton pButton type="button" label="Keep it" class="p-button-sm"
+                        data-testid="mcp-dismiss-keep" (click)="keep()"></button>
+                <button pButton type="button" label="Dismiss anyway" class="p-button-sm p-button-text p-button-danger"
+                        data-testid="mcp-dismiss-anyway" (click)="dismiss.emit()"></button>
+            </span>
+        </div>
+    }
+
+    <div class="grid">
+        <div class="col-12 xl:col-6 mcp-secret-col">
+            <span class="mcp-column-label">Your token</span>
+
+            <div class="mcp-secret">
+                <code class="mcp-secret-value" data-testid="mcp-revealed-token">{{ token }}</code>
+                <button #copyButton pButton type="button" label="Copy" icon="pi pi-copy" class="p-button-sm mcp-secret-copy"
+                        aria-describedby="mcp-reveal-warning-text"
+                        data-testid="mcp-copy-token" (click)="copyToken()"></button>
+            </div>
+
+            <small class="mcp-secret-note" data-testid="mcp-reveal-warning">
+                <i class="pi pi-exclamation-circle"></i>
+                <span id="mcp-reveal-warning-text"><strong>Copy it now &mdash; it is never shown again.</strong> Only a SHA-256 hash is stored.</span>
+            </small>
+            @if (expiresAt) {
+                <small class="block text-500 mt-2" data-testid="mcp-new-token-expiry">
+                    It stops working on {{ expiresAt | date:'mediumDate' }}.
+                </small>
+            }
+        </div>
+
+        <div class="col-12 xl:col-6 mcp-connect">
+            <span class="mcp-column-label">Connect your agent</span>
+            <app-mcp-connect-kit [token]="token" (tokenHandedOff)="markCopied()"></app-mcp-connect-kit>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,122 @@
+# electron/ is its own package so the installer packs only the main process's dependencies
+# (electron/README.md, "Packaging (Windows)").
+packages:
+  - electron
+
+# pnpm 10+ reads pnpm-specific settings from this file, NOT from .npmrc.
+# (.npmrc is still used for npm-registry/auth concerns only.)
+
+# --- node_modules layout ---
+# npm-compatible flat layout: every transitive dep is lifted to the top of
+# node_modules so Node sees one path per package. Required for this project
+# because Playwright's test framework (@playwright/test) and the playwright
+# runtime track active context across module boundaries; pnpm's default
+# isolated layout (symlinks into .pnpm) produced two Node module-cache entries
+# for the same physical playwright code on Windows ("did not expect
+# test.describe() to be called here"). This is the escape hatch documented in
+# the migration spec — we keep pnpm's content-addressed store (disk + speed
+# wins) but lose strict-isolation phantom-dep detection.
+nodeLinker: hoisted
+shamefullyHoist: true
+
+# --- peer dependencies ---
+# Auto-install peer deps; don't fail on the noise from Angular's dense peer graph.
+autoInstallPeers: true
+strictPeerDependencies: false
+
+# --- lockfile ---
+preferFrozenLockfile: true
+
+# --- build-script approval ---
+# pnpm 10+ requires explicit approval before running install/postinstall scripts
+# for native / build-step packages, and fails the install (exit 1) in CI when an
+# unapproved one is encountered. Functionality of these packages was verified
+# (build + unit + e2e all pass) during the npm->pnpm migration.
+#
+# nice-napi is a Linux-only optional native dep of the Angular build pipeline —
+# it is not installed on Windows, so it only surfaced once CI ran on ubuntu-latest.
+#
+# Adding to this list: if a future CI run fails with `ERR_PNPM_IGNORED_BUILDS: <pkg>@<ver>`,
+# add `<pkg>: true` here (or `false` to permanently skip its install scripts). Cross-platform
+# blind spot: native deps that only resolve on Linux or macOS won't show up locally on Windows.
+allowBuilds:
+  '@parcel/watcher': true   # pulled in by the Angular 19+ build pipeline
+  core-js: true
+  electron: true # downloads the Electron binary into node_modules/electron/dist on install
+  electron-winstaller: false # via electron-builder-squirrel-windows, a peer autoInstallPeers adds; Squirrel target only, we build NSIS
+  esbuild: true
+  lmdb: true
+  msgpackr-extract: true
+  nice-napi: true
+
+# --- optional dependencies never used ---
+# pdfjs-dist lists @napi-rs/canvas for rendering under Node. The app renders PDFs in the
+# browser only, and electron-builder packs production dependencies into the installer,
+# so installing it would ship a ~36 MB native binary nothing loads.
+ignoredOptionalDependencies:
+  - '@napi-rs/canvas'
+
+# --- security overrides ---
+# @angular-devkit/build-angular 20.3 pins webpack-dev-middleware to a version with a known
+# advisory (GHSA-g84c-rxfj-3j2c); raised within its major. Drop it once the pin moves past it.
+overrides:
+  'webpack-dev-middleware@7': ^7.4.6
+  # monaco-editor 0.55 pins dompurify 3.2.7, which has known advisories (GHSA-39q2-94rc-95cp and
+  # others); raised within its major. Drop it once monaco-editor depends on a fixed version.
+  'dompurify@3': ^3.5.0
+  # Transitive versions with known advisories, each raised within its major. Only
+  # fast-xml-parser, which webdav parses servers' answers with, is in the web app; the others come
+  # from the build, lint and test tools. Drop a line once OSV-Scanner stays quiet without it.
+  'cross-spawn@7': ^7.1.1
+  'engine.io@6': ^6.6.13
+  'fast-xml-parser@5': ^5.12.1
+  'follow-redirects@1': ^1.16.2
+  'http-proxy-middleware@4': ^4.2.2
+  'parse5@8': ^8.1.1
+  'postcss-selector-parser@7': ^7.1.8
+  'probe-image-size@7': ^7.5.0
+  'semver@5': ^5.7.3
+  'semver@6': ^6.3.2
+  'semver@7': ^7.8.6
+  'terser@5': ^5.51.3
+  'ws@8': ^8.23.0
+  # Fixed only in a later major. electron-builder 26 and the node-gyp it brings ask for tar 7; its
+  # calls work the same in tar 8, and node-gyp's need 13.2, the first release written for it. Drop
+  # both once a stable electron-builder depends on tar 8 (the 27 alphas do).
+  'node-gyp@12': ^13.2.0
+  'tar@7': ^8.0.2
+  # Fixed only in a later major. electron-builder and typescript-eslint call minimatch() and
+  # Minimatch#match, which 11 keeps.
+  'minimatch@9': ^11.0.8
+  'minimatch@10': ^11.0.8
+  # webdav 5.12 pins minimatch 11.0.3, which has a known advisory (GHSA-c859-jr93-m5j4). Its browser
+  # build carries its own copy, which this line does not reach; only the `glob` option uses it, and
+  # the app never passes that. Drop this once webdav asks for a fixed version.
+  'minimatch@11': ^11.0.8
+  # Optional peers of ngx-markdown that pnpm installs anyway. The app draws no formulas or diagrams;
+  # mermaid is here because it depends on katex, which has a known advisory (GHSA-238p-pmpm-9mq7).
+  # Remove these two lines to use either one.
+  'ngx-markdown>katex': '-'
+  'ngx-markdown>mermaid': '-'
+  # @ag-ui/client pins rxjs 7.8.1 exactly, which installs a second copy beside the app's and breaks
+  # the AbstractAgent type check; one copy for everything.
+  rxjs: ~7.8.2
+
+# --- supply chain ---
+# Refuse a transitive dependency from git or a tarball URL instead of the registry.
+blockExoticSubdeps: true
+# Refuse a version published with weaker trust evidence (provenance) than an earlier one.
+trustPolicy: no-downgrade
+# Maintenance releases on an older major, published without the provenance a newer major has.
+trustPolicyExclude:
+  - 'chokidar@4.0.3'
+  - 'ua-parser-js@0.7.41'
+  - 'undici-types@6.21.0'
+  - 'webpack-dev-middleware@7.4.6'
+# Refuse a version published less than seven days ago, the same wait Dependabot applies.
+minimumReleaseAge: 10080
+# A security fix taken early, after reading what changed from 5.12.0: only the check that keeps
+# requests inside the connection's address. Remove this once the version is seven days old
+# (29 December 2026).
+minimumReleaseAgeExclude:
+  - 'webdav@5.12.1'

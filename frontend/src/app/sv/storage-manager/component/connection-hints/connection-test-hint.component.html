@@ -1,0 +1,15 @@
+<div *ngIf="hint === 'wrong-provider'" class="w-full mb-2" data-testid="connection-hint-wrong-provider">
+    <p-message severity="info"
+               text="Is this an AWS key? If it's from MinIO, R2, Wasabi or another provider, choose your provider above."></p-message>
+</div>
+<div *ngIf="hint === 'bucket-path'" class="w-full mb-2" data-testid="connection-hint-bucket-path">
+    <div class="surface-100 border-round p-3">
+        <strong class="block mb-1">These keys may only reach one bucket</strong>
+        <p class="mt-0 mb-2 text-sm">
+            Keys such as a bucket-scoped R2 token, or an IAM user without s3:ListAllMyBuckets,
+            can't list your buckets. Type the bucket's name in <em>Bucket / path</em> and test again.
+        </p>
+        <button pButton type="button" class="p-button-sm" label="Enter bucket name"
+                data-testid="connection-hint-bucket-path-go" (click)="enterBucket.emit()"></button>
+    </div>
+</div>

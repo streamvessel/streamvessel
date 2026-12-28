@@ -1,0 +1,28 @@
+.muted { color: var(--text-color-secondary); }
+
+.share-select-cell { width: 3rem; }
+
+.share-connection-dim { color: var(--text-color-secondary); }
+
+:host ::ng-deep .share-person.p-button { padding: 0; font-weight: inherit; }
+
+// The theme sets a flat background on every body row at (0,3,1); this must outweigh it.
+:host ::ng-deep .p-datatable .p-datatable-tbody > tr.share-row-new {
+    background: var(--p-success-background);
+}
+
+:host ::ng-deep .p-datatable .p-datatable-tbody > tr.share-row-busy {
+    opacity: 0.6;
+}
+
+@media (max-width: 640px) {
+    :host ::ng-deep .sv-card-table .p-datatable-tbody > tr {
+        position: relative;
+
+        // The checkbox opens the card, beside the person; the bin keeps its top-right corner.
+        > td.share-select-cell { order: -2; width: auto; align-self: flex-start; }
+        > td.share-select-cell ~ td.cell-main { flex-basis: calc(100% - 2.5rem); }
+        > td.cell-main { padding-right: 2.75rem; }
+        > td.cell-end { position: absolute; top: 0.35rem; right: 0; }
+    }
+}

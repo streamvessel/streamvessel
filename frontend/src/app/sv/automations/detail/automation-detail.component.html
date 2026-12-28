@@ -1,0 +1,240 @@
+@if (loading && !automation) {
+    <div class="card"><p-progressSpinner styleClass="w-2rem h-2rem" strokeWidth="4"></p-progressSpinner></div>
+} @else if (notFound) {
+    <div class="card" data-testid="automation-not-found">
+        <div class="crumbs"><a routerLink="/automations">Automations</a></div>
+        <p>This automation wasn't found. It may have been deleted, or the token that set it up was revoked.</p>
+    </div>
+} @else if (loadError) {
+    <div class="card">
+        <div class="crumbs"><a routerLink="/automations">Automations</a></div>
+        <p class="p-error">The automation couldn't be loaded.</p>
+        <button pButton type="button" label="Try again" class="p-button-text" (click)="load()"></button>
+    </div>
+} @else if (automation; as a) {
+    <div class="page-head" data-testid="automation-detail">
+        <div>
+            <nav class="crumbs" aria-label="Breadcrumb">
+                <a routerLink="/automations">Automations</a><span aria-hidden="true">›</span><span>{{ a.name }}</span>
+            </nav>
+            <div class="flex flex-wrap align-items-center gap-2">
+                <h2 class="m-0">{{ a.name }}</h2>
+                <p-tag [value]="statusLabel(a.status)" [severity]="statusSeverity(a.status)" data-testid="automation-status"></p-tag>
+                @if (origin) { <span class="kind-badge" [class]="origin.style">{{ origin.badge }}</span> }
+            </div>
+        </div>
+        <div class="flex flex-wrap align-items-center gap-2">
+            @if (a.status === 'pending_approval') {
+                <button pButton type="button" label="Review" class="p-button-sm" (click)="review()" data-testid="automation-review"></button>
+            } @else {
+                @if (managed && editorUrl) {
+                    <a pButton class="p-button-sm" icon="pi pi-external-link" label="Open in n8n" [href]="editorUrl"
+                       target="_blank" rel="noopener"></a>
+                }
+                <button pButton type="button" class="p-button-outlined p-button-sm" icon="pi pi-send" label="Send a test file"
+                        [loading]="testing" [disabled]="testing" (click)="test()" data-testid="automation-test"></button>
+                @if (running) {
+                    <button pButton type="button" class="p-button-outlined p-button-sm" icon="pi pi-pause" label="Pause"
+                            (click)="pause()" data-testid="automation-pause"></button>
+                } @else {
+                    <button pButton type="button" class="p-button-outlined p-button-sm" icon="pi pi-play" label="Turn on"
+                            (click)="resume()" data-testid="automation-resume"></button>
+                }
+                @if (!managed) {
+                    <button pButton type="button" class="p-button-sm" icon="pi pi-pencil" label="Edit" (click)="edit()"
+                            data-testid="automation-edit"></button>
+                }
+            }
+            <button pButton type="button" class="p-button-text p-button-danger p-button-sm" icon="sv-icon sv-icon-trash-2"
+                    [attr.aria-label]="'Delete ' + a.name" pTooltip="Delete" (click)="delete()"
+                    data-testid="automation-delete"></button>
+        </div>
+    </div>
+
+    @switch (a.status) {
+        @case ('pending_approval') {
+            <div class="automation-notice mb-3 edge" role="status" data-testid="automation-state">
+                <b>Waiting for approval</b>
+                This automation sends files to {{ a.targetHost }}, an address that isn't approved. Until you approve
+                it, nothing is checked and nothing is sent.
+            </div>
+        }
+        @case ('too_large') {
+            <div class="automation-notice mb-3 edge" role="status" data-testid="automation-state">
+                <b>Checks stopped: the folder has more than 10,000 files</b>
+                Each check reads the whole folder, and we stop at 10,000 files.
+                @if (managed) {
+                    Choose a smaller folder in the n8n workflow, or turn off subfolders there, and checks start again.
+                } @else {
+                    Choose a smaller folder, or turn off subfolders, and checks start again.
+                }
+                <!-- n8n ones already have Open in n8n in the header. -->
+                @if (!managed) {
+                    <div class="flex gap-2 mt-2">
+                        <button pButton type="button" label="Change folder" class="p-button-sm" (click)="edit()"></button>
+                    </div>
+                }
+            </div>
+        }
+        @case ('failing') {
+            <div class="automation-notice danger mb-3 edge" role="alert" data-testid="automation-state">
+                <b>
+                    @if (a.lastStatusCode) { Your app answered with error {{ a.lastStatusCode }} } @else { Your app didn't answer }
+                    @if (a.failingSince) { since {{ a.failingSince | date: 'd MMM, HH:mm' }} }
+                </b>
+                We try each file up to 6 times over about 9 hours. If nothing gets through for 3 days, we turn this
+                automation off.@if (nextAttempt) { Next attempt {{ inTime(nextAttempt)?.toLowerCase() }}.}
+            </div>
+        }
+        @case ('disabled') {
+            <div class="automation-notice mb-3 edge" role="status" data-testid="automation-state">
+                <b>Turned off</b>
+                Either it failed for 3 days, or it lost access to its folder.
+                @if (a.missedEvents) { {{ a.missedEvents }} new files weren't sent. }
+                Turn it on to start checking again.
+            </div>
+        }
+    }
+    @if (managed) {
+        <div class="automation-notice info mb-3 edge" role="note" data-testid="automation-managed-note">
+            <b>Set up in n8n</b>
+            The n8n workflow @if (a.managedRef?.workflowName) {“{{ a.managedRef?.workflowName }}”} on {{ a.targetHost }}
+            controls this automation. To change the folder or any other setting, edit the workflow in n8n. If you
+            delete it here, n8n sets it up again the next time the workflow is turned on.
+        </div>
+    }
+
+    <div class="cols halves">
+        <div>
+            <section class="card" aria-labelledby="watch-title">
+                <h5 id="watch-title" class="mt-0">What it watches</h5>
+                <dl class="kv">
+                    <dt>Connection</dt><dd>{{ a.connectionName ?? 'Connection' }}</dd>
+                    <dt>Bucket</dt><dd>{{ a.bucket }}</dd>
+                    <dt>Folder</dt>
+                    <dd>
+                        @if (a.prefix) { <code>{{ a.prefix }}</code> } @else {The whole bucket}@if (a.recursive) {, with subfolders}
+                    </dd>
+                    @if (a.glob) { <dt>Only files matching</dt><dd><code>{{ a.glob }}</code></dd> }
+                    <dt>Checks for new files</dt>
+                    <dd>{{ intervalText(a.interval) }}@if (a.status === 'pending_approval') {, after you approve}</dd>
+                    <dt>Last check</dt><dd>{{ ago(a.lastCheckedAt) ?? 'Not yet' }}</dd>
+                    @if (running && a.nextCheckAt) { <dt>Next check</dt><dd>{{ inTime(a.nextCheckAt) }}</dd> }
+                </dl>
+            </section>
+        </div>
+        <div>
+            <section class="card" aria-labelledby="send-title">
+                <h5 id="send-title" class="mt-0">Where it sends</h5>
+                <dl class="kv">
+                    @if (managed && a.managedRef?.workflowName) {
+                        <dt>Workflow</dt><dd>{{ a.managedRef?.workflowName }} on {{ a.targetHost }}</dd>
+                    }
+                    <dt>Address</dt><dd class="break-all">{{ a.targetUrl }}</dd>
+                    <dt>Download link</dt>
+                    <dd>{{ a.linkMinutes ? 'Sent with each file, works for ' + a.linkMinutes + ' min' : 'Off' }}</dd>
+                    <dt>Signing secret</dt>
+                    <dd>
+                        @if (managed) {
+                            Held by n8n<span class="cell-sub">n8n gets a new one each time the workflow is turned on</span>
+                        } @else if (a.signatureEnabled) {
+                            <div class="flex flex-wrap align-items-center gap-1">
+                                <code>whsec_••••••••••••</code>
+                                <button pButton type="button" label="Show" class="p-button-text p-button-sm px-2 py-1"
+                                        (click)="showSecret()" data-testid="automation-secret-show"></button>
+                                <button pButton type="button" label="Rotate" class="p-button-text p-button-sm px-2 py-1"
+                                        (click)="rotateSecret()" data-testid="automation-secret-rotate"></button>
+                                <button pButton type="button" label="Use my own" class="p-button-text p-button-sm px-2 py-1"
+                                        (click)="useOwnSecret()"></button>
+                            </div>
+                            @if (a.previousSecretValidUntil) {
+                                <span class="cell-sub">The old secret also works until {{ a.previousSecretValidUntil | date: 'd MMM, HH:mm' }}</span>
+                            }
+                        } @else {
+                            Off
+                        }
+                    </dd>
+                    @if (!managed) {
+                        <dt>Extra header</dt>
+                        <dd>
+                            @if (a.headerName) {
+                                <div class="flex flex-wrap align-items-center gap-1">
+                                    <code>{{ a.headerName }}: ••••••••</code>
+                                    <button pButton type="button" label="Show" class="p-button-text p-button-sm px-2 py-1"
+                                            (click)="showHeader()"></button>
+                                    <button pButton type="button" label="Change" class="p-button-text p-button-sm px-2 py-1"
+                                            (click)="edit()"></button>
+                                </div>
+                            } @else {
+                                None
+                            }
+                        </dd>
+                    } @else {
+                        <dt>Access</dt><dd>Through n8n at {{ a.targetHost }}<span class="cell-sub">Listed under App access</span></dd>
+                    }
+                </dl>
+                @if (!managed && a.signatureEnabled) {
+                    <p class="text-600 text-sm mt-3 mb-0">Rotate gives you a new secret. The old one keeps working for 24 hours,
+                        so you have time to update your app.</p>
+                }
+            </section>
+        </div>
+    </div>
+
+    <section class="card" aria-labelledby="deliveries-title">
+        <div class="card-head">
+            <h5 id="deliveries-title" class="m-0">Recent deliveries</h5>
+            <p-selectButton [options]="deliveryFilters" [(ngModel)]="failedOnly" [allowEmpty]="false" aria-label="Show"
+                            optionLabel="label" optionValue="value" (onChange)="loadDeliveries()"></p-selectButton>
+        </div>
+        @if (deliveriesFailed) {
+            <p class="p-error">The deliveries couldn't be loaded.</p>
+        } @else {
+            <div class="table-box">
+                <p-table [value]="deliveries" dataKey="id" styleClass="p-datatable-sm" [tableStyle]="{ 'min-width': '44rem' }"
+                         data-testid="automation-deliveries">
+                    <ng-template pTemplate="header">
+                        <tr><th>When</th><th>File</th><th>{{ managed ? 'n8n answered' : 'Your app answered' }}</th><th>Attempt</th><th>Next attempt</th></tr>
+                    </ng-template>
+                    <ng-template pTemplate="body" let-delivery>
+                        @let d = asDelivery(delivery);
+                        <tr data-testid="delivery-row">
+                            <td class="white-space-nowrap">{{ (d.lastAttemptAt ?? d.createdAt) | date: 'd MMM, HH:mm' }}</td>
+                            <td class="break-all">
+                                @if (d.key) { <code>{{ d.key }}</code> } @else { Test file }
+                                @if (d.size !== null && d.size !== undefined) { <span class="cell-sub">{{ formatBytes(d.size) }}</span> }
+                            </td>
+                            <td>
+                                @if (d.statusCode !== null && d.statusCode !== undefined) { <p-tag [value]="'' + d.statusCode" [severity]="answerSeverity(d)"></p-tag> }
+                                <span class="cell-sub">{{ answer(d) }}</span>
+                            </td>
+                            <td class="white-space-nowrap">{{ d.attempt }} of {{ d.maxAttempts }}</td>
+                            <td>{{ nextText(d) }}</td>
+                        </tr>
+                    </ng-template>
+                    <ng-template pTemplate="emptymessage">
+                        <tr><td colspan="5" class="text-600">{{ failedOnly ? 'No failed deliveries.' : 'Nothing sent yet.' }}</td></tr>
+                    </ng-template>
+                </p-table>
+            </div>
+        }
+    </section>
+
+    <section class="card" aria-labelledby="activity-title">
+        <h5 id="activity-title" class="mt-0">Activity</h5>
+        <div class="table-box">
+            <p-table [value]="activity" styleClass="p-datatable-sm" data-testid="automation-activity">
+                <ng-template pTemplate="header"><tr><th>When</th><th>What happened</th><th>By</th></tr></ng-template>
+                <ng-template pTemplate="body" let-entry>
+                    @let e = asEntry(entry);
+                    <tr>
+                        <td class="white-space-nowrap">{{ e.at | date: 'd MMM, HH:mm' }}</td>
+                        <td>{{ activityText(e.action) }}</td>
+                        <td>{{ actorText(e.actor) }}</td>
+                    </tr>
+                </ng-template>
+                <ng-template pTemplate="emptymessage"><tr><td colspan="3" class="text-600">Nothing yet.</td></tr></ng-template>
+            </p-table>
+        </div>
+    </section>
+}

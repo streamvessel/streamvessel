@@ -1,0 +1,25 @@
+<div class="endpoint-bucket-hint mt-2"
+     data-testid="endpoint-bucket-hint"
+     role="status"
+     aria-live="polite">
+    <p-message severity="info" styleClass="w-full" [text]="messageText"></p-message>
+    <div class="hint-actions mt-2 flex gap-2">
+        <button pButton
+                type="button"
+                class="p-button-sm"
+                data-testid="endpoint-bucket-hint-apply"
+                [attr.aria-label]="'Move ' + detection.extractedBucket + ' to Bucket / path'"
+                (click)="accept.emit()">
+            <ng-container *ngIf="!hasConflict">Move to Bucket / path</ng-container>
+            <ng-container *ngIf="hasConflict">Replace</ng-container>
+        </button>
+        <button pButton
+                type="button"
+                class="p-button-sm p-button-text"
+                data-testid="endpoint-bucket-hint-dismiss"
+                aria-label="Dismiss bucket suggestion"
+                (click)="dismiss.emit()">
+            Dismiss
+        </button>
+    </div>
+</div>

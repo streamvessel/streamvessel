@@ -1,0 +1,12 @@
+<label class="block mb-2 font-semibold">{{ label }}</label>
+<div class="provider-tiles" data-testid="provider-tiles" role="group" [attr.aria-label]="label">
+    <button *ngFor="let p of options"
+            type="button"
+            [attr.data-testid]="'provider-tile-' + p.id"
+            [attr.aria-pressed]="selected === p.id"
+            class="provider-tile"
+            [class.active]="selected === p.id"
+            (click)="selectedChange.emit(p.id)">
+        {{ p.label }}
+    </button>
+</div>

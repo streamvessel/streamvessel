@@ -1,0 +1,17 @@
+.field {
+    margin: 0
+}
+
+
+// In PrimeNG 21 <p-checkbox class="small-checkbox"> is itself the .p-checkbox root.
+:host ::ng-deep .small-checkbox.p-checkbox {
+    width: 15px;
+    height: 15px;
+    margin-right: 5px;
+
+    .p-checkbox-box {
+        width: 15px;
+        height: 15px;
+        border-radius: 4px;
+    }
+}

@@ -1,0 +1,74 @@
+<!-- dataKey is what compares a held selection against rows a reload has replaced. -->
+<p-table [value]="shares" dataKey="shareId" styleClass="sv-card-table"
+         [selection]="selection" (selectionChange)="selectionChange.emit($event)">
+    <ng-template pTemplate="header">
+        <tr>
+            <th *ngIf="selectable" class="share-select-cell">
+                <app-all-rows-checkbox data-testid="share-select-all" label="Select all shares"></app-all-rows-checkbox>
+            </th>
+            <th *ngIf="showConnection">Connection</th>
+            <th>Recipient</th>
+            <th>Access</th>
+            <th *ngIf="showGranted">Granted</th>
+            <th>Revoke</th>
+        </tr>
+    </ng-template>
+    <ng-template pTemplate="body" let-share>
+        <!-- pTemplate has no context guard, so `share` is `any`; `row` is what gets type-checked. -->
+        @let row = asRow(share);
+        <tr data-testid="share-row" [class.share-row-new]="row.shareId === highlightShareId"
+            [class.share-row-busy]="isBusy(row)">
+            <td *ngIf="selectable" class="share-select-cell">
+                <app-row-checkbox [value]="row" data-testid="share-row-select"
+                                  [label]="'Select ' + row.recipientEmail + (showConnection ? ' on ' + row.connectionName : '')"></app-row-checkbox>
+            </td>
+            <td *ngIf="showConnection" data-testid="share-row-connection"
+                [class.share-connection-dim]="row.dimConnection">{{ row.connectionName }}</td>
+            <td class="cell-main">
+                @if (personSelectable) {
+                    <button pButton type="button" class="p-button-link share-person"
+                            data-testid="share-row-person" [label]="row.recipientEmail"
+                            [attr.aria-label]="'Show everything ' + row.recipientEmail + ' can reach'"
+                            (click)="personClicked.emit(row.recipientEmail)"></button>
+                } @else {
+                    {{ row.recipientEmail }}
+                }
+                <div><small class="muted">{{ scopeLabel(row) }}</small></div>
+                <div>
+                    <small *ngIf="row.publicLinkId" class="muted" data-testid="share-row-public-link">
+                        Added from a public link {{ row.createdAt | date:'mediumDate' }}
+                    </small>
+                    <small *ngIf="!row.publicLinkId" class="muted">
+                        {{ notifyLabel(row) }}<ng-container *ngIf="row.notifyStatus === 'SENT'">
+                            {{ row.notifiedAt | date:'mediumDate' }}</ng-container>
+                        <!-- acceptedAt says only when, never whether it still holds — and its
+                             absence must not distinguish declined, unopened and no-account. -->
+                        <ng-container *ngIf="row.acceptedAt"><span data-testid="share-row-accepted">
+                            &middot; Accepted {{ row.acceptedAt | date:'mediumDate' }}</span></ng-container>
+                    </small>
+                    <small *ngIf="!row.publicLinkId && emailLimitNote(row) as note" class="muted"
+                           data-testid="share-row-email-limit">{{ note }} The share stays active.</small>
+                    <button *ngIf="canResend(row) && !row.publicLinkId" pButton type="button" label="Resend"
+                            class="p-button-text p-button-sm" data-testid="share-row-resend"
+                            pTooltip="Email the invitation again. There is a daily limit."
+                            [disabled]="isBusy(row) || resendLimited(row)"
+                            (click)="resend.emit(row)"></button>
+                </div>
+            </td>
+            <td>
+                <p-select [options]="levelOptions" [ngModel]="row.permission" [ngModelOptions]="{standalone: true}"
+                            optionLabel="label" optionValue="value" appendTo="body"
+                            [disabled]="isBusy(row)" data-testid="share-row-permission"
+                            (onChange)="onLevelChange(row, $event.value)"></p-select>
+            </td>
+            <td *ngIf="showGranted"><small class="muted"><span class="cell-label">Granted </span>{{ row.createdAt | date:'mediumDate' }}</small></td>
+            <td class="cell-end" style="width: 3rem">
+                <button pButton type="button" class="p-button-rounded p-button-text p-button-danger"
+                        icon="pi pi-trash" data-testid="share-row-revoke"
+                        [attr.aria-label]="'Revoke access for ' + row.recipientEmail"
+                        [disabled]="isBusy(row)"
+                        pTooltip="Revoke" (click)="revoke.emit(row)"></button>
+            </td>
+        </tr>
+    </ng-template>
+</p-table>

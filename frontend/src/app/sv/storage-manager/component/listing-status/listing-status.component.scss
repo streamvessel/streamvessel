@@ -1,0 +1,92 @@
+.listing-status {
+    padding: 4rem 1rem;
+    text-align: center;
+    color: var(--text-color-secondary);
+    // Both hosts sit in a table cell, where [resizableColumns] sets `white-space: nowrap`.
+    white-space: normal;
+}
+
+.listing-status-body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+    max-width: 28rem;
+    margin: 0 auto;
+}
+
+.listing-status-icon {
+    font-size: 3rem;
+    color: var(--p-faint-color);
+
+    &.is-problem {
+        color: var(--p-warn-solid);
+    }
+}
+
+.listing-status-title {
+    margin: 0;
+    font-size: 1.125rem;
+    font-weight: 600;
+    color: var(--text-color);
+}
+
+.listing-status-detail,
+.listing-status-loading {
+    margin: 0;
+}
+
+.listing-status-open {
+    display: flex;
+    gap: 0.5rem;
+    width: 100%;
+    max-width: 22rem;
+
+    input {
+        flex: 1;
+        min-width: 0;
+    }
+}
+
+.listing-status-sent {
+    width: 100%;
+    margin-top: 0.5rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--p-content-border-color);
+    text-align: left;
+
+    ul {
+        list-style: none;
+        margin: 0 0 0.75rem;
+        padding: 0;
+    }
+
+    li {
+        display: flex;
+        align-items: baseline;
+        gap: 0.5rem;
+        padding: 0.25rem 0;
+    }
+
+    .pi-check {
+        color: var(--p-success-strong-color);
+    }
+
+    .sent-name {
+        flex: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
+        color: var(--text-color);
+    }
+
+    .sent-meta {
+        white-space: nowrap;
+        font-size: 0.875rem;
+    }
+}
+
+.listing-status-sent-title {
+    margin: 0 0 0.25rem;
+    font-weight: 600;
+    color: var(--text-color);
+}

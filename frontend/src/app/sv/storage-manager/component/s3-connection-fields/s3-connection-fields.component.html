@@ -1,0 +1,107 @@
+<div class="grid formgrid p-fluid">
+    <input pInputText id="connectionId" type="text" formControlName="connectionId" hidden="hidden"/>
+
+    <div class="col-12 mb-3">
+        <app-provider-tiles [options]="form.providers" [selected]="form.settingsForm.value.provider"
+                            (selectedChange)="form.onProviderChange($event)"></app-provider-tiles>
+    </div>
+    <div class="field mb-2 col-12 md:col-6">
+        <label htmlFor="connectionName">Connection name*</label>
+        <input pInputText id="connectionName" type="text"
+               pTooltip="Name your connection" tooltipPosition="top"
+               formControlName="connectionName"/>
+        <app-validation-error [control]="form.settingsForm.controls['connectionName']"></app-validation-error>
+    </div>
+
+    <div class="field col-12 md:col-6" [ngClass]="endpointMargin" *ngIf="form.activeTemplate.requiresEndpoint">
+        <label for="serviceEndpoint">Service endpoint*</label>
+        <input pInputText id="serviceEndpoint" type="text"
+               [attr.placeholder]="form.activeTemplate.endpointExample"
+               [pTooltip]="form.endpointTooltip" tooltipPosition="top"
+               formControlName="serviceEndpoint"/>
+        <app-validation-error [control]="form.settingsForm.controls['serviceEndpoint']"></app-validation-error>
+        <app-endpoint-bucket-hint
+            *ngIf="form.bucketPathShown && form.bucketOffer.hint && !form.bucketOffer.confirmed"
+            [detection]="form.bucketOffer.hint"
+            [existingBucketPath]="form.settingsForm.value.bucketPath"
+            (accept)="form.applyEndpointBucketSplit(form.bucketOffer.hint, 'hint')"
+            (dismiss)="form.dismissEndpointBucketHint()">
+        </app-endpoint-bucket-hint>
+        <ng-content select="[endpointExtra]"></ng-content>
+    </div>
+    <div class="field mb-2 col-12 md:col-6">
+        <label htmlFor="access">Access key*</label>
+        <input pInputText id="accessKey" type="text"
+               pTooltip="Example: SO003J521F4JA22ZDUN1" tooltipPosition="top"
+               formControlName="accessKey"/>
+        <app-validation-error [control]="form.settingsForm.controls['accessKey']"></app-validation-error>
+        <app-credential-advice [advice]="form.advice.accessKey"
+                               (chooseProvider)="form.onProviderChange($event)"></app-credential-advice>
+    </div>
+    <div class="field mb-2 col-12 md:col-6">
+        <label htmlFor="secretKey">Secret key{{ form.settingsForm.controls['secretKey'].disabled ? '' : '*' }}</label>
+        <p-password [toggleMask]="true" inputId="secretKey" autocomplete="new-password" [feedback]="false"
+                    pTooltip="Example: ciXMJgWqK/iPTO3n7p3sdaZPuU0wwP0dwKLB8bxhxAr" tooltipPosition="top"
+                    formControlName="secretKey"/>
+        <ng-content select="[secretKeyExtra]"></ng-content>
+        <app-validation-error [control]="form.settingsForm.controls['secretKey']"></app-validation-error>
+        <app-credential-advice [advice]="form.advice.secretKey"
+                               (chooseProvider)="form.onProviderChange($event)"></app-credential-advice>
+    </div>
+    <ng-content></ng-content>
+    <div class="col-12">
+        <button type="button"
+                class="advanced-toggle"
+                data-testid="advanced-fieldset-toggle"
+                [attr.aria-expanded]="form.advancedExpanded"
+                (click)="form.toggleAdvanced()">
+            <i class="pi" [ngClass]="form.advancedExpanded ? 'pi-chevron-down' : 'pi-chevron-right'"></i>
+            <span>{{ form.advancedExpanded ? 'Hide advanced options' : 'Show advanced options' }}</span>
+        </button>
+        <div class="advanced-content" data-testid="advanced-fieldset" [hidden]="!form.advancedExpanded">
+            <div class="grid formgrid p-fluid">
+                <div class="field mb-2 col-12 md:col-6">
+                    <label htmlFor="region">Region</label>
+                    <input pInputText id="region" type="text"
+                           pTooltip="Detected automatically in most cases. Enter manually only if your S3 connection fails. Example: us-east-1"
+                           tooltipPosition="top"
+                           formControlName="region"/>
+                    <app-validation-error [control]="form.settingsForm.controls['region']"></app-validation-error>
+                </div>
+
+                <div class="field mb-2 col-12 md:col-6" *ngIf="form.bucketPathShown">
+                    <label htmlFor="bucketPath">
+                        Bucket / path <small>(optional)</small>
+                        <i class="pi pi-info-circle bucket-path-info ml-1"
+                           [pTooltip]="form.bucketPathRules"
+                           tooltipPosition="right"
+                           tooltipStyleClass="bucket-rules-tooltip"></i>
+                    </label>
+                    <p-inputGroup>
+                        <p-inputGroupAddon>s3://</p-inputGroupAddon>
+                        <input pInputText id="bucketPath" type="text"
+                               placeholder="mybucket/team/projectA/"
+                               formControlName="bucketPath"/>
+                    </p-inputGroup>
+                    <small class="muted">
+                        Restrict this connection to a single bucket or prefix.
+                    </small>
+                    <app-validation-error [control]="form.settingsForm.controls['bucketPath']"></app-validation-error>
+                </div>
+
+                <div class="field mb-2 col-12 md:col-6" *ngIf="form.activeTemplate.id === 'aws'">
+                    <label htmlFor="serviceEndpoint">Service endpoint</label>
+                    <input pInputText id="serviceEndpoint" type="text"
+                           [pTooltip]="form.awsEndpointTooltip"
+                           tooltipPosition="top"
+                           formControlName="serviceEndpoint"/>
+                    <app-validation-error [control]="form.settingsForm.controls['serviceEndpoint']"></app-validation-error>
+                </div>
+
+                <app-assume-role-section *ngIf="form.activeTemplate.supportsAssumeRole"
+                                         [form]="form.settingsForm" [rule]="form.roleArnRule"
+                                         (toggled)="form.onAssumeRoleToggle()"></app-assume-role-section>
+            </div>
+        </div>
+    </div>
+</div>

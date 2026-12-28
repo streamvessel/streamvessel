@@ -1,0 +1,14 @@
+<div class="ext-update-banner" *ngIf="state$ | async as state"
+     role="status" aria-live="polite" data-testid="extension-update-banner">
+    <span class="ext-update-banner__msg" data-testid="extension-update-version">A new version ({{ state.version }}) is available.</span>
+    <button pButton type="button"
+            class="p-button-sm ext-update-apply"
+            label="Update now"
+            data-testid="extension-update-apply"
+            (click)="apply()"></button>
+    <button pButton type="button"
+            class="p-button-sm p-button-text ext-update-dismiss"
+            label="Later"
+            data-testid="extension-update-dismiss"
+            (click)="dismiss()"></button>
+</div>

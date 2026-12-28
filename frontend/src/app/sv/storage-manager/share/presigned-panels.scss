@@ -1,0 +1,142 @@
+.presigned-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.85rem;
+}
+
+:host ::ng-deep .expiry-dropdown {
+    min-width: 11rem;
+}
+
+.link-row,
+.copy-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+}
+
+// The address is long and has nowhere to break, so it scrolls inside its own box.
+.link-input {
+    flex: 1 1 14rem;
+    min-width: 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.8125rem;
+    background: var(--p-subtle-background);
+}
+
+.batch-start {
+    display: grid;
+    gap: 0.6rem;
+    justify-items: start;
+    padding: 0.85rem;
+    border: 1px dashed var(--p-accent-border-color);
+    border-radius: 8px;
+    background: var(--p-highlight-background);
+}
+
+.batch {
+    display: grid;
+    gap: 0.5rem;
+}
+
+.batch-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-height: 2rem;
+    color: var(--p-heading-color);
+}
+
+.retry {
+    padding: 0 0.25rem;
+    color: inherit;
+    text-decoration: underline;
+}
+
+.rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--surface-border);
+    border-radius: 8px;
+
+    &.rows-all {
+        max-height: 18rem;
+        overflow-y: auto;
+    }
+
+    li {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        padding: 0.45rem 0.75rem;
+        min-width: 0;
+
+        & + li {
+            border-top: 1px solid var(--surface-border);
+        }
+
+        > .sv-icon {
+            font-size: 1rem;
+            color: var(--text-color-secondary);
+        }
+    }
+
+    .more {
+        justify-content: center;
+    }
+}
+
+.row-text {
+    flex: 1;
+    min-width: 0;
+
+    .name {
+        display: block;
+        color: var(--p-heading-color);
+        font-weight: 600;
+        overflow-wrap: anywhere;
+    }
+
+    .link {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: var(--text-color-secondary);
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+}
+
+.link-button {
+    border: 0;
+    background: none;
+    color: var(--primary-color);
+    font: inherit;
+    cursor: pointer;
+    padding: 0.2rem;
+
+    &:hover { text-decoration: underline; }
+}
+
+.format-preview {
+    margin: 0.5rem 0 0;
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--border-radius);
+    background: var(--p-subtle-background);
+    color: var(--p-heading-color);
+    font: 0.8rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    white-space: pre;
+    overflow-x: auto;
+    max-height: 8rem;
+}
+
+.again {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+}

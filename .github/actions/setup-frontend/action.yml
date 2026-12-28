@@ -1,0 +1,36 @@
+name: Set up the frontend
+description: Restore frontend/node_modules from cache, or install with pnpm install --frozen-lockfile on a miss
+runs:
+  using: composite
+  steps:
+    # Otherwise the first `pnpm run` reinstalls everything whenever the cache was saved under another
+    # absolute path.
+    - name: Keep node_modules as this action leaves it
+      shell: bash
+      run: echo "pnpm_config_verify_deps_before_run=false" >> "$GITHUB_ENV"
+
+    - name: Set up pnpm
+      uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+      with:
+        package_json_file: frontend/package.json
+
+    - name: Set up Node
+      uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+      with:
+        node-version-file: frontend/.nvmrc
+        # node_modules (below) is this action's only cache. With the pnpm store cached too, a run
+        # cancelled between the two saves leaves later runs failing on the missing store.
+        package-manager-cache: false
+
+    - name: Restore node_modules
+      id: cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: frontend/node_modules
+        key: deps-${{ runner.os }}-${{ hashFiles('frontend/pnpm-lock.yaml', 'frontend/pnpm-workspace.yaml', 'frontend/package.json', 'frontend/.nvmrc') }}
+
+    - name: Install dependencies (cache miss only)
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: frontend
+      run: pnpm install --frozen-lockfile

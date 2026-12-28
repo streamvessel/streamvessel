@@ -1,0 +1,23 @@
+.ext-update-banner {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 999;
+    height: 3rem;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.5rem 1rem;
+    // The tint over the card colour: the banner is fixed over the page, and the dark scheme's
+    // highlight is translucent, which would let a scrolled page show through.
+    background: linear-gradient(var(--p-highlight-background), var(--p-highlight-background)), var(--p-content-background);
+    color: var(--text-color);
+    border-bottom: 1px solid var(--surface-border);
+    font-size: 0.95rem;
+
+    &__msg {
+        flex: 1 1 auto;
+    }
+}

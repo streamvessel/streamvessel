@@ -1,0 +1,11 @@
+@use 'maintenance-tone' as *;
+
+// The theme's own yellow mixed into the card surface, so the banner stays a soft warning in the
+// dark themes instead of a cream block with light text on it.
+.maintenance-banner {
+    @include tone(var(--p-caution-solid));
+
+    .pi-exclamation-triangle {
+        color: var(--p-caution-color);
+    }
+}

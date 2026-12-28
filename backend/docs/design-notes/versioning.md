@@ -1,0 +1,139 @@
+# Version history — design notes
+
+The owner of a connection sees a file's old versions, reads or downloads one, restores one by
+copying it on top, brings deleted files back, deletes a version for good, and turns versioning on
+or suspends it. "Version" means an S3 `VersionId` and nothing else; an ETag names a revision of
+the current object. Shared history and AI apps are not built; this note holds what the code
+relies on.
+
+## Rules that are load-bearing
+
+- **History is the owner's alone.** `FileOperation.HISTORY` and `FileOperation.PURGE` are held
+  only by the connection's owner. `ScopedStorageGateway` refuses every version method to a share recipient, a share added
+  from a public link, and a public link's visitor, before the key is looked at; `S3ClientProvider`
+  names which caller it is building for. No share level and no key permission holds history or purge:
+  both stop at `FileOperation#onCurrentFile`, and `FilePermissions#neededFor` refuses to map them.
+- **Decide the caller from who is calling, not from the grant.** `S3ClientProvider` passes a
+  `ScopedStorageGateway.Caller` (owner, share recipient, public link visitor) to every decorator it
+  builds; the masking and the refusal wording follow from it.
+- **An owner's key is always decorated.** A key holding all four permissions holds every operation
+  but `HISTORY`, so it gets the decorator. An owner's key reaches bucket administration (and, with
+  no scope, `createBucket`) only when it holds all of `onCurrentFile`, so a key with fewer
+  permissions cannot change a bucket.
+- **A version never travels in a key.** Versioned reads are their own gateway methods
+  (`presignGetVersion`, `getObjectVersion`, `getObjectVersionMetadata`)
+  and their own routes under `/api/s3/object/versions`. The current-object routes take no version,
+  so no current-object read can reach an old version.
+- **A copy from a version needs history at its source.** `copyObject` and `uploadPartCopy` take a
+  source version id; a non-null one asks for `HISTORY` and `OPEN` at the source key. Otherwise a
+  caller who may open `a/` and write `b/` could copy an old version of `a/x` into `b/` and read it.
+- **Listing is one page per call.** `listVersionsPage` asks the provider for one page and hands
+  back both markers. No method follows them to the end: a file saved every minute can have more
+  versions than anyone could wait for.
+- **The gateway rebuilds the timeline.** Both SDKs return versions and delete markers as two
+  lists, dated to the second. `ObjectVersionPage#timeline` merges them per key: the latest entry
+  first, then newest first, and within one second a delete marker above a version.
+- **One key's history stops at the next key.** `listKeyVersionsPage` lists by `Prefix=key`, keeps
+  entries of exactly that key and ends paging at the first entry of another one, because
+  `Prefix=a.txt` also lists `a.txt.bak`.
+- **Restore copies on top.** It copies the version with `MetadataDirective=COPY`,
+  so content type and user metadata come back, and names the version's storage class, because a
+  copy that names none is written `STANDARD`. Over 5 GiB it is `ServerSideMultipartCopy` with the
+  version on every `UploadPartCopy`; its answer comes from the completion, and only its date from a
+  best-effort read of the version made. The new version can be undone by restoring the one it
+  replaced, which the answer names in `replacedVersionId`. Where the copy is itself written as the
+  `"null"` version (versioning suspended or never on) over a `"null"` current, it overwrites it,
+  and `replacedVersionId` is null: there is nothing to undo to. On a bucket versioning again, a
+  `"null"` current survives the copy and stays the undo. The web app warns before a restore in a
+  suspended bucket.
+- **Restore is pinned to what the caller saw.** `expectedCurrentVersionId` is compared with a HEAD
+  of the current file just before the copy; it catches a metadata-only edit and an A, B, A
+  sequence, which an ETag misses. `expectedCurrentETag` rides on the copy as `If-Match`, which AWS
+  and MiniStack 1.6.2 honour; where `ProviderCapabilities#honoursIfMatch` is false the HEAD
+  compares it too, as `S3Service#save` does. For a deleted file the current version is the delete
+  marker on top, and an ETag pin cannot hold. A lost pin is `WriteConflictException`, 412
+  `WriteConflict`.
+- **Undelete removes every delete marker above the newest version.** Each plain delete of a
+  deleted file adds another marker, and removing only the top one leaves it deleted. They go
+  newest first. With no version left under them (a lifecycle rule removed it) the file is
+  `nothingToRestore` and nothing is removed; a file written again is `notDeleted`. Once one marker
+  has gone the file is `restored`, even if a lower one is no longer the newest entry (a version
+  written in the same second sorts below its marker). Undelete never turns into a restore.
+  Every key's markers are read before any is removed, so a blank key, or one the scope refuses,
+  fails the call with nothing changed.
+- **`removeDeleteMarker` refuses unless the marker is the key's newest entry**
+  (`DeleteMarkerNotLatestException`, reported as `notDeleted`), checked in `V2StorageGateway`,
+  so it can never remove content. The decorator asks HISTORY, WRITE and REPLACE at the key, and
+  DELETE too for a `"null"` marker: removing one can purge a `"null"` version written since.
+  On a suspended bucket that window is open for owners too, between the check and the delete. S3
+  has no condition that says "only while it is still a marker" (a marker has no ETag), so it stays.
+- **Undelete by prefix is one page per call.** The client passes `nextKeyMarker` back until none
+  comes, as `measure_bucket` does. Each deleted key on the page is handled whole, with its own
+  listing, so the cursor is the page's last key with no version marker: a version marker could
+  name a delete marker the call removed. Nothing runs on the worker.
+- **Purging the newest entry is not just a purge.** `NewestEntryGuard`: an older entry needs
+  HISTORY and PURGE; a latest real version or any `"null"` id also needs DELETE (it rolls the file
+  back, or deletes it for good); a latest delete marker also needs WRITE and REPLACE (it brings the
+  file back). `V2StorageGateway#deleteObjectVersion` reads the newest entry and checks it against
+  the operations it is handed, so the guard holds for an owner, who gets the raw gateway. The
+  decorator hands it only what the caller holds at the key. An entry added between the read and
+  the delete can only lower what the purge does.
+- **The toggle is the owner's, on a whole bucket, and only where the app may change it.**
+  `GET /versioning` adds `canChange`, decided on the server: owner, a connection reaching the whole
+  bucket, a provider with versioning, not `managedByProvider`, no Object Lock (a locked bucket
+  cannot be suspended), no MFA delete (it needs a header the app cannot send). A recipient gets the
+  status alone. `managedByProvider` is Backblaze B2, whose buckets always keep versions, and a
+  provider's own connection on a dedicated install, where `POST` is 403 `FederatedConnectionLocked`
+  as every other change to that connection is.
+- **Facts the storage will not give read as unknown.** MFA delete and Object Lock are null when
+  refused and false when the provider has no such call (501). The lifecycle reads as
+  `oldVersionExpiry`: `EXPIRES` with the fewest days of any enabled rule removing old versions
+  (one limited to a folder counts), `KEPT_UNTIL_DELETED`, `NOT_SUPPORTED` or `FAILED`. None of
+  them fails the status.
+- **The version id is the literal `"null"`** for a file written while the bucket was not
+  versioning. It passes through as text, in both directions. A HEAD of such a file sends no
+  version id, and the restore's pin compares it as `"null"`.
+- **The current file's metadata carries its version id** (`x-amz-version-id`) for anyone who may
+  open it. It grants nothing: every version read is the owner's. A move recorded before the id was
+  there compares without it.
+
+## Routes
+
+All take `connectionId` and `bucket`, and answer through `StorageExceptionAdvice` like the
+current-object routes: a missing version keeps the provider's 404, a malformed id is 422, a
+recipient is 403.
+
+| Route | Answers |
+|---|---|
+| `GET /api/s3/object/versions` with `key`, or `prefix` (+ `delimiter`); `keyMarker`, `versionIdMarker`, `limit` (1 to 1000, default 100) | One page, newest first, with both next-markers |
+| `GET /api/s3/object/versions/link` with `key`, `versionId`, `inline` | A link signed for that version alone, at the web app's internal lifetime |
+| `GET /api/s3/object/versions/content` | The version's bytes, streamed |
+| `GET /api/s3/object/versions/metadata` | The version's metadata, `x-amz-version-id` included |
+| `POST /api/s3/object/versions/restore` with `{key, versionId, expectedCurrentVersionId?, expectedCurrentETag?}` | The new current version and the one it replaced |
+| `POST /api/s3/object/versions/undelete` with `{keys[]}` or `{prefix, keyMarker?}` | `restored`, `nothingToRestore`, `notDeleted`, and with a prefix `nextKeyMarker` |
+| `DELETE /api/s3/object/versions` with `key`, `versionId` | 204; the version or marker is gone for good |
+
+The bucket's versioning status is `GET /api/s3/connections/{id}/versioning?bucket=` (owner or
+recipient): `ON`, `SUSPENDED`, `NEVER_ON` or `NOT_SUPPORTED`, and for the owner `canChange`,
+`managedByProvider`, `mfaDelete`, `objectLock`, `oldVersionExpiry` and
+`expireOldVersionsAfterDays`. `POST` on the same route (owner-only, `{enabled,
+expireOldVersionsAfterDays?}`) turns it on or suspends it; there is no way to ask for "never on".
+
+## Why
+
+A recipient sees no history because an owner who replaced or deleted a file in a shared folder
+expects the recipient no longer to have it, including what was there before the share existed.
+Sharing history would be a per-share setting, off by default. A public link shows
+the file as it is now: an old version the owner replaced must not leak through it.
+
+The guards that protect data belong in `V2StorageGateway` or the service, never only in the
+decorator: the owner's unrestricted session gets the raw gateway, so a decorator check never runs
+for them.
+
+MiniStack 1.6.2 matches AWS on everything here but two: it ignores `Range` on a versioned GET, and
+a copy keeps the source's storage class where AWS makes it `STANDARD`. Both are checked on the
+request the gateway builds (`V2StorageGatewayVersionTest`), not against MiniStack.
+
+The `If-Match` on the copy closes the gap only for the ETag. Between the HEAD and the copy, a
+change that keeps the ETag (a metadata edit on some providers) can still slip in; the design
+accepts that, as `S3Service#save` does on providers without `If-Match`.

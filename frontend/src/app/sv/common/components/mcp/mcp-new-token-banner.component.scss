@@ -1,0 +1,101 @@
+:host {
+    display: block;
+}
+
+.mcp-new-token {
+    border: 1px solid var(--p-success-border-color);
+    border-left: 4px solid var(--p-success-solid);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
+}
+
+.mcp-column-label {
+    display: block;
+    margin-bottom: 0.75rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-color-secondary);
+}
+
+.mcp-secret {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75rem;
+    max-width: 100%;
+    padding: 0.625rem 0.625rem 0.625rem 1rem;
+    border: 1px solid var(--p-strong-border-color);
+    border-radius: var(--border-radius, 6px);
+    background: var(--highlight-bg);
+}
+
+.mcp-secret-value {
+    min-width: 0;
+    word-break: break-all;
+    font-size: 1.1rem;
+    letter-spacing: 0.02em;
+    color: var(--text-color);
+}
+
+.mcp-secret-copy {
+    flex: 0 0 auto;
+}
+
+.mcp-secret-note {
+    display: flex;
+    align-items: baseline;
+    gap: 0.375rem;
+    margin: 0.5rem 0 0 0.125rem;
+    color: var(--p-caution-strong-color);
+
+    .pi {
+        font-size: 0.75rem;
+    }
+}
+
+// Leaves the column's own padding alone: overriding padding-top here would push this
+// column's label out of line with the other one.
+.mcp-connect {
+    margin-top: 1rem;
+    border-top: 1px solid var(--surface-border);
+}
+
+// PrimeFlex's xl — must track the `xl:col-6` classes in the template.
+@media (min-width: 1200px) {
+    .mcp-secret-col {
+        width: auto;
+        max-width: 60%;
+    }
+
+    .mcp-connect {
+        flex: 1 1 0;
+        min-width: 0;
+        margin-top: 0;
+        padding-left: 1.5rem;
+        border-top: 0;
+        border-left: 1px solid var(--surface-border);
+    }
+}
+
+.mcp-dismiss-confirm {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    margin-bottom: 1rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--p-warn-border-color);
+    border-radius: var(--border-radius, 6px);
+    background: var(--p-warn-background);
+    color: var(--p-warn-notice-color);
+    font-size: 0.9rem;
+
+    > span:first-of-type {
+        flex: 1 1 18rem;
+    }
+}
+
+.mcp-dismiss-actions {
+    display: flex;
+    gap: 0.5rem;
+}

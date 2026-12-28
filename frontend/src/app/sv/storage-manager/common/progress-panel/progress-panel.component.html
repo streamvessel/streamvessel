@@ -1,0 +1,171 @@
+<div class="panel" [class.collapsed]="folded">
+    <div class="overall" *ngIf="overall as o">
+        <div class="overall-top">
+            <div *ngIf="o.complete" class="complete" [attr.data-testid]="prefix + '-overall-complete'">
+                <i class="pi pi-check-circle" aria-hidden="true"></i>
+                <span>{{ o.complete }}</span>
+            </div>
+            <div *ngIf="!o.complete" class="track" role="progressbar" [attr.aria-label]="o.label"
+                 [attr.aria-valuenow]="o.percentage"
+                 [attr.aria-valuemin]="o.percentage === null ? null : 0"
+                 [attr.aria-valuemax]="o.percentage === null ? null : 100"
+                 [attr.aria-valuetext]="o.percentage === null ? 'Still counting' : null"
+                 [attr.data-testid]="prefix + '-overall-bar'">
+                <span *ngIf="o.percentage === null" class="ind"></span>
+                <ng-container *ngIf="o.percentage !== null">
+                    <span class="fill" [style.width.%]="fillWidth(o)"></span>
+                    <span class="fail-seg" *ngIf="o.failedPercentage" [style.width.%]="o.failedPercentage"></span>
+                </ng-container>
+            </div>
+            <button *ngIf="foldable" type="button" class="fold"
+                    [attr.aria-expanded]="!collapsed"
+                    [attr.aria-label]="collapsed ? 'Show details' : 'Hide details'"
+                    [attr.data-testid]="prefix + '-panel-fold'"
+                    (click)="toggleCollapsed()">
+                <i class="pi" [ngClass]="collapsed ? 'pi-chevron-up' : 'pi-chevron-down'" aria-hidden="true"></i>
+            </button>
+        </div>
+        <div class="counts">
+            <span [attr.data-testid]="prefix + '-overall-counts'"><strong>{{ o.lead }}</strong> {{ o.rest }}</span>
+            <span class="muted" *ngIf="o.bytes" [attr.data-testid]="prefix + '-overall-bytes'">{{ o.bytes }}</span>
+        </div>
+        <div class="speed" *ngIf="o.speed && !folded" [attr.data-testid]="prefix + '-overall-rate'">{{ o.speed }}</div>
+    </div>
+
+    <!-- The only scrolling region; the header and footer stay put. -->
+    <div class="file-list" *ngIf="!folded">
+        <ng-content></ng-content>
+
+        <ng-container *ngIf="showList">
+            <ng-container *ngFor="let group of groups; trackBy: trackGroup">
+                <!-- Group test ids are shared with the upload panel's; e2e scopes them by panel. -->
+                <button *ngIf="group.rows.length" type="button" class="group-header"
+                        [ngClass]="'group-' + group.key"
+                        [attr.data-testid]="'upload-group-toggle-' + group.key"
+                        [attr.aria-expanded]="!isCollapsed(group.key)"
+                        (click)="toggleGroup(group.key)">
+                    <i class="pi" [ngClass]="isCollapsed(group.key) ? 'pi-chevron-right' : 'pi-chevron-down'" aria-hidden="true"></i>
+                    <span>{{ group.label }}</span>
+                    <!-- A folder that could not be listed fails no object, so its group counts 0. -->
+                    <span class="count" *ngIf="group.count">&#183; {{ group.count }}</span>
+                    <span class="rule"></span>
+                </button>
+                <!-- A group whose files all sit in a folder filed elsewhere is a tally: no rows,
+                     but its count keeps the groups adding up to the header's total. -->
+                <div *ngIf="!group.rows.length" class="group-header tally" [ngClass]="'group-' + group.key"
+                     [attr.data-testid]="'upload-group-toggle-' + group.key">
+                    <span class="chevron-spacer"></span>
+                    <span>{{ group.label }}</span>
+                    <span class="count">&#183; {{ group.count }}</span>
+                    <span class="rule"></span>
+                </div>
+
+                <!-- *ngIf, not [hidden]: absence means absence, and a long list stays out of the DOM. -->
+                <div *ngIf="group.rows.length && !isCollapsed(group.key)"
+                     [attr.data-testid]="'upload-group-' + group.key">
+                    <ng-container *ngFor="let row of visible('g:' + group.key, group.rows); trackBy: trackRow">
+                        <ng-container *ngIf="row.file as file">
+                            <ng-container *ngTemplateOutlet="fileRow; context: { $implicit: file, child: false }"></ng-container>
+                        </ng-container>
+
+                        <ng-container *ngIf="row.folder as folder">
+                            <button type="button" class="row folder"
+                                    [attr.data-testid]="prefix + '-folder-toggle-' + folder.name"
+                                    [attr.aria-expanded]="isFolderExpanded(row.id)"
+                                    (click)="toggleFolder(row.id)">
+                                <i class="pi chev" [ngClass]="isFolderExpanded(row.id) ? 'pi-chevron-down' : 'pi-chevron-right'" aria-hidden="true"></i>
+                                <app-entry-icon [isFolder]="true" [name]="folder.name"></app-entry-icon>
+                                <span class="txt">
+                                    @let folderName = nameParts(folder.name);
+                                    <span class="name" [class.failed]="folder.listingFailed" [attr.title]="folder.name"><span class="head">{{ folderName[0] }}</span><span class="tail">{{ folderName[1] }}/</span></span>
+                                    <span class="meta" *ngIf="folderMeta(folder) as meta">{{ meta }}</span>
+                                </span>
+                                <span class="status">
+                                    <ng-container *ngIf="folderBarShown(folder)">
+                                        <ng-container *ngTemplateOutlet="mini; context: { $implicit: folderPercentage(folder), label: folder.name }"></ng-container>
+                                    </ng-container>
+                                    <i *ngIf="!folder.pending && folder.hasFailures" [attr.data-testid]="prefix + '-dir-failed'"
+                                       class="pi pi-times failed" role="img" aria-label="Failed"></i>
+                                    <i *ngIf="!folder.pending && !folder.hasFailures && group.key !== 'skipped'" [attr.data-testid]="prefix + '-dir-done'"
+                                       class="pi pi-check done" role="img" aria-label="Done"></i>
+                                </span>
+                            </button>
+                            <div class="dest" *ngIf="showDestinations && folder.destination">to {{ folder.destination }}</div>
+                            <div class="error" *ngIf="folder.listingFailed"
+                                 [attr.data-testid]="prefix + '-folder-error-' + folder.name">{{ folder.errorMessage }}</div>
+                            <div class="children" *ngIf="isFolderExpanded(row.id)" [attr.data-testid]="prefix + '-folder-children-' + folder.name">
+                                <ng-container *ngFor="let child of visible('f:' + row.id, row.children); trackBy: trackChild">
+                                    <ng-container *ngTemplateOutlet="fileRow; context: { $implicit: child, child: true }"></ng-container>
+                                </ng-container>
+                                <button *ngIf="hidden('f:' + row.id, row.children) as more" type="button" class="more"
+                                        (click)="showMore('f:' + row.id)">Show {{ more }} more</button>
+                            </div>
+                        </ng-container>
+                    </ng-container>
+                    <button *ngIf="hidden('g:' + group.key, group.rows) as more" type="button" class="more"
+                            (click)="showMore('g:' + group.key)">Show {{ more }} more</button>
+                </div>
+            </ng-container>
+        </ng-container>
+    </div>
+
+    <div class="actions">
+        <button pButton type="button" class="p-button-sm p-button-text"
+                *ngIf="retryableCount && !folded"
+                icon="pi pi-refresh"
+                [attr.data-testid]="prefix + '-retry-failed'"
+                [label]="'Retry failed (' + retryableCount + ')'"
+                (click)="retry.emit()"></button>
+        <button pButton type="button" class="p-button-text p-button-sm"
+                [attr.data-testid]="prefix + '-progress-close'"
+                [label]="closeLabel"
+                (click)="closeRequest.emit()"></button>
+    </div>
+
+    <div class="p-sr-only" role="status" aria-live="polite">{{ announcement }}</div>
+</div>
+
+<ng-template #fileRow let-file let-child="child">
+    <div class="row" [class.child]="child" [class.queued]="file.pending && !file.started"
+         [attr.data-testid]="file.failed ? prefix + '-failed-' + file.name : null">
+        <app-entry-icon *ngIf="!child" [isFolder]="false" [name]="file.name"></app-entry-icon>
+        <span class="txt">
+            @let fileName = nameParts(file.name);
+            <span class="name" [class.failed]="file.failed" [attr.title]="file.name"><span class="head">{{ fileName[0] }}</span><span class="tail">{{ fileName[1] }}</span></span>
+            <span class="meta" *ngIf="fileMeta(file) as meta"
+                  [attr.data-testid]="file.skipped ? prefix + '-row-skipped' : (file.measured && file.pending ? prefix + '-bytes-' + file.name : null)">{{ meta }}</span>
+        </span>
+        <span class="status">
+            <ng-container *ngIf="file.pending && file.started">
+                <ng-container *ngIf="file.measured">
+                    <ng-container *ngTemplateOutlet="mini; context: { $implicit: file.percentage, label: file.name }"></ng-container>
+                </ng-container>
+                <i *ngIf="!file.measured" class="pi pi-spin pi-spinner working" role="img" [attr.aria-label]="'Working on ' + file.name"></i>
+            </ng-container>
+            <i *ngIf="file.complete && !file.failed && !file.skipped" [attr.data-testid]="prefix + '-row-done'"
+               class="pi pi-check done" role="img" aria-label="Done"></i>
+            <i *ngIf="file.failed" class="pi pi-times failed" role="img" aria-label="Failed"></i>
+        </span>
+    </div>
+    <!-- A folder's file goes where its folder does, which the folder's row already says. -->
+    <div class="dest" *ngIf="!child && showDestinations && file.destination">to {{ file.destination }}</div>
+    <div class="error" [class.child]="child" *ngIf="file.failed"
+         [attr.data-testid]="prefix + '-error-' + file.name">{{ file.errorMessage }}</div>
+    <div class="send-as" [class.child]="child" *ngIf="file.failed && file.renameTo">
+        <button pButton type="button" class="p-button-sm p-button-text" icon="pi pi-upload"
+                [attr.data-testid]="prefix + '-send-as-' + file.name"
+                [label]="'Upload as ' + file.renameTo"
+                (click)="sendAs.emit(file)"></button>
+    </div>
+</ng-template>
+
+<ng-template #mini let-percentage let-label="label">
+    <span class="mini" role="progressbar" [attr.aria-label]="label"
+          [attr.aria-valuenow]="percentage"
+          [attr.aria-valuemin]="percentage === null ? null : 0"
+          [attr.aria-valuemax]="percentage === null ? null : 100"
+          [attr.aria-valuetext]="percentage === null ? 'Size unknown' : null">
+        <span *ngIf="percentage !== null" class="fill" [style.width.%]="percentage"></span>
+        <span *ngIf="percentage === null" class="stripes"></span>
+    </span>
+</ng-template>

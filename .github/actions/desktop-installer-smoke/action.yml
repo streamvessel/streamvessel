@@ -1,0 +1,40 @@
+name: Desktop installer smoke
+description: >-
+  Installs the built NSIS installer on this Windows runner and runs frontend/e2e/installer/ against the
+  installed app, updating it to a second build one patch version higher. Needs the renderer and
+  main process built and the installer under frontend/release/ already.
+runs:
+  using: composite
+  steps:
+    - name: Build the next version's installer, the update feed
+      # Same app, next patch version, built into release-next/ with its latest.yml: the update feed.
+      shell: pwsh
+      working-directory: frontend
+      run: |
+        $installer = Get-ChildItem -Path release -Filter *.exe -ErrorAction Stop | Select-Object -First 1
+        $version = (Get-Content -Raw electron/package.json | ConvertFrom-Json).version
+        $core = ($version -split '-')[0] -split '\.'
+        $next = "$($core[0]).$($core[1]).$([int]$core[2] + 1)"
+        pnpm exec electron-builder --config electron/builder.config.js --publish never "-c.extraMetadata.version=$next" "-c.directories.output=$PWD/release-next"
+        if ($LASTEXITCODE -ne 0) { throw 'electron-builder failed for the next version' }
+        Get-Content release-next/latest.yml
+        "SV_SMOKE_INSTALLER=$($installer.FullName)" >> $env:GITHUB_ENV
+        "SV_SMOKE_NEXT_DIR=$PWD/release-next" >> $env:GITHUB_ENV
+        "SV_SMOKE_NEXT_VERSION=$next" >> $env:GITHUB_ENV
+
+    - name: Install, update and uninstall the app
+      shell: pwsh
+      working-directory: frontend
+      env:
+        SV_SMOKE_ALLOW_INSTALL: '1'
+      run: |
+        pnpm run e2e:installer
+        if ($LASTEXITCODE -ne 0) { throw 'the installer suite failed' }
+
+    - name: Upload Playwright report
+      if: failure()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: playwright-report-installer
+        path: frontend/e2e/playwright-report-installer
+        retention-days: 3

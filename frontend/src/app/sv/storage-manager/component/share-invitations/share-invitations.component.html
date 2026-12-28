@@ -1,0 +1,25 @@
+<div *ngIf="invitations.length > 0" class="share-invitations" data-testid="share-invitations">
+    <div *ngFor="let invitation of invitations; trackBy: trackByConnectionId"
+         class="share-invitation-card" data-testid="share-invitation-card">
+        <div class="share-invitation-body">
+            <div>
+                <div class="share-invitation-name" data-testid="share-invitation-name"
+                     [pTooltip]="invitation.connectionName">{{ invitation.connectionName }}</div>
+                <div class="muted" data-testid="share-invitation-owner">Shared by {{ invitation.ownerEmail }}</div>
+            </div>
+            <div class="share-invitation-scope" data-testid="share-invitation-scope"
+                 [pTooltip]="scopeTooltip(invitation)">{{ scopeLabel(invitation) }}</div>
+            <p-tag data-testid="share-invitation-access" [value]="accessLabel(invitation)"
+                   [severity]="accessLabelSeverity(invitation)"></p-tag>
+        </div>
+        <div class="share-invitation-actions">
+            <button pButton type="button" label="Decline" class="p-button-text"
+                    data-testid="share-invitation-decline"
+                    (click)="decline(invitation)"></button>
+            <button pButton type="button" label="Accept"
+                    data-testid="share-invitation-accept"
+                    (click)="accept(invitation)"></button>
+        </div>
+    </div>
+</div>
+<p-confirmDialog></p-confirmDialog>

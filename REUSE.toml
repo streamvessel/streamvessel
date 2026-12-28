@@ -1,0 +1,66 @@
+version = 1
+SPDX-PackageName = "Stream Vessel"
+SPDX-PackageDownloadLocation = "https://github.com/streamvessel/streamvessel"
+
+# When more than one annotation matches a file, the last one wins, so the
+# repository-wide default comes first and the third-party exceptions follow it.
+
+[[annotations]]
+path = "**"
+SPDX-FileCopyrightText = "2026 Stream Vessel"
+SPDX-License-Identifier = "AGPL-3.0-only"
+
+# Began as PrimeTek's Sakai template and has been changed since.
+[[annotations]]
+path = [
+    "frontend/src/app/layout/**",
+    "frontend/src/assets/layout/styles/layout/**",
+]
+SPDX-FileCopyrightText = ["2026 Stream Vessel", "2018-2022 PrimeTek"]
+SPDX-License-Identifier = "AGPL-3.0-only AND MIT"
+
+# The PrimeNG theme the app loads.
+[[annotations]]
+path = "frontend/src/assets/layout/styles/theme/**"
+SPDX-FileCopyrightText = "PrimeTek"
+SPDX-License-Identifier = "MIT"
+
+# DuckDB's JSON extension, as downloaded: the log viewer may not fetch code at runtime.
+[[annotations]]
+path = "frontend/vendor/duckdb/extensions/**"
+SPDX-FileCopyrightText = "2018-2025 Stichting DuckDB Foundation"
+SPDX-License-Identifier = "MIT"
+
+# Lucide icons.
+[[annotations]]
+path = "frontend/src/assets/icons/*.svg"
+SPDX-FileCopyrightText = [
+    "2022 Lucide Contributors",
+    "2013-2022 Cole Bemis",
+]
+SPDX-License-Identifier = "ISC"
+
+# The Google Drive mark, shown on Drive connections.
+[[annotations]]
+path = "frontend/src/assets/icons/drive.svg"
+SPDX-FileCopyrightText = "Google LLC"
+SPDX-License-Identifier = "LicenseRef-Google-Brand-Terms"
+
+# Enterprise files named by LICENSE.md's `.ee.` marker. An `ee/` directory carries its own
+# REUSE.toml instead: here, `**/ee/**` would also match any directory ending in "ee".
+[[annotations]]
+path = "**/*.ee.*"
+SPDX-FileCopyrightText = "2026 Stream Vessel"
+SPDX-License-Identifier = "LicenseRef-StreamVessel-Enterprise"
+
+# The Contributor Covenant, with our contact address filled in.
+[[annotations]]
+path = "CODE_OF_CONDUCT.md"
+SPDX-FileCopyrightText = "Contributor Covenant contributors"
+SPDX-License-Identifier = "CC-BY-4.0"
+
+# The Gradle wrapper. The scripts carry their own header; the jar cannot.
+[[annotations]]
+path = ["backend/gradlew", "backend/gradlew.bat", "backend/gradle/wrapper/**"]
+SPDX-FileCopyrightText = "2015-2021 the original authors"
+SPDX-License-Identifier = "Apache-2.0"

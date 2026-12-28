@@ -1,0 +1,75 @@
+<div class="surface-ground flex align-items-center justify-content-center min-h-screen overflow-hidden px-3">
+    <div class="flex flex-column align-items-center justify-content-center">
+        <div style="border-radius:56px; padding:0.3rem; background: linear-gradient(180deg, var(--sv-brand-accent, var(--primary-color)) 10%, rgba(33, 150, 243, 0) 30%);">
+            <div class="w-full surface-card py-8 px-5 sm:px-8" style="border-radius:53px">
+                @if (branding; as brand) {
+                    <div class="flex flex-column align-items-center gap-2 mb-4" data-testid="login-branding">
+                        @if (brand.logoUrl) {
+                            <img [src]="brand.logoUrl" [alt]="brand.name ?? ''" style="max-height: 3rem; max-width: 12rem;"
+                                 class="sv-brand-logo" referrerpolicy="no-referrer" data-testid="login-brand-logo"
+                                 (error)="logoFailed(brand.logoUrl)">
+                        }
+                        <!-- A logo usually carries the name; the name stands alone only where there is no logo. -->
+                        @if (brand.name && !brand.logoUrl) {
+                            <span class="text-900 text-2xl font-medium" data-testid="login-brand-name">{{ brand.name }}</span>
+                        }
+                    </div>
+                }
+                @if (mode !== 'stream-vessel-login') {
+                    <app-console-sign-in-host [mode]="mode" [branding]="branding" [failed]="!!providerError"
+                                              [refusal]="consoleRefusal"></app-console-sign-in-host>
+                } @else {
+                <div class="text-center mb-5">
+                    <!--<div class="text-900 text-3xl font-medium mb-3">You are signed out!</div>-->
+                    @if (forAiApp) {
+                        <div class="text-900 text-xl font-medium mb-2" data-testid="login-purpose">Sign in to connect your AI app</div>
+                        <span class="text-600 line-height-3 block" style="max-width: 26rem;">
+                            ChatGPT, Claude, Codex, Cursor and other apps reach your storage through your StreamVessel account.
+                        </span>
+                    } @else {
+                        <span class="text-600 font-medium">Sign in to continue</span>
+                    }
+                </div>
+                @if (showServer) {
+                    <app-server-address [locked]="signingIn"></app-server-address>
+                }
+                <!-- Keyed on the server: a switch starts every sign-in over, so an email code
+                     asked of one server is never verified against another. -->
+                @for (origin of [server]; track origin) {
+                <div class="grid">
+                    <div class="row">
+                        @if (showProviderButtons) {
+                            @if (providerError) {
+                                <div class="col-12">
+                                    <small class="p-error block text-center"
+                                           data-testid="login-provider-error">{{ providerError }}</small>
+                                </div>
+                            }
+                            @if (methods.google) {
+                                <div class="col-12">
+                                    <button pButton pRipple label="Sign in with Google" class="w-full p-3 text-xl"
+                                            [disabled]="signingIn"
+                                            data-testid="login-google" (click)="signIn('google')"></button>
+                                </div>
+                            }
+                            @if (methods.github) {
+                                <div class="col-12">
+                                    <button pButton pRipple label="Sign in with GitHub" class="w-full p-3 text-xl"
+                                            [disabled]="signingIn"
+                                            data-testid="login-github" (click)="signIn('github')"></button>
+                                </div>
+                            }
+                        }
+                        @if (methods.email) {
+                            <div class="col-12">
+                                <app-email-login [showDivider]="showProviderButtons" [source]="source"></app-email-login>
+                            </div>
+                        }
+                    </div>
+                </div>
+                }
+                }
+            </div>
+        </div>
+    </div>
+</div>

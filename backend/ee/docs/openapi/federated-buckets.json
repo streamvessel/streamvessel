@@ -1,0 +1,221 @@
+{
+  "openapi" : "3.1.0",
+  "info" : {
+    "description" : "Opens a bucket from a storage provider's console. Signed out, every call answers 401: DefaultErrorResponse on a session, no body on a client token. On a session, every write answers 403 DefaultErrorResponse for a refused CSRF token.",
+    "title" : "StreamVessel federated buckets API",
+    "version" : "1"
+  },
+  "servers" : [ {
+    "url" : "/be"
+  } ],
+  "paths" : {
+    "/api/s3/connections/federated/resolve" : {
+      "post" : {
+        "operationId" : "resolveFederatedBucket",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ResolveBucketRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FederatedBucketConnectionDto"
+                }
+              }
+            },
+            "description" : "The user's federated connection, on which the provider lets them open the bucket: the web app's /open goes on to the explorer with this connectionId and the bucket."
+          },
+          "4XX" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "anyOf" : [ {
+                    "$ref" : "#/components/schemas/ErrorResponse"
+                  }, {
+                    "$ref" : "#/components/schemas/CodedErrorResponse"
+                  } ]
+                }
+              }
+            },
+            "description" : "400 InvalidBucketName when bucket is missing, blank or not a valid bucket name, before any storage call; 404 NoFederatedConnection when the user has no federated connection, having not signed in through the provider; 404 NoSuchBucket or 403 AccessDenied when the provider answers a one-key listing of the link's folder (prefix, or the bucket root) so, with connectionId and provider {status, message} (CodedErrorResponse). From the provider, any other refusal (ErrorResponse, with provider {status, message}): a 403 or 404 with another code (InvalidAccessKeyId) and a 429 keep their status; any other 4xx, a 501 and a WrongRegion refusal are 422. Only a provider's dedicated install serves this call; elsewhere it is a 404 {\"error\": \"not_found\"}, signed in or not."
+          },
+          "502" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "The provider answered with a 5xx (provider is set), or never answered: fieldErrors[0] is serviceEndpoint with UnknownHost, StorageTlsFailed or StorageUnreachable"
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CodedErrorResponse"
+                }
+              }
+            },
+            "description" : "FederatedKeysUnavailable: the federated connection's keys could not be fetched from the provider (CodedErrorResponse, with connectionId)"
+          }
+        },
+        "tags" : [ "federated-bucket-controller" ]
+      }
+    }
+  },
+  "components" : {
+    "schemas" : {
+      "CodedErrorResponse" : {
+        "type" : "object",
+        "properties" : {
+          "connectionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "errorCode" : {
+            "type" : "string",
+            "description" : "The coded errors these calls answer",
+            "enum" : [ "FederatedKeysUnavailable", "InvalidBucketName", "NoFederatedConnection", "NoSuchBucket", "AccessDenied" ]
+          },
+          "exception" : {
+            "type" : "string"
+          },
+          "fieldErrors" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/FieldError"
+            }
+          },
+          "httpStatus" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "provider" : {
+            "$ref" : "#/components/schemas/ProviderErrorDto"
+          },
+          "regionMismatch" : {
+            "$ref" : "#/components/schemas/RegionMismatchDto"
+          }
+        }
+      },
+      "DefaultErrorResponse" : {
+        "type" : "object",
+        "description" : "Boot's error page: the status, its reason phrase and the path, with no message",
+        "properties" : {
+          "error" : {
+            "type" : "string",
+            "description" : "The status's reason phrase"
+          },
+          "path" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "ErrorResponse" : {
+        "type" : "object",
+        "properties" : {
+          "connectionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "exception" : {
+            "type" : "string"
+          },
+          "fieldErrors" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/FieldError"
+            }
+          },
+          "httpStatus" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "provider" : {
+            "$ref" : "#/components/schemas/ProviderErrorDto"
+          },
+          "regionMismatch" : {
+            "$ref" : "#/components/schemas/RegionMismatchDto"
+          }
+        }
+      },
+      "FederatedBucketConnectionDto" : {
+        "type" : "object",
+        "properties" : {
+          "connectionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "FieldError" : {
+        "type" : "object",
+        "properties" : {
+          "errorCode" : {
+            "type" : "string"
+          },
+          "field" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ProviderErrorDto" : {
+        "type" : "object",
+        "properties" : {
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "RegionMismatchDto" : {
+        "type" : "object",
+        "properties" : {
+          "expectedRegion" : {
+            "type" : "string"
+          },
+          "signedRegion" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ResolveBucketRequest" : {
+        "type" : "object",
+        "properties" : {
+          "bucket" : {
+            "type" : "string"
+          },
+          "prefix" : {
+            "type" : "string"
+          }
+        }
+      }
+    }
+  }
+}

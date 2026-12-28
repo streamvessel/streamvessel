@@ -1,0 +1,10 @@
+<div class="container">
+    <p *ngIf="error" class="error" data-testid="office-viewer-error">{{ error }}</p>
+    <iframe #frame
+            [hidden]="!!error"
+            sandbox="allow-scripts"
+            [src]="page"
+            referrerpolicy="no-referrer"
+            title="Document"
+            data-testid="office-viewer-frame"></iframe>
+</div>

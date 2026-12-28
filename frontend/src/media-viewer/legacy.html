@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <!--
+      Desktop only. The AVI/WMV player, avbridge with its libav.js decoders, in
+      <iframe sandbox="allow-scripts"> served from sv-viewer:, so a file that breaks a decoder
+      runs in a renderer of its own with no electronAPI. The app hands it the file whole, or
+      answers each ranged read it asks for (legacy.js): the frame itself reaches no network,
+      only its own scripts and libav's files on sv-viewer: ('self'). 'wasm-unsafe-eval' compiles
+      libav's WebAssembly and allows no JavaScript eval; libav's worker runs from a blob: copy,
+      since an opaque origin starts no worker from a URL.
+    -->
+    <meta http-equiv="Content-Security-Policy"
+          content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval'; worker-src blob:; style-src 'self' 'unsafe-inline'; img-src blob: data:; media-src blob:; connect-src 'self'; form-action 'none'; base-uri 'none'">
+    <meta name="referrer" content="no-referrer">
+    <title>Video</title>
+    <link rel="stylesheet" href="frame.css">
+    <script src="avbridge-player.js" defer></script>
+    <script src="legacy.js" defer></script>
+</head>
+
+<body data-kind="legacy">
+</body>
+
+</html>

@@ -1,0 +1,129 @@
+// Same height chain as the tree-table view: the shell is a flex column, so this
+// host must be a flex item that fills it. Without the `:host` rule the element
+// defaults to `display: inline`, `height: 100%` below has no definite parent to
+// resolve against, and the whole two-pane view collapses to zero height.
+:host {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+}
+
+// Baseline, not centre or top: the chip and the breadcrumb are different heights, and only
+// a baseline puts their text on one line. It also survives the selector growing a second row
+// when it has to ask for access, because a column's baseline is its first row's.
+.identity-line {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    padding: 0 0.5rem;
+}
+
+// flex-basis 0, not auto: with auto the path's full width becomes the breadcrumb's
+// base size and the chip is shrunk to pay for it.
+.identity-line app-explorer-breadcrumb {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+// Keep at top level — nested, :host-context stops leading and matches nothing.
+:host-context(.focused-pane) .identity-line {
+    background: color-mix(in srgb, var(--primary-color) 16%, var(--p-content-background));
+    box-shadow: inset 0 -2px 0 var(--primary-color);
+}
+
+.file-explorer {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+
+    // The mobile action row mirrors the tree-table's: it scrolls sideways instead
+    // of wrapping, and the scrollbar is hidden so it costs no phone screen.
+    ::ng-deep .fe-mobile-toolbar {
+        padding: 0.5rem;
+    }
+
+    .fe-mobile-actions {
+        flex-wrap: nowrap;
+        min-width: 0;
+        overflow-x: auto;
+        scrollbar-width: none;
+
+        &::-webkit-scrollbar {
+            display: none;
+        }
+
+        // Without this the row shrinks its content and wraps instead of scrolling.
+        > * {
+            flex: 0 0 auto;
+        }
+    }
+
+    // PrimeNG 21's <p-splitter> is itself the splitter root: it carries `.p-splitter`, the
+    // layout class and our `styleClass`, and its panels and gutters are its own children.
+    // It is the flex item of this column, and its own direction stays PrimeNG's (a row of
+    // panels): setting one here, unlayered, would beat the theme and stack the panes.
+    // The class is set from this component's template, but the element's classes are
+    // written by the Splitter, so ::ng-deep reaches the panels inside its view.
+    ::ng-deep p-splitter.fe-splitter {
+        flex: 1;
+        min-height: 0;
+        border: 0;
+        background: transparent;
+
+        // The splitter's height comes from flex, which is not a definite containing
+        // block — so panels must flex rather than resolve a percentage, and so must
+        // the component hosts inside them.
+        > .p-splitterpanel {
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+            overflow: hidden;
+        }
+    }
+
+    // The list and what the pane puts after it (Add pane), side by side, filling the panel.
+    .fe-list-row {
+        display: flex;
+        flex: 1;
+        min-height: 0;
+        gap: 0.5rem;
+        align-items: flex-start;
+    }
+
+    // The file table uses PrimeNG flex scroll (scrollHeight="flex"): the host and
+    // the p-table form a flex column so the virtual-scroll body fills the panel
+    // exactly — one scrollbar instead of a fixed-height (60vh) double-scroll.
+    // The list sets its own max-width to the width its columns need (FileListComponent
+    // `fittedWidth`), border-box so that width includes this border. A basis of the
+    // whole row, shrinking for whatever follows it, so uncapped it fills what is left.
+    app-file-list {
+        display: flex;
+        flex-direction: column;
+        box-sizing: border-box;
+        flex: 0 1 100%;
+        align-self: stretch;
+        min-width: 0;
+        min-height: 0;
+        border: 1px solid var(--surface-border);
+        border-radius: 6px;
+        background: var(--surface-card);
+        overflow: hidden;
+    }
+
+    app-file-list ::ng-deep p-table,
+    app-file-list ::ng-deep .p-datatable {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-height: 0;
+        width: 100%;
+    }
+
+    // white-space: nowrap arrives with [resizableColumns], so a name too long for
+    // its column is cut mid-glyph without this.
+    app-file-list ::ng-deep .p-datatable-tbody > tr > td {
+        text-overflow: ellipsis;
+    }
+}

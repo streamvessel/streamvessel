@@ -1,0 +1,204 @@
+:host {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+}
+
+// The viewer hides the console rather than destroying it, and `display: flex` would outrank [hidden].
+:host[hidden] {
+    display: none;
+}
+
+.console {
+    display: flex;
+    flex: 1;
+    gap: 0.75rem;
+    min-height: 0;
+}
+
+.console-schema {
+    display: flex;
+    flex: 0 0 15rem;
+    // A long STRUCT type must not widen the panel past its basis.
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.4rem;
+    min-height: 0;
+    padding: 0.5rem;
+    border: 1px solid var(--surface-border);
+    border-radius: 6px;
+    background: var(--p-subtle-background);
+}
+
+.console-schema-head {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-weight: 600;
+}
+
+.console-schema-filter {
+    width: 100%;
+    padding: 0.3rem 0.5rem;
+    font-size: 0.8rem;
+}
+
+.console-columns {
+    flex: 1;
+    margin: 0;
+    padding: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    list-style: none;
+
+    li {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 0.5rem;
+        padding: 0.1rem 0;
+    }
+}
+
+.console-name {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--p-accent-color);
+    font-family: monospace;
+    font-size: 0.8rem;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+
+    &:hover {
+        text-decoration: underline;
+    }
+}
+
+.console-type {
+    flex: 0 1 auto;
+    min-width: 2rem;
+    max-width: 45%;
+    overflow: hidden;
+    color: var(--text-color-secondary);
+    font-size: 0.7rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.console-main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-width: 0;
+    min-height: 0;
+}
+
+.console-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.console-hint,
+.console-status,
+.console-help,
+.console-note,
+.console-null,
+.console-empty {
+    color: var(--text-color-secondary);
+    font-size: 0.8rem;
+}
+
+.console-status {
+    margin-left: auto;
+}
+
+.console-editor {
+    flex: none;
+    height: 11rem;
+    min-height: 5rem;
+    max-height: 60vh;
+    overflow: hidden;
+    border: 1px solid var(--surface-border);
+    border-radius: 6px;
+    resize: vertical;
+
+    ngx-monaco-editor {
+        display: block;
+        height: 100%;
+    }
+
+    ::ng-deep .editor-container {
+        height: 100% !important;
+    }
+}
+
+.console-error {
+    padding: 0.5rem 0.75rem;
+    border-radius: 4px;
+    background: var(--p-danger-background);
+    color: var(--p-danger-strong-color);
+    font-family: monospace;
+    white-space: pre-wrap;
+}
+
+.console-result {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+
+    p-table {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        min-height: 0;
+    }
+}
+
+.console-empty {
+    padding: 2rem;
+    text-align: center;
+}
+
+:host ::ng-deep .console-table {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    font-size: 0.8rem;
+
+    th,
+    td {
+        white-space: nowrap;
+    }
+}
+
+.console-cell {
+    max-width: 28rem;
+    overflow: hidden;
+    font-family: monospace;
+    text-overflow: ellipsis;
+}
+
+// A phone: one column, the schema a short list above the editor, the editor shorter.
+.console-compact {
+    flex-direction: column;
+    gap: 0.5rem;
+
+    .console-schema {
+        flex: 0 0 auto;
+        max-height: 12rem;
+    }
+
+    .console-editor {
+        height: 8rem;
+    }
+}

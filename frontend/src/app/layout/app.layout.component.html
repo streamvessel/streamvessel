@@ -1,0 +1,19 @@
+<div class="layout-wrapper" [ngClass]="containerClass">
+    <!-- First in the tab order, ahead of every banner and the sidebar. An anchor,
+         as skip links are, but it never navigates: a hash would be a route here. -->
+    <a class="skip-link" href="#" data-testid="skip-link" (click)="skipToContent($event)">{{ skipLabel }}</a>
+    <app-extension-update-banner></app-extension-update-banner>
+    <app-storage-warning-banner></app-storage-warning-banner>
+    <ng-container *ngFor="let banner of banners" [ngComponentOutlet]="banner"></ng-container>
+    <app-topbar></app-topbar>
+    <div class="layout-sidebar">
+        <app-sidebar></app-sidebar>
+    </div>
+    <div class="layout-main-container">
+        <main class="layout-main" #main tabindex="-1">
+            <router-outlet></router-outlet>
+        </main>
+        <app-footer></app-footer>
+    </div>
+    <div class="layout-mask"></div>
+</div>

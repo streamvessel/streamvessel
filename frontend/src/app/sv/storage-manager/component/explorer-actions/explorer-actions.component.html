@@ -1,0 +1,54 @@
+<!-- One row that never wraps. Every control the view wires is in `actions`; what the row has
+     no width for folds into the More menu at the end, in FOLD_ORDER, and comes back as the row
+     widens. A control the user cannot use right now is greyed, never removed, and says why: the
+     reason hangs off app-deny-tooltip because .p-disabled kills pointer events on the control
+     itself, which is also why a control's own tooltip and its reason can never open together. -->
+<ng-container *ngFor="let entry of row; trackBy: trackEntry">
+    <span *ngIf="entry.kind === 'divider'" #measured data-entry="divider" class="explorer-actions-divider"></span>
+
+    <app-deny-tooltip *ngIf="entry.kind === 'action'" #measured [attr.data-entry]="entry.action.id"
+                      [reason]="rowReason(entry.action)">
+        <app-upload-button *ngIf="entry.action.id === 'upload'; else iconButton"
+                           data-testid="action-upload"
+                           [outlined]="uploadOnly"
+                           label="Upload"
+                           [disabled]="entry.action.disabled"
+                           (filesSelected)="upload.emit($event)"></app-upload-button>
+        <ng-template #iconButton>
+            <p-button [attr.data-testid]="'action-' + entry.action.id"
+                      [icon]="entry.action.icon"
+                      [text]="true" [severity]="entry.action.danger ? 'danger' : 'secondary'"
+                      [ariaLabel]="entry.action.label"
+                      [pt]="entry.action.pressed === undefined ? undefined : { root: { 'aria-pressed': entry.action.pressed } }"
+                      [class.explorer-action-pressed]="!!entry.action.pressed"
+                      [pTooltip]="tooltipOf(entry.action)" tooltipPosition="top"
+                      [disabled]="entry.action.disabled"
+                      (click)="entry.action.run()"></p-button>
+        </ng-template>
+    </app-deny-tooltip>
+</ng-container>
+
+<!-- Last, behind a rule of its own: it stands for what is missing from the row, not for the
+     group before it. -->
+<span *ngIf="hasMore && row.length" class="explorer-actions-divider"></span>
+<p-button *ngIf="hasMore" #moreButton data-testid="action-more"
+          icon="sv-icon sv-icon-ellipsis"
+          [text]="true" severity="secondary"
+          ariaLabel="More actions"
+          pTooltip="More actions" tooltipPosition="top"
+          (click)="moreMenu.toggle($event)"></p-button>
+
+<!-- On the body: an inline popup writes document coordinates, which any positioned
+     ancestor then resolves against itself. The entries carry the buttons' own testids,
+     so a spec reaches a folded control by opening this menu first. -->
+<p-menu #moreMenu [model]="moreItems" [popup]="true" appendTo="body"
+        styleClass="sv-item-menu sv-more-menu" ariaLabel="More actions">
+    <ng-template pTemplate="item" let-item>
+        <a class="p-menu-item-link" [attr.data-testid]="item.state?.testid"
+           [class.p-disabled]="item.disabled" [attr.tabindex]="-1">
+            <span class="p-menu-item-icon" [ngClass]="item.icon"></span>
+            <span class="p-menu-item-label">{{ item.label }}</span>
+            <span *ngIf="item.badge" class="p-menuitem-badge" [ngClass]="item.badgeStyleClass">{{ item.badge }}</span>
+        </a>
+    </ng-template>
+</p-menu>

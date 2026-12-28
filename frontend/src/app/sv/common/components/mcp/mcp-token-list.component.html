@@ -1,0 +1,101 @@
+<div class="mcp-keys" data-testid="mcp-token-list">
+    @if (loading && !tokens.length) {
+        <div class="py-3 px-1 text-500" data-testid="mcp-token-loading">Loading&hellip;</div>
+    }
+    @for (token of tokens; track token.id) {
+        <div class="mcp-key" data-testid="mcp-token-row" [class.mcp-key-inactive]="status(token) !== 'ACTIVE'"
+             [class.mcp-token-row-new]="token.id === highlightTokenId">
+            <div class="mcp-key-main flex-1 min-w-0">
+                <div class="flex flex-wrap align-items-center gap-2" style="overflow-wrap: anywhere">
+                    <b data-testid="mcp-token-title">{{ token.name }}</b>
+                    <p-tag [value]="isApp(token) ? 'Signs in' : 'Key'" [severity]="isApp(token) ? 'info' : 'secondary'"
+                           data-testid="mcp-token-kind"></p-tag>
+                    @if (expiringSoon(token)) {
+                        <p-tag severity="warn" [value]="'Expires ' + expiresInLabel(token)"></p-tag>
+                    }
+                    @if (status(token) !== 'ACTIVE') {
+                        <p-tag severity="secondary" [value]="status(token) | lowercase" data-testid="mcp-token-status"></p-tag>
+                    }
+                </div>
+                @if (isApp(token)) {
+                    <small class="block text-500">Name given by the app</small>
+                }
+
+                <dl class="mcp-key-facts">
+                    <div>
+                        <dt>Reaches</dt>
+                        <dd data-testid="mcp-token-reach">
+                            @for (place of token.scopes ?? []; track $index) {
+                                <div>
+                                    @if (canOpen(place, token)) {
+                                        <a href="" class="mcp-key-place" data-testid="mcp-token-place-open"
+                                           [attr.aria-label]="'Open ' + reachLabel(place, connectionNames) + ' in the explorer'"
+                                           (click)="$event.preventDefault(); openPlace.emit(place)">{{ reachLabel(place, connectionNames) }}</a>
+                                    } @else {
+                                        {{ reachLabel(place, connectionNames) }}
+                                    }
+                                </div>
+                            } @empty {
+                                <p-tag severity="warn" value="All connections" data-testid="mcp-token-all-connections"
+                                       pTooltip="Reaches every connection on your account"></p-tag>
+                            }
+                        </dd>
+                    </div>
+                    <div>
+                        <dt>Access</dt>
+                        <dd><app-mcp-file-permission-chips [token]="token"></app-mcp-file-permission-chips></dd>
+                    </div>
+                    <div>
+                        <dt>Last used</dt>
+                        <dd [attr.title]="token.lastUsedAt ? (token.lastUsedAt | date:'medium') : null">{{ token.lastUsedAt ? (token.lastUsedAt | date:'mediumDate') : 'never' }}</dd>
+                    </div>
+                    <div>
+                        <dt>Expires</dt>
+                        <dd data-testid="mcp-token-expires">
+                            @if (token.expiresAt) {
+                                {{ token.expiresAt | date:'mediumDate' }}
+                            } @else if (status(token) === 'ACTIVE' && !isApp(token)) {
+                                <!-- Keys made before expiry was required: the dialog's "always expire" is about new ones. -->
+                                <span>never <p-tag severity="warn" value="old key" styleClass="ml-1" data-testid="mcp-token-legacy"
+                                                   pTooltip="Made before keys had to expire. Create a new one and revoke this one."></p-tag></span>
+                            } @else {
+                                never
+                            }
+                        </dd>
+                    </div>
+                </dl>
+
+                <button type="button" class="mcp-key-more" data-testid="mcp-token-details-toggle"
+                        [attr.aria-expanded]="isExpanded(token)" [attr.aria-controls]="'mcp-token-details-' + token.id"
+                        (click)="toggle(token)">
+                    <i class="pi" [class.pi-angle-right]="!isExpanded(token)" [class.pi-angle-down]="isExpanded(token)"></i>
+                    Details
+                </button>
+                <!-- [hidden], not @if: what it holds is part of the row, only folded away. -->
+                <div class="mcp-key-details" data-testid="mcp-token-details" [id]="'mcp-token-details-' + token.id"
+                     [hidden]="!isExpanded(token)">
+                    @if (token.tokenPrefix) {
+                        <div>Key prefix <code data-testid="mcp-token-prefix">{{ token.tokenPrefix }}&hellip;</code></div>
+                    }
+                    <div>{{ isApp(token) ? 'Connected' : 'Created' }} {{ token.createdAt | date:'mediumDate' }}</div>
+                    @if (automationCounts) {
+                        <app-token-automations [token]="token" [count]="automationCounts[token.id] ?? 0"></app-token-automations>
+                    }
+                </div>
+            </div>
+            <div class="flex-none">
+                @if (status(token) === 'ACTIVE') {
+                    <button pButton type="button" [label]="isApp(token) ? 'Disconnect' : 'Revoke'"
+                            class="p-button-text p-button-danger p-button-sm"
+                            [attr.aria-label]="(isApp(token) ? 'Disconnect ' : 'Revoke ') + token.name"
+                            [attr.data-testid]="'mcp-revoke-' + token.id"
+                            (click)="revoke.emit(token.id)"></button>
+                }
+            </div>
+        </div>
+    } @empty {
+        @if (!loading && !loadFailed && emptyText) {
+            <div class="py-3 px-1 text-500" data-testid="mcp-token-empty">{{ emptyText }}</div>
+        }
+    }
+</div>

@@ -1,0 +1,40 @@
+name: Checks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  reuse:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Every file must have a copyright and license, from its header or REUSE.toml, and every
+      # license named must have its text in LICENSES/.
+      - name: REUSE lint
+        run: pipx run --spec reuse==6.2.0 reuse lint
+
+  issue-references:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The history starts fresh, so an issue number in code, comments or docs leads nowhere.
+      # False positives go in .github/scripts/issue-references-allowlist.txt.
+      - name: No issue references
+        run: python3 .github/scripts/check-issue-references.py

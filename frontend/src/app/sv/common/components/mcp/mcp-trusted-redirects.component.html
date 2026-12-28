@@ -1,0 +1,61 @@
+<div class="card" data-testid="mcp-trusted-redirects">
+    <h5 class="mt-0 mb-2">Trusted app addresses</h5>
+    <small class="block text-500 mb-3 line-height-3">
+        Apps like Claude, ChatGPT and Cursor can sign in to any account. Another app, such as one you
+        run yourself, can sign in to yours only from an address you add here. You still choose its
+        access each time it connects. A link someone sends you can't add one unless you type its
+        address. We email you whenever one is added.
+    </small>
+
+    @if (loadFailed) {
+        <div class="mb-3" data-testid="mcp-trusted-load-failed">
+            <p-message severity="error" styleClass="w-full" text="Couldn't load your trusted addresses."></p-message>
+            <button pButton type="button" label="Retry" class="p-button-text p-button-sm mt-2"
+                    data-testid="mcp-trusted-retry" (click)="load()"></button>
+        </div>
+    }
+
+    @if (uris?.length) {
+        <ul class="list-none p-0 m-0 mb-3">
+            @for (entry of uris; track entry.id) {
+                <li class="flex align-items-center justify-content-between gap-2 py-2 border-bottom-1 surface-border"
+                    data-testid="mcp-trusted-row">
+                    <div class="min-w-0">
+                        <div class="font-semibold" data-testid="mcp-trusted-host">{{ entry.host }}</div>
+                        <small class="block text-500 white-space-nowrap overflow-hidden text-overflow-ellipsis"
+                               [title]="entry.uri">{{ entry.uri }}</small>
+                    </div>
+                    @if (canChange) {
+                        <button pButton type="button" icon="pi pi-trash" class="p-button-text p-button-danger p-button-sm"
+                                [attr.aria-label]="'Remove ' + entry.host" data-testid="mcp-trusted-remove"
+                                (click)="confirmRemove(entry)"></button>
+                    }
+                </li>
+            }
+        </ul>
+    }
+
+    @if (!canChange) {
+        <small class="block text-500" data-testid="mcp-trusted-web-only">
+            To change this list, sign in to {{ webHost }} in a browser.
+        </small>
+    } @else if (uris && !full) {
+        <form class="flex flex-column sm:flex-row gap-2" (ngSubmit)="add()">
+            <label for="mcp-trusted-uri" class="p-sr-only">App callback address</label>
+            <input id="mcp-trusted-uri" name="uri" type="url" pInputText class="flex-1"
+                   placeholder="https://my-app.example/oauth/callback" autocomplete="off"
+                   [(ngModel)]="draft" (ngModelChange)="draftError = null">
+            <button pButton type="submit" label="Add" icon="pi pi-plus" data-testid="mcp-trusted-add"
+                    [disabled]="saving || !draft.trim()"></button>
+        </form>
+        @if (draftError) {
+            <small class="block p-error mt-2" data-testid="mcp-trusted-error">{{ draftError }}</small>
+        }
+    } @else if (full) {
+        <small class="block text-500" data-testid="mcp-trusted-full">
+            You trust {{ max }} addresses, the most allowed. Remove one to add another.
+        </small>
+    }
+</div>
+
+<p-confirmDialog></p-confirmDialog>

@@ -1,0 +1,26 @@
+<form [formGroup]="form" (ngSubmit)="submit()">
+    <div class="field">
+        <label for="log-agent-name">Name</label>
+        <input id="log-agent-name" type="text" pInputText class="w-full"
+               formControlName="name" placeholder="e.g. web servers, staging">
+        @if (form.controls.name.touched && form.controls.name.hasError('required')) {
+            <small class="block p-error" data-testid="log-agent-name-required">A name is required.</small>
+        }
+        @if (form.controls.name.touched && form.controls.name.hasError('maxlength')) {
+            <small class="block p-error" data-testid="log-agent-name-too-long">Keep the name under 100 characters.</small>
+        }
+    </div>
+
+    <app-mcp-places credential="agent" [single]="true" [ownedOnly]="true"></app-mcp-places>
+
+    @if (submitFailed) {
+        <small class="block p-error" data-testid="log-agent-create-error">Something went wrong...</small>
+    }
+
+    <div class="flex justify-content-end gap-2 mt-3">
+        <button pButton type="button" label="Cancel" class="p-button-text"
+                [disabled]="submitting" (click)="cancel()"></button>
+        <button pButton type="submit" label="Create agent" data-testid="log-agent-create-submit"
+                [disabled]="submitting" [loading]="submitting"></button>
+    </div>
+</form>

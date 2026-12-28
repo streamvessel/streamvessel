@@ -1,0 +1,41 @@
+/* To learn more about this file see: https://angular.io/config/tsconfig. */
+{
+    "compileOnSave": false,
+    "compilerOptions": {
+      "paths": {
+        "@stream-vessel/s3-endpoint-kit": ["./packages/s3-endpoint-kit/src/index.ts"],
+        "avbridge/player": ["./node_modules/avbridge/dist/player.js"]
+      },
+      "outDir": "./dist/out-tsc",
+      "forceConsistentCasingInFileNames": true,
+      "skipLibCheck": true,
+      "strict": false,
+      "noImplicitOverride": true,
+      "noPropertyAccessFromIndexSignature": true,
+      "noImplicitReturns": true,
+      "noFallthroughCasesInSwitch": true,
+      "sourceMap": true,
+      "declaration": false,
+      "experimentalDecorators": true,
+      "moduleResolution": "bundler",
+      "importHelpers": true,
+      "target": "ES2022",
+      "module": "ES2022",
+      "useDefineForClassFields": false,
+      "lib": [
+        "ES2022",
+        "dom"
+      ],
+      "types": [ "chrome", "node", "vitest/globals" ],
+      "esModuleInterop": true,
+      "allowSyntheticDefaultImports": true
+    },
+    "exclude": ["node_modules", "**/node_modules/*"],
+    "angularCompilerOptions": {
+      "enableI18nLegacyMessageIdFormat": false,
+      "strictInjectionParameters": false,
+      "strictInputAccessModifiers": false,
+      "strictTemplates": true,
+      "allowSyntheticDefaultImports": true
+    }
+  }

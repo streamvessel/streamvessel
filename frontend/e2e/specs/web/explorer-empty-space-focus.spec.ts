@@ -1,0 +1,22 @@
+import { MOCK_BUCKET, MOCK_CONNECTION, test, expect } from '../../fixtures/web';
+
+test.use({ viewport: { width: 1400, height: 800 }, explorerView: 'explorer' });
+
+// PrimeNG makes a splitter's panels focusable, so the click focused the whole panel, and the
+// next key press drew the browser's focus ring around it.
+test('a click beside the file list focuses the list, not the panel around it', async ({ page, mockBackend }) => {
+    const c = mockBackend.seedConnection({ ...MOCK_CONNECTION, connectionName: 'test' });
+    mockBackend.seedBucketKeys(c.connectionId!, MOCK_BUCKET, ['a.txt']);
+    await page.goto(`/s3-explorer/${c.connectionId}`);
+    const list = page.locator('[data-testid="file-list"]');
+    await expect(list.getByText('a.txt')).toBeVisible({ timeout: 15_000 });
+
+    const panel = (await page.locator('.fe-splitter > .p-splitterpanel').nth(1).boundingBox())!;
+    const columns = (await page.locator('app-file-list').boundingBox())!;
+    const x = panel.x + panel.width - 60;
+    expect(x, 'the click lands beside the list').toBeGreaterThan(columns.x + columns.width);
+    await page.mouse.click(x, panel.y + panel.height - 60);
+    await page.keyboard.press('Shift');
+
+    await expect(page.locator('app-file-list table[data-keyboard-list]')).toBeFocused();
+});

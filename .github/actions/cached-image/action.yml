@@ -1,0 +1,41 @@
+name: Cached e2e image
+description: Load one service's image of frontend/e2e/docker-compose.yml from the Actions cache, or pull it and cache it
+# The point is Docker Hub's anonymous-pull rate limit, not the pull time. The image name is read
+# from the compose file and keys the cache, so bumping a pinned tag there rotates only that image.
+inputs:
+  service:
+    description: The compose service whose image to cache
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Resolve the ${{ inputs.service }} image
+      id: image
+      shell: bash
+      run: |
+        echo "name=$(docker compose -f frontend/e2e/docker-compose.yml config --images "$SERVICE")" >> "$GITHUB_OUTPUT"
+        echo "tar=${{ runner.temp }}/image-cache/$SERVICE.tar" >> "$GITHUB_OUTPUT"
+      env:
+        SERVICE: ${{ inputs.service }}
+
+    - name: Cache the ${{ inputs.service }} image
+      id: cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.image.outputs.tar }}
+        key: image-${{ steps.image.outputs.name }}
+
+    - name: Load or pull the ${{ inputs.service }} image
+      shell: bash
+      run: |
+        if [[ $HIT == true ]]; then
+          docker load -i "$TAR"
+        else
+          docker pull "$IMAGE"
+          mkdir -p "$(dirname "$TAR")"
+          docker save "$IMAGE" -o "$TAR"
+        fi
+      env:
+        HIT: ${{ steps.cache.outputs.cache-hit }}
+        IMAGE: ${{ steps.image.outputs.name }}
+        TAR: ${{ steps.image.outputs.tar }}

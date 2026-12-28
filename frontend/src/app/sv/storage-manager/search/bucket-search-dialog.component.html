@@ -1,0 +1,223 @@
+<p-dialog
+    [visible]="visible"
+    (visibleChange)="onDialogVisibleChange($event)"
+    [modal]="true"
+    [draggable]="false"
+    [resizable]="false"
+    [maskStyleClass]="hiddenForAction ? 'sv-search-action-hidden' : ''"
+    [style]="{ width: '90vw', maxWidth: '900px' }">
+    <ng-template pTemplate="header">
+        <div class="dialog-header">
+            <span class="title">Search files in bucket</span>
+            <ng-container *ngIf="isAlwaysContinue()">
+                <span class="always-pill" data-testid="search-always-pill">&#10003; Auto-continue scans</span>
+                <a class="reset-link" data-testid="search-always-reset" (click)="onResetAlwaysContinue()">Reset</a>
+            </ng-container>
+        </div>
+    </ng-template>
+
+    <div class="search-dialog-body" data-testid="search-dialog">
+    <app-item-menu [itemMenu]="itemMenuRequests" [showKeys]="false"></app-item-menu>
+    <div class="search-row">
+        <input
+            pInputText
+            id="search-input"
+            type="text"
+            placeholder="Type a query, then press Find…"
+            [value]="inputValue"
+            (input)="onInputChange($any($event.target).value)"
+            (keyup.enter)="onFind()" />
+        <p-button
+            label="Find"
+            icon="pi pi-search"
+            styleClass="ml-2"
+            (click)="onFind()"
+            data-testid="search-find"></p-button>
+        <p-button
+            *ngIf="hasSearched$ | async"
+            icon="pi pi-refresh"
+            [text]="true"
+            severity="secondary"
+            styleClass="ml-2"
+            pTooltip="Refresh — clear cache and re-scan"
+            (click)="onRefresh()"
+            data-testid="search-refresh"></p-button>
+    </div>
+
+    <div class="options-row" *ngIf="currentScope$ | async as cur">
+        <span class="scope-label">Scope:</span>
+        <span
+            *ngIf="scopeLabel"
+            class="scope-pill"
+            [class.active]="cur.prefix === scope?.prefix"
+            (click)="onScopeChange(false)"
+            data-testid="search-scope-current">
+            <app-entry-icon [isFolder]="true"></app-entry-icon> {{ scopeLabel }}
+        </span>
+        <span
+            class="scope-pill"
+            [class.active]="cur.prefix === scopeRootId"
+            (click)="onScopeChange(true)"
+            data-testid="search-scope-entire">
+            <app-entry-icon [isBucket]="true"></app-entry-icon> Entire bucket
+        </span>
+
+        <span class="spacer"></span>
+
+        <span class="match-options">
+            <span class="option">
+                <p-checkbox
+                    inputId="search-match-full-path"
+                    [binary]="true"
+                    [ngModel]="$safeNavigationMigration((matchOptions$ | async)?.matchFullPath)"
+                    (ngModelChange)="onMatchFullPathChange($event)"></p-checkbox>
+                <label for="search-match-full-path">Full path</label>
+            </span>
+
+            <span class="option">
+                <p-checkbox
+                    inputId="search-wildcards"
+                    [binary]="true"
+                    [ngModel]="$safeNavigationMigration((matchOptions$ | async)?.wildcards)"
+                    (ngModelChange)="onWildcardsChange($event)"></p-checkbox>
+                <label for="search-wildcards">Wildcards</label>
+                <i class="pi pi-info-circle"
+                   pTooltip="* matches any sequence of characters, ? matches a single character"
+                   tooltipPosition="top"
+                   style="cursor:help;font-size:0.8rem;opacity:0.7"></i>
+            </span>
+        </span>
+    </div>
+
+    <ng-container *ngIf="hasSearched$ | async; else emptyPrompt">
+        <ng-container *ngIf="entry$ | async as entry">
+            <ng-container *ngIf="entry.status === 'paused-cost'">
+                <div class="cost-banner" data-testid="search-cost-banner">
+                    <div class="title">&#x23f8; Scan paused at {{ entry.scannedCount }} keys ({{ entry.pageCount }} requests so far)</div>
+                    <p class="body">Continuing to scan larger keyspaces costs per request on most S3-compatible providers. Keep going?</p>
+                    <div class="actions">
+                        <p-button label="Continue scanning"
+                                  (click)="onContinueScan(false)"
+                                  data-testid="search-cost-continue"></p-button>
+                        <p-button label="Continue &amp; don't ask again for this connection"
+                                  [outlined]="true"
+                                  (click)="onContinueScan(true)"
+                                  data-testid="search-cost-continue-always"></p-button>
+                        <p-button label="Stop here"
+                                  severity="danger"
+                                  [text]="true"
+                                  (click)="onStopScan()"
+                                  data-testid="search-cost-stop"></p-button>
+                    </div>
+                </div>
+            </ng-container>
+
+            <div class="meta-row" data-testid="search-meta">
+                <span>{{ (allMatches$ | async)?.length ?? 0 }} matches</span>
+                <span class="meta-status">
+                    <ng-container [ngSwitch]="entry.status">
+                        <span *ngSwitchCase="'scanning'">&#x21bb; scanning · {{ entry.scannedCount | number:'1.0-0' }} keys</span>
+                        <span *ngSwitchCase="'paused-cost'">&#x23f8; paused at {{ entry.scannedCount | number:'1.0-0' }} keys</span>
+                        <span *ngSwitchCase="'complete'">&#10003; scan complete · {{ entry.scannedCount | number:'1.0-0' }} keys</span>
+                        <span *ngSwitchCase="'cancelled'">
+                            &#9940; stopped at {{ entry.scannedCount }} keys
+                            <a class="resume-link" data-testid="search-resume" (click)="onRefresh()">Resume</a>
+                        </span>
+                        <span *ngSwitchCase="'error'">&#9888; {{ entry.error }} <a (click)="onRefresh()">Retry</a></span>
+                    </ng-container>
+                    <p-button
+                        *ngIf="isScanning(entry.status)"
+                        label="Stop"
+                        [text]="true"
+                        size="small"
+                        (click)="onStopScan()"
+                        data-testid="search-stop"></p-button>
+                </span>
+            </div>
+
+            <ng-container *ngIf="((results$ | async)?.length ?? 0) > 0; else noMatches">
+                <div class="results-table" [class.mobile]="isMobile" data-testid="search-results-table">
+
+                    <div class="results-header" *ngIf="!isMobile">
+                        <div>Name</div>
+                        <div class="col-size">Size</div>
+                        <div class="col-modified">Modified</div>
+                        <div>Path</div>
+                        <div class="col-kebab"></div>
+                    </div>
+
+                    <cdk-virtual-scroll-viewport
+                        class="results-viewport"
+                        [itemSize]="itemSize"
+                        [minBufferPx]="itemSize * 4"
+                        [maxBufferPx]="itemSize * 8">
+
+                        <div *cdkVirtualFor="let row of (results$ | async) ?? []; trackBy: trackByKey"
+                             class="results-row"
+                             [attr.data-testid]="'search-result-row-' + encodeKey(row.key)"
+                             (click)="onRowClick(row)">
+
+                            <ng-container *ngIf="!isMobile">
+                                <div class="name-cell"><app-entry-icon [isFolder]="false" [name]="row.key"></app-entry-icon> {{ fileName(row.key) }}</div>
+                                <div class="col-size">{{ row.size | filesize }}</div>
+                                <div class="col-modified" [attr.title]="row.lastModified | fileDate:'full'">{{ row.lastModified | fileDate }}</div>
+                                <div class="path-cell" [title]="row.key">{{ parentPath(row.key) }}</div>
+                                <button type="button" class="row-kebab"
+                                        data-testid="search-row-kebab"
+                                        aria-label="Actions"
+                                        pTooltip="Actions" tooltipPosition="left"
+                                        (click)="onRowKebab($event, row)">
+                                    <i class="pi pi-ellipsis-v"></i>
+                                </button>
+                            </ng-container>
+
+                            <ng-container *ngIf="isMobile">
+                                <div class="row-top">
+                                    <app-entry-icon [isFolder]="false" [name]="row.key"></app-entry-icon>
+                                    <span class="name-cell">{{ fileName(row.key) }}</span>
+                                    <span class="size-mobile">{{ row.size | filesize }}</span>
+                                    <button type="button" class="row-kebab"
+                                            data-testid="search-row-kebab"
+                                            aria-label="Actions"
+                                            (click)="onRowKebab($event, row)">
+                                        <i class="pi pi-ellipsis-v"></i>
+                                    </button>
+                                </div>
+                                <div class="path-cell-mobile">{{ parentPath(row.key) }}</div>
+                            </ng-container>
+                        </div>
+                    </cdk-virtual-scroll-viewport>
+                </div>
+
+                <ng-container *ngIf="allMatches$ | async as all">
+                    <div class="load-more-row" *ngIf="all.length > ((displayedCount$ | async) ?? 0)">
+                        <span>{{ displayedCount$ | async | number:'1.0-0' }} of {{ all.length | number:'1.0-0' }} matches</span>
+                        <p-button [label]="'Load next ' + (maxDisplayedMatches | number:'1.0-0') + ' →'"
+                                  [outlined]="true"
+                                  (click)="onLoadMore()"
+                                  data-testid="search-load-more"></p-button>
+                    </div>
+                    <div class="load-more-row"
+                         *ngIf="all.length === ((displayedCount$ | async) ?? 0) && (entry.status === 'scanning' || entry.status === 'paused-cost')">
+                        <span class="spinner">Waiting for more matches…</span>
+                    </div>
+                </ng-container>
+            </ng-container>
+
+            <ng-template #noMatches>
+                <div class="no-matches" data-testid="search-no-matches" *ngIf="entry.status !== 'scanning'">
+                    <i class="pi pi-inbox no-matches-icon"></i>
+                    <p>No files matched &ldquo;<strong>{{ submittedQuery$ | async }}</strong>&rdquo;.</p>
+                </div>
+            </ng-template>
+        </ng-container>
+    </ng-container>
+
+    <ng-template #emptyPrompt>
+        <div class="empty-prompt" data-testid="search-empty-prompt">
+            <i class="pi pi-search empty-prompt-icon"></i>
+            <p>Type a query above and press <strong>Find</strong> to search this scope.</p>
+        </div>
+    </ng-template>
+    </div>
+</p-dialog>

@@ -1,0 +1,53 @@
+<div class="log-rows" [class.log-rows-stacked]="stacked" role="table" [attr.aria-rowcount]="count + 1" data-testid="log-viewer-table">
+    <div #head class="log-rows-head-box">
+        <div class="log-rows-head" role="row" [style.grid-template-columns]="grid" [style.min-width]="minWidth">
+            <span role="columnheader"></span>
+            <span role="columnheader">{{ label(ts) }}</span>
+            <span role="columnheader">{{ events ? '' : label(level) }}</span>
+            <!-- Stacked, the summary has no column of its own on screen, but a reader still names it. -->
+            <span *ngIf="events" role="columnheader" [class.p-sr-only]="stacked">Event</span>
+            <ng-container *ngIf="!events">
+                <span *ngFor="let c of columns" role="columnheader">{{ label(c) }}</span>
+            </ng-container>
+        </div>
+    </div>
+
+    <cdk-virtual-scroll-viewport autosize [minBufferPx]="400" [maxBufferPx]="800" class="log-rows-viewport">
+        <div *cdkVirtualFor="let row of data; let i = index; trackBy: byIndex" class="log-rows-item"
+             [style.min-width]="minWidth">
+            <div *ngIf="row; else pending" class="log-rows-row" role="row" [attr.aria-rowindex]="i + 2"
+                 [class.log-rows-open]="isOpen(row)" [style.grid-template-columns]="grid" (click)="toggle(row)"
+                 data-testid="log-viewer-row">
+                <span role="cell" class="log-rows-toggle">
+                    <!-- The row toggles on a click anywhere; the button is what the keyboard and a reader reach. -->
+                    <button type="button" [attr.aria-expanded]="isOpen(row)" [attr.aria-label]="isOpen(row) ? 'Fold row' : 'Unfold row'"
+                            (click)="$event.stopPropagation(); toggle(row)">
+                        <i class="pi" [class.pi-chevron-down]="isOpen(row)" [class.pi-chevron-right]="!isOpen(row)"></i>
+                    </button>
+                </span>
+                <span role="cell" class="log-rows-mono" data-testid="log-viewer-time">{{ row[ts] }}</span>
+                <span role="cell">
+                    <span *ngIf="row[level]" class="log-level-tag log-level-{{ row[level] }}">{{ row[level] }}</span>
+                </span>
+                <span *ngIf="events" role="cell" class="log-rows-mono log-rows-summary" data-testid="log-viewer-summary">{{ summary(row) }}</span>
+                <ng-container *ngIf="!events">
+                    <span *ngFor="let c of columns" role="cell" class="log-rows-mono" [title]="cell(row, c) ?? ''">{{ cell(row, c) }}</span>
+                </ng-container>
+            </div>
+            <ng-template #pending>
+                <div class="log-rows-row log-rows-pending" role="row" [attr.aria-rowindex]="i + 2" aria-busy="true"
+                     [style.grid-template-columns]="grid">
+                    <span role="cell"></span>
+                    <span role="cell"><span class="log-rows-bar"></span></span>
+                </div>
+            </ng-template>
+            <div *ngIf="row && isOpen(row) && detail" class="log-rows-detail" role="row">
+                <div role="cell">
+                    <ng-container *ngTemplateOutlet="detail; context: { $implicit: row }"></ng-container>
+                </div>
+            </div>
+        </div>
+    </cdk-virtual-scroll-viewport>
+
+    <div *ngIf="!count" class="log-rows-empty">{{ emptyText }}</div>
+</div>

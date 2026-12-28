@@ -1,0 +1,21 @@
+// Applies the dependency license report to the backend without changing its build. CI runs:
+//   ./gradlew --init-script ../.github/scripts/license-report.init.gradle generateLicenseReport
+// and check-licenses.py reads build/reports/dependency-license/index.json.
+initscript {
+	repositories {
+		gradlePluginPortal()
+	}
+	dependencies {
+		classpath 'com.github.jk1:gradle-license-report:3.1.4'
+	}
+}
+
+rootProject {
+	apply plugin: com.github.jk1.license.LicenseReportPlugin
+	licenseReport {
+		// Everything the server ships with or tests against, as for the frontend.
+		configurations = ['runtimeClasspath', 'testRuntimeClasspath']
+		filters = [new com.github.jk1.license.filter.LicenseBundleNormalizer()]
+		renderers = [new com.github.jk1.license.render.JsonReportRenderer('index.json', false)]
+	}
+}

@@ -1,0 +1,347 @@
+/* Copies of the PDF frame's colours (src/pdf-viewer/viewer.css); primeng-theme.spec.ts keeps them
+   equal. A Word document's pages keep their own colours. */
+:root {
+    color-scheme: light;
+    --fg: #334155;
+    --ground: #e2e8f0;
+    --bar: #f8fafc;
+    --line: #cbd5e1;
+    --hairline: #e2e8f0;
+    --control: #fff;
+    --surface: #ffffff;
+    --pressed: #e2e8f0;
+    --muted: #64748b;
+    --strong: #0f172a;
+    --error: #b91c1c;
+    --focus: #4f46e5;
+    --accent: #4f46e5;
+}
+
+:root.dark {
+    color-scheme: dark;
+    --fg: #e6e9ef;
+    --ground: #0d1017;
+    --bar: #161a23;
+    --line: #434a59;
+    --hairline: #2e3441;
+    --control: #20252f;
+    --surface: #161a23;
+    --pressed: #2e3441;
+    --muted: #8b93a5;
+    --strong: #f3f5f8;
+    --error: #f87171;
+    --focus: #818cf8;
+}
+
+html, body {
+    height: 100%;
+    margin: 0;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+body {
+    display: flex;
+    flex-direction: column;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 14px;
+    color: var(--fg);
+    background: var(--ground);
+}
+
+:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+}
+
+.toolbar {
+    flex: 0 0 auto;
+    min-height: 40px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    box-sizing: border-box;
+    background: var(--bar);
+    border-bottom: 1px solid var(--line);
+}
+
+.toolbar button,
+.toolbar input {
+    height: 28px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--control);
+    color: inherit;
+    font: inherit;
+}
+
+.toolbar button {
+    min-width: 32px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.toolbar button:active {
+    background: var(--pressed);
+}
+
+.zoom {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.zoom-level {
+    min-width: 3.5em;
+    text-align: center;
+}
+
+.status {
+    margin: auto;
+    padding: 24px;
+    color: var(--muted);
+    text-align: center;
+    max-width: 40em;
+}
+
+.status.error {
+    color: var(--error);
+}
+
+/* ── Word ───────────────────────────────────────────────────────────────── */
+
+.document {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+}
+
+/* docx-preview's own ground is a fixed grey; this one follows the scheme. */
+.document .docx-wrapper {
+    background: var(--ground);
+    padding: 20px;
+}
+
+.document .docx-wrapper > section.docx {
+    box-shadow: 0 1px 4px rgba(0, 0, 0, .25);
+    margin-bottom: 20px;
+}
+
+/* ── Spreadsheet ────────────────────────────────────────────────────────── */
+
+/* The selected cell's address and all of its value, as a spreadsheet's formula bar. */
+.cell-bar {
+    flex: 1 1 14em;
+    min-width: 0;
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-right: 8px;
+    font-size: 13px;
+}
+
+.cell-address {
+    flex: 0 0 5em;
+    padding: 2px 6px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--control);
+    color: var(--muted);
+    text-align: center;
+    min-height: 1.3em;
+}
+
+.cell-content {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-height: 4.5em;
+    padding: 2px 0;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: var(--strong);
+}
+
+.cell-content.placeholder {
+    color: var(--muted);
+}
+
+.find {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-right: 8px;
+}
+
+.find input {
+    width: 10em;
+    box-sizing: border-box;
+    padding: 0 8px;
+}
+
+.find-count {
+    min-width: 5.5em;
+    color: var(--muted);
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+    .find input {
+        width: 7em;
+    }
+
+    .find-count {
+        min-width: 0;
+    }
+}
+
+.sheet {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    background: var(--surface);
+}
+
+.sheet table {
+    border-collapse: separate;
+    border-spacing: 0;
+    table-layout: fixed;
+}
+
+.sheet th,
+.sheet td {
+    height: var(--row-height);
+    padding: 0 var(--cell-padding);
+    border-right: 1px solid var(--hairline);
+    border-bottom: 1px solid var(--hairline);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    vertical-align: bottom;
+}
+
+.sheet td {
+    color: var(--strong);
+}
+
+.sheet td.number {
+    text-align: right;
+    text-overflow: clip;
+}
+
+.sheet td.logical {
+    text-align: center;
+}
+
+.sheet td.match {
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+/* Hold the place of the rows and columns not drawn. */
+.sheet tr.spacer td,
+.sheet td.gap {
+    padding: 0;
+    border: 0;
+}
+
+.sheet td.selected {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+}
+
+.sheet td.spills {
+    overflow: visible;
+}
+
+.sheet td .spill {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.sheet td.formula {
+    color: var(--muted);
+    font-style: italic;
+}
+
+.sheet td.error {
+    color: var(--error);
+}
+
+/* Column letters and row numbers stay in view. */
+.sheet th {
+    position: sticky;
+    background: var(--bar);
+    color: var(--muted);
+    font-weight: normal;
+    border-color: var(--line);
+    user-select: none;
+}
+
+.sheet thead th {
+    top: 0;
+    z-index: 2;
+    text-align: center;
+}
+
+.sheet tbody th {
+    left: 0;
+    z-index: 1;
+    text-align: right;
+}
+
+.sheet thead th:first-child {
+    left: 0;
+    z-index: 3;
+}
+
+.sheet .empty {
+    padding: 24px;
+    color: var(--muted);
+}
+
+.notice {
+    flex: 0 0 auto;
+    margin: 0;
+    padding: 6px 10px;
+    background: var(--bar);
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+}
+
+.sheet-tabs {
+    flex: 0 0 auto;
+    display: flex;
+    gap: 2px;
+    padding: 0 8px;
+    overflow-x: auto;
+    background: var(--bar);
+    border-top: 1px solid var(--line);
+}
+
+.sheet-tabs button {
+    flex: 0 0 auto;
+    max-width: 16em;
+    height: 32px;
+    padding: 0 12px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    cursor: pointer;
+}
+
+.sheet-tabs button.selected {
+    color: var(--strong);
+    border-bottom-color: var(--accent);
+    font-weight: 600;
+}

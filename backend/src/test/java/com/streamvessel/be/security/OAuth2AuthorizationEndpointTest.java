@@ -1,0 +1,78 @@
+package com.streamvessel.be.security;
+
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.aot.DisabledInAotMode;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+
+@SpringBootTest
+@DisabledInAotMode
+class OAuth2AuthorizationEndpointTest {
+
+    @Autowired
+    private WebApplicationContext context;
+
+    private MockMvc mockMvc;
+
+    @BeforeEach
+    void setUp() {
+        mockMvc = MockMvcBuilders.webAppContextSetup(context)
+                .apply(springSecurity())
+                .build();
+    }
+
+    /**
+     * Regression: a provider id without a configured client registration (originally github,
+     * which is registered now) must resolve to 404, not a 500 stack trace.
+     */
+    @Test
+    void unknownProviderRespondsNotFound() throws Exception {
+        mockMvc.perform(get("/oauth2/authorization/unknown-provider")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void knownProviderRedirectsToAuthorizationServer() throws Exception {
+        mockMvc.perform(get("/oauth2/authorization/google"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(header().string("Location", containsString("accounts.google.com")));
+    }
+
+    /**
+     * A callback the sign-in cannot finish, here one whose session is gone, goes to the web app's
+     * sign-in page with an error, not the framework's generated login page.
+     */
+    @Test
+    void aFailedCallbackGoesBackToTheWebAppsSignIn() throws Exception {
+        mockMvc.perform(get("/login/oauth2/code/google").param("code", "c").param("state", "s"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(header().string("Location", "/login?error=sign_in_failed"));
+    }
+
+    /** The extension's auth window keeps the framework's page; the web app would open inside it. */
+    @Test
+    void aFailedPackagedClientCallbackKeepsTheFrameworksPage() throws Exception {
+        String state = RedirectStateCodec.encode(
+                new StateWithRedirectURI("t", null, "https://abc.chromiumapp.org/", "c".repeat(43), null));
+
+        mockMvc.perform(get("/login/oauth2/code/google").param("code", "c").param("state", state))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(header().string("Location", "/login?error"));
+    }
+
+    @Test
+    void githubProviderRedirectsToGithub() throws Exception {
+        mockMvc.perform(get("/oauth2/authorization/github"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(header().string("Location", containsString("github.com/login/oauth/authorize")));
+    }
+}

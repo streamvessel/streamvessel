@@ -1,0 +1,17 @@
+<div class="assistant-dock-edge" [appResizeEdge]="'left'" [target]="host" label="Resize the assistant"
+     [min]="minWidth" [max]="maxWidth" (resized)="keepWidth($event)" (resetSize)="resetWidth()"
+     data-testid="assistant-dock-edge"></div>
+<div class="assistant-dock-header">
+    <span class="assistant-dock-title"><i class="pi pi-sparkles"></i> Assistant</span>
+    <p-button icon="pi pi-times" [text]="true" [rounded]="true" size="small" ariaLabel="Close the assistant"
+              data-testid="assistant-close" (onClick)="closeRequested.emit()"></p-button>
+</div>
+<div class="assistant-dock-body">
+    <p-progressSpinner *ngIf="loading" styleClass="assistant-dock-spinner" strokeWidth="4"
+                       ariaLabel="Loading the assistant"></p-progressSpinner>
+    <div *ngIf="failed" class="assistant-dock-failed" data-testid="assistant-load-failed">
+        <span>The assistant did not load.</span>
+        <p-button label="Try again" size="small" [outlined]="true" (onClick)="load()"></p-button>
+    </div>
+    <ng-container #panelHost></ng-container>
+</div>

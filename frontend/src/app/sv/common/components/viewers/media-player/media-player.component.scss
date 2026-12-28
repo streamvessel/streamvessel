@@ -1,0 +1,99 @@
+:host {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+}
+
+// A video fills the content area, capped at its box rather than the viewport, so a portrait
+// clip fits with its controls.
+.frame:not(.is-card) {
+    align-self: stretch;
+    flex: 1 1 auto;
+    min-width: 0;
+    container-type: size;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+
+    video {
+        display: block;
+        max-width: 100cqw;
+        max-height: 100cqh;
+        object-fit: contain;
+    }
+
+    // A framed video (desktop) is fitted by the frame's page, so the frame takes the whole box.
+    iframe {
+        display: block;
+        width: 100%;
+        height: 100%;
+        border: 0;
+    }
+}
+
+.frame {
+    position: relative;
+}
+
+.frame:fullscreen {
+    background: #000;
+}
+
+// The card: 480–560 px on a wide screen, the whole width on a phone; the player spans it.
+.frame.is-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    width: min(100%, 35rem);
+    min-width: min(100%, 30rem);
+    padding: 1.5rem;
+    border-radius: var(--border-radius, 6px);
+    background: var(--p-faint-background);
+
+    video, iframe {
+        width: 100%;
+        height: 3.5rem;
+        margin-top: 0.5rem;
+    }
+
+    iframe {
+        display: block;
+        border: 0;
+    }
+}
+
+.audio-card-icon {
+    font-size: 2.5rem;
+    color: var(--text-color-secondary);
+}
+
+.audio-card-name {
+    max-width: 100%;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.audio-card-meta {
+    display: flex;
+    gap: 1rem;
+    color: var(--text-color-secondary);
+    font-size: 0.9rem;
+}
+
+.audio-card-note {
+    color: var(--text-color-secondary);
+    font-size: 0.85rem;
+    text-align: center;
+}
+
+@media screen and (max-width: 767.98px) {
+    .frame.is-card {
+        padding: 1rem 0.75rem;
+        border-radius: 0;
+    }
+}

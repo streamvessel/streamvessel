@@ -1,0 +1,107 @@
+<div class="presigned-panel" data-testid="bulk-share-dialog">
+    <p class="m-0 text-600">One direct download link per file, signed by your bucket. Anyone with a link can download
+        that file until it expires.</p>
+    @if (skippedFolders) {
+        <p class="m-0 text-600 text-sm" data-testid="bulk-share-skipped">
+            {{ skippedFolders }} {{ skippedFolders === 1 ? 'folder is' : 'folders are' }} left out: a pre-signed link covers one file.
+        </p>
+    }
+    <div class="field m-0">
+        <label for="bulkExpiry" class="block mb-1 font-semibold">Expires after</label>
+        <p-select inputId="bulkExpiry" [options]="durations" optionLabel="label" optionValue="seconds"
+                    [(ngModel)]="seconds" appendTo="body" styleClass="expiry-dropdown"
+                    [disabled]="state === 'running'" data-testid="bulk-share-expiry"></p-select>
+    </div>
+
+    @if (tooMany) {
+        <div class="sv-note sv-note-warn" data-testid="bulk-share-too-many">
+            <i class="sv-icon sv-icon-info" aria-hidden="true"></i>
+            <span>{{ plural(keys.length, 'file') }} is more than one run signs ({{ max }}).
+                @if (publicFolderName) { A public link to “{{ publicFolderName }}” shares them all at once. } @else { Select fewer files. }</span>
+        </div>
+    } @else if (state === 'idle') {
+        <div class="batch-start">
+            <span>{{ plural(keys.length, 'file') }} selected. Links are made one file at a time, so a long list takes a moment.</span>
+            <button pButton type="button" icon="sv-icon sv-icon-link" [label]="'Create ' + plural(keys.length, 'link')"
+                    (click)="start()" data-testid="bulk-share-start"></button>
+        </div>
+    } @else {
+        <div class="batch">
+            <div class="batch-top">
+                <b data-testid="bulk-share-status">{{ state === 'running'
+                    ? 'Signing ' + done + ' of ' + plural(keys.length, 'file') + '…'
+                    : signed.length + ' of ' + plural(keys.length, 'link') + ' ready' }}</b>
+                @if (state === 'running') {
+                    <button pButton type="button" label="Stop" class="p-button-text p-button-sm" (click)="stop()"
+                            data-testid="bulk-share-stop"></button>
+                } @else if (signedUntil) {
+                    <span class="text-600 text-sm">Until {{ signedUntil | date: dateFormat }}</span>
+                }
+            </div>
+            <p-progressBar [value]="progress" [showValue]="false" appProgressLabel="Links signed"
+                           [style]="{ height: '6px' }"></p-progressBar>
+            @if (state === 'done' && failed.length) {
+                <div class="sv-note sv-note-danger" data-testid="bulk-share-failed">
+                    <i class="sv-icon sv-icon-info" aria-hidden="true"></i>
+                    <span>{{ failedSummary }}
+                        <button pButton type="button" label="Retry" class="p-button-text p-button-sm retry"
+                                (click)="retryFailed()" data-testid="bulk-share-retry"></button></span>
+                </div>
+            }
+        </div>
+
+        @if (state === 'done' && signed.length) {
+            <ul class="rows" [class.rows-all]="showAll">
+                @for (r of shown; track r.key) {
+                    <li data-testid="bulk-share-row" [attr.data-key]="r.key">
+                        <i class="sv-icon sv-icon-file-text" aria-hidden="true"></i>
+                        <span class="row-text">
+                            <b class="name">{{ r.name }}</b>
+                            <small class="link">{{ r.presignedLink }}</small>
+                        </span>
+                        <button pButton type="button" class="p-button-text p-button-sm" icon="sv-icon sv-icon-copy"
+                                [attr.aria-label]="'Copy link to ' + r.name" data-testid="bulk-share-row-copy"
+                                (click)="copyOne(r.presignedLink!)"></button>
+                    </li>
+                }
+                @if (hiddenCount) {
+                    <li class="more"><button type="button" class="link-button" (click)="showAll = true"
+                                             data-testid="bulk-share-show-all">Show all {{ signed.length }} links</button></li>
+                }
+            </ul>
+
+            <div class="field m-0">
+                <span class="block mb-1 font-semibold" id="bulkFormatLabel">Copy as</span>
+                <div class="copy-row">
+                    <p-selectButton [options]="formats" optionLabel="label" optionValue="value" [(ngModel)]="format"
+                                    [allowEmpty]="false" ariaLabelledBy="bulkFormatLabel"
+                                    data-testid="bulk-share-format"></p-selectButton>
+                    <button pButton type="button" icon="sv-icon sv-icon-copy" [label]="'Copy ' + plural(signed.length, 'link')"
+                            (click)="copyAll()" data-testid="copy-all-links-btn"></button>
+                </div>
+                <pre class="format-preview" data-testid="bulk-share-preview">{{ preview }}</pre>
+            </div>
+        }
+
+        @if (state === 'done' && remaining > 0) {
+            <div class="again" data-testid="bulk-share-remaining">
+                <span class="text-600">{{ remaining }} {{ remaining === 1 ? 'file was' : 'files were' }} not signed.</span>
+                <button pButton type="button" [label]="'Sign the other ' + remaining" class="p-button-outlined p-button-sm"
+                        (click)="signRemaining()"></button>
+            </div>
+        }
+
+        @if (expiryChanged) {
+            <div class="again" data-testid="bulk-share-again">
+                <span class="text-600">The links above use the earlier expiry.</span>
+                <button pButton type="button" label="Create links again" class="p-button-outlined p-button-sm"
+                        (click)="start()"></button>
+            </div>
+        }
+    }
+
+    <div class="sv-note sv-note-warn">
+        <i class="sv-icon sv-icon-info" aria-hidden="true"></i>
+        <span>These links can't be revoked.@if (publicFolderName) { For a link you can stop, use a public link to “{{ publicFolderName }}”, which also shares the rest of that folder.}</span>
+    </div>
+</div>

@@ -1,0 +1,153 @@
+// Fills the viewer window's content area: the banner and the toolbar take what they need and
+// the editor the rest, so nothing but Monaco scrolls.
+:host {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    min-width: 0;
+}
+
+.readonly-banner,
+.editor-toolbar {
+    flex-shrink: 0;
+}
+
+.editor-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding-bottom: 0.5rem;
+}
+
+.editor-tools,
+.editor-primary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.editor-primary {
+    margin-left: auto;
+    white-space: nowrap;
+    flex-wrap: nowrap;
+}
+
+// On a phone the tools show their icons only, on one row; Allow edit and Save take the next one
+// when they do not fit beside them.
+@media screen and (max-width: 575.98px) {
+    .editor-tools {
+        flex-wrap: nowrap;
+        gap: 0.25rem;
+
+        ::ng-deep .p-button-label {
+            display: none;
+        }
+
+        ::ng-deep .p-button-icon-left {
+            margin-right: 0;
+        }
+    }
+}
+
+.wrap-on {
+    background: var(--highlight-bg);
+}
+
+.unsaved {
+    color: var(--text-color-secondary);
+    font-size: 0.875rem;
+    white-space: nowrap;
+}
+
+.editor-area {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+}
+
+ngx-monaco-editor.code-editor {
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+    height: auto;
+
+    ::ng-deep .editor-container {
+        height: 100%;
+        width: 100%;
+    }
+}
+
+// Over the editor, and never in the way of typing into it.
+.empty-file {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    color: var(--text-color-secondary);
+}
+
+.size-guard {
+    max-width: 36rem;
+    padding: 1rem 0;
+}
+
+// A failed read and a refused save: something to act on, unlike the grey read-only reason.
+.editor-alert {
+    background: var(--p-warn-background);
+    color: var(--p-warn-notice-color);
+    border: 1px solid var(--p-warn-border-color);
+}
+
+.mode-switch {
+    display: flex;
+
+    .p-button:first-child {
+        border-top-right-radius: 0;
+        border-bottom-right-radius: 0;
+    }
+
+    .p-button:last-child {
+        border-top-left-radius: 0;
+        border-bottom-left-radius: 0;
+        margin-left: -1px;
+    }
+}
+
+// The view shown is filled, as a selected segment, not tinted like a pressed toggle.
+.mode-switch .p-button.mode-on {
+    background: var(--p-fill-background);
+    border-color: var(--p-fill-background);
+    color: var(--p-fill-color);
+    // Over its neighbour, whose border it overlaps by a pixel.
+    position: relative;
+
+    &:enabled:hover {
+        background: var(--p-fill-hover-background);
+        border-color: var(--p-fill-hover-background);
+    }
+}
+
+.markdown-preview {
+    flex: 1;
+    min-width: 0;
+}
+
+app-csv-table {
+    flex: 1;
+}
+
+app-markdown-preview.hidden-preview, app-csv-table.hidden-table {
+    display: none;
+}
+
+ngx-monaco-editor.code-editor.hidden-editor {
+    display: none;
+}

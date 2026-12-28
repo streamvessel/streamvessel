@@ -1,0 +1,59 @@
+name: Close outside pull requests
+
+on:
+  # Safe: the job reads the author's access and never checks out the pull request.
+  # jactionlint ignore=dangerous-triggers
+  pull_request_target:
+    types: [opened, reopened]
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # Closing a pull request needs it.
+  # jactionlint ignore=excessive-permissions
+  pull-requests: write
+
+concurrency:
+  group: close-outside-prs
+
+jobs:
+  close:
+    # Skipped while the repository is private: a skipped job bills no Actions minutes.
+    if: github.repository == 'streamvessel/streamvessel' && github.repository_visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Close pull requests from authors without write access
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MESSAGE: >-
+            Thank you for the pull request, and this is not a judgement of your code. Stream Vessel does not
+            accept pull requests yet, though we are working on it, so this one is closed automatically.
+            Please open an issue instead; [`CONTRIBUTING.md`](https://github.com/${{ github.repository }}/blob/HEAD/CONTRIBUTING.md)
+            says more.
+        run: |
+          # Its own command, so a failed listing fails the run instead of closing nothing.
+          gh pr list --state open --limit 1000 --json number,author \
+            --jq '.[] | select(.author.is_bot | not) | "\(.number) \(.author.login // "")"' > "$RUNNER_TEMP/prs"
+          failed=0
+          while read -r number login; do
+            # A deleted account has no login, and a 404 is a user GitHub no longer knows: neither has
+            # access. Any other error must never read as "no access", so it skips the pull request
+            # and fails the run.
+            if [[ -z $login ]]; then
+              permission=none
+            elif ! permission=$(gh api "repos/$GH_REPO/collaborators/$login/permission" --jq .permission 2>"$RUNNER_TEMP/err" </dev/null); then
+              if grep -q 'HTTP 404' "$RUNNER_TEMP/err"; then
+                permission=none
+              else
+                echo "::error::Could not read the access of $login for #$number: $(cat "$RUNNER_TEMP/err")"
+                failed=1
+                continue
+              fi
+            fi
+            [[ $permission == admin || $permission == write ]] || gh pr close "$number" --comment "$MESSAGE" </dev/null
+          done < "$RUNNER_TEMP/prs"
+          exit "$failed"

@@ -1,0 +1,19 @@
+.muted { color: var(--text-color-secondary); }
+
+.share-connection-dim { color: var(--text-color-secondary); }
+
+.ai-who {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.ai-icon { color: var(--p-primary-color); }
+
+:host ::ng-deep .p-datatable .p-datatable-tbody > tr.share-row-busy {
+    opacity: 0.6;
+}
+
+// A label of three words stays on one line, or the row grows a second line for it.
+.cell-end .p-button { white-space: nowrap; }

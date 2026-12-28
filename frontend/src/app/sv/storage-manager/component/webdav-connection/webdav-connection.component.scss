@@ -1,0 +1,26 @@
+.webdav-form {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    min-width: 28rem;
+    max-width: 100%;
+}
+
+.webdav-hint {
+    font-size: 0.875rem;
+    line-height: 1.4;
+}
+
+.webdav-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+}
+
+.webdav-sign-in,
+.webdav-waiting {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+}

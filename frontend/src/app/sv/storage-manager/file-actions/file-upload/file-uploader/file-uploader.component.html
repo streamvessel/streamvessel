@@ -1,0 +1,19 @@
+<div class="flex flex-wrap gap-2">
+    <p-button label="Select files" (click)="fu.click()"></p-button>
+    <p-button *ngIf="isNotMobile" label="Select folders" [outlined]="true"
+              (click)="du.click()"></p-button>
+</div>
+
+
+<input type="file" #du [multiple]="true"
+       webkitdirectory mozdirectory directory
+       data-testid="folder-upload-input"
+       (change)="onFilesSelect($event)"
+       style="display: none"
+/>
+
+<input type="file" #fu [multiple]="true"
+       data-testid="file-upload-input"
+       (change)="onFilesSelect($event)"
+       style="display: none"
+/>

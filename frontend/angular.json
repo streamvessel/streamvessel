@@ -1,0 +1,462 @@
+{
+    "$schema": "./node_modules/@angular/cli/lib/config/schema.json",
+    "version": 1,
+    "newProjectRoot": "projects",
+    "projects": {
+        "sv": {
+            "projectType": "application",
+            "schematics": {
+                "@schematics/angular:component": {
+                    "style": "scss"
+                }
+            },
+            "root": "",
+            "sourceRoot": "src",
+            "prefix": "app",
+            "architect": {
+                "build": {
+                    "builder": "@angular-devkit/build-angular:browser-esbuild",
+                    "options": {
+                        "outputPath": "dist/sv",
+                        "index": "src/index.html",
+                        "main": "src/main.ts",
+                        "polyfills": [
+                            "src/buffer-polyfill.ts",
+                            "zone.js"
+                        ],
+                        "tsConfig": "tsconfig.app.json",
+                        "inlineStyleLanguage": "scss",
+                        "aot": true,
+                        "allowedCommonJsDependencies": [
+                            "buffer",
+                            "events",
+                            "stream",
+                            "bowser",
+                            "filesize",
+                            "crypto-js"
+                        ],
+                        "assets": [
+                            { "glob": "{duckdb-eh.wasm,duckdb-browser-eh.worker.js}", "input": "node_modules/@duckdb/duckdb-wasm/dist", "output": "/assets/duckdb" },
+                            { "glob": "**/*.wasm", "input": "vendor/duckdb/extensions", "output": "/assets/duckdb/extensions" },
+                            { "glob": "avbridge/*", "input": "node_modules/avbridge/vendor/libav", "output": "/assets/libav" },
+                            { "glob": "{LICENSE,NOTICE.md,THIRD_PARTY_LICENSES.md}", "input": "node_modules/avbridge", "output": "/assets/libav" },
+                            { "glob": "**/*", "input": "node_modules/monaco-editor/min", "output": "/assets/monaco/min", "ignore": ["vs/nls/lang/**", "vs/assets/*.worker-*.js", "vs/assets/editorWebWorkerMain-*.js"] },
+                            { "glob": "{build/pdf.min.mjs,build/pdf.worker.min.mjs,web/pdf_viewer.mjs,web/pdf_viewer.css}", "input": "node_modules/pdfjs-dist", "output": "/assets/pdfjs" },
+                            { "glob": "{LICENSE,cmaps/*,standard_fonts/*,wasm/*.wasm}", "input": "node_modules/pdfjs-dist", "output": "/assets/pdfjs" },
+                            { "glob": "**/*", "input": "src/pdf-viewer", "output": "/assets/pdf-viewer" },
+                            { "glob": "jszip.min.js", "input": "node_modules/jszip/dist", "output": "/assets/office/jszip" },
+                            { "glob": "docx-preview.min.js", "input": "node_modules/docx-preview/dist", "output": "/assets/office/docx-preview" },
+                            { "glob": "xlsx.full.min.js", "input": "node_modules/xlsx/dist", "output": "/assets/office/xlsx" },
+                            { "glob": "LICENSE.markdown", "input": "node_modules/jszip", "output": "/assets/office/jszip" },
+                            { "glob": "LICENSE", "input": "node_modules/docx-preview", "output": "/assets/office/docx-preview" },
+                            { "glob": "LICENSE", "input": "node_modules/xlsx", "output": "/assets/office/xlsx" },
+                            { "glob": "**/*", "input": "src/office-viewer", "output": "/assets/office-viewer" },
+                            { "glob": "**/*", "input": "src/media-viewer", "output": "/assets/media-viewer" },
+                            { "glob": "{LICENSE,LICENSE_ENTERPRISE,NOTICE}", "input": ".", "output": "/" },
+                            "src/favicon.ico",
+                            "src/assets",
+                            "src/robots.txt"
+                        ],
+                        "styles": [
+                            "src/styles.scss"
+                        ],
+                        "scripts": [
+                            "node_modules/clipboard/dist/clipboard.min.js"
+                        ]
+                    },
+                    "configurations": {
+                        "production": {
+                            "budgets": [
+                                {
+                                    "type": "initial",
+                                    "maximumWarning": "3mb",
+                                    "maximumError": "5mb"
+                                },
+                                {
+                                    "type": "anyComponentStyle",
+                                    "maximumWarning": "14kb",
+                                    "maximumError": "20kb"
+                                }
+                            ],
+                            "fileReplacements": [
+                                {
+                                    "replace": "src/environments/environment.ts",
+                                    "with": "src/environments/environment.prod.ts"
+                                }
+                            ],
+                            "optimization": {
+                                "scripts": true,
+                                "styles": {
+                                    "minify": true,
+                                    "inlineCritical": false
+                                }
+                            },
+                            "outputHashing": "all"
+                        },
+                        "community": {
+                            "fileReplacements": [
+                                {
+                                    "replace": "src/environments/environment.ts",
+                                    "with": "src/environments/environment.prod.ts"
+                                },
+                                {
+                                    "replace": "src/app/editions.ts",
+                                    "with": "src/app/editions.community.ts"
+                                }
+                            ]
+                        },
+                        "extension": {
+                            "assets": [
+                                { "glob": "{duckdb-eh.wasm,duckdb-browser-eh.worker.js}", "input": "node_modules/@duckdb/duckdb-wasm/dist", "output": "/assets/duckdb" },
+                                { "glob": "**/*.wasm", "input": "vendor/duckdb/extensions", "output": "/assets/duckdb/extensions" },
+                                { "glob": "avbridge/*", "input": "node_modules/avbridge/vendor/libav", "output": "/assets/libav" },
+                                { "glob": "{LICENSE,NOTICE.md,THIRD_PARTY_LICENSES.md}", "input": "node_modules/avbridge", "output": "/assets/libav" },
+                                { "glob": "**/*", "input": "node_modules/monaco-editor/min", "output": "/assets/monaco/min", "ignore": ["vs/nls/lang/**", "vs/assets/*.worker-*.js", "vs/assets/editorWebWorkerMain-*.js"] },
+                                { "glob": "{build/pdf.mjs,build/pdf.worker.mjs,web/pdf_viewer.mjs,web/pdf_viewer.css}", "input": "node_modules/pdfjs-dist", "output": "/assets/pdfjs" },
+                                { "glob": "{LICENSE,cmaps/*,standard_fonts/*,wasm/*.wasm}", "input": "node_modules/pdfjs-dist", "output": "/assets/pdfjs" },
+                                { "glob": "**/*", "input": "src/pdf-viewer", "output": "/assets/pdf-viewer" },
+                                { "glob": "jszip.js", "input": "node_modules/jszip/dist", "output": "/assets/office/jszip" },
+                                { "glob": "docx-preview.js", "input": "node_modules/docx-preview/dist", "output": "/assets/office/docx-preview" },
+                                { "glob": "cpexcel.js", "input": "node_modules/xlsx/dist", "output": "/assets/office/xlsx" },
+                                { "glob": "xlsx.js", "input": "node_modules/xlsx", "output": "/assets/office/xlsx" },
+                                { "glob": "LICENSE.markdown", "input": "node_modules/jszip", "output": "/assets/office/jszip" },
+                                { "glob": "LICENSE", "input": "node_modules/docx-preview", "output": "/assets/office/docx-preview" },
+                                { "glob": "LICENSE", "input": "node_modules/xlsx", "output": "/assets/office/xlsx" },
+                                { "glob": "**/*", "input": "src/office-viewer", "output": "/assets/office-viewer" },
+                                { "glob": "{LICENSE,LICENSE_ENTERPRISE,NOTICE}", "input": ".", "output": "/" },
+                                { "glob": "**/*", "input": "src/extension", "output": "", "ignore": ["**/*.test.mjs"] },
+                                "src/favicon.ico",
+                                "src/assets"
+                            ],
+                            "budgets": [
+                                {
+                                    "type": "initial",
+                                    "maximumWarning": "3mb",
+                                    "maximumError": "5mb"
+                                },
+                                {
+                                    "type": "anyComponentStyle",
+                                    "maximumWarning": "14kb",
+                                    "maximumError": "20kb"
+                                }
+                            ],
+                            "fileReplacements": [
+                                {
+                                    "replace": "src/environments/environment.ts",
+                                    "with": "src/environments/environment.extension.ts"
+                                },
+                                {
+                                    "replace": "src/app/service/runtime/runtime.module.web.ts",
+                                    "with": "src/app/service/runtime/runtime.module.extension.ts"
+                                },
+                                {
+                                    "replace": "src/app/sv/assistant/load-assistant-panel.ts",
+                                    "with": "src/app/sv/assistant/load-assistant-panel.none.ts"
+                                }
+                            ],
+
+                            "outputHashing": "all",
+                            "outputPath": "dist/extension",
+                            "baseHref": "./index.html",
+                            "optimization": {
+                                "scripts": true,
+                                "styles": {
+                                    "minify": true,
+                                    "inlineCritical": false
+                                }
+                            },
+                            "aot": true,
+                            "extractLicenses": false,
+                            "namedChunks": false
+                        },
+                        "extension-dev": {
+                            "assets": [
+                                { "glob": "{duckdb-eh.wasm,duckdb-browser-eh.worker.js}", "input": "node_modules/@duckdb/duckdb-wasm/dist", "output": "/assets/duckdb" },
+                                { "glob": "**/*.wasm", "input": "vendor/duckdb/extensions", "output": "/assets/duckdb/extensions" },
+                                { "glob": "avbridge/*", "input": "node_modules/avbridge/vendor/libav", "output": "/assets/libav" },
+                                { "glob": "{LICENSE,NOTICE.md,THIRD_PARTY_LICENSES.md}", "input": "node_modules/avbridge", "output": "/assets/libav" },
+                                { "glob": "**/*", "input": "node_modules/monaco-editor/min", "output": "/assets/monaco/min", "ignore": ["vs/nls/lang/**", "vs/assets/*.worker-*.js", "vs/assets/editorWebWorkerMain-*.js"] },
+                                { "glob": "{build/pdf.mjs,build/pdf.worker.mjs,web/pdf_viewer.mjs,web/pdf_viewer.css}", "input": "node_modules/pdfjs-dist", "output": "/assets/pdfjs" },
+                                { "glob": "{LICENSE,cmaps/*,standard_fonts/*,wasm/*.wasm}", "input": "node_modules/pdfjs-dist", "output": "/assets/pdfjs" },
+                                { "glob": "**/*", "input": "src/pdf-viewer", "output": "/assets/pdf-viewer" },
+                                { "glob": "jszip.js", "input": "node_modules/jszip/dist", "output": "/assets/office/jszip" },
+                                { "glob": "docx-preview.js", "input": "node_modules/docx-preview/dist", "output": "/assets/office/docx-preview" },
+                                { "glob": "cpexcel.js", "input": "node_modules/xlsx/dist", "output": "/assets/office/xlsx" },
+                                { "glob": "xlsx.js", "input": "node_modules/xlsx", "output": "/assets/office/xlsx" },
+                                { "glob": "LICENSE.markdown", "input": "node_modules/jszip", "output": "/assets/office/jszip" },
+                                { "glob": "LICENSE", "input": "node_modules/docx-preview", "output": "/assets/office/docx-preview" },
+                                { "glob": "LICENSE", "input": "node_modules/xlsx", "output": "/assets/office/xlsx" },
+                                { "glob": "**/*", "input": "src/office-viewer", "output": "/assets/office-viewer" },
+                                { "glob": "{LICENSE,LICENSE_ENTERPRISE,NOTICE}", "input": ".", "output": "/" },
+                                { "glob": "**/*", "input": "src/extension", "output": "", "ignore": ["**/*.test.mjs"] },
+                                "src/favicon.ico",
+                                "src/assets"
+                            ],
+                            "budgets": [
+                                {
+                                    "type": "initial",
+                                    "maximumWarning": "6mb",
+                                    "maximumError": "10mb"
+                                },
+                                {
+                                    "type": "anyComponentStyle",
+                                    "maximumWarning": "64kb",
+                                    "maximumError": "128kb"
+                                }
+                            ],
+                            "fileReplacements": [
+                                {
+                                    "replace": "src/environments/environment.ts",
+                                    "with": "src/environments/environment.extension-dev.ts"
+                                },
+                                {
+                                    "replace": "src/app/service/runtime/runtime.module.web.ts",
+                                    "with": "src/app/service/runtime/runtime.module.extension.ts"
+                                },
+                                {
+                                    "replace": "src/app/sv/assistant/load-assistant-panel.ts",
+                                    "with": "src/app/sv/assistant/load-assistant-panel.none.ts"
+                                }
+                            ],
+                            "outputHashing": "all",
+                            "outputPath": "dist/extension-dev",
+                            "baseHref": "./index.html",
+                            "optimization": {
+                                "scripts": false,
+                                "styles": {
+                                    "minify": false,
+                                    "inlineCritical": false
+                                }
+                            },
+                            "extractLicenses": false,
+                            "sourceMap": true,
+                            "namedChunks": true
+                        },
+                        "electron": {
+                            "budgets": [
+                                {
+                                    "type": "initial",
+                                    "maximumWarning": "3mb",
+                                    "maximumError": "5mb"
+                                },
+                                {
+                                    "type": "anyComponentStyle",
+                                    "maximumWarning": "6kb",
+                                    "maximumError": "10kb"
+                                }
+                            ],
+                            "fileReplacements": [
+                                {
+                                    "replace": "src/environments/environment.ts",
+                                    "with": "src/environments/environment.electron.ts"
+                                },
+                                {
+                                    "replace": "src/app/service/runtime/runtime.module.web.ts",
+                                    "with": "src/app/service/runtime/runtime.module.desktop.ts"
+                                },
+                                {
+                                    "replace": "src/app/sv/assistant/load-assistant-panel.ts",
+                                    "with": "src/app/sv/assistant/load-assistant-panel.none.ts"
+                                }
+                            ],
+                            "outputHashing": "all",
+                            "outputPath": "dist/electron",
+                            "baseHref": "./index.html",
+                            "optimization": {
+                                "scripts": true,
+                                "styles": {
+                                    "minify": true,
+                                    "inlineCritical": false
+                                }
+                            },
+                            "aot": true,
+                            "extractLicenses": false,
+                            "namedChunks": false
+                        },
+                        "electron-dev": {
+                            "budgets": [
+                                {
+                                    "type": "initial",
+                                    "maximumWarning": "6mb",
+                                    "maximumError": "10mb"
+                                },
+                                {
+                                    "type": "anyComponentStyle",
+                                    "maximumWarning": "6kb",
+                                    "maximumError": "10kb"
+                                }
+                            ],
+                            "fileReplacements": [
+                                {
+                                    "replace": "src/environments/environment.ts",
+                                    "with": "src/environments/environment.electron-dev.ts"
+                                },
+                                {
+                                    "replace": "src/app/service/runtime/runtime.module.web.ts",
+                                    "with": "src/app/service/runtime/runtime.module.desktop.ts"
+                                },
+                                {
+                                    "replace": "src/app/sv/assistant/load-assistant-panel.ts",
+                                    "with": "src/app/sv/assistant/load-assistant-panel.none.ts"
+                                }
+                            ],
+                            "outputHashing": "all",
+                            "outputPath": "dist/electron-dev",
+                            "baseHref": "./index.html",
+                            "optimization": {
+                                "scripts": false,
+                                "styles": {
+                                    "minify": false,
+                                    "inlineCritical": false
+                                }
+                            },
+                            "extractLicenses": false,
+                            "sourceMap": true,
+                            "namedChunks": true
+                        },
+                        "development": {
+                            "optimization": false,
+                            "extractLicenses": false,
+                            "sourceMap": true,
+                            "namedChunks": true
+                        },
+                        "unit-test-community": {
+                            "fileReplacements": [
+                                {
+                                    "replace": "src/app/editions.ts",
+                                    "with": "src/app/editions.community.ts"
+                                }
+                            ]
+                        },
+                        "unit-test": {
+                            "aot": false,
+                            "optimization": false,
+                            "extractLicenses": false,
+                            "sourceMap": true,
+                            "assets": [
+                                "src/favicon.ico",
+                                "src/upload.php",
+                                "src/assets",
+                                { "glob": "index.html", "input": "src", "output": "/spec-page" },
+                                { "glob": "styles.scss", "input": "src", "output": "/spec-page" },
+                                { "glob": "viewer.css", "input": "src/pdf-viewer", "output": "/spec-page/pdf-viewer" },
+                                { "glob": "viewer.css", "input": "src/office-viewer", "output": "/spec-page/office-viewer" },
+                                { "glob": "**/*", "input": "src/media-viewer", "output": "/spec-page/media-viewer" }
+                            ]
+                        }
+                    },
+                    "defaultConfiguration": "production"
+                },
+                "test": {
+                    "builder": "@angular/build:unit-test",
+                    "options": {
+                        "buildTarget": "sv:build:unit-test",
+                        "tsConfig": "tsconfig.spec.json",
+                        "runner": "vitest",
+                        "runnerConfig": "vitest-base.config.ts",
+                        "setupFiles": ["src/testing/zone-vitest.ts", "src/testing/scroller-layout.ts", "src/testing/jasmine-equality.ts"],
+                        "coverageReporters": ["html", "text-summary"],
+                        "coverageExclude": ["**/testing/**"],
+                        "browsers": ["chromiumHeadless"],
+                        "include": ["**/*.spec.ts", "../packages/*/src/**/*.spec.ts"]
+                    },
+                    "configurations": {
+                        "community": {
+                            "buildTarget": "sv:build:unit-test,unit-test-community",
+                            "exclude": ["app/ee/**"]
+                        }
+                    }
+                },
+                "serve": {
+                    "builder": "@angular-devkit/build-angular:dev-server",
+                    "options": {
+                        "buildTarget": "sv:build"
+                    },
+                    "configurations": {
+                        "production": {
+                            "buildTarget": "sv:build:production"
+                        },
+                        "community": {
+                            "buildTarget": "sv:build:production,community"
+                        },
+                        "development": {
+                            "buildTarget": "sv:build:development"
+                        },
+                        "extension": {
+                            "buildTarget": "sv:build:extension"
+                        },
+                        "extension-dev": {
+                            "buildTarget": "sv:build:extension-dev"
+                        },
+                        "electron": {
+                            "buildTarget": "sv:build:electron"
+                        },
+                        "electron-dev": {
+                            "buildTarget": "sv:build:electron-dev"
+                        }
+                    },
+                    "defaultConfiguration": "development"
+                },
+                "extract-i18n": {
+                    "builder": "@angular-devkit/build-angular:extract-i18n",
+                    "options": {
+                        "buildTarget": "sv:build"
+                    }
+                },
+                "lint": {
+                    "builder": "@angular-eslint/builder:lint",
+                    "options": {
+                        "lintFilePatterns": [
+                            "src/**/*.ts",
+                            "src/**/*.html",
+                            "packages/**/*.ts",
+                            "e2e/**/*.ts",
+                            "electron/**/*.ts",
+                            "src/**/*.js",
+                            "src/**/*.mjs",
+                            "scripts/**/*.mjs",
+                            "store_listing/scripts/**/*.mjs",
+                            "private/**/*.mjs",
+                            "electron/*.js",
+                            "e2e/**/*.js"
+                        ],
+                        "maxWarnings": 0,
+                        "reportUnusedDisableDirectives": "error"
+                    }
+                }
+            }
+        }
+    },
+    "cli": {
+      "analytics": false,
+      "cache": {
+        "enabled": false
+      }
+    },
+    "schematics": {
+      "@schematics/angular:component": {
+        "type": "component"
+      },
+      "@schematics/angular:directive": {
+        "type": "directive"
+      },
+      "@schematics/angular:service": {
+        "type": "service"
+      },
+      "@schematics/angular:guard": {
+        "typeSeparator": "."
+      },
+      "@schematics/angular:interceptor": {
+        "typeSeparator": "."
+      },
+      "@schematics/angular:module": {
+        "typeSeparator": "."
+      },
+      "@schematics/angular:pipe": {
+        "typeSeparator": "."
+      },
+      "@schematics/angular:resolver": {
+        "typeSeparator": "."
+      }
+    }
+}

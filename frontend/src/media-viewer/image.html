@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <!--
+      Desktop only. The image and media viewers draw their one element here, in
+      <iframe sandbox="allow-scripts"> served from sv-viewer: (electron/main/viewer-protocol.ts),
+      so a file that breaks a native decoder runs in a renderer of its own, which holds no
+      electronAPI and cannot reach the app's page. Everything else (zoom, keys, renewal,
+      errors) stays in the app, which drives this page by postMessage (frame.js).
+      The element loads the link the app posts (https:, or http: for an S3-compatible endpoint on
+      a LAN or loopback), an object URL this page makes from a posted Blob, or This PC's svfile:.
+      It fetches nothing else.
+    -->
+    <meta http-equiv="Content-Security-Policy"
+          content="default-src 'none'; script-src 'self'; style-src 'self'; img-src https: http: blob: svfile:; media-src https: http: blob: svfile:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+    <meta name="referrer" content="no-referrer">
+    <title>Image</title>
+    <link rel="stylesheet" href="frame.css">
+    <script src="frame.js" defer></script>
+</head>
+
+<body data-kind="image">
+    <img id="element" alt="" draggable="false">
+</body>
+
+</html>

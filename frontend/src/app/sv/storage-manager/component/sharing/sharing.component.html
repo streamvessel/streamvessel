@@ -1,0 +1,156 @@
+@if (signedIn === false) {
+    <div class="card" data-testid="sharing-signed-out">
+        <div class="flex flex-column align-items-center text-center gap-3 py-4 px-3 mx-auto"
+             style="max-width: 32rem;">
+            <i class="pi pi-users text-3xl text-primary"></i>
+            <h5 class="m-0 text-xl">Share your storage without sharing your keys</h5>
+            <p class="m-0 text-color-secondary line-height-3">
+                Give teammates and clients access to a whole connection, one bucket or a single
+                folder. Sharing works with the connections on your Stream Vessel Cloud account, so
+                it starts with signing in.
+            </p>
+            <ul class="list-none p-0 m-0 text-left w-full surface-100 border-round p-3 line-height-3">
+                <li class="flex align-items-start gap-2">
+                    <i class="pi pi-check text-primary mt-1"></i>
+                    <span>Invite anyone by email &mdash; they never see your access keys</span>
+                </li>
+                <li class="flex align-items-start gap-2 mt-2">
+                    <i class="pi pi-check text-primary mt-1"></i>
+                    <span>Choose read, write or full access, per bucket or folder</span>
+                </li>
+                <li class="flex align-items-start gap-2 mt-2">
+                    <i class="pi pi-check text-primary mt-1"></i>
+                    <span>See who has access and revoke it at any time</span>
+                </li>
+            </ul>
+            <button pButton type="button" label="Sign in or create an account" icon="pi pi-sign-in"
+                    data-testid="sharing-sign-in" (click)="signIn()"></button>
+            <div class="flex align-items-start gap-2 text-left text-sm text-color-secondary">
+                <i class="pi pi-info-circle mt-1"></i>
+                <span>
+                    Connections saved on this device keep their keys in this browser, so they cannot
+                    be shared. Once you are signed in, move one to your account from the Connections
+                    page to share it.
+                </span>
+            </div>
+        </div>
+    </div>
+} @else if (signedIn) {
+    <div class="card">
+        <div class="flex justify-content-between align-items-center mb-2">
+            <h5 class="m-0" id="sharing-heading" data-testid="sharing-heading">Shared access</h5>
+            <button pButton type="button" label="Share a connection" icon="pi pi-plus"
+                    data-testid="sharing-share-connection" (click)="openShare()"></button>
+        </div>
+        <small class="block text-500 mb-3">
+            Everyone you have given access to, and the AI apps that reach your folders, across all your connections.
+        </small>
+
+        @if (loadFailed) {
+            <div class="mb-3" data-testid="sharing-load-failed">
+                <p-message severity="error" styleClass="w-full" text="Couldn't load who has access."></p-message>
+                <button pButton type="button" label="Retry" class="p-button-text p-button-sm mt-2"
+                        data-testid="sharing-retry" (click)="load()"></button>
+            </div>
+        }
+
+        @if (actionFailed) {
+            <p class="p-error" data-testid="sharing-action-failed">
+                That change did not go through. The list below is what the server currently has.
+            </p>
+        }
+
+        @if (bulkFailure) {
+            <p class="p-error" data-testid="sharing-bulk-failed">{{ bulkFailure }}</p>
+        }
+
+        @if (loading) {
+            <div data-testid="sharing-loading">
+                @for (row of skeletonRows; track row) {
+                    <p-skeleton height="2.5rem" styleClass="mb-2"></p-skeleton>
+                }
+            </div>
+        } @else if (anyRows) {
+            <div class="sharing-toolbar" data-testid="sharing-toolbar">
+                <p-iconfield class="sharing-filter">
+                    <p-inputicon class="pi pi-search" />
+                    <input pInputText id="sharing-filter" type="text" class="w-full"
+                           placeholder="Filter by person, app, connection or path"
+                           [ngModel]="filterText" (ngModelChange)="setFilterText($event)">
+                </p-iconfield>
+                <p-select [options]="connectionOptions" optionLabel="label" optionValue="value"
+                            inputId="sharing-connection-filter" data-testid="sharing-connection-filter"
+                            [ngModel]="filterConnectionId"
+                            (onChange)="setFilterConnection($event.value)"></p-select>
+                @if (aiRows.length) {
+                    <p-selectbutton [options]="typeOptions" optionLabel="label" optionValue="value"
+                                    [ngModel]="filterType" (ngModelChange)="setFilterType($event)"
+                                    ariaLabelledBy="sharing-heading" data-testid="sharing-type-filter"></p-selectbutton>
+                }
+                <span class="sharing-count" data-testid="sharing-count">{{ countLabel }}</span>
+            </div>
+
+            @if (unknownConnection) {
+                <div class="mb-3" data-testid="sharing-unknown-connection">
+                    <p-message severity="warn" styleClass="w-full"
+                               [text]="unknownConnectionMessage"></p-message>
+                </div>
+            }
+
+            @if (selection.length > 0) {
+                <div class="sharing-bulk" data-testid="sharing-bulk-bar">
+                    <span data-testid="sharing-bulk-count">{{ selectionLabel }}</span>
+                    <button pButton type="button" icon="pi pi-trash" class="p-button-danger p-button-sm"
+                            data-testid="sharing-bulk-revoke" [label]="revokeSelectedLabel"
+                            [disabled]="bulkRevoking" (click)="revokeSelected()"></button>
+                    <button pButton type="button" label="Clear selection"
+                            class="p-button-text p-button-sm" data-testid="sharing-bulk-clear"
+                            [disabled]="bulkRevoking" (click)="clearSelection()"></button>
+                </div>
+            }
+
+            @if (showPeople) {
+                <app-share-list [shares]="filteredRows" [showConnection]="true" [showGranted]="true"
+                                [busyShareIds]="busyShareIds" [personSelectable]="true"
+                                [selectable]="true" [(selection)]="selection"
+                                (personClicked)="selectPerson($event)"
+                                (changePermission)="changePermission($event.share, $event.permission)"
+                                (revoke)="revoke($event)" (resend)="resend($event)"></app-share-list>
+            }
+
+            @if (showAi) {
+                <div class="sharing-ai" data-testid="sharing-ai">
+                    <h6 class="mt-0 mb-1">AI apps</h6>
+                    <small class="block text-500 mb-2">
+                        Your keys and apps limited to these places, and keys people you shared with made on your
+                        connections. Revoke their share to cut access to theirs.
+                    </small>
+                    <app-ai-share-list [rows]="filteredAiRows" [busyTokenIds]="busyTokenIds"
+                                       (revoke)="revokeAi($event)"
+                                   (removePlace)="removeAiPlace($event)"></app-ai-share-list>
+                </div>
+            }
+
+            @if (!showPeople && !showAi) {
+                <div class="empty-state" data-testid="sharing-no-matches">
+                    <i class="pi pi-filter-slash empty-state-icon"></i>
+                    <h3>No grants match this filter</h3>
+                    <p>Nobody here matches what you are looking for.</p>
+                    <button pButton type="button" label="Clear filter" icon="pi pi-times"
+                            class="p-button-text" data-testid="sharing-clear-filter"
+                            (click)="clearFilter()"></button>
+                </div>
+            }
+        } @else if (!loadFailed) {
+            <div class="empty-state" data-testid="sharing-empty-state">
+                <i class="pi pi-users empty-state-icon"></i>
+                <h3>You have not shared anything yet</h3>
+                <p>Give someone access to a connection and they can browse its files without your keys.</p>
+                <button pButton type="button" label="Share a connection" icon="pi pi-plus"
+                        data-testid="sharing-empty-cta" (click)="openShare()"></button>
+            </div>
+        }
+    </div>
+
+    <p-confirmDialog></p-confirmDialog>
+}

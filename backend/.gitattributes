@@ -1,0 +1,10 @@
+# Shell scripts and the Gradle wrapper MUST use LF or they break on Linux/WSL
+# (e.g. "/bin/sh^M: bad interpreter") when checked out with core.autocrlf=true.
+gradlew      text eol=lf
+*.sh         text eol=lf
+# The seed script's string literals are the seeded objects' bytes.
+*.py         text eol=lf
+
+# Windows batch files must stay CRLF
+gradlew.bat  text eol=crlf
+*.bat        text eol=crlf

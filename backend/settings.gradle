@@ -1,0 +1,31 @@
+// Auto-provisions the JDK the toolchain below asks for (build.gradle: languageVersion 25),
+// so local builds work whatever JDK launches Gradle.
+plugins {
+	id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
+rootProject.name = 'be'
+
+// Code that is ours alone and never published: a module of its own, whose jar joins the runtime
+// classpath. The public copy of this repository has no such folder and builds without it.
+// -PprivateDir=<folder> builds that folder's code instead of private/, never beside it.
+def namedPrivateDir = providers.gradleProperty('privateDir').orNull
+def privateDir = file(namedPrivateDir ?: 'private')
+if (new File(privateDir, 'build.gradle').isFile()) {
+	include 'private'
+	project(':private').projectDir = privateDir
+} else if (namedPrivateDir) {
+	throw new GradleException("privateDir names ${privateDir}, which has no build.gradle")
+}
+
+buildCache {
+	local {
+		// In CI, relocate the local build cache into the workspace so the `build`
+		// job can publish it as a workflow artifact and the parallel test jobs can
+		// reuse the compiled classes (compileJava/compileTestJava resolve FROM-CACHE)
+		// instead of recompiling. Locally, Gradle's default cache location is used.
+		if (System.getenv('CI')) {
+			directory = new File(rootDir, '.gradle-build-cache')
+		}
+	}
+}

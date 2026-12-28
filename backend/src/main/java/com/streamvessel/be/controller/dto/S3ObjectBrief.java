@@ -1,0 +1,27 @@
+package com.streamvessel.be.controller.dto;
+
+import com.streamvessel.be.repository.entity.SharePermission;
+import java.util.Date;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+
+@Data
+@Builder
+@AllArgsConstructor
+public class S3ObjectBrief {
+    private String bucket;
+    private String key;
+    private Long size;
+    private Date lastModified;
+    /**
+     * What the caller may do here: {@code FULL} on their own connections, the granted level on a
+     * shared one, and null on a folder they may only browse through. Lets a client gate its
+     * actions without knowing how scopes are matched.
+     */
+    private SharePermission permission;
+
+    public S3ObjectBrief(String bucket, String key, Long size, Date lastModified) {
+        this(bucket, key, size, lastModified, null);
+    }
+}

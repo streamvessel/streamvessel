@@ -1,0 +1,72 @@
+@use 'maintenance-shared';
+
+.uploads-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+}
+
+// On a phone each upload becomes a block of label/value lines (the cells carry their own
+// .p-column-title, hidden by default in _legacy-theme-tokens.scss), so the column widths that keep the desktop table
+// readable must not force a sideways scroll there.
+@media (max-width: 640px) {
+    :host ::ng-deep .unfinished-uploads-table {
+        .p-datatable-table {
+            min-width: 0 !important;
+        }
+
+        .p-datatable-thead > tr > th:not(:first-child) {
+            display: none;
+        }
+
+        .p-datatable-thead > tr > th:first-child {
+            width: 100% !important;
+        }
+
+        .p-datatable-tbody > tr {
+            display: flex;
+            flex-wrap: wrap;
+            padding: .5rem 0;
+            border-bottom: 1px solid var(--surface-border);
+        }
+
+        .p-datatable-tbody > tr > td {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+            width: 100%;
+            padding: .25rem .5rem;
+            border: 0 none;
+            text-align: right;
+            overflow-wrap: anywhere;
+
+            // The selection box shares the file's line; the status cell is usually empty.
+            &:first-child {
+                width: auto;
+                padding-right: 0;
+            }
+
+            &.cell-file {
+                flex: 1 1 0;
+                min-width: 0;
+                width: auto;
+            }
+
+            &:not(:has(*)),
+            &.cell-blank {
+                display: none;
+            }
+
+            > .p-column-title {
+                display: block;
+                flex-shrink: 0;
+                text-align: left;
+                font-family: var(--font-family);
+                font-weight: 600;
+                color: var(--text-color-secondary);
+            }
+        }
+    }
+}

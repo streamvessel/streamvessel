@@ -1,0 +1,90 @@
+# Runs a self-hosted Stream Vessel: the community image (web app and server) and its PostgreSQL
+# database. docs/self-hosting.md walks through it, settings included: they go in a `.env` file
+# next to this one.
+#
+# Never publish the management port (8081): its health and metrics endpoints answer anyone.
+
+services:
+  streamvessel:
+    image: ghcr.io/streamvessel/streamvessel:${STREAMVESSEL_VERSION:?set STREAMVESSEL_VERSION in .env}
+    restart: unless-stopped
+    # Above the 30 seconds a running copy gets to finish when the server stops.
+    stop_grace_period: 60s
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      # Local only: put a reverse proxy with HTTPS in front, or change it to "8080:8080".
+      - "127.0.0.1:8080:8080"
+    # Any server setting can go in .env under its own name, except those set below, which win.
+    env_file: .env
+    environment:
+      # The HTTP API and the transfer worker (copies between connections) in one process.
+      SPRING_PROFILES_ACTIVE: server,worker
+      # Fixed, because the port mapping and the health check name them.
+      PORT: "8080"
+      MANAGEMENT_PORT: "8081"
+
+      APP_PASSWORD: ${APP_PASSWORD:?set APP_PASSWORD in .env}
+
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/streamvessel
+      SPRING_DATASOURCE_USERNAME: streamvessel
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+
+      APP_FRONTEND_BASEURL: ${PUBLIC_URL:?set PUBLIC_URL in .env}
+      APP_WEBAPP_ORIGINS: ${APP_WEBAPP_ORIGINS:-${PUBLIC_URL}}
+
+      APP_EMAIL_PROVIDER: smtp
+      APP_EMAIL_FROM: ${EMAIL_FROM:?set EMAIL_FROM in .env}
+      APP_EMAIL_NOTIFICATIONS_FROM: ${APP_EMAIL_NOTIFICATIONS_FROM:-${EMAIL_FROM}}
+      APP_EMAIL_SMTP_HOST: ${APP_EMAIL_SMTP_HOST:?set APP_EMAIL_SMTP_HOST in .env}
+
+      # The server needs a GitHub client ID to start, so without one a placeholder stands in and
+      # GitHub sign-in does not work; email sign-in does.
+      SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GITHUB_CLIENTID: ${GITHUB_CLIENT_ID:-not-configured}
+      SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GITHUB_CLIENTSECRET: ${GITHUB_CLIENT_SECRET:-}
+    # The image's own flags with a bigger heap: copies between connections pass file contents
+    # through the worker, which does not fit in the 128 MB the API alone needs. Only the GC and
+    # object-header flags must match the image's AOT cache, and they do.
+    entrypoint:
+      - java
+      - -XX:AOTCache=/app/application/app.aot
+      - -XX:+UseSerialGC
+      - -XX:+UseCompactObjectHeaders
+      - -Xms64m
+      - -Xmx768m
+      - -XX:MinHeapFreeRatio=10
+      - -XX:MaxHeapFreeRatio=30
+      - -XX:TieredStopAtLevel=1
+      - -XX:TrimNativeHeapInterval=30000
+      - -XX:MaxMetaspaceSize=256m
+      - -XX:ReservedCodeCacheSize=64m
+      - -Xss512k
+      - -XX:+ExitOnOutOfMemoryError
+      - -jar
+      - /app/application/sv-be.jar
+    # Runs inside the container, the one place the management port is reachable from.
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8081/actuator/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 120s
+      retries: 3
+
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: streamvessel
+      POSTGRES_USER: streamvessel
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+
+volumes:
+  postgres-data:

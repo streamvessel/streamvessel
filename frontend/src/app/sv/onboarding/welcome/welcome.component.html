@@ -1,0 +1,76 @@
+<ng-container *ngIf="step < flow.steps.length; else final">
+    <ng-container *ngComponentOutlet="flow.steps[step]"></ng-container>
+</ng-container>
+
+<ng-template #final>
+    <div class="welcome-page">
+        <div class="welcome-hero">
+            <div class="welcome-logo">SV</div>
+            <h1>{{ flow.title }}</h1>
+            <p class="welcome-tagline">{{ flow.tagline }}</p>
+        </div>
+
+        <section class="welcome-connect" [attr.aria-label]="flow.connectPrompt">
+            <ng-container *ngIf="webdavAvailable">
+                <h2 class="welcome-connect-prompt">{{ flow.connectPrompt }}</h2>
+                <div class="welcome-kinds" role="group" [attr.aria-label]="flow.connectPrompt">
+                    <button type="button" class="welcome-kind" data-testid="welcome-kind-s3"
+                            [class.active]="kind === 's3'" [attr.aria-pressed]="kind === 's3'"
+                            (click)="chooseKind('s3')">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"></ellipse><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"></path><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"></path></svg>
+                        {{ flow.kindLabels.s3 }}
+                    </button>
+                    <button type="button" class="welcome-kind" data-testid="welcome-kind-webdav"
+                            [class.active]="kind === 'webdav'" [attr.aria-pressed]="kind === 'webdav'"
+                            (click)="chooseKind('webdav')">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"></rect><rect x="3" y="13" width="18" height="7" rx="2"></rect><path d="M7 7.5h.01M7 16.5h.01"></path></svg>
+                        {{ flow.kindLabels.webdav }}
+                    </button>
+                </div>
+            </ng-container>
+
+            <div class="welcome-panel" *ngIf="kind === 's3'; else webdavPanel">
+                <app-provider-tiles [options]="s3Providers" [label]="flow.s3Prompt"
+                                    (selectedChange)="onProvider($event)">
+                </app-provider-tiles>
+                <button type="button" data-testid="welcome-cta-secondary" class="welcome-link"
+                        (click)="onSetupGuide(guideMenu, $event)">{{ flow.setupGuideLabel }}</button>
+                <p-menu #guideMenu [popup]="true" [model]="guideItems" appendTo="body"
+                        data-testid="welcome-guide-menu"></p-menu>
+            </div>
+            <ng-template #webdavPanel>
+                <div class="welcome-panel">
+                    <app-provider-tiles [options]="webdavServers" [label]="flow.webdavPrompt"
+                                        (selectedChange)="onWebDavServer($event)">
+                    </app-provider-tiles>
+                    <button type="button" data-testid="welcome-cta-webdav-guide" class="welcome-link"
+                            (click)="onWebDavGuide()">{{ flow.webdavGuideLabel }}</button>
+                </div>
+            </ng-template>
+        </section>
+
+        <div class="welcome-perm-card">
+            <i class="pi pi-lock welcome-perm-icon"></i>
+            <div>
+                <strong>{{ flow.assurance.lead }}</strong>
+                {{ flow.assurance.body }}
+            </div>
+        </div>
+
+        <div class="welcome-account" *ngIf="loginAvailable && flow.signIn as signIn">
+            <div class="welcome-account-divider"><span>or</span></div>
+            <p class="welcome-account-line">
+                <button type="button" data-testid="welcome-cta-sign-in"
+                        class="welcome-account-link" (click)="onSignIn()">{{ signIn.link }}</button>
+                {{ signIn.rest }}
+            </p>
+        </div>
+
+        <div class="welcome-skip">
+            <button type="button"
+                    data-testid="welcome-cta-skip"
+                    class="welcome-skip-btn"
+                    (click)="onSkip()">{{ flow.skipLabel }}</button>
+        </div>
+    </div>
+</ng-template>

@@ -1,0 +1,523 @@
+{
+  "root": true,
+  "overrides": [
+    {
+      "files": [
+        "*.ts"
+      ],
+      "parserOptions": {
+        "project": [
+          "tsconfig.json"
+        ],
+        "createDefaultProgram": true
+      },
+      "extends": [
+        "plugin:@angular-eslint/recommended",
+        "plugin:@angular-eslint/template/process-inline-templates"
+      ],
+      "rules": {
+        "@angular-eslint/directive-selector": [
+          "error",
+          {
+            "type": "attribute",
+            "prefix": "app",
+            "style": "camelCase"
+          }
+        ],
+        "@angular-eslint/component-selector": [
+          "error",
+          {
+            "type": "element",
+            "prefix": "app",
+            "style": "kebab-case"
+          }
+        ],
+        "@angular-eslint/prefer-standalone": "off",
+        "@angular-eslint/prefer-inject": "off"
+      }
+    },
+    {
+      "files": [
+        "src/app/**/*.ts"
+      ],
+      "excludedFiles": [
+        "src/app/sv/storage-manager/connectors/s3/**",
+        "**/*.spec.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/s3-local.service",
+                  "**/dynamic-s3.service",
+                  "**/s3-backend.service",
+                  "**/s3-client.service",
+                  "**/file-upload.service",
+                  "**/multipart-upload.service",
+                  "**/multipart-pipeline.service",
+                  "**/cross-connection-copy.service",
+                  "**/mixed-connection-copy.service"
+                ],
+                "message": "Ask the Connector port for storage, not an S3 concrete. Binding to one makes a feature S3-only with nothing in the type system to say so, and there is a second connector coming. This rule covers the nine object-storage modules listed above; the connection-management services under connectors/s3/ are still imported directly and have no seam yet."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/app/service/**/*.ts"
+      ],
+      "excludedFiles": [
+        "**/*.spec.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/s3-local.service",
+                  "**/dynamic-s3.service",
+                  "**/s3-backend.service",
+                  "**/s3-client.service",
+                  "**/file-upload.service",
+                  "**/multipart-upload.service",
+                  "**/multipart-pipeline.service",
+                  "**/cross-connection-copy.service",
+                  "**/mixed-connection-copy.service"
+                ],
+                "message": "Ask the Connector port for storage, not an S3 concrete. Binding to one makes a feature S3-only with nothing in the type system to say so, and there is a second connector coming. This rule covers the nine object-storage modules listed above; the connection-management services under connectors/s3/ are still imported directly and have no seam yet."
+              },
+              {
+                "group": [
+                  "**/dynamic-s3-connection.service",
+                  "**/dynamic-s3.service",
+                  "**/s3-client.service",
+                  "**/host-access.service"
+                ],
+                "message": "A static import here puts both AWS SDK clients back in the initial bundle: app/service/ is eager, and these reach S3ClientService (HostAccessService via S3LocalConnectionService). Load it with a dynamic import() resolved through the Injector, as RoutingService.routeAfterLogin$ does, or use PackagedOriginAccessService for a plain origin grant."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/app/sv/storage-manager/service/**/*.ts",
+        "src/app/sv/storage-manager/connectors/**/*.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "primeng/*"
+                ],
+                "message": "The service layer must not depend on the UI library. A view row type here makes persistence and dispatch speak one view's model, which is what silently emptied the scoped tree-table."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/app/sv/storage-manager/service/**/*.ts",
+        "src/app/sv/storage-manager/connectors/**/*.ts"
+      ],
+      "excludedFiles": [
+        "src/app/sv/storage-manager/connectors/s3/**",
+        "**/*.spec.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/s3-local.service",
+                  "**/dynamic-s3.service",
+                  "**/s3-backend.service",
+                  "**/s3-client.service",
+                  "**/file-upload.service",
+                  "**/multipart-upload.service",
+                  "**/multipart-pipeline.service",
+                  "**/cross-connection-copy.service",
+                  "**/mixed-connection-copy.service"
+                ],
+                "message": "Ask the Connector port for storage, not an S3 concrete. Binding to one makes a feature S3-only with nothing in the type system to say so, and there is a second connector coming. This rule covers the nine object-storage modules listed above; the connection-management services under connectors/s3/ are still imported directly and have no seam yet."
+              },
+              {
+                "group": [
+                  "primeng/*"
+                ],
+                "message": "The service layer must not depend on the UI library. A view row type here makes persistence and dispatch speak one view's model, which is what silently emptied the scoped tree-table."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/app/**/*.ts"
+      ],
+      "excludedFiles": [
+        "src/app/cloud/**",
+        "src/app/ee/**",
+        "src/app/editions.ts",
+        "src/app/app.module.ts",
+        "src/app/app.module.spec.ts"
+      ],
+      "rules": {
+        "no-restricted-syntax": [
+          "error",
+          {
+            "selector": "ImportDeclaration[source.value=/(^|\\/)cloud(\\/|$)/], ImportExpression[source.value=/(^|\\/)cloud(\\/|$)/], ExportNamedDeclaration[source.value=/(^|\\/)cloud(\\/|$)/], ExportAllDeclaration[source.value=/(^|\\/)cloud(\\/|$)/], TSImportEqualsDeclaration[moduleReference.expression.value=/(^|\\/)cloud(\\/|$)/], CallExpression[callee.name='require'][arguments.0.value=/(^|\\/)cloud(\\/|$)/]",
+            "message": "The public shell must not depend on src/app/cloud/: a build ships with that folder replaced. Reach it through an extension point in extension-points/ instead; only AppModule imports CloudModule."
+          },
+          {
+            "selector": "ImportDeclaration[source.value=/(^|\\/)ee(\\/|$)/], ImportExpression[source.value=/(^|\\/)ee(\\/|$)/], ExportNamedDeclaration[source.value=/(^|\\/)ee(\\/|$)/], ExportAllDeclaration[source.value=/(^|\\/)ee(\\/|$)/], TSImportEqualsDeclaration[moduleReference.expression.value=/(^|\\/)ee(\\/|$)/], CallExpression[callee.name='require'][arguments.0.value=/(^|\\/)ee(\\/|$)/]",
+            "message": "Nothing outside src/app/ee/ may depend on it: a build without the Enterprise code has no such folder. Reach it through extension-points/ or a root service EeModule rebinds; only src/app/editions.ts imports EeModule."
+          },
+          {
+            "selector": "Property[key.name='providers'] > ArrayExpression > Identifier[name='DialogService']",
+            "message": "Provide dialogs with provideDialogService() (service/app-dialog.service.ts): PrimeNG's DialogService leaves its dialogs open over the sign-in page and after the screen that opened them is gone."
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/app/ee/**/*.ts",
+        "src/app/editions.ts"
+      ],
+      "rules": {
+        "no-restricted-syntax": [
+          "error",
+          {
+            "selector": "ImportDeclaration[source.value=/(^|\\/)cloud(\\/|$)/], ImportExpression[source.value=/(^|\\/)cloud(\\/|$)/], ExportNamedDeclaration[source.value=/(^|\\/)cloud(\\/|$)/], ExportAllDeclaration[source.value=/(^|\\/)cloud(\\/|$)/], TSImportEqualsDeclaration[moduleReference.expression.value=/(^|\\/)cloud(\\/|$)/], CallExpression[callee.name='require'][arguments.0.value=/(^|\\/)cloud(\\/|$)/]",
+            "message": "The public shell must not depend on src/app/cloud/: a build ships with that folder replaced. Reach it through an extension point in extension-points/ instead; only AppModule imports CloudModule."
+          },
+          {
+            "selector": "Property[key.name='providers'] > ArrayExpression > Identifier[name='DialogService']",
+            "message": "Provide dialogs with provideDialogService() (service/app-dialog.service.ts): PrimeNG's DialogService leaves its dialogs open over the sign-in page and after the screen that opened them is gone."
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/app/cloud/**/*.ts",
+        "src/app/app.module.ts",
+        "src/app/app.module.spec.ts"
+      ],
+      "rules": {
+        "no-restricted-syntax": [
+          "error",
+          {
+            "selector": "ImportDeclaration[source.value=/(^|\\/)ee(\\/|$)/], ImportExpression[source.value=/(^|\\/)ee(\\/|$)/], ExportNamedDeclaration[source.value=/(^|\\/)ee(\\/|$)/], ExportAllDeclaration[source.value=/(^|\\/)ee(\\/|$)/], TSImportEqualsDeclaration[moduleReference.expression.value=/(^|\\/)ee(\\/|$)/], CallExpression[callee.name='require'][arguments.0.value=/(^|\\/)ee(\\/|$)/]",
+            "message": "Nothing outside src/app/ee/ may depend on it: a build without the Enterprise code has no such folder. Reach it through extension-points/ or a root service EeModule rebinds; only src/app/editions.ts imports EeModule."
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "e2e/**/*.ts"
+      ],
+      "excludedFiles": [
+        "e2e/cloud/**",
+        "e2e/ee/**"
+      ],
+      "rules": {
+        "no-restricted-syntax": [
+          "error",
+          {
+            "selector": "ImportDeclaration[source.value=/(^|\\/)cloud(\\/|$)/], ImportExpression[source.value=/(^|\\/)cloud(\\/|$)/], ExportNamedDeclaration[source.value=/(^|\\/)cloud(\\/|$)/], ExportAllDeclaration[source.value=/(^|\\/)cloud(\\/|$)/], TSImportEqualsDeclaration[moduleReference.expression.value=/(^|\\/)cloud(\\/|$)/], CallExpression[callee.name='require'][arguments.0.value=/(^|\\/)cloud(\\/|$)/]",
+            "message": "Public e2e code must not depend on src/app/cloud/ or e2e/cloud/: the public build ships placeholders there. A spec of a cloud feature belongs in e2e/cloud/."
+          },
+          {
+            "selector": "ImportDeclaration[source.value=/(^|\\/)ee(\\/|$)/], ImportExpression[source.value=/(^|\\/)ee(\\/|$)/], ExportNamedDeclaration[source.value=/(^|\\/)ee(\\/|$)/], ExportAllDeclaration[source.value=/(^|\\/)ee(\\/|$)/], TSImportEqualsDeclaration[moduleReference.expression.value=/(^|\\/)ee(\\/|$)/], CallExpression[callee.name='require'][arguments.0.value=/(^|\\/)ee(\\/|$)/]",
+            "message": "Only a spec in e2e/ee/ may depend on src/app/ee/ or e2e/ee/: a checkout without the Enterprise code has neither."
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "e2e/ee/**/*.ts"
+      ],
+      "rules": {
+        "no-restricted-syntax": [
+          "error",
+          {
+            "selector": "ImportDeclaration[source.value=/(^|\\/)cloud(\\/|$)/], ImportExpression[source.value=/(^|\\/)cloud(\\/|$)/], ExportNamedDeclaration[source.value=/(^|\\/)cloud(\\/|$)/], ExportAllDeclaration[source.value=/(^|\\/)cloud(\\/|$)/], TSImportEqualsDeclaration[moduleReference.expression.value=/(^|\\/)cloud(\\/|$)/], CallExpression[callee.name='require'][arguments.0.value=/(^|\\/)cloud(\\/|$)/]",
+            "message": "Public e2e code must not depend on src/app/cloud/ or e2e/cloud/: the public build ships placeholders there. A spec of a cloud feature belongs in e2e/cloud/."
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "e2e/cloud/**/*.ts"
+      ],
+      "rules": {
+        "no-restricted-syntax": [
+          "error",
+          {
+            "selector": "ImportDeclaration[source.value=/(^|\\/)ee(\\/|$)/], ImportExpression[source.value=/(^|\\/)ee(\\/|$)/], ExportNamedDeclaration[source.value=/(^|\\/)ee(\\/|$)/], ExportAllDeclaration[source.value=/(^|\\/)ee(\\/|$)/], TSImportEqualsDeclaration[moduleReference.expression.value=/(^|\\/)ee(\\/|$)/], CallExpression[callee.name='require'][arguments.0.value=/(^|\\/)ee(\\/|$)/]",
+            "message": "Only a spec in e2e/ee/ may depend on src/app/ee/ or e2e/ee/: a checkout without the Enterprise code has neither."
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/**/*.ts"
+      ],
+      "rules": {
+        "@typescript-eslint/no-unused-vars": [
+          "error",
+          {
+            "args": "none",
+            "caughtErrors": "none",
+            "ignoreRestSiblings": true
+          }
+        ],
+        "prefer-const": "error",
+        "eqeqeq": [
+          "error",
+          "smart"
+        ],
+        "@typescript-eslint/await-thenable": "error",
+        "@typescript-eslint/no-floating-promises": "error",
+        "@typescript-eslint/no-misused-promises": "error"
+      }
+    },
+    {
+      "files": [
+        "src/**/*.ts"
+      ],
+      "excludedFiles": [
+        "src/app/service/runtime/extension/**"
+      ],
+      "rules": {
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "chrome",
+            "message": "Reach chrome.* only from service/runtime/extension/; everywhere else depends on the runtime abstracts."
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "*.html"
+      ],
+      "extends": [
+        "plugin:@angular-eslint/template/recommended"
+      ],
+      "rules": {
+        "@angular-eslint/template/prefer-control-flow": "off"
+      }
+    },
+    {
+      "files": [
+        "e2e/**/*.ts"
+      ],
+      "rules": {
+        "@typescript-eslint/no-unused-vars": [
+          "error",
+          {
+            "args": "none",
+            "caughtErrors": "none"
+          }
+        ]
+      },
+      "plugins": [
+        "@typescript-eslint"
+      ]
+    },
+    {
+      "files": [
+        "e2e/**/*.ts"
+      ],
+      "excludedFiles": [
+        "e2e/**/*.test.ts"
+      ],
+      "rules": {
+        "@typescript-eslint/no-floating-promises": "error"
+      },
+      "plugins": [
+        "@typescript-eslint"
+      ]
+    },
+    {
+      "files": [
+        "e2e/**/*.ts"
+      ],
+      "excludedFiles": [
+        "e2e/setup/**",
+        "e2e/**/*.test.ts",
+        "e2e/run-tests.ts",
+        "e2e/run-suite.ts",
+        "e2e/smoke/run.ts",
+        "e2e/smoke/summary.ts"
+      ],
+      "extends": [
+        "plugin:playwright/recommended"
+      ],
+      "rules": {
+        "playwright/expect-expect": [
+          "warn",
+          {
+            "assertFunctionNames": [
+              "expectGa4Event",
+              "expectScopedTestPositive",
+              "expectPanelAnchoredToRow",
+              "expectLastRowReachable",
+              "expectViewerFramesIsolated",
+              "expectFrameIsolated"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "electron/**/*.ts"
+      ],
+      "rules": {
+        "@typescript-eslint/no-unused-vars": [
+          "error",
+          {
+            "args": "none",
+            "caughtErrors": "none"
+          }
+        ],
+        "@typescript-eslint/no-misused-promises": "error"
+      },
+      "plugins": [
+        "@typescript-eslint"
+      ]
+    },
+    {
+      "files": [
+        "electron/**/*.ts"
+      ],
+      "excludedFiles": [
+        "electron/main/main.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "electron",
+                "importNames": [
+                  "ipcMain"
+                ],
+                "message": "Register IPC handlers through the guardIpcMain registrar main.ts hands out (electron/main/ipc/caller.ts), never on ipcMain itself: it is what refuses callers other than the app's window."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "electron/**/*.ts"
+      ],
+      "excludedFiles": [
+        "electron/**/*.test.ts"
+      ],
+      "rules": {
+        "@typescript-eslint/no-floating-promises": "error"
+      },
+      "plugins": [
+        "@typescript-eslint"
+      ]
+    },
+    {
+      "files": [
+        "*.js",
+        "*.mjs",
+        "*.cjs"
+      ],
+      "extends": [
+        "eslint:recommended"
+      ],
+      "parserOptions": {
+        "ecmaVersion": "latest",
+        "sourceType": "script"
+      },
+      "env": {
+        "es2022": true
+      }
+    },
+    {
+      "files": [
+        "src/**/*.js"
+      ],
+      "env": {
+        "browser": true
+      }
+    },
+    {
+      "files": [
+        "src/extension/**/*.js"
+      ],
+      "excludedFiles": [
+        "src/extension/content-script.js"
+      ],
+      "parserOptions": {
+        "sourceType": "module"
+      },
+      "env": {
+        "serviceworker": true
+      }
+    },
+    {
+      "files": [
+        "src/extension/**/*.js"
+      ],
+      "globals": {
+        "chrome": "readonly"
+      }
+    },
+    {
+      "files": [
+        "*.mjs"
+      ],
+      "parserOptions": {
+        "sourceType": "module"
+      },
+      "env": {
+        "node": true
+      }
+    },
+    {
+      "files": [
+        "electron/*.js",
+        "e2e/**/*.js"
+      ],
+      "env": {
+        "node": true,
+        "commonjs": true
+      }
+    }
+  ]
+}

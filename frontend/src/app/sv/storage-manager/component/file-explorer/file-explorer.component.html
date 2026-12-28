@@ -1,0 +1,122 @@
+<!-- Rendered in the shell's toolbar row via ExplorerToolbarSlotService (see
+     ngAfterViewInit), and in the mobile toolbar below when that row is hidden. -->
+<ng-template #toolbarActions>
+    <app-explorer-actions
+        [caps]="toolbarCaps"
+        [foldable]="!isNarrow"
+        [writableHere]="writableHere"
+        [searchDisabled]="!sd?.rootId" [searchRefusal]="searchRefusal" [uploadOnly]="writeOnlyHere"
+        [searchOpen]="searchDialogVisible"
+        [pasteAvailable]="pasteAvailable"
+        [canWriteHere]="canWriteHere" [canDeleteSelection]="canDeleteSelection"
+        [locationDenyReason]="locationDenyReason"
+        [selectionDenyReason]="selectionDenyReason"
+        [selectionCount]="selection.length"
+        [selectionHasFile]="selectionHasFile" [canManageAccess]="!!sd?.canManageAccess"
+        [accountConnection]="!!sd?.accountConnection"
+        (upload)="uploadFiles($event)"
+        (open)="openSelected()"
+        (download)="downloadSelected()"
+        [driveAvailable]="driveAvailable"
+        (sendToDrive)="sendSelectionToDrive()"
+        (importFromDrive)="importFromDrive()"
+        (createFolder)="createFolder()"
+        (copySelected)="copyItems(selection)"
+        (cutSelected)="cutItems(selection)"
+        [renameDenyReason]="renameDenyReason"
+        (renameSelected)="rename(selection)"
+        (pasteSelected)="pasteSelected()"
+        (shareSelected)="shareSelected()"
+        [compareOffer]="compareOffer"
+        (compareSelected)="compareSelected()"
+        (useWithAi)="useWithAi()"
+        (deleteSelected)="deleteItems(selection)"
+        (searchRequested)="openSearch()"
+        [showDeletedOffered]="showDeletedOffered" [showDeleted]="showDeleted"
+        (showDeletedChange)="setShowDeleted($event)"
+        (refresh)="refresh()"></app-explorer-actions>
+</ng-template>
+
+<div class="file-explorer">
+    <!-- The shell hides its toolbar row below 768px, so this view renders the same
+         actions in a row of its own there — the tree-table does the same. -->
+    <p-toolbar *ngIf="isNarrow" styleClass="fe-mobile-toolbar">
+        <div class="p-toolbar-end flex fe-mobile-actions">
+            <ng-container *ngTemplateOutlet="toolbarActions"></ng-container>
+        </div>
+    </p-toolbar>
+
+    <!-- The chip is a sibling of the breadcrumb, never a child: e2e specs assert on
+         that container's contents. -->
+    <div class="identity-line">
+        <app-bucket-selector #storageSelector [compact]="true"
+                             [connectionId]="$safeNavigationMigration(sd?.connectionId)"
+                             [bucket]="$safeNavigationMigration(sd?.rootId)"
+                             (bucketSelect)="onStorageSelect($event)"></app-bucket-selector>
+        <app-explorer-breadcrumb [segments]="segments" [scope]="breadcrumbScope"
+                                 [switchRootLabel]="storageSelector.switchRootLabel"
+                                 (switchRoot)="storageSelector.openRootList($event)"
+                                 [sharing]="breadcrumbSharing" (shareFolder)="shareFromBreadcrumb($event)"
+                                 (navigate)="onBreadcrumbNavigate($event)"></app-explorer-breadcrumb>
+        <ng-content></ng-content>
+    </div>
+
+    <!-- No inline height: the splitter fills what the breadcrumb leaves via
+         `.fe-splitter { flex: 1 }`. A fixed height (it was 70vh) does not add
+         up to the space actually available, so the shell overflowed and the
+         window grew a scrollbar. -->
+    <p-splitter [panelSizes]="panelSizes" styleClass="fe-splitter" appSplitterLabel="Resize the folder tree"
+                (onResizeEnd)="onSplitResize($event)">
+        <ng-template pTemplate>
+            <app-folder-tree [storageDescriptor]="sd" [folderId]="prefix" [cutPaths]="cutPaths" [deletingPaths]="deletingPaths"
+                             [connectionPermission]="$safeNavigationMigration(sd?.permission)"
+                             (selectFolder)="onFolderTreeSelect($event)"
+                             (folderResolved)="onFolderResolved($event)"
+                             (itemMenu)="onItemMenu($event)"
+                             (uploadDrop)="onUploadDrop($event)"
+                             (copyMoveDrop)="onCopyMoveDrop($event)"></app-folder-tree>
+        </ng-template>
+        <ng-template pTemplate>
+            <!-- The list ends where its columns do, so what follows it here sits in the
+                 room beside the columns rather than at the far edge of the window. -->
+            <div class="fe-list-row">
+                <app-file-list [rows]="rows" [listingId]="listingId" [loading]="loading" [currentFolderId]="currentFolderId"
+                               [twoLine]="isNarrow"
+                               [currentAncestorIds]="currentAncestorIds"
+                               [parentFolderId]="parentFolderId"
+                               [storageDescriptor]="sd"
+                               [selection]="selection" [cutPaths]="cutPaths" [deletingPaths]="deletingPaths"
+                               [denyReason]="locationDenyReason"
+                               [neverWritten]="neverWrittenHere"
+                               [loadError]="loadError"
+                               [editConnection]="editConnection"
+                               [connectionPermission]="$safeNavigationMigration(sd?.permission)"
+                               [folderPermission]="currentFolderPermission"
+                               [moreRows]="moreRows"
+                               (loadMore)="loadMore()"
+                               (openParent)="onOpenParent($event)"
+                               (openFolder)="onOpenFolder($event)"
+                               (openFile)="onOpenFile($event)"
+                               (uploadHere)="openUploadDialog(null)"
+                               (retry)="refresh()"
+                               (itemMenu)="onItemMenu($event)"
+                               (uploadDrop)="onUploadDrop($event)"
+                               (copyMoveDrop)="onCopyMoveDrop($event)"
+                               (selectionChange)="onSelectionChange($event)"></app-file-list>
+                <ng-content select="[listEnd]"></ng-content>
+            </div>
+        </ng-template>
+    </p-splitter>
+
+    <p-dialog header="Files uploader" [(visible)]="emptyFolderUploadDialogVisible">
+        <app-file-uploader (filesSelectEventEmitter)="uploadFilesFromDialog($event)" />
+    </p-dialog>
+
+    <app-item-menu [itemMenu]="itemMenuRequests" />
+
+    <app-bucket-search-dialog
+        [(visible)]="searchDialogVisible"
+        [scope]="searchScope"
+        (locate)="onSearchLocate($event)"
+        (deletionsCommitted)="refresh()"></app-bucket-search-dialog>
+</div>

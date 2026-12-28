@@ -1,0 +1,3754 @@
+{
+  "openapi" : "3.1.0",
+  "info" : {
+    "description" : "Browse, upload, download, copy, move and delete objects in a user's own S3-compatible buckets. File bytes go between the browser and S3 directly on presigned links; the backend holds them only on /object/content.",
+    "title" : "StreamVessel objects API",
+    "version" : "1"
+  },
+  "servers" : [ {
+    "url" : "/be"
+  } ],
+  "security" : [ {
+    "session" : [ ]
+  }, {
+    "clientToken" : [ ]
+  } ],
+  "tags" : [ {
+    "description" : "Paged folder listings",
+    "name" : "Listing"
+  }, {
+    "name" : "Objects"
+  }, {
+    "description" : "Uploads over S3's 5 GiB single-PUT cap: parts go browser to S3 on presigned UploadPart URLs",
+    "name" : "Multipart upload"
+  }, {
+    "description" : "The Maintenance page's reads",
+    "name" : "Maintenance"
+  }, {
+    "description" : "A file's old versions, for the connection's owner",
+    "name" : "Version history"
+  } ],
+  "paths" : {
+    "/api/s3/list/page" : {
+      "get" : {
+        "description" : "Pass nextContinuationToken back as continuationToken for the next page; it is null on the last.",
+        "operationId" : "listPage",
+        "parameters" : [ {
+          "description" : "The caller's own connection, or one shared with them",
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Bucket name; blank is a 400 before any storage call",
+          "in" : "query",
+          "name" : "bucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Folder to list; a trailing slash is added when missing. Absent or blank lists the bucket root",
+          "in" : "query",
+          "name" : "path",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "children: files and sub-folders one level down, plus a row for the folder itself on the first page; folders: sub-folders only, so a page can be empty with a token still to follow; all: every object at any depth, flat, with no folder rows",
+          "in" : "query",
+          "name" : "mode",
+          "required" : false,
+          "schema" : {
+            "$ref" : "#/components/schemas/ListMode"
+          }
+        }, {
+          "description" : "Most entries one page holds. A page can hold fewer, even none, and still return a token",
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 1000,
+            "maximum" : 1000,
+            "minimum" : 1
+          }
+        }, {
+          "description" : "The previous page's nextContinuationToken; absent or blank for the first page",
+          "in" : "query",
+          "name" : "continuationToken",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListPageDto"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/BadRequest"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/SecretKeyUnreadable"
+          },
+          "422" : {
+            "$ref" : "#/components/responses/ProviderRefused"
+          },
+          "429" : {
+            "$ref" : "#/components/responses/ProviderThrottled"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/StorageFailed"
+          },
+          "502" : {
+            "$ref" : "#/components/responses/NoAnswer"
+          }
+        },
+        "summary" : "One page of a folder listing, at most 1000 entries",
+        "tags" : [ "Listing" ]
+      }
+    },
+    "/api/s3/object" : {
+      "delete" : {
+        "description" : "key deletes one object; otherwise keyPrefix deletes at most the first 1000 objects under it (delete a folder through /api/s3/object/folder/page). Neither is a 400. Answers 200 with no body.",
+        "operationId" : "deleteObject",
+        "parameters" : [ {
+          "description" : "The caller's own connection, or one shared with them",
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Bucket name; blank is a 400 before any storage call",
+          "in" : "query",
+          "name" : "bucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Object key",
+          "in" : "query",
+          "name" : "key",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "What to delete under: on /object/folder/page a folder ending in '/'; on /object only when key is absent or empty",
+          "in" : "query",
+          "name" : "keyPrefix",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/BadRequest"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/SecretKeyUnreadable"
+          },
+          "422" : {
+            "$ref" : "#/components/responses/ProviderRefused"
+          },
+          "429" : {
+            "$ref" : "#/components/responses/ProviderThrottled"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/StorageFailed"
+          },
+          "502" : {
+            "$ref" : "#/components/responses/NoAnswer"
+          }
+        },
+        "summary" : "Delete one object, or the first page under a prefix",
+        "tags" : [ "Objects" ]
+      },
+      "get" : {
+        "description" : "A GET link by default, as an attachment, for expirationMinutes. internal=true signs for the web app at a fixed lifetime instead; with upload=true it is a PUT link, with inline=true a link that opens in a tab. inline without internal, or with upload, is a 400.",
+        "operationId" : "getObjectPresignedLink",
+        "parameters" : [ {
+          "description" : "The caller's own connection, or one shared with them",
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Bucket name; blank is a 400 before any storage call",
+          "in" : "query",
+          "name" : "bucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Object key",
+          "in" : "query",
+          "name" : "key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Lifetime of a non-internal link, 1 to 10080 (SigV4's seven days); default 180",
+          "in" : "query",
+          "name" : "expirationMinutes",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 10080,
+            "minimum" : 1
+          }
+        }, {
+          "description" : "A link for the web app's own use, at the backend's fixed lifetime; expirationMinutes is ignored",
+          "in" : "query",
+          "name" : "internal",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "description" : "With internal=true: a PUT link to upload the object, not a GET link",
+          "in" : "query",
+          "name" : "upload",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "description" : "With internal=true and upload=false: open in a browser tab, inline only for passive types",
+          "in" : "query",
+          "name" : "inline",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PresignedLinkDto"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/BadRequest"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/SecretKeyUnreadable"
+          },
+          "422" : {
+            "$ref" : "#/components/responses/ProviderRefused"
+          },
+          "429" : {
+            "$ref" : "#/components/responses/ProviderThrottled"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/StorageFailed"
+          },
+          "502" : {
+            "$ref" : "#/components/responses/NoAnswer"
+          }
+        },
+        "summary" : "A presigned download or upload link",
+        "tags" : [ "Objects" ]
+      }
+    },
+    "/api/s3/object/bucket/exposure" : {
+      "get" : {
+        "operationId" : "checkBucketExposure",
+        "parameters" : [ {
+          "description" : "The caller's own connection, or one shared with them",
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Bucket name; blank is a 400 before any storage call",
+          "in" : "query",
+          "name" : "bucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BucketExposureDto"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/BadRequest"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/OwnedConnectionNotFound"
+          }
+        },
+        "summary" : "What an anonymous caller can read from a bucket",
+        "tags" : [ "Maintenance" ]
+      }
+    },
+    "/api/s3/object/bucket/metrics" : {
+      "get" : {
+        "operationId" : "readBucketMetrics",
+        "parameters" : [ {
+          "description" : "The caller's own connection, or one shared with them",
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Bucket name; blank is a 400 before any storage call",
+          "in" : "query",
+          "name" : "bucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BucketMetricsDto"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/BadRequest"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/MetricsForbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/MetricsConflict"
+          },
+          "422" : {
+            "$ref" : "#/components/responses/ProviderRefused"
+          },
+          "429" : {
+            "$ref" : "#/components/responses/ProviderThrottled"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/StorageFailed"
+          },
+          "501" : {
+            "$ref" : "#/components/responses/MetricsNotImplemented"
+          },
+          "502" : {
+            "$ref" : "#/components/responses/NoAnswer"
+          }
+        },
+        "summary" : "Amazon's CloudWatch figures for a bucket",
+        "tags" : [ "Maintenance" ]
+      }
+    },
+    "/api/s3/object/bucket/size" : {
+      "get" : {
+        "operationId" : "measureBucketChunk",
+        "parameters" : [ {
+          "description" : "The caller's own connection, or one shared with them",
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Bucket name; blank is a 400 before any storage call",
+          "in" : "query",
+          "name" : "bucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Count only keys under this prefix; a scoped connection passes its own so it measures what it sees",
+          "in" : "query",
+          "name" : "prefix",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "default" : ""
+          }
+        }, {
+          "description" : "The previous page's nextContinuationToken; absent or blank for the first page",
+          "in" : "query",
+          "name" : "continuationToken",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BucketSizeChunkDto"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/MaintenanceBadRequest"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/MaintenanceForbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/SecretKeyUnreadable"
+          },
+          "422" : {
+            "$ref" : "#/components/responses/ProviderRefused"
+          },
+          "429" : {
+            "$ref" : "#/components/responses/ProviderThrottled"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/StorageFailed"
+          },
+          "501" : {
+            "$ref" : "#/components/responses/MaintenanceNotImplemented"
+          },
+          "502" : {
+            "$ref" : "#/components/responses/NoAnswer"
+          }
+        },
+        "summary" : "Count one bounded chunk of a bucket",
+        "tags" : [ "Maintenance" ]
+      }
+    },
+    "/api/s3/object/content" : {
+      "get" : {
+        "operationId" : "getObjectContent",
+        "parameters" : [ {
+          "description" : "The caller's own connection, or one shared with them",
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Bucket name; blank is a 400 before any storage call",
+          "in" : "query",
+          "name" : "bucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Object key",
+          "in" : "query",
+          "name" : "key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/octet-stream" : {
+                "schema" : {
+                  "type" : "string",
+                  "format" : "binary"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/BadRequest"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/SecretKeyUnreadable"
+          },
+          "422" : {
+            "$ref" : "#/components/responses/ProviderRefused"
+          },
+          "429" : {
+            "$ref" : "#/components/responses/ProviderThrottled"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/StorageFailed"
+          },
+          "502" : {
+            "$ref" : "#/components/responses/NoAnswer"
+          }
+        },
+        "summary" : "An object's bytes, streamed through the backend",
+        "tags" : [ "Objects" ]
+      },
+      "post" : {
+        "description" : "With If-Match, the file replaces the object only if it is still that revision; a stale ETag is a 412 (WriteConflict) and nothing is written. A provider that ignores If-Match on a write replaces the object anyway.",
+        "operationId" : "saveObject",
+        "parameters" : [ {
+          "description" : "The caller's own connection, or one shared with them",
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Bucket name; blank is a 400 before any storage call",
+          "in" : "query",
+          "name" : "bucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Object key",
+          "in" : "query",
+          "name" : "key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The type to store the file with; absent, the provider picks its default",
+          "in" : "query",
+          "name" : "contentType",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The ETag of the revision the caller read; the write happens only if the object is still that revision. Absent writes unconditionally",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/octet-stream" : {
+              "schema" : {
+                "type" : "string",
+                "format" : "binary"
+              }
+            }
+          },
+          "description" : "The file's bytes, up to 20 MB",
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WrittenObjectDto"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/BadRequest"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/SecretKeyUnreadable"
+          },
+          "412" : {
+            "$ref" : "#/components/responses/WriteConflict"
+          },
+          "413" : {
+            "$ref" : "#/components/responses/FileTooLarge"
+          },
+          "422" : {
+            "$ref" : "#/components/responses/ProviderRefused"
+          },
+          "429" : {
+            "$ref" : "#/components/responses/ProviderThrottled"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/StorageFailed"
+          },
+          "502" : {
+            "$ref" : "#/components/responses/NoAnswer"
+          }
+        },
+        "summary" : "Upload a file through the backend",
+        "tags" : [ "Objects" ]
+      }
+    },
+    "/api/s3/object/copy" : {
+      "post" : {
+        "operationId" : "copyObject",
+        "parameters" : [ {
+          "description" : "The caller's own connection, or one shared with them",
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MoveCopyObjectRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/S3ObjectBrief"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/BadRequest"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/SecretKeyUnreadable"
+          },
+          "422" : {
+            "$ref" : "#/components/responses/ProviderRefused"
+          },
+          "429" : {
+            "$ref" : "#/components/responses/ProviderThrottled"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/StorageFailed"
+          },
+          "502" : {
+            "$ref" : "#/components/responses/NoAnswer"
+          }
+        },
+        "summary" : "Copy an object, or move it with deleteAfterCopy",
+        "tags" : [ "Objects" ]
+      }
+    },
+    "/api/s3/object/folder/page" : {
+      "delete" : {
+        "description" : "keyPrefix must end in '/'. Answers how many objects went, deletedKeys (the keys removed, in listing order), the keys the provider refused, and nextContinuationToken: pass it back as continuationToken until it is null.",
+        "operationId" : "deleteFolderPage",
+        "parameters" : [ {
+          "description" : "The caller's own connection, or one shared with them",
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Bucket name; blank is a 400 before any storage call",
+          "in" : "query",
+          "name" : "bucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "What to delete under: on /object/folder/page a folder ending in '/'; on /object only when key is absent or empty",
+          "in" : "query",
+          "name" : "keyPrefix",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The previous page's nextContinuationToken; absent or blank for the first page",
+          "in" : "query",
+          "name" : "continuationToken",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FolderDeletePageDto"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/BadRequest"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/SecretKeyUnreadable"
+          },
+          "422" : {
+            "$ref" : "#/components/responses/ProviderRefused"
+          },
+          "429" : {
+            "$ref" : "#/components/responses/ProviderThrottled"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/StorageFailed"
+          },
+          "502" : {
+            "$ref" : "#/components/responses/NoAnswer"
+          }
+        },
+        "summary" : "Delete one page of a folder, at most 1000 objects",
+        "tags" : [ "Objects" ]
+      }
+    },
+    "/api/s3/object/metadata" : {
+      "get" : {
+        "operationId" : "getObjectMetadata",
+        "parameters" : [ {
+          "description" : "The caller's own connection, or one shared with them",
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Bucket name; blank is a 400 before any storage call",
+          "in" : "query",
+          "name" : "bucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Object key",
+          "in" : "query",
+          "name" : "key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ObjectMetadataDto"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/BadRequest"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/SecretKeyUnreadable"
+          },
+          "422" : {
+            "$ref" : "#/components/responses/ProviderRefused"
+          },
+          "429" : {
+            "$ref" : "#/components/responses/ProviderThrottled"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/StorageFailed"
+          },
+          "502" : {
+            "$ref" : "#/components/responses/NoAnswer"
+          }
+        },
+        "summary" : "An object's metadata",
+        "tags" : [ "Objects" ]
+      },
+      "post" : {
+        "operationId" : "setObjectMetadata",
+        "parameters" : [ {
+          "description" : "The caller's own connection, or one shared with them",
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Bucket name; blank is a 400 before any storage call",
+          "in" : "query",
+          "name" : "bucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Object key",
+          "in" : "query",
+          "name" : "key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ObjectMetadataDto"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ObjectMetadataDto"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/BadRequest"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/SecretKeyUnreadable"
+          },
+          "422" : {
+            "$ref" : "#/components/responses/ProviderRefused"
+          },
+          "429" : {
+            "$ref" : "#/components/responses/ProviderThrottled"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/StorageFailed"
+          },
+          "502" : {
+            "$ref" : "#/components/responses/NoAnswer"
+          }
+        },
+        "summary" : "Replace an object's metadata",
+        "tags" : [ "Objects" ]
+      }
+    },
+    "/api/s3/object/multipart" : {
+      "delete" : {
+        "description" : "Runs AbortMultipartUpload. An upload that is already gone answers 204 too.",
+        "operationId" : "abortMultipartUpload",
+        "parameters" : [ {
+          "description" : "The caller's own connection, or one shared with them",
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Bucket name; blank is a 400 before any storage call",
+          "in" : "query",
+          "name" : "bucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Object key",
+          "in" : "query",
+          "name" : "key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The id createMultipartUpload answered with",
+          "in" : "query",
+          "name" : "uploadId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/BadRequest"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/SecretKeyUnreadable"
+          },
+          "422" : {
+            "$ref" : "#/components/responses/ProviderRefused"
+          },
+          "429" : {
+            "$ref" : "#/components/responses/ProviderThrottled"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/StorageFailed"
+          },
+          "502" : {
+            "$ref" : "#/components/responses/NoAnswer"
+          }
+        },
+        "summary" : "Abort a multipart upload",
+        "tags" : [ "Multipart upload" ]
+      },
+      "post" : {
+        "description" : "Runs CreateMultipartUpload. The body is optional: attributes to stamp on the finished object.",
+        "operationId" : "createMultipartUpload",
+        "parameters" : [ {
+          "description" : "The caller's own connection, or one shared with them",
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Bucket name; blank is a 400 before any storage call",
+          "in" : "query",
+          "name" : "bucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Object key",
+          "in" : "query",
+          "name" : "key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateMultipartUploadRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MultipartUploadIdDto"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/BadRequest"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/SecretKeyUnreadable"
+          },
+          "422" : {
+            "$ref" : "#/components/responses/ProviderRefused"
+          },
+          "429" : {
+            "$ref" : "#/components/responses/ProviderThrottled"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/StorageFailed"
+          },
+          "502" : {
+            "$ref" : "#/components/responses/NoAnswer"
+          }
+        },
+        "summary" : "Start a multipart upload",
+        "tags" : [ "Multipart upload" ]
+      }
+    },
+    "/api/s3/object/multipart/complete" : {
+      "post" : {
+        "description" : "Runs CompleteMultipartUpload. A NoSuchUpload whose object this manifest evidently produced answers 200; one it cannot confirm answers 404.",
+        "operationId" : "completeMultipartUpload",
+        "parameters" : [ {
+          "description" : "The caller's own connection, or one shared with them",
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Bucket name; blank is a 400 before any storage call",
+          "in" : "query",
+          "name" : "bucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Object key",
+          "in" : "query",
+          "name" : "key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The id createMultipartUpload answered with",
+          "in" : "query",
+          "name" : "uploadId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CompleteMultipartUploadRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/S3ObjectBrief"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/CompletionRefused"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/SecretKeyUnreadable"
+          },
+          "422" : {
+            "$ref" : "#/components/responses/ProviderRefused"
+          },
+          "429" : {
+            "$ref" : "#/components/responses/ProviderThrottled"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/StorageFailed"
+          },
+          "502" : {
+            "$ref" : "#/components/responses/NoAnswer"
+          }
+        },
+        "summary" : "Complete a multipart upload",
+        "tags" : [ "Multipart upload" ]
+      }
+    },
+    "/api/s3/object/multipart/parts" : {
+      "post" : {
+        "description" : "Presigns UploadPart only; the backend never sees the bytes. Ask in windows of at most 100 part numbers.",
+        "operationId" : "presignUploadParts",
+        "parameters" : [ {
+          "description" : "The caller's own connection, or one shared with them",
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Bucket name; blank is a 400 before any storage call",
+          "in" : "query",
+          "name" : "bucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Object key",
+          "in" : "query",
+          "name" : "key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The id createMultipartUpload answered with",
+          "in" : "query",
+          "name" : "uploadId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PresignPartsRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PresignedPartsDto"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/BadRequest"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/SecretKeyUnreadable"
+          },
+          "422" : {
+            "$ref" : "#/components/responses/ProviderRefused"
+          },
+          "429" : {
+            "$ref" : "#/components/responses/ProviderThrottled"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/StorageFailed"
+          },
+          "502" : {
+            "$ref" : "#/components/responses/NoAnswer"
+          }
+        },
+        "summary" : "Presign UploadPart URLs for part numbers",
+        "tags" : [ "Multipart upload" ]
+      }
+    },
+    "/api/s3/object/multipart/uploads" : {
+      "get" : {
+        "operationId" : "listUnfinishedUploads",
+        "parameters" : [ {
+          "description" : "The caller's own connection, or one shared with them",
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Bucket name; blank is a 400 before any storage call",
+          "in" : "query",
+          "name" : "bucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "List only uploads whose key starts with this",
+          "in" : "query",
+          "name" : "prefix",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "default" : ""
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/UnfinishedUploadDto"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/MaintenanceBadRequest"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/MaintenanceForbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/SecretKeyUnreadable"
+          },
+          "422" : {
+            "$ref" : "#/components/responses/ProviderRefused"
+          },
+          "429" : {
+            "$ref" : "#/components/responses/ProviderThrottled"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/StorageFailed"
+          },
+          "501" : {
+            "$ref" : "#/components/responses/MaintenanceNotImplemented"
+          },
+          "502" : {
+            "$ref" : "#/components/responses/NoAnswer"
+          }
+        },
+        "summary" : "Open multipart uploads in a bucket",
+        "tags" : [ "Maintenance" ]
+      }
+    },
+    "/api/s3/object/multipart/uploads/parts" : {
+      "get" : {
+        "operationId" : "measureUnfinishedUpload",
+        "parameters" : [ {
+          "description" : "The caller's own connection, or one shared with them",
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Bucket name; blank is a 400 before any storage call",
+          "in" : "query",
+          "name" : "bucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Object key",
+          "in" : "query",
+          "name" : "key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The id createMultipartUpload answered with",
+          "in" : "query",
+          "name" : "uploadId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UnfinishedUploadPartsDto"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/MaintenanceBadRequest"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/MaintenanceForbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/SecretKeyUnreadable"
+          },
+          "422" : {
+            "$ref" : "#/components/responses/ProviderRefused"
+          },
+          "429" : {
+            "$ref" : "#/components/responses/ProviderThrottled"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/StorageFailed"
+          },
+          "501" : {
+            "$ref" : "#/components/responses/MaintenanceNotImplemented"
+          },
+          "502" : {
+            "$ref" : "#/components/responses/NoAnswer"
+          }
+        },
+        "summary" : "Parts and bytes one open upload holds",
+        "tags" : [ "Maintenance" ]
+      }
+    },
+    "/api/s3/object/relay-links" : {
+      "post" : {
+        "description" : "Reads the source's metadata, presigns a GET for it and a PUT at the destination that stores the source's attributes. upload is null when an attribute cannot be signed into a link or the source has a Content-Encoding; copy through the multipart calls then.",
+        "operationId" : "createRelayLinks",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "sourceConnectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "sourceBucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "sourceKey",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The caller's own connection, or one shared with them",
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Bucket name; blank is a 400 before any storage call",
+          "in" : "query",
+          "name" : "bucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Object key",
+          "in" : "query",
+          "name" : "key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RelayLinksDto"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/BadRequest"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/SecretKeyUnreadable"
+          },
+          "422" : {
+            "$ref" : "#/components/responses/ProviderRefused"
+          },
+          "429" : {
+            "$ref" : "#/components/responses/ProviderThrottled"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/StorageFailed"
+          },
+          "502" : {
+            "$ref" : "#/components/responses/NoAnswer"
+          }
+        },
+        "summary" : "Everything a browser copy between two connections needs, in one call",
+        "tags" : [ "Objects" ]
+      }
+    },
+    "/api/s3/object/relay-links/batch" : {
+      "post" : {
+        "description" : "POST /api/s3/object/relay-links for each object, in the order sent. One object the storage or the caller's access refuses refuses the whole request; a blank key, no objects or more than 100 is a 400 before any source is read.",
+        "operationId" : "createRelayLinksBatch",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "sourceConnectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "sourceBucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The caller's own connection, or one shared with them",
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Bucket name; blank is a 400 before any storage call",
+          "in" : "query",
+          "name" : "bucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RelayLinksBatchRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RelayLinksBatchDto"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/BadRequest"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/SecretKeyUnreadable"
+          },
+          "422" : {
+            "$ref" : "#/components/responses/ProviderRefused"
+          },
+          "429" : {
+            "$ref" : "#/components/responses/ProviderThrottled"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/StorageFailed"
+          },
+          "502" : {
+            "$ref" : "#/components/responses/NoAnswer"
+          }
+        },
+        "summary" : "The relay links of up to 100 objects between the same two buckets",
+        "tags" : [ "Objects" ]
+      }
+    },
+    "/api/s3/object/upload-link" : {
+      "post" : {
+        "description" : "The body is optional: attributes to store on the object, as on the multipart create. They are signed into the link, so the PUT must send every header in the answer exactly; a header value that is not printable ASCII is a 400.",
+        "operationId" : "createUploadLink",
+        "parameters" : [ {
+          "description" : "The caller's own connection, or one shared with them",
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Bucket name; blank is a 400 before any storage call",
+          "in" : "query",
+          "name" : "bucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Object key",
+          "in" : "query",
+          "name" : "key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UploadLinkRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UploadLinkDto"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/BadRequest"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/SecretKeyUnreadable"
+          },
+          "422" : {
+            "$ref" : "#/components/responses/ProviderRefused"
+          },
+          "429" : {
+            "$ref" : "#/components/responses/ProviderThrottled"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/StorageFailed"
+          },
+          "502" : {
+            "$ref" : "#/components/responses/NoAnswer"
+          }
+        },
+        "summary" : "A presigned single-PUT link that stores attributes",
+        "tags" : [ "Objects" ]
+      }
+    },
+    "/api/s3/object/upload-links" : {
+      "post" : {
+        "description" : "The internal upload link of GET /api/s3/object?internal=true&upload=true for 1 to 100 keys at once, answered in the order sent, each lasting expiresInMinutes. Every key is checked as the single link checks it, and one the caller may not write refuses the whole request; a blank key, no keys or more than 100 is a 400, before any access check.",
+        "operationId" : "createUploadLinks",
+        "parameters" : [ {
+          "description" : "The caller's own connection, or one shared with them",
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Bucket name; blank is a 400 before any storage call",
+          "in" : "query",
+          "name" : "bucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UploadLinksRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UploadLinksDto"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/BadRequest"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/SecretKeyUnreadable"
+          },
+          "422" : {
+            "$ref" : "#/components/responses/ProviderRefused"
+          },
+          "429" : {
+            "$ref" : "#/components/responses/ProviderThrottled"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/StorageFailed"
+          },
+          "502" : {
+            "$ref" : "#/components/responses/NoAnswer"
+          }
+        },
+        "summary" : "Presigned single-PUT links for many keys in one bucket",
+        "tags" : [ "Objects" ]
+      }
+    },
+    "/api/s3/object/versions" : {
+      "delete" : {
+        "description" : "Cannot be undone. Purging the file's newest entry changes the current file, which the caller's other permissions must also allow.",
+        "operationId" : "deleteVersion",
+        "parameters" : [ {
+          "description" : "The caller's own connection, or one shared with them",
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Bucket name; blank is a 400 before any storage call",
+          "in" : "query",
+          "name" : "bucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Object key",
+          "in" : "query",
+          "name" : "key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version to read: an id from the version listing, \"null\" for one written before versioning was on",
+          "in" : "query",
+          "name" : "versionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/BadRequest"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/SecretKeyUnreadable"
+          },
+          "422" : {
+            "$ref" : "#/components/responses/ProviderRefused"
+          },
+          "429" : {
+            "$ref" : "#/components/responses/ProviderThrottled"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/StorageFailed"
+          },
+          "502" : {
+            "$ref" : "#/components/responses/NoAnswer"
+          }
+        },
+        "summary" : "Delete one version or delete marker for good",
+        "tags" : [ "Version history" ]
+      },
+      "get" : {
+        "description" : "Give key for one file's history, newest first and ended at the first entry of another key, or prefix for every key under it. The connection's owner only.",
+        "operationId" : "listVersions",
+        "parameters" : [ {
+          "description" : "The caller's own connection, or one shared with them",
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Bucket name; blank is a 400 before any storage call",
+          "in" : "query",
+          "name" : "bucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Object key",
+          "in" : "query",
+          "name" : "key",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "List every key under this instead of one key's history; give key or prefix, not both",
+          "in" : "query",
+          "name" : "prefix",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "With prefix: '/' lists one level down and answers the folders below it",
+          "in" : "query",
+          "name" : "delimiter",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The previous page's nextKeyMarker; absent for the first page",
+          "in" : "query",
+          "name" : "keyMarker",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The previous page's nextVersionIdMarker, sent with its keyMarker",
+          "in" : "query",
+          "name" : "versionIdMarker",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Most entries one page holds. A page can hold fewer, even none, and still return a token",
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 100,
+            "maximum" : 1000,
+            "minimum" : 1
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ObjectVersionPageDto"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/BadRequest"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/SecretKeyUnreadable"
+          },
+          "422" : {
+            "$ref" : "#/components/responses/ProviderRefused"
+          },
+          "429" : {
+            "$ref" : "#/components/responses/ProviderThrottled"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/StorageFailed"
+          },
+          "502" : {
+            "$ref" : "#/components/responses/NoAnswer"
+          }
+        },
+        "summary" : "One page of a file's history, or of everything under a prefix",
+        "tags" : [ "Version history" ]
+      }
+    },
+    "/api/s3/object/versions/content" : {
+      "get" : {
+        "operationId" : "getVersionContent",
+        "parameters" : [ {
+          "description" : "The caller's own connection, or one shared with them",
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Bucket name; blank is a 400 before any storage call",
+          "in" : "query",
+          "name" : "bucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Object key",
+          "in" : "query",
+          "name" : "key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version to read: an id from the version listing, \"null\" for one written before versioning was on",
+          "in" : "query",
+          "name" : "versionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/octet-stream" : {
+                "schema" : {
+                  "type" : "string",
+                  "format" : "binary"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/BadRequest"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/SecretKeyUnreadable"
+          },
+          "422" : {
+            "$ref" : "#/components/responses/ProviderRefused"
+          },
+          "429" : {
+            "$ref" : "#/components/responses/ProviderThrottled"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/StorageFailed"
+          },
+          "502" : {
+            "$ref" : "#/components/responses/NoAnswer"
+          }
+        },
+        "summary" : "One version's bytes, streamed through the backend",
+        "tags" : [ "Version history" ]
+      }
+    },
+    "/api/s3/object/versions/link" : {
+      "get" : {
+        "operationId" : "getVersionLink",
+        "parameters" : [ {
+          "description" : "The caller's own connection, or one shared with them",
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Bucket name; blank is a 400 before any storage call",
+          "in" : "query",
+          "name" : "bucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Object key",
+          "in" : "query",
+          "name" : "key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version to read: an id from the version listing, \"null\" for one written before versioning was on",
+          "in" : "query",
+          "name" : "versionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "With internal=true and upload=false: open in a browser tab, inline only for passive types",
+          "in" : "query",
+          "name" : "inline",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PresignedLinkDto"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/BadRequest"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/SecretKeyUnreadable"
+          },
+          "422" : {
+            "$ref" : "#/components/responses/ProviderRefused"
+          },
+          "429" : {
+            "$ref" : "#/components/responses/ProviderThrottled"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/StorageFailed"
+          },
+          "502" : {
+            "$ref" : "#/components/responses/NoAnswer"
+          }
+        },
+        "summary" : "A link to one version, signed for it alone",
+        "tags" : [ "Version history" ]
+      }
+    },
+    "/api/s3/object/versions/metadata" : {
+      "get" : {
+        "operationId" : "getVersionMetadata",
+        "parameters" : [ {
+          "description" : "The caller's own connection, or one shared with them",
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Bucket name; blank is a 400 before any storage call",
+          "in" : "query",
+          "name" : "bucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Object key",
+          "in" : "query",
+          "name" : "key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version to read: an id from the version listing, \"null\" for one written before versioning was on",
+          "in" : "query",
+          "name" : "versionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ObjectMetadataDto"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/BadRequest"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/SecretKeyUnreadable"
+          },
+          "422" : {
+            "$ref" : "#/components/responses/ProviderRefused"
+          },
+          "429" : {
+            "$ref" : "#/components/responses/ProviderThrottled"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/StorageFailed"
+          },
+          "502" : {
+            "$ref" : "#/components/responses/NoAnswer"
+          }
+        },
+        "summary" : "One version's metadata",
+        "tags" : [ "Version history" ]
+      }
+    },
+    "/api/s3/object/versions/restore" : {
+      "post" : {
+        "description" : "Keeps every version, so restoring the one it replaced undoes it. A stale expectedCurrentVersionId or expectedCurrentETag is 412 WriteConflict.",
+        "operationId" : "restoreVersion",
+        "parameters" : [ {
+          "description" : "The caller's own connection, or one shared with them",
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Bucket name; blank is a 400 before any storage call",
+          "in" : "query",
+          "name" : "bucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/VersionRestoreRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RestoredVersionDto"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/BadRequest"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/SecretKeyUnreadable"
+          },
+          "412" : {
+            "$ref" : "#/components/responses/WriteConflict"
+          },
+          "422" : {
+            "$ref" : "#/components/responses/ProviderRefused"
+          },
+          "429" : {
+            "$ref" : "#/components/responses/ProviderThrottled"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/StorageFailed"
+          },
+          "502" : {
+            "$ref" : "#/components/responses/NoAnswer"
+          }
+        },
+        "summary" : "Make an old version current again by copying it on top",
+        "tags" : [ "Version history" ]
+      }
+    },
+    "/api/s3/object/versions/undelete" : {
+      "post" : {
+        "description" : "Removes every delete marker above each file's newest version. Named keys, or every deleted file under a prefix one page per call: pass nextKeyMarker back until none comes. A file written again, or with no version left, is left as it is.",
+        "operationId" : "undelete",
+        "parameters" : [ {
+          "description" : "The caller's own connection, or one shared with them",
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Bucket name; blank is a 400 before any storage call",
+          "in" : "query",
+          "name" : "bucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UndeleteRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UndeleteResultDto"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/BadRequest"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/SecretKeyUnreadable"
+          },
+          "422" : {
+            "$ref" : "#/components/responses/ProviderRefused"
+          },
+          "429" : {
+            "$ref" : "#/components/responses/ProviderThrottled"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/StorageFailed"
+          },
+          "502" : {
+            "$ref" : "#/components/responses/NoAnswer"
+          }
+        },
+        "summary" : "Bring deleted files back",
+        "tags" : [ "Version history" ]
+      }
+    }
+  },
+  "components" : {
+    "responses" : {
+      "BadRequest" : {
+        "content" : {
+          "application/json" : {
+            "schema" : {
+              "$ref" : "#/components/schemas/BootErrorBody"
+            }
+          }
+        },
+        "description" : "A missing or malformed parameter, a blank bucket, or a refused value"
+      },
+      "CompletionRefused" : {
+        "content" : {
+          "application/json" : {
+            "schema" : {
+              "oneOf" : [ {
+                "$ref" : "#/components/schemas/MultipartUploadErrorResponse"
+              }, {
+                "$ref" : "#/components/schemas/BootErrorBody"
+              } ]
+            }
+          }
+        },
+        "description" : "A part the provider refused (InvalidPart, EntityTooSmall, ...), or a malformed manifest"
+      },
+      "FileTooLarge" : {
+        "content" : {
+          "application/json" : {
+            "schema" : {
+              "$ref" : "#/components/schemas/BootErrorBody"
+            }
+          }
+        },
+        "description" : "The file is over 20 MB, so nothing was written"
+      },
+      "Forbidden" : {
+        "content" : {
+          "application/json" : {
+            "schema" : {
+              "oneOf" : [ {
+                "$ref" : "#/components/schemas/ErrorResponse"
+              }, {
+                "$ref" : "#/components/schemas/BootErrorBody"
+              } ]
+            }
+          }
+        },
+        "description" : "The provider refused (AccessDenied), or the path is outside the caller's scope or grant"
+      },
+      "MaintenanceBadRequest" : {
+        "content" : {
+          "application/json" : {
+            "schema" : {
+              "oneOf" : [ {
+                "$ref" : "#/components/schemas/MultipartUploadErrorResponse"
+              }, {
+                "$ref" : "#/components/schemas/BootErrorBody"
+              } ]
+            }
+          }
+        },
+        "description" : "NoSuchBucket or NoSuchUpload (MultipartUploadErrorResponse), or a malformed parameter"
+      },
+      "MaintenanceForbidden" : {
+        "content" : {
+          "application/json" : {
+            "schema" : {
+              "oneOf" : [ {
+                "$ref" : "#/components/schemas/MultipartUploadErrorResponse"
+              }, {
+                "$ref" : "#/components/schemas/ErrorResponse"
+              }, {
+                "$ref" : "#/components/schemas/BootErrorBody"
+              } ]
+            }
+          }
+        },
+        "description" : "AccessDenied (MultipartUploadErrorResponse); another provider 403, such as InvalidAccessKeyId for bad keys or a refused key trade (ErrorResponse, with provider {status, message}); or the path is outside the caller's scope"
+      },
+      "MaintenanceNotImplemented" : {
+        "content" : {
+          "application/json" : {
+            "schema" : {
+              "$ref" : "#/components/schemas/MultipartUploadErrorResponse"
+            }
+          }
+        },
+        "description" : "This provider does not implement the operation"
+      },
+      "MetricsConflict" : {
+        "content" : {
+          "application/json" : {
+            "schema" : {
+              "oneOf" : [ {
+                "$ref" : "#/components/schemas/BucketMetricsErrorResponse"
+              }, {
+                "$ref" : "#/components/schemas/CodedErrorResponse"
+              } ]
+            }
+          }
+        },
+        "description" : "CloudWatch has no figure for this bucket in its region (BucketMetricsErrorResponse), or the stored secret key will not decrypt (CodedErrorResponse, SecretKeyUnreadable)"
+      },
+      "MetricsForbidden" : {
+        "content" : {
+          "application/json" : {
+            "schema" : {
+              "$ref" : "#/components/schemas/BucketMetricsErrorResponse"
+            }
+          }
+        },
+        "description" : "These credentials cannot read CloudWatch for this bucket"
+      },
+      "MetricsNotImplemented" : {
+        "content" : {
+          "application/json" : {
+            "schema" : {
+              "$ref" : "#/components/schemas/BucketMetricsErrorResponse"
+            }
+          }
+        },
+        "description" : "Not an AWS connection, or no region to ask"
+      },
+      "NoAnswer" : {
+        "content" : {
+          "application/json" : {
+            "examples" : {
+              "ProviderFailed" : {
+                "value" : {
+                  "connectionId" : null,
+                  "exception" : null,
+                  "fieldErrors" : [ {
+                    "errorCode" : "InternalError",
+                    "field" : null
+                  } ],
+                  "httpStatus" : 502,
+                  "message" : "The storage provider failed to answer this request.",
+                  "provider" : {
+                    "message" : "We encountered an internal error. Please try again.",
+                    "status" : 500
+                  },
+                  "regionMismatch" : null
+                }
+              },
+              "StorageTlsFailed" : {
+                "value" : {
+                  "connectionId" : null,
+                  "exception" : null,
+                  "fieldErrors" : [ {
+                    "errorCode" : "StorageTlsFailed",
+                    "field" : "serviceEndpoint"
+                  } ],
+                  "httpStatus" : 502,
+                  "message" : "The storage's certificate was not accepted.",
+                  "provider" : null,
+                  "regionMismatch" : null
+                }
+              },
+              "StorageUnreachable" : {
+                "value" : {
+                  "connectionId" : null,
+                  "exception" : null,
+                  "fieldErrors" : [ {
+                    "errorCode" : "StorageUnreachable",
+                    "field" : "serviceEndpoint"
+                  } ],
+                  "httpStatus" : 502,
+                  "message" : "The storage provider could not be reached.",
+                  "provider" : null,
+                  "regionMismatch" : null
+                }
+              },
+              "UnknownHost" : {
+                "value" : {
+                  "connectionId" : null,
+                  "exception" : null,
+                  "fieldErrors" : [ {
+                    "errorCode" : "UnknownHost",
+                    "field" : "serviceEndpoint"
+                  } ],
+                  "httpStatus" : 502,
+                  "message" : "The storage address could not be found.",
+                  "provider" : null,
+                  "regionMismatch" : null
+                }
+              }
+            },
+            "schema" : {
+              "$ref" : "#/components/schemas/ErrorResponse"
+            }
+          }
+        },
+        "description" : "The provider failed (its own 5xx, with provider set) or never answered (UnknownHost, StorageTlsFailed, StorageUnreachable on field serviceEndpoint)"
+      },
+      "NotFound" : {
+        "content" : {
+          "application/json" : {
+            "schema" : {
+              "oneOf" : [ {
+                "$ref" : "#/components/schemas/ErrorResponse"
+              }, {
+                "$ref" : "#/components/schemas/BootErrorBody"
+              } ]
+            }
+          }
+        },
+        "description" : "The provider answered 404 (NoSuchKey, NoSuchBucket), or the connection is not the caller's: a missing and another user's id answer alike"
+      },
+      "OwnedConnectionNotFound" : {
+        "content" : {
+          "application/json" : {
+            "schema" : {
+              "$ref" : "#/components/schemas/BootErrorBody"
+            }
+          }
+        },
+        "description" : "No such connection among the caller's own; one shared with them answers the same"
+      },
+      "ProviderRefused" : {
+        "content" : {
+          "application/json" : {
+            "examples" : {
+              "ProviderRefused" : {
+                "value" : {
+                  "connectionId" : null,
+                  "exception" : null,
+                  "fieldErrors" : [ {
+                    "errorCode" : "InvalidRequest",
+                    "field" : null
+                  } ],
+                  "httpStatus" : 422,
+                  "message" : "The storage provider refused this request.",
+                  "provider" : {
+                    "message" : "The provider's own sentence",
+                    "status" : 400
+                  },
+                  "regionMismatch" : null
+                }
+              },
+              "WrongRegion" : {
+                "value" : {
+                  "connectionId" : null,
+                  "exception" : null,
+                  "fieldErrors" : [ {
+                    "errorCode" : "WrongRegion",
+                    "field" : "region"
+                  } ],
+                  "httpStatus" : 422,
+                  "message" : "The storage expects requests signed for region 'eu-west-1'.",
+                  "provider" : null,
+                  "regionMismatch" : {
+                    "expectedRegion" : "eu-west-1",
+                    "signedRegion" : "us-east-1"
+                  }
+                }
+              }
+            },
+            "schema" : {
+              "$ref" : "#/components/schemas/ErrorResponse"
+            }
+          }
+        },
+        "description" : "The provider refused with a 4xx other than 403, 404 and 429, or 501 (not supported, so retrying cannot help), a 412 included when the call sent no If-Match; or the signing region is wrong (WrongRegion)"
+      },
+      "ProviderThrottled" : {
+        "content" : {
+          "application/json" : {
+            "examples" : {
+              "SlowDown" : {
+                "value" : {
+                  "connectionId" : null,
+                  "exception" : null,
+                  "fieldErrors" : [ {
+                    "errorCode" : "SlowDown",
+                    "field" : null
+                  } ],
+                  "httpStatus" : 429,
+                  "message" : "The storage provider refused this request.",
+                  "provider" : {
+                    "message" : "Please reduce your request rate.",
+                    "status" : 429
+                  },
+                  "regionMismatch" : null
+                }
+              }
+            },
+            "schema" : {
+              "$ref" : "#/components/schemas/ErrorResponse"
+            }
+          }
+        },
+        "description" : "The provider answered 429; retry later"
+      },
+      "SecretKeyUnreadable" : {
+        "content" : {
+          "application/json" : {
+            "examples" : {
+              "SecretKeyUnreadable" : {
+                "value" : {
+                  "connectionId" : "3f2a1c9e-7b4d-4e8a-9c1f-2d5b6a7e8f90",
+                  "errorCode" : "SecretKeyUnreadable",
+                  "exception" : null,
+                  "fieldErrors" : [ {
+                    "errorCode" : "SecretKeyUnreadable",
+                    "field" : "secretKey"
+                  } ],
+                  "httpStatus" : 409,
+                  "message" : "The stored secret key for this connection could not be read. Please re-enter it.",
+                  "provider" : null,
+                  "regionMismatch" : null
+                }
+              }
+            },
+            "schema" : {
+              "$ref" : "#/components/schemas/CodedErrorResponse"
+            }
+          }
+        },
+        "description" : "The stored secret key will not decrypt; only the user can re-enter it"
+      },
+      "StorageFailed" : {
+        "content" : {
+          "application/json" : {
+            "schema" : {
+              "$ref" : "#/components/schemas/ErrorResponse"
+            }
+          }
+        },
+        "description" : "A storage failure that is neither a provider answer nor a network one"
+      },
+      "Unauthorized" : {
+        "description" : "No session and no valid token"
+      },
+      "WriteConflict" : {
+        "content" : {
+          "application/json" : {
+            "examples" : {
+              "WriteConflict" : {
+                "value" : {
+                  "connectionId" : null,
+                  "exception" : null,
+                  "fieldErrors" : [ {
+                    "errorCode" : "WriteConflict",
+                    "field" : null
+                  } ],
+                  "httpStatus" : 412,
+                  "message" : "The object changed since it was read.",
+                  "provider" : {
+                    "message" : "At least one of the pre-conditions you specified did not hold",
+                    "status" : 412
+                  },
+                  "regionMismatch" : null
+                }
+              }
+            },
+            "schema" : {
+              "$ref" : "#/components/schemas/ErrorResponse"
+            }
+          }
+        },
+        "description" : "The object is no longer the revision If-Match named, so nothing was written: read it again before writing. Also AWS's 409 ConditionalRequestConflict, another conditional write under way"
+      }
+    },
+    "schemas" : {
+      "BootErrorBody" : {
+        "type" : "object",
+        "description" : "Spring Boot's default error body: a ResponseStatusException, a missing or malformed parameter. It carries no message.",
+        "properties" : {
+          "error" : {
+            "type" : "string"
+          },
+          "path" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "BucketExposureDto" : {
+        "type" : "object",
+        "properties" : {
+          "bucket" : {
+            "type" : "string"
+          },
+          "checkedAt" : {
+            "type" : "string"
+          },
+          "listing" : {
+            "type" : "string",
+            "enum" : [ "public", "private", "unknown" ]
+          },
+          "listingReason" : {
+            "type" : "string",
+            "description" : "Present only when listing is unknown"
+          },
+          "objects" : {
+            "type" : "string",
+            "enum" : [ "public", "private", "unknown" ]
+          },
+          "objectsReason" : {
+            "type" : "string",
+            "description" : "Present only when objects is unknown"
+          },
+          "probedKey" : {
+            "type" : "string",
+            "description" : "Absent when the bucket held nothing to probe"
+          }
+        },
+        "required" : [ "bucket", "checkedAt", "listing", "objects" ]
+      },
+      "BucketMetricsDto" : {
+        "type" : "object",
+        "properties" : {
+          "bucket" : {
+            "type" : "string"
+          },
+          "bytes" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "objects" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "reportedAt" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "bucket", "bytes", "objects", "reportedAt" ]
+      },
+      "BucketMetricsErrorResponse" : {
+        "type" : "object",
+        "properties" : {
+          "error" : {
+            "type" : "string"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "error", "message", "status" ]
+      },
+      "BucketSizeChunkDto" : {
+        "type" : "object",
+        "properties" : {
+          "bucket" : {
+            "type" : "string"
+          },
+          "bytes" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "nextToken" : {
+            "type" : [ "string", "null" ],
+            "description" : "Pass back as continuationToken; null when the count is done"
+          },
+          "objects" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "restarted" : {
+            "type" : "boolean",
+            "description" : "The token was refused and the count began again: drop what was accumulated"
+          }
+        },
+        "required" : [ "bucket", "bytes", "nextToken", "objects", "restarted" ]
+      },
+      "CodedErrorResponse" : {
+        "type" : "object",
+        "description" : "ErrorResponse with the code at the top level too: RefusalAdvice's 409 for an unreadable secret key",
+        "properties" : {
+          "connectionId" : {
+            "type" : [ "string", "null" ],
+            "format" : "uuid",
+            "description" : "Null on every storage failure; set on SecretKeyUnreadable"
+          },
+          "errorCode" : {
+            "type" : "string",
+            "description" : "SecretKeyUnreadable"
+          },
+          "exception" : {
+            "type" : [ "string", "null" ],
+            "description" : "Always null on these routes"
+          },
+          "fieldErrors" : {
+            "type" : "array",
+            "description" : "Branch on errorCode. Empty only when the provider answered without a code",
+            "items" : {
+              "$ref" : "#/components/schemas/FieldError"
+            }
+          },
+          "httpStatus" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "provider" : {
+            "description" : "What the storage provider answered, in its own words; set whenever it answered with an error",
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/ProviderErrorDto"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "regionMismatch" : {
+            "description" : "Set only on WrongRegion",
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/RegionMismatchDto"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        },
+        "required" : [ "connectionId", "errorCode", "exception", "fieldErrors", "httpStatus", "message", "provider", "regionMismatch" ]
+      },
+      "CompleteMultipartUploadRequest" : {
+        "type" : "object",
+        "properties" : {
+          "parts" : {
+            "type" : "array",
+            "description" : "Every uploaded part, each number once, in any order",
+            "items" : {
+              "$ref" : "#/components/schemas/Part"
+            },
+            "maxItems" : 10000,
+            "minItems" : 1
+          }
+        },
+        "required" : [ "parts" ]
+      },
+      "CreateMultipartUploadRequest" : {
+        "type" : "object",
+        "properties" : {
+          "cacheControl" : {
+            "type" : "string"
+          },
+          "contentDisposition" : {
+            "type" : "string"
+          },
+          "contentEncoding" : {
+            "type" : "string"
+          },
+          "contentLanguage" : {
+            "type" : "string"
+          },
+          "contentType" : {
+            "type" : "string"
+          },
+          "userMetadata" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "ErrorResponse" : {
+        "type" : "object",
+        "description" : "The app's error body, as StorageExceptionAdvice writes it",
+        "properties" : {
+          "connectionId" : {
+            "type" : [ "string", "null" ],
+            "format" : "uuid",
+            "description" : "Null on every storage failure; set on SecretKeyUnreadable"
+          },
+          "exception" : {
+            "type" : [ "string", "null" ],
+            "description" : "Always null on these routes"
+          },
+          "fieldErrors" : {
+            "type" : "array",
+            "description" : "Branch on errorCode. Empty only when the provider answered without a code",
+            "items" : {
+              "$ref" : "#/components/schemas/FieldError"
+            }
+          },
+          "httpStatus" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "provider" : {
+            "description" : "What the storage provider answered, in its own words; set whenever it answered with an error",
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/ProviderErrorDto"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "regionMismatch" : {
+            "description" : "Set only on WrongRegion",
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/RegionMismatchDto"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        },
+        "required" : [ "connectionId", "exception", "fieldErrors", "httpStatus", "message", "provider", "regionMismatch" ]
+      },
+      "FieldError" : {
+        "type" : "object",
+        "properties" : {
+          "errorCode" : {
+            "type" : "string",
+            "description" : "WrongRegion (422); UnknownHost, StorageTlsFailed or StorageUnreachable (502); SecretKeyUnreadable (409); otherwise the provider's own code, such as AccessDenied, NoSuchKey or SlowDown"
+          },
+          "field" : {
+            "type" : [ "string", "null" ],
+            "description" : "region on WrongRegion, serviceEndpoint when the storage never answered, secretKey on SecretKeyUnreadable, null on the provider's own code"
+          }
+        },
+        "required" : [ "errorCode", "field" ]
+      },
+      "FolderDeletePageDto" : {
+        "type" : "object",
+        "properties" : {
+          "deleted" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "deletedKeys" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "nextContinuationToken" : {
+            "type" : "string"
+          },
+          "refused" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RefusedKey"
+            }
+          }
+        }
+      },
+      "KeyValueObject" : {
+        "type" : "object",
+        "properties" : {
+          "key" : {
+            "type" : "string"
+          },
+          "value" : { }
+        }
+      },
+      "KeyValueString" : {
+        "type" : "object",
+        "properties" : {
+          "key" : {
+            "type" : "string"
+          },
+          "value" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ListMode" : {
+        "type" : "string",
+        "default" : "children",
+        "description" : "children: files and sub-folders one level down, plus a row for the folder itself on the first page; folders: sub-folders only, so a page can be empty with a token still to follow; all: every object at any depth, flat, with no folder rows",
+        "enum" : [ "children", "folders", "all" ]
+      },
+      "ListPageDto" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/S3ObjectBrief"
+            }
+          },
+          "nextContinuationToken" : {
+            "type" : [ "string", "null" ],
+            "description" : "Pass back as continuationToken for the next page; null on the last"
+          }
+        },
+        "required" : [ "items", "nextContinuationToken" ]
+      },
+      "MoveCopyObjectRequest" : {
+        "type" : "object",
+        "properties" : {
+          "deleteAfterCopy" : {
+            "type" : "boolean"
+          },
+          "destinationBucket" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "destinationKey" : {
+            "type" : "string"
+          },
+          "sourceBucket" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "sourceKey" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "destinationBucket", "sourceBucket" ]
+      },
+      "MultipartUploadErrorResponse" : {
+        "type" : "object",
+        "properties" : {
+          "error" : {
+            "type" : "string"
+          },
+          "s3ErrorCode" : {
+            "type" : "string",
+            "description" : "400: NoSuchBucket, NoSuchUpload, or on completion InvalidPart, InvalidPartOrder, EntityTooSmall; 403: AccessDenied; 501: NotImplemented"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "error", "s3ErrorCode", "status" ]
+      },
+      "MultipartUploadIdDto" : {
+        "type" : "object",
+        "properties" : {
+          "uploadId" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "uploadId" ]
+      },
+      "ObjectMetadataDto" : {
+        "type" : "object",
+        "properties" : {
+          "metadata" : {
+            "type" : "array",
+            "description" : "The provider's system headers (Content-Type, Last-Modified, ...); values are strings, numbers or dates as the provider sent them. Ignored on a write.",
+            "items" : {
+              "$ref" : "#/components/schemas/KeyValueObject"
+            }
+          },
+          "storageClass" : {
+            "type" : "string",
+            "readOnly" : true
+          },
+          "userMetadata" : {
+            "type" : "array",
+            "description" : "x-amz-meta-* pairs, without the prefix",
+            "items" : {
+              "$ref" : "#/components/schemas/KeyValueString"
+            }
+          }
+        }
+      },
+      "ObjectVersionDto" : {
+        "type" : "object",
+        "properties" : {
+          "deleteMarker" : {
+            "type" : "boolean"
+          },
+          "etag" : {
+            "type" : "string"
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "lastModified" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "latest" : {
+            "type" : "boolean"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "storageClass" : {
+            "type" : "string"
+          },
+          "versionId" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "deleteMarker", "etag", "key", "lastModified", "latest", "size", "storageClass", "versionId" ]
+      },
+      "ObjectVersionPageDto" : {
+        "type" : "object",
+        "properties" : {
+          "folders" : {
+            "type" : "array",
+            "description" : "With prefix and delimiter: the folders one level down on this page, each a full prefix ending in the delimiter, such as a deleted folder's. Empty otherwise",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "nextKeyMarker" : {
+            "type" : [ "string", "null" ],
+            "description" : "Pass back as keyMarker; null on the last page"
+          },
+          "nextVersionIdMarker" : {
+            "type" : [ "string", "null" ],
+            "description" : "Pass back as versionIdMarker; null on the last page"
+          },
+          "versions" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ObjectVersionDto"
+            }
+          }
+        },
+        "required" : [ "folders", "nextKeyMarker", "nextVersionIdMarker", "versions" ]
+      },
+      "Part" : {
+        "type" : "object",
+        "properties" : {
+          "eTag" : {
+            "type" : "string",
+            "description" : "The ETag header the part's PUT answered with"
+          },
+          "partNumber" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 10000,
+            "minimum" : 1
+          }
+        },
+        "required" : [ "eTag", "partNumber" ]
+      },
+      "PresignPartsRequest" : {
+        "type" : "object",
+        "properties" : {
+          "partNumbers" : {
+            "type" : "array",
+            "description" : "1 to 100 distinct part numbers; each URL lasts 12 hours",
+            "items" : {
+              "type" : "integer",
+              "format" : "int32",
+              "maximum" : 10000,
+              "minimum" : 1
+            },
+            "maxItems" : 100,
+            "minItems" : 1,
+            "uniqueItems" : true
+          }
+        },
+        "required" : [ "partNumbers" ]
+      },
+      "PresignedLinkDto" : {
+        "type" : "object",
+        "properties" : {
+          "expirationMinutes" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Present only when the link lasts less than was asked: a share's cap, or a role session that ends sooner"
+          },
+          "headers" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string"
+            }
+          },
+          "presignedLink" : {
+            "type" : "string",
+            "description" : "Presigned S3 URL; GET it, or PUT the bytes when upload=true"
+          }
+        },
+        "required" : [ "presignedLink" ]
+      },
+      "PresignedPartDto" : {
+        "type" : "object",
+        "properties" : {
+          "partNumber" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "url" : {
+            "type" : "string",
+            "description" : "Presigned UploadPart URL: PUT the part's bytes, keep the ETag header it answers with"
+          }
+        },
+        "required" : [ "partNumber", "url" ]
+      },
+      "PresignedPartsDto" : {
+        "type" : "object",
+        "properties" : {
+          "expiresInMinutes" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "parts" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PresignedPartDto"
+            }
+          }
+        },
+        "required" : [ "expiresInMinutes", "parts" ]
+      },
+      "ProviderErrorDto" : {
+        "type" : "object",
+        "properties" : {
+          "message" : {
+            "type" : [ "string", "null" ],
+            "description" : "The provider's own text, without the SDK's suffix"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "The provider's HTTP status"
+          }
+        },
+        "required" : [ "message", "status" ]
+      },
+      "RefusedKey" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "key" : {
+            "type" : "string"
+          }
+        }
+      },
+      "RegionMismatchDto" : {
+        "type" : "object",
+        "properties" : {
+          "expectedRegion" : {
+            "type" : "string"
+          },
+          "signedRegion" : {
+            "type" : "string"
+          }
+        }
+      },
+      "Relay" : {
+        "type" : "object",
+        "properties" : {
+          "key" : {
+            "type" : "string"
+          },
+          "links" : {
+            "$ref" : "#/components/schemas/RelayLinksDto"
+          },
+          "sourceKey" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "key", "links", "sourceKey" ]
+      },
+      "RelayLinksBatchDto" : {
+        "type" : "object",
+        "properties" : {
+          "expiresInMinutes" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "How long every link lasts at least: the shorter of the source GET and the destination PUT, capped for a share recipient"
+          },
+          "relays" : {
+            "type" : "array",
+            "description" : "One relay per object, in the order sent",
+            "items" : {
+              "$ref" : "#/components/schemas/Relay"
+            }
+          }
+        },
+        "required" : [ "expiresInMinutes", "relays" ]
+      },
+      "RelayLinksBatchRequest" : {
+        "type" : "object",
+        "properties" : {
+          "objects" : {
+            "type" : "array",
+            "description" : "1 to 100 objects, read from the source bucket and written to the destination bucket the query names",
+            "items" : {
+              "$ref" : "#/components/schemas/RelayedObject"
+            },
+            "maxItems" : 100,
+            "minItems" : 1
+          }
+        },
+        "required" : [ "objects" ]
+      },
+      "RelayLinksDto" : {
+        "type" : "object",
+        "properties" : {
+          "expiresInMinutes" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "metadata" : {
+            "$ref" : "#/components/schemas/ObjectMetadataDto"
+          },
+          "sourceUrl" : {
+            "type" : "string"
+          },
+          "upload" : {
+            "$ref" : "#/components/schemas/UploadLinkDto"
+          }
+        }
+      },
+      "RelayedObject" : {
+        "type" : "object",
+        "properties" : {
+          "key" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "sourceKey" : {
+            "type" : "string",
+            "minLength" : 1
+          }
+        },
+        "required" : [ "key", "sourceKey" ]
+      },
+      "RestoredVersionDto" : {
+        "type" : "object",
+        "properties" : {
+          "etag" : {
+            "type" : "string"
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "lastModified" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "replacedVersionId" : {
+            "type" : "string"
+          },
+          "restoredFromVersionId" : {
+            "type" : "string"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "versionId" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "etag", "key", "lastModified", "replacedVersionId", "restoredFromVersionId", "size", "versionId" ]
+      },
+      "S3ObjectBrief" : {
+        "type" : "object",
+        "description" : "A file, or a folder row: a key ending in / with null size and lastModified",
+        "properties" : {
+          "bucket" : {
+            "type" : "string"
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "lastModified" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time",
+            "description" : "Null on a folder row"
+          },
+          "permission" : {
+            "type" : [ "string", "null" ],
+            "description" : "FULL on the caller's own connection, the granted level on a shared one, null on a folder they may only browse through",
+            "enum" : [ "READ", "WRITE", "FULL", "WRITE_ONLY", null ]
+          },
+          "size" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64",
+            "description" : "Bytes; null on a folder row"
+          }
+        },
+        "required" : [ "bucket", "key", "lastModified", "permission", "size" ]
+      },
+      "UndeleteRequest" : {
+        "type" : "object",
+        "properties" : {
+          "keyMarker" : {
+            "type" : "string"
+          },
+          "keys" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            },
+            "maxItems" : 1000,
+            "minItems" : 0
+          },
+          "prefix" : {
+            "type" : "string"
+          }
+        }
+      },
+      "UndeleteResultDto" : {
+        "type" : "object",
+        "properties" : {
+          "nextKeyMarker" : {
+            "type" : "string"
+          },
+          "notDeleted" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "nothingToRestore" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "restored" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "UnfinishedUploadDto" : {
+        "type" : "object",
+        "properties" : {
+          "bucket" : {
+            "type" : "string"
+          },
+          "initiated" : {
+            "type" : "string",
+            "description" : "ISO 8601 instant, or the empty string when the provider sent none"
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "uploadId" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "bucket", "initiated", "key", "uploadId" ]
+      },
+      "UnfinishedUploadPartsDto" : {
+        "type" : "object",
+        "properties" : {
+          "bytes" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "partCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "bytes", "partCount" ]
+      },
+      "UploadLink" : {
+        "type" : "object",
+        "properties" : {
+          "headers" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string"
+            }
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "url" : {
+            "type" : "string",
+            "description" : "Presigned S3 URL: PUT the file's bytes to it"
+          }
+        },
+        "required" : [ "headers", "key", "url" ]
+      },
+      "UploadLinkDto" : {
+        "type" : "object",
+        "properties" : {
+          "expiresInMinutes" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "headers" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string"
+            }
+          },
+          "permission" : {
+            "type" : "string",
+            "enum" : [ "READ", "WRITE", "FULL", "WRITE_ONLY" ]
+          },
+          "url" : {
+            "type" : "string"
+          }
+        }
+      },
+      "UploadLinkRequest" : {
+        "type" : "object",
+        "properties" : {
+          "cacheControl" : {
+            "type" : "string"
+          },
+          "contentDisposition" : {
+            "type" : "string"
+          },
+          "contentEncoding" : {
+            "type" : "string"
+          },
+          "contentLanguage" : {
+            "type" : "string"
+          },
+          "contentType" : {
+            "type" : "string"
+          },
+          "userMetadata" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "UploadLinksDto" : {
+        "type" : "object",
+        "properties" : {
+          "expiresInMinutes" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "How long every link lasts from when it was signed; a share recipient's is capped"
+          },
+          "links" : {
+            "type" : "array",
+            "description" : "One link per key, in the order the keys were sent",
+            "items" : {
+              "$ref" : "#/components/schemas/UploadLink"
+            }
+          }
+        },
+        "required" : [ "expiresInMinutes", "links" ]
+      },
+      "UploadLinksRequest" : {
+        "type" : "object",
+        "properties" : {
+          "keys" : {
+            "type" : "array",
+            "description" : "1 to 100 object keys in the bucket the query names; none may be blank",
+            "items" : {
+              "type" : "string",
+              "minLength" : 1
+            },
+            "maxItems" : 100,
+            "minItems" : 1
+          }
+        },
+        "required" : [ "keys" ]
+      },
+      "VersionRestoreRequest" : {
+        "type" : "object",
+        "properties" : {
+          "expectedCurrentETag" : {
+            "type" : "string"
+          },
+          "expectedCurrentVersionId" : {
+            "type" : "string"
+          },
+          "key" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "versionId" : {
+            "type" : "string",
+            "minLength" : 1
+          }
+        },
+        "required" : [ "key", "versionId" ]
+      },
+      "WrittenObjectDto" : {
+        "type" : "object",
+        "description" : "What a write through the backend made: the S3ObjectBrief fields and the new revision's ETag",
+        "properties" : {
+          "bucket" : {
+            "type" : "string"
+          },
+          "etag" : {
+            "type" : [ "string", "null" ],
+            "description" : "The ETag the provider gave the object written, quotes included; send it as If-Match on the next write. Null when the provider sent none"
+          },
+          "ifMatchCheck" : {
+            "type" : [ "string", "null" ],
+            "description" : "How the write's If-Match was held: CHECKED_BY_PROVIDER, or CHECKED_BEFORE_WRITE where the provider is not known to honour it, so the revision was compared just before the write and a change made while the write ran is overwritten. Null for a write without If-Match",
+            "enum" : [ "CHECKED_BY_PROVIDER", "CHECKED_BEFORE_WRITE", null ]
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "lastModified" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "permission" : {
+            "type" : [ "string", "null" ],
+            "description" : "FULL on the caller's own connection, the granted level on a shared one",
+            "enum" : [ "READ", "WRITE", "FULL", "WRITE_ONLY", null ]
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "bucket", "etag", "ifMatchCheck", "key", "lastModified", "permission", "size" ]
+      }
+    },
+    "securitySchemes" : {
+      "clientToken" : {
+        "description" : "A packaged client's svcs_ token; see docs/design-notes/client-token-auth.md",
+        "scheme" : "bearer",
+        "type" : "http"
+      },
+      "session" : {
+        "description" : "The web app's signed-in session; a POST or DELETE also sends the XSRF-TOKEN cookie's value as X-XSRF-TOKEN",
+        "in" : "cookie",
+        "name" : "JSESSIONID",
+        "type" : "apiKey"
+      }
+    }
+  }
+}

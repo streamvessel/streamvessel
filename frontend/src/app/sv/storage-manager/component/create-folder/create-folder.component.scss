@@ -1,0 +1,22 @@
+.create-folder-location {
+    margin: 0 0 1rem;
+    color: var(--text-color-secondary);
+}
+
+.create-folder-path {
+    color: var(--text-color);
+    font-family: var(--font-family-monospace, monospace);
+    overflow-wrap: anywhere;
+}
+
+.create-folder-open {
+    margin-left: 0.25rem;
+    color: var(--primary-color);
+    font-weight: 600;
+    text-decoration: underline;
+}
+
+.create-folder-message {
+    min-height: 1.5rem;
+    padding-top: 0.25rem;
+}

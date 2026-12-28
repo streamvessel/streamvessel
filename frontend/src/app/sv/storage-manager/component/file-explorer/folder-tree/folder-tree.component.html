@@ -1,0 +1,72 @@
+<!-- Virtual: a folder of a few hundred subfolders drew a row element for every one of them.
+     Rows are a fixed 28px (folder-tree.component.scss), which is what the scroller counts in.
+     appDragShield: see DragShieldDirective. -->
+<p-tree data-testid="folder-tree"
+        appDragShield
+        [value]="nodes"
+        [loading]="loading"
+        [ariaLabel]="ariaLabel"
+        [virtualScroll]="true"
+        [virtualScrollItemSize]="rowHeight"
+        [dt]="treeTokens"
+        [trackBy]="trackRow"
+        scrollHeight="flex"
+        selectionMode="single"
+        [(selection)]="selected"
+        (onNodeExpand)="onExpand($event)"
+        (onNodeSelect)="onSelect($event)"
+        (onNodeUnselect)="onUnselect($event)"
+        styleClass="w-full">
+    <!-- An empty tree is a folder with no root to show, and the list beside it says why;
+         PrimeNG's "No results found" read as a search that matched nothing. -->
+    <ng-template pTemplate="empty"></ng-template>
+    <!-- PrimeNG's toggler is an icon-only button with no name. The treeitem around it
+         carries the folder's name and aria-expanded; this says what the button does.
+         Safe with node.loading: its spinner shows only in loadingMode="icon". -->
+    <ng-template pTemplate="togglericon" let-expanded>
+        <svg data-p-icon="chevron-down" *ngIf="expanded" class="p-tree-node-toggle-icon" [attr.aria-hidden]="true"></svg>
+        <svg data-p-icon="chevron-right" *ngIf="!expanded" class="p-tree-node-toggle-icon" [attr.aria-hidden]="true"></svg>
+        <span class="p-sr-only">{{ expanded ? 'Collapse' : 'Expand' }}</span>
+    </ng-template>
+    <!-- Closes a node whose folder has more sub-folders than one page holds. -->
+    <ng-template let-node pTemplate="more">
+        <button pButton type="button" class="p-button-text p-button-sm p-0 folder-load-more"
+                data-testid="folder-tree-load-more"
+                (click)="$event.stopPropagation(); onLoadMore(node)">Load more</button>
+    </ng-template>
+    <ng-template let-node pTemplate="default">
+        <span class="folder-node-row inline-flex align-items-center"
+              [attr.data-testid]="'folder-node-' + (node.data.displayPath.replace(trailingSlash, '') || 'root')"
+              [attr.data-folder-id]="node.data.id"
+              [class.is-cut]="cutPaths.covers(absoluteNodePath(node))"
+              [class.is-deleting]="deletingPaths.covers(absoluteNodePath(node))"
+              [appRowActionReveal]="folderMenuButton"
+              appFileDropArea
+              draggable="true"
+              [storageDescriptor]="storageDescriptor"
+              [item]="itemFor(node)"
+              [dropTargetPath]="node.data.ancestorIds"
+              [destinationPermission]="node.data.permission"
+              [connectionPermission]="connectionPermission"
+              (uploadingFileDrop)="uploadDrop.emit({ files: $event, targetKey: itemFor(node).id })"
+              (existingFileDrop)="copyMoveDrop.emit({ drop: $event, targetKey: itemFor(node).id })">
+            <span class="folder-node-label inline-flex align-items-center">
+                <app-entry-icon *ngIf="isBucketRoot(node)" [isBucket]="true" class="mr-2 icon-lg"></app-entry-icon>
+                <!-- An archive's node shows the archive's own icon: it is a file opened as a folder. -->
+                <app-entry-icon *ngIf="!isBucketRoot(node)" [isFolder]="!node.data.archive" [name]="node.data.name"
+                                class="mr-2 icon-lg"></app-entry-icon>
+                <span class="folder-node-name" [appExpandNameOnHover]="node.label">{{ node.label }}</span>
+                <app-automation-marker *ngIf="!node.data.archive" [storage]="storageDescriptor" [folderId]="node.data.id"></app-automation-marker>
+            </span>
+            <button #folderMenuButton pButton pRipple type="button"
+                    class="p-button-text p-0 row-kebab"
+                    pTooltip="Actions" tooltipPosition="top"
+                    [attr.aria-label]="'Actions for ' + node.label"
+                    [attr.data-testid]="'folder-row-menu-' + (node.data.displayPath.replace(trailingSlash, '') || 'root')"
+                    data-no-row-drag data-no-row-action
+                    (click)="onKebab($event, node)">
+                <i class="pi pi-ellipsis-v" aria-hidden="true"></i>
+            </button>
+        </span>
+    </ng-template>
+</p-tree>

@@ -1,0 +1,44 @@
+<div class="confirm-change-consent" data-testid="confirm-change-consent" [attr.data-path]="path()">
+    <div *ngIf="busy(); else choose" class="confirm-change-busy">
+        <i class="pi pi-spin pi-spinner" aria-hidden="true"></i> Saving your choice…
+    </div>
+
+    <ng-template #choose>
+        <ng-container *ngIf="path() === 'turn-on'; else warned">
+            <p>Turn on versioning in {{ changed()?.bucket }}, and changes there will not ask again. {{ versioningWarning }}</p>
+            <p class="m-0"><app-old-version-days [(days)]="days"></app-old-version-days></p>
+        </ng-container>
+        <ng-template #warned>
+            <p *ngIf="path() !== 'stored'" class="confirm-change-warning" data-testid="confirm-change-warning">
+                <i class="pi pi-exclamation-triangle" aria-hidden="true"></i> {{ warning() }}</p>
+            <ng-container *ngIf="path() === 'scoped'">
+                <p>Versioning applies to the whole bucket, beyond what this connection covers. Ask whoever manages
+                    the bucket to turn it on:</p>
+                <ng-container *ngTemplateOutlet="request; context: { $implicit: requestText() }"></ng-container>
+            </ng-container>
+        </ng-template>
+
+        <div class="confirm-change-answers">
+            <p-button *ngIf="path() === 'turn-on'" [label]="turnOn()" size="small" data-testid="confirm-change-turn-on"
+                      (onClick)="turnOnVersioning()"></p-button>
+            <p-button *ngIf="path() !== 'turn-on'" [label]="consentAnyway()" size="small" severity="danger"
+                      data-testid="confirm-change-consent-anyway" (onClick)="storeConsent()"></p-button>
+            <p-button *ngIf="path() === 'shared' && args().canAskOwner && !askedOwner()" [label]="askLabel()" size="small"
+                      severity="secondary" data-testid="confirm-change-ask-owner" (onClick)="askOwner()"></p-button>
+            <p-button label="Back" size="small" severity="secondary" [text]="true" (onClick)="back.emit()"></p-button>
+        </div>
+    </ng-template>
+
+    <p *ngIf="problem() as problem" class="confirm-change-problem" role="alert" data-testid="confirm-change-problem">{{ problem }}</p>
+    <ng-container *ngIf="refusedText() as text">
+        <ng-container *ngTemplateOutlet="request; context: { $implicit: text }"></ng-container>
+    </ng-container>
+</div>
+
+<ng-template #request let-text>
+    <div class="confirm-change-request" data-testid="confirm-change-request">
+        <p>{{ text }}</p>
+        <p-button label="Copy" icon="pi pi-copy" size="small" severity="secondary" [text]="true"
+                  (onClick)="copyRequest(text)"></p-button>
+    </div>
+</ng-template>

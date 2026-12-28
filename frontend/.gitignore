@@ -1,0 +1,69 @@
+# See http://help.github.com/ignore-files/ for more about ignoring files.
+
+# Compiled output
+/dist
+/tmp
+/out-tsc
+/bazel-out
+
+# Superpowers brainstorm sessions (visual companion)
+.superpowers/
+
+# Node
+/node_modules
+npm-debug.log
+yarn-error.log
+
+# IDEs and editors
+.idea/
+.project
+.classpath
+.c9/
+*.launch
+.settings/
+*.sublime-workspace
+
+# Visual Studio Code
+.vscode
+.vscode/*
+.history/*
+
+# Miscellaneous
+/.angular/cache
+.sass-cache/
+/connect.lock
+/coverage
+/libpeerconnection.log
+testem.log
+/typings
+
+# Extension build artifacts
+/extension-*.zip
+
+# Electron desktop build artifacts
+# (electron-builder NSIS output; main-process tsc output is ignored by electron/.gitignore)
+/release/
+
+# System files
+.DS_Store
+Thumbs.db
+
+# Compiled files
+layout.css
+
+# E2E test artifacts
+/e2e/playwright-report*/
+/e2e/test-results/
+# The transfer UX smoke test's results (e2e/smoke/run.ts): outside test-results/, which Playwright empties.
+/smoke-results/
+/e2e/.cache/
+/test-results/
+
+# Local agent scratch
+/.superpowers/
+/.claude/worktrees/
+/.claude/settings.local.json
+/.worktrees/
+
+# Vitest browser mode
+.vitest-attachments/

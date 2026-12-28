@@ -1,0 +1,167 @@
+.explorer-breadcrumb {
+    display: flex;
+    align-items: center;
+    gap: 0 0.15rem;
+    padding: 0.75rem 0.5rem;
+    font-size: 1rem;
+}
+
+.scheme {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: var(--text-color-secondary);
+    flex-shrink: 0;
+}
+
+// Scrolls rather than wraps, which is what p-breadcrumb did. The splitter below takes
+// whatever height the breadcrumb leaves (`.fe-splitter { flex: 1 }`), so a wrapping
+// path would resize the tree and file panes as the user navigates deeper.
+// Sized to the path so the copy controls follow it; scrolls when too wide.
+nav {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+}
+
+ol {
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+li {
+    display: flex;
+    align-items: center;
+    flex: none;
+}
+
+// --text-color-secondary, not a --surface-* token: the separators are what make the
+// path legible as a path, and surface tokens are backgrounds — --surface-400 renders
+// at roughly 1.9:1 on white, well under the 4.5:1 needed to read as text.
+.sep {
+    color: var(--text-color-secondary);
+    padding: 0 0.15rem;
+    flex-shrink: 0;
+}
+
+.seg {
+    padding: 1px 2px;
+    border-radius: 3px;
+    white-space: nowrap;
+}
+
+// An empty label is a legitimate S3 path component — `team//docs` names a real
+// prefix — so it must render, and the doubled separator already shows it. What it
+// cannot be is a 4px anchor with no accessible name: when the empty component is the
+// scope root it is the only go-home control. This gives it a hit target; the template
+// gives it a name. Inventing a placeholder character instead would misreport the
+// folder's actual name.
+.seg.is-empty {
+    min-width: 0.75rem;
+}
+
+// Every segment from the scope root rightwards is a jump target, including the one
+// currently open — clicking it re-lists where you are. The underline is the standing
+// affordance; the pointer is the part that was missing (p-breadcrumb's href-less
+// anchors inherit the text caret).
+a.seg {
+    color: var(--primary-color);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+
+    &:hover {
+        background: var(--p-subtle-background);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--primary-color);
+        outline-offset: 1px;
+    }
+}
+
+// Weight, not colour or inertness, is what marks the current folder — it keeps the
+// underline and the pointer like every other in-scope segment.
+a.seg.current {
+    font-weight: 600;
+}
+
+.seg.out-of-scope {
+    color: var(--text-color-secondary);
+    cursor: default;
+}
+
+.archive-icon {
+    margin: 0 0.2rem 0 0.1rem;
+    flex-shrink: 0;
+}
+
+.archive-chip {
+    margin-left: 0.35rem;
+}
+
+// The root name and its caret, framed as one control.
+li.root-split {
+    border: 1px solid var(--surface-border);
+    border-radius: 6px;
+    padding-left: 2px;
+}
+
+.root-caret,
+.copy-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    background: transparent;
+    color: var(--text-color-secondary);
+    cursor: pointer;
+    border-radius: 4px;
+    font: inherit;
+
+    &:hover {
+        background: var(--p-subtle-background);
+        color: var(--text-color);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--primary-color);
+        outline-offset: 1px;
+    }
+
+    .sv-icon,
+    .pi {
+        font-size: 0.875rem;
+    }
+}
+
+.root-caret {
+    align-self: stretch;
+    margin-left: 0.15rem;
+    padding: 0 0.3rem;
+    border-left: 1px solid var(--surface-border);
+    border-radius: 0 5px 5px 0;
+}
+
+.copy-path {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    margin-left: 0.25rem;
+}
+
+.copy-button {
+    height: 1.75rem;
+    padding: 0 0.4rem;
+}
+
+.copy-toggle {
+    padding: 0 0.2rem;
+
+    .sv-icon {
+        font-size: 0.7rem;
+    }
+}
+

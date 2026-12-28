@@ -1,0 +1,27 @@
+<div data-testid="delete-confirm-dialog">
+    <p class="mt-0 mb-2" data-testid="delete-confirm-summary">
+        <ng-container *ngIf="items.length === 1; else several">
+            <strong>{{ pathOf(items[0]) }}</strong><ng-container *ngIf="items[0].isFolder"> and everything in it</ng-container>
+            {{ trashName ? 'will be moved to ' + trashName + '.' : 'will be deleted.' }} {{ afterwards }}
+        </ng-container>
+        <ng-template #several>These {{ items.length }} items {{ trashName ? 'will be moved to ' + trashName + '.' : 'will be deleted.' }} {{ afterwards }}</ng-template>
+    </p>
+    <ul *ngIf="items.length > 1" class="delete-names" data-testid="delete-confirm-names">
+        <li *ngFor="let item of listed">{{ pathOf(item) }}<ng-container *ngIf="item.isFolder">/</ng-container></li>
+        <li *ngIf="unlisted > 0" class="text-color-secondary">and {{ unlisted }} more</li>
+    </ul>
+    <p *ngIf="tally as t" class="mt-0 mb-3 text-color-secondary" data-testid="delete-confirm-tally">
+        <ng-container *ngIf="t.done || t.capped; else counting">
+            {{ folders === 1 ? 'The folder holds' : 'The folders hold' }}
+            <ng-container *ngIf="t.capped">more than </ng-container>{{ t.objects | number }} {{ t.objects === 1 ? 'object' : 'objects' }}
+            (<ng-container *ngIf="t.capped">over </ng-container>{{ t.bytes | filesize }}).
+        </ng-container>
+        <ng-template #counting>Counting what {{ folders === 1 ? 'the folder holds' : 'the folders hold' }}… {{ t.objects | number }} so far</ng-template>
+    </p>
+    <div class="delete-actions">
+        <p-button #cancelButton label="Cancel" styleClass="p-button-text" data-testid="delete-confirm-cancel"
+                  (onClick)="cancel()"></p-button>
+        <p-button [label]="trashName ? 'Move to trash' : 'Delete'" styleClass="p-button-danger" data-testid="delete-confirm-accept"
+                  (onClick)="confirm()"></p-button>
+    </div>
+</div>

@@ -1,0 +1,35 @@
+<div class="cors-remedy" data-testid="cors-remedy" [attr.data-phase]="phase.kind" role="alert" aria-live="polite">
+    <i class="cors-remedy-icon" [ngClass]="wording.icon" aria-hidden="true"></i>
+    <p class="cors-remedy-title" data-testid="cors-remedy-title">{{ wording.title }}</p>
+    <span *ngIf="wording.chip" class="cors-remedy-chip" data-testid="cors-remedy-chip">
+        <i class="pi pi-check" aria-hidden="true"></i>{{ wording.chip }}
+    </span>
+    <p *ngIf="wording.lead || wording.bucket" class="cors-remedy-body" data-testid="cors-remedy-body">{{ wording.lead }}<code *ngIf="wording.bucket">{{ wording.bucket }}</code>{{ wording.tail }}</p>
+    <p *ngIf="wording.said" class="cors-remedy-said" data-testid="cors-remedy-said">
+        <strong>The storage said:</strong> {{ wording.said }}
+    </p>
+    <div *ngIf="wording.actions.length" class="cors-remedy-actions">
+        <ng-container *ngFor="let action of wording.actions; let first = first">
+            <button *ngIf="action === 'allow'" pButton type="button" icon="pi pi-verified"
+                    [label]="allowLabel" [loading]="!!wording.busy" [disabled]="!!wording.busy"
+                    [class.p-button-outlined]="!first" data-testid="cors-remedy-allow" (click)="act('allow')"></button>
+            <button *ngIf="action === 'retry'" pButton type="button" label="Try again" [disabled]="!!wording.busy"
+                    [class.p-button-outlined]="!first" data-testid="cors-remedy-retry" (click)="act('retry')"></button>
+            <button *ngIf="action === 'download'" pButton type="button" label="Download" icon="sv-icon sv-icon-download"
+                    [disabled]="!!wording.busy" [class.p-button-outlined]="!first" data-testid="cors-remedy-download"
+                    (click)="act('download')"></button>
+        </ng-container>
+    </div>
+</div>
+
+<p-dialog header="Turn CORS back on?" [(visible)]="confirming" [modal]="true" [draggable]="false" [resizable]="false"
+          appendTo="body" [style]="{ width: '30rem', maxWidth: 'calc(100vw - 2rem)' }" data-testid="cors-remedy-confirm">
+    <p>Automatic CORS is off for <strong>{{ connectionName }}</strong>. Allowing adds StreamVessel's rule to
+        <code>{{ failure.bucket }}</code>, keeps the bucket's other rules, and turns automatic CORS back on for this connection.</p>
+    <ng-template pTemplate="footer">
+        <button pButton type="button" label="Cancel" class="p-button-text" data-testid="cors-remedy-confirm-cancel"
+                (click)="confirming = false"></button>
+        <button pButton type="button" label="Allow and try again" data-testid="cors-remedy-confirm-allow"
+                (click)="confirmAllow()"></button>
+    </ng-template>
+</p-dialog>

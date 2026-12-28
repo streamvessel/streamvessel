@@ -1,0 +1,19 @@
+<div *ngIf="truncated" class="table-note" data-testid="csv-table-truncated" role="status">
+    Showing the first {{ maxRows }} rows and {{ maxColumns }} columns. Text shows the whole file.
+</div>
+<div class="table-scroll" data-owns-arrows tabindex="0">
+    <table *ngIf="header.length" class="csv-table" data-testid="csv-table">
+        <thead>
+            <tr>
+                <th class="row-number" aria-label="Row"></th>
+                <th *ngFor="let name of header; trackBy: byIndex">{{ name }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr *ngFor="let row of body; let r = index; trackBy: byIndex">
+                <td class="row-number">{{ r + 2 }}</td>
+                <td *ngFor="let name of header; let c = index; trackBy: byIndex">{{ row[c] }}</td>
+            </tr>
+        </tbody>
+    </table>
+</div>

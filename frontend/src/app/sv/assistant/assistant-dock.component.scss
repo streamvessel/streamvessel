@@ -1,0 +1,93 @@
+:host {
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    flex: 0 0 min(26rem, 40vw);
+    max-width: 70vw;
+    // The width is the flex-basis alone: without this, the widest line of its content (the context
+    // row and its AI service picker) sets a floor, which moved the default and stopped a drag above
+    // the minimum.
+    min-width: 0;
+    min-height: 0;
+    border-left: 1px solid var(--p-content-border-color);
+    background: var(--p-content-background);
+}
+
+:host([hidden]) {
+    display: none;
+}
+
+// Narrow, a dock beside the panes is too thin to use: it covers them, and its × returns to them.
+@media (max-width: 767.98px) {
+    :host {
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        max-width: none;
+        border-left: 0;
+    }
+
+    .assistant-dock-edge {
+        display: none;
+    }
+}
+
+// Over the dock's border: drag it, or focus it and use the arrow keys; a double-click goes back to the default.
+.assistant-dock-edge {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -3px;
+    z-index: 2;
+    width: 6px;
+    cursor: col-resize;
+    touch-action: none;
+
+    &:hover, &.resize-edge-dragging {
+        background: linear-gradient(to right, transparent 2px, var(--p-primary-color) 2px, var(--p-primary-color) 4px, transparent 4px);
+    }
+
+    // Wider than the hover line, so the keyboard's place reads as focus and not as the pointer passing.
+    &:focus-visible {
+        outline: none;
+        background: linear-gradient(to right, transparent 1px, var(--p-primary-color) 1px, var(--p-primary-color) 5px, transparent 5px);
+    }
+}
+
+.assistant-dock-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.25rem 0.5rem 0.25rem 0.75rem;
+    border-bottom: 1px solid var(--p-content-border-color);
+}
+
+.assistant-dock-title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 600;
+    color: var(--p-heading-color);
+}
+
+.assistant-dock-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+}
+
+.assistant-dock-failed {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 1rem;
+    color: var(--p-text-muted-color);
+}
+
+:host ::ng-deep .assistant-dock-spinner {
+    width: 2rem;
+    height: 2rem;
+    margin: 2rem auto;
+}

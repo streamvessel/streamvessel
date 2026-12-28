@@ -1,0 +1,5 @@
+// The order of the CSS layers: sv-base, the defaults the old theme gave every component and bare
+// links, sits under PrimeNG's own rules, which sit under every unlayered app rule. PrimeNG's runtime
+// styles land first and state the same order (primeng-theme.ts); this line is for a page without them. The
+// first statement of an order is the one that counts, so styles.scss loads this before anything else.
+@layer sv-base, primeng;

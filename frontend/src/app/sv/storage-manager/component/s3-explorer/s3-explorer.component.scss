@@ -1,0 +1,176 @@
+th {
+    border-right: 1px dotted var(--p-column-divider-color) !important;
+    // Type, Size and the date are fixed widths; a wrapped label doubles the header row.
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+th:nth-last-child(-n + 1) {
+    border: none !important;
+}
+
+:host ::ng-deep th.row-actions-cell,
+:host ::ng-deep td.row-actions-cell {
+    width: 3rem;
+    min-width: 3rem;
+    max-width: 3rem;
+    padding: 0;
+    text-align: center;
+}
+
+.row-kebab {
+    width: 2rem;
+    height: 2rem;
+    // Keep the control visually separate from the adjacent vertical scrollbar.
+    transform: translateX(-2px);
+}
+
+// Final links in the height chain from `.layout-main:has(app-explorer-shell)`
+// (styles.scss): the host fills what the shell leaves after the toolbar, and
+// the tree-table fills what the host leaves. Every link needs `min-height: 0`
+// — a flex item's default `min-height: auto` refuses to shrink below its
+// content, which is what let the table push the window into scrolling.
+:host {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+}
+
+.content {
+    width: 100%;
+    white-space: nowrap !important;
+    display: inline-flex;
+}
+
+// Figures line up down the column, and a size reads against the one above it.
+:host ::ng-deep th.size-cell,
+:host ::ng-deep td.size-cell {
+    text-align: right;
+}
+
+.explorer {
+    // `.explorer` is on the <p-treeTable> host element (`styleClass` is what
+    // reaches the inner div), so it needs the flex treatment itself. PrimeNG
+    // styles the inner `.p-treetable-flex-scrollable` when scrollHeight="flex",
+    // but leaves min-height at auto — same shrink problem as above.
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+
+    ::ng-deep .p-treetable {
+        min-height: 0;
+    }
+
+    // PrimeNG's Scroller sets an inline `height: 100%` on its scroll body, but
+    // the <p-scroller> host takes its own height from flex layout, which is not
+    // a definite containing block — so that percentage resolves to 0 and the
+    // body collapses. Making the host a flex column means the body's `flex: 1`
+    // below decides the main size and the inline percentage is simply unused.
+    // p-table's flex-scroll CSS already makes `.p-datatable-table-container` a flex
+    // column. TreeTable's older wrapper > view > scroller structure was never
+    // given the equivalent.
+    ::ng-deep .p-treetable p-scroller {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+    }
+
+    // In scrollHeight="flex" mode TreeTable gives its scroll body (the scroller's own element,
+    // `.p-treetable-scrollable-body`) no flex, so it keeps `flex: 0 1 auto`, collapses to
+    // height 0, and the virtual scroller renders no rows at all.
+    ::ng-deep .p-treetable-scrollable-body {
+        flex: 1;
+        min-height: 0;
+    }
+
+    /*
+    Do not allow to the items to take all the size of the scrollHeight
+     */
+    ::ng-deep .p-virtualscroller-content {
+        min-height: 0 !important;
+    }
+
+    /*
+    Rows are no longer clickable — selection is checkbox-only. Keep the hover
+    background from p-treetable-hoverable-rows (it shows which row a drag or kebab
+    click will act on) but drop the pointer cursor that comes with it.
+    */
+    ::ng-deep .p-treetable-hoverable-rows .p-treetable-tbody > tr {
+        cursor: default;
+    }
+
+    // PrimeNG gives p-table's resizable cells nowrap but not the tree-table's, so a
+    // squeezed Date column wrapped to two lines and rows stopped being one height —
+    // which is the one thing the scroller's single item size depends on.
+    ::ng-deep .p-treetable-tbody > tr > td {
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+}
+
+// Must compose with .p-treetable-row-selected — a cut row can still be selected.
+tr.is-cut {
+    opacity: 0.55;
+}
+
+// Show deleted: a deleted file or folder is there to be brought back, so it reads as faded.
+// The chip stays at full strength, so it can be read.
+tr.is-deleted app-entry-icon,
+tr.is-deleted [data-testid="name-cell"],
+tr.is-deleted td:not(:first-child):not(:nth-child(2)) {
+    opacity: 0.55;
+}
+
+tr.is-deleting {
+    opacity: 0.4;
+    pointer-events: none;
+}
+
+// The theme's .p-treetable-row-selected supplies the fill; this is the leading edge the
+// two-pane list draws, so a selection looks the same in both views.
+tr.p-treetable-row-selected > td:first-child {
+    box-shadow: inset 2px 0 0 var(--primary-color);
+}
+
+// keep in sync with NARROW_SCREEN_QUERY in app.layout.service.ts
+@media (max-width: 767.98px) {
+    :host ::ng-deep .p-toolbar {
+        padding: 0.5rem;
+    }
+
+    .explorer ::ng-deep .p-treetable-scrollable-body {
+        border-bottom: 1px solid var(--surface-border);
+    }
+}
+
+// The clipboard trio takes the phone toolbar past one row. Scrolling it keeps the
+// file list tall, where wrapping would spend a second row of chrome permanently.
+.explorer-mobile-actions {
+    flex-wrap: nowrap;
+    min-width: 0;
+    overflow-x: auto;
+    // A scrollbar here costs a permanent 15px of a phone screen; the button
+    // clipped at the edge is the affordance instead.
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+        display: none;
+    }
+
+    > * {
+        flex: 0 0 auto;
+    }
+}
+
+.archive-chip {
+    margin-left: 0.5rem;
+}
+
+.load-more-row .load-more-hint {
+    margin-left: 0.5rem;
+    font-size: 0.875rem;
+    color: var(--text-color-secondary);
+}

@@ -1,0 +1,22 @@
+@switch (view) {
+    @case ('page') {
+        <ng-container *ngComponentOutlet="page; inputs: { mode: mode, branding: branding, failed: failed, refusal: refusal }"></ng-container>
+    }
+    @case ('missing') {
+        <div class="flex flex-column align-items-center text-center gap-3" style="max-width: 26rem;"
+             data-testid="console-sign-in-missing">
+            <h1 class="text-xl font-medium m-0">Sign-in isn't available here</h1>
+            <span class="text-600 line-height-3">
+                This server signs its users in through a storage provider, and this build of Stream Vessel
+                has no provider sign-in. Ask whoever runs this server for help.
+            </span>
+        </div>
+    }
+    @case ('load-failed') {
+        <div class="flex flex-column align-items-center text-center gap-3" style="max-width: 26rem;"
+             role="alert" data-testid="console-sign-in-load-failed">
+            <h1 class="text-xl font-medium m-0">The sign-in page didn't load</h1>
+            <span class="text-600 line-height-3">Check your connection, then reload this page.</span>
+        </div>
+    }
+}

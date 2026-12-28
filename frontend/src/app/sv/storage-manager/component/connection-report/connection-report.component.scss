@@ -1,0 +1,62 @@
+// The payload preview owns the only scrollbar. A second one wrapped around it makes the
+// dialog feel broken, so the host caps itself and every link below is a flex column with
+// `min-height: 0` — a flex item defaults to min-height:auto and refuses to shrink below
+// its content, which is what grows the outer bar back.
+//
+// The disclosure is hand-rolled rather than <p-fieldset> deliberately: PrimeNG's
+// toggleable content is animated, and the animation writes an inline `height` that
+// overrides flex sizing, so the preview escaped its parent and rendered over the buttons.
+:host {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    // Caps the component rather than .p-dialog-content, which sits outside this
+    // component's styles — the dialog's own overflow then never engages.
+    max-height: 78vh;
+}
+
+.report-form {
+    flex: 1;
+    min-height: 0;
+}
+
+.report-disclosure {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    border: 1px solid var(--surface-border);
+    border-radius: var(--border-radius);
+}
+
+.report-disclosure--expanded {
+    flex: 1;
+}
+
+.report-disclosure__toggle {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    padding: 0.75rem 1rem;
+    background: var(--surface-section);
+    border: 0;
+    border-radius: var(--border-radius);
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--text-color);
+    cursor: pointer;
+
+    &:hover {
+        background: var(--surface-hover);
+    }
+}
+
+.report-preview {
+    flex: 1;
+    min-height: 6rem;
+    overflow: auto;
+    white-space: pre;
+    font-size: 0.75rem;
+    margin: 0;
+    padding: 0 1rem 1rem;
+}

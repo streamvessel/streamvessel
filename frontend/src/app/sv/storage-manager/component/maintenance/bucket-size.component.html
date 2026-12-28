@@ -1,0 +1,39 @@
+<section class="m-section" data-testid="maintenance-size" *ngIf="connection && buckets.length > 0">
+    <div class="m-section-label">
+        <span class="m-section-title"><i class="pi pi-chart-bar" aria-hidden="true"></i>Size</span>
+        <span class="m-section-meta">S3 cannot say how big a bucket is, so Stream Vessel counts it.</span>
+    </div>
+    <div class="m-section-body">
+        <div *ngFor="let row of visibleRows" class="size-row" data-testid="maintenance-size-row" [attr.data-bucket]="row.bucket">
+            <span class="size-reading">
+                <span class="font-mono size-bucket" *ngIf="!bucket">{{ row.bucket }}<small class="text-color-secondary" *ngIf="row.size && row.size.prefix"> /{{ row.size.prefix }}</small></span>
+                <span class="m-figure" data-testid="maintenance-size-bytes"><ng-container *ngIf="row.size">{{ sizeLabel(row.size) }}</ng-container></span>
+                <span class="size-unmeasured" *ngIf="!row.size">{{ row.counting ? 'Counting…' : 'Not measured' }}</span>
+                <span class="size-objects" data-testid="maintenance-size-objects" [class.text-orange-500]="row.size && isOverCeiling(row.size)">
+                    <ng-container *ngIf="row.size">{{ objectsLabel(row.size) }}</ng-container>
+                </span>
+                <span class="m-small" data-testid="maintenance-size-source"><ng-container *ngIf="row.size">{{ sourceLabel(row.size) }} &#183; {{ row.size.measuredAt | date:'medium' }}</ng-container></span>
+            </span>
+            <span class="size-actions">
+                <button pButton type="button" class="p-button-outlined p-button-sm" *ngIf="!row.counting"
+                        [label]="actionLabel(row.size)" [disabled]="counting || row.reading"
+                        data-testid="maintenance-size-action" (click)="measure(row)"></button>
+                <button pButton type="button" class="p-button-outlined p-button-sm p-button-danger" *ngIf="row.counting"
+                        label="Stop" data-testid="maintenance-size-stop" (click)="stop()"></button>
+                <i class="pi pi-spin pi-spinner" *ngIf="row.counting" aria-label="Counting"></i>
+                <button pButton type="button" class="p-button-text p-button-sm" *ngIf="metricsOffered && !row.counting"
+                        [label]="row.size && row.size.source === 'metrics' ? 'Count exactly' : 'Read CloudWatch'"
+                        [disabled]="counting || row.reading" [loading]="row.reading"
+                        [attr.data-testid]="row.size && row.size.source === 'metrics' ? 'maintenance-size-exact' : 'maintenance-size-metrics'"
+                        (click)="row.size && row.size.source === 'metrics' ? measure(row) : readMetrics(row)"></button>
+            </span>
+        </div>
+        <small class="text-color-secondary" data-testid="maintenance-size-error" *ngFor="let row of failedRows">
+            {{ row.bucket }}: {{ row.error }}
+        </small>
+        <small class="text-color-secondary" data-testid="maintenance-size-note" *ngIf="showsBothSources">{{ disagreementNote }}</small>
+        <p class="m-muted" data-testid="maintenance-size-empty" *ngIf="loaded && nothingMeasured">
+            Press Measure to count it. Stop whenever you like: the count continues from where it stopped.
+        </p>
+    </div>
+</section>

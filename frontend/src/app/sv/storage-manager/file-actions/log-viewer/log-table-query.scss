@@ -1,0 +1,246 @@
+@use 'log-shared' as *;
+
+// ---- Table view: the query in one bar, or in a side panel on a wide screen
+
+.log-table-view,
+.log-table-main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    min-height: 0;
+}
+
+.log-table-view-side {
+    flex-direction: row;
+    gap: 12px;
+}
+
+.log-qbar {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    // Chips that wrap grow the bar downwards; the buttons stay on its first line.
+    align-items: flex-start;
+    gap: 8px;
+
+    .log-search {
+        flex: 0 1 15rem;
+        min-width: 11rem;
+    }
+}
+
+.log-qbar-chips {
+    display: flex;
+    flex: 1 1 16rem;
+    flex-wrap: wrap;
+    align-content: center;
+    align-items: center;
+    gap: 4px 6px;
+    min-width: 0;
+    min-height: 32px;
+}
+
+.log-qbar-sep {
+    width: 1px;
+    height: 24px;
+    margin-top: 4px;
+    background: var(--surface-border);
+}
+
+:host ::ng-deep .log-qbar-columns {
+    max-width: 10rem;
+}
+
+// The bar on a phone: search across, the buttons as icons under it, then the chips.
+.log-narrow {
+    .log-qbar > * {
+        order: 1;
+    }
+
+    .log-qbar .log-search {
+        flex: 1 1 100%;
+        order: 0;
+    }
+
+    .log-qbar .log-qbar-chips {
+        flex-basis: 100%;
+        order: 2;
+    }
+
+    .log-qbar-sep {
+        display: none;
+    }
+
+    .log-qbar p-multiselect {
+        flex: 1 1 0;
+        min-width: 0;
+
+        ::ng-deep .p-multiselect {
+            width: 100%;
+        }
+    }
+
+    .log-qbar .log-btn-key,
+    .log-qbar .log-btn-text {
+        display: none;
+    }
+}
+
+.log-sql-line {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    height: 32px;
+    padding: 0 2px 0 10px;
+    border: 1px solid var(--surface-border);
+    border-radius: 6px;
+    background: var(--p-subtle-background);
+
+    code {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        color: var(--text-color);
+        font-family: $mono;
+        font-size: 12px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+.log-side {
+    display: flex;
+    flex: 0 0 340px;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid var(--surface-border);
+    border-radius: 8px;
+    background: var(--p-subtle-background);
+
+    .log-input,
+    ::ng-deep .log-ctl {
+        width: 100%;
+    }
+}
+
+.log-side-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 14px;
+    min-height: 0;
+    overflow: auto;
+    padding: 12px;
+}
+
+.log-side-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.log-side-title {
+    color: var(--text-color-secondary);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+.log-side-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+    border: 1px solid var(--surface-border);
+    border-radius: 8px;
+    background: var(--surface-card);
+}
+
+.log-side-line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+
+    > :first-child {
+        flex: 1;
+        min-width: 0;
+    }
+}
+
+.log-side-pair {
+    display: grid;
+    grid-template-columns: 120px minmax(0, 1fr);
+    gap: 6px;
+}
+
+.log-side-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.log-side-section {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.log-side-foot {
+    display: flex;
+    gap: 8px;
+    padding: 10px 12px;
+    border-top: 1px solid var(--surface-border);
+    background: var(--surface-card);
+}
+
+.log-builder-path {
+    padding: 0 10px;
+    overflow: hidden;
+    border: 1px solid var(--surface-border);
+    border-radius: 6px;
+    background: var(--surface-card);
+    font-family: $mono;
+    font-size: 12px;
+    line-height: 30px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.log-builder-sql {
+    margin: 0;
+    padding: 8px 10px;
+    overflow: auto;
+    border: 1px solid var(--surface-border);
+    border-radius: 6px;
+    background: var(--surface-card);
+    font-family: $mono;
+    font-size: 12px;
+    white-space: pre-wrap;
+}
+
+// The side panel's level pills
+
+.log-levels {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.log-level {
+    height: 28px;
+    padding: 0 12px;
+    border: 1px solid var(--p-strong-border-color);
+    border-radius: 14px;
+    font-size: 12px;
+    background: var(--surface-card);
+    color: var(--text-color-secondary);
+    cursor: pointer;
+    text-transform: capitalize;
+}
+
+@include level-colors('.log-level-on');

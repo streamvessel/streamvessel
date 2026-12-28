@@ -1,0 +1,98 @@
+version: 2
+# Every update waits a week after its release: a compromised one is usually pulled within days.
+updates:
+  # pnpm is covered by the npm ecosystem. The directory covers the whole workspace, electron/
+  # included, which shares the one pnpm-lock.yaml. avbridge is a release-tarball URL, which
+  # Dependabot does not track: bump it by hand.
+  - package-ecosystem: npm
+    directory: /frontend
+    cooldown:
+      default-days: 7
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+    open-pull-requests-limit: 5
+    groups:
+      angular:
+        patterns:
+          - "@angular/*"
+          - "@angular-devkit/*"
+          - "@angular-eslint/*"
+          - "ng-packagr"
+      primeng:
+        patterns:
+          - "primeng"
+          - "primeicons"
+      aws-sdk:
+        patterns:
+          - "@aws-sdk/*"
+      lint:
+        patterns:
+          - "eslint"
+          - "eslint-*"
+          - "@typescript-eslint/*"
+      testing:
+        patterns:
+          - "@playwright/test"
+          - "vitest"
+          - "@vitest/*"
+      electron:
+        patterns:
+          - "electron"
+          - "electron-*"
+    ignore:
+      # An Angular major goes through `ng update` and its migrations, not a version bump.
+      - dependency-name: "@angular/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@angular-devkit/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@angular-eslint/*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: gradle
+    directory: /backend
+    cooldown:
+      default-days: 7
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+    open-pull-requests-limit: 5
+    groups:
+      spring:
+        patterns:
+          - "org.springframework*"
+      testing:
+        patterns:
+          - "org.junit*"
+          - "org.mockito*"
+          - "org.testcontainers*"
+          - "org.ministack*"
+
+  - package-ecosystem: docker
+    directory: /
+    cooldown:
+      default-days: 7
+    schedule:
+      interval: weekly
+
+  # backend/compose.yaml pins the MiniStack image; MiniStackSupport reads the tests' version from it.
+  - package-ecosystem: docker-compose
+    directory: /backend
+    # Only MiniStack: postgres stays on the major the Testcontainers suites run.
+    allow:
+      - dependency-name: ministackorg/ministack
+    cooldown:
+      default-days: 7
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/*
+    cooldown:
+      default-days: 7
+    schedule:
+      interval: weekly

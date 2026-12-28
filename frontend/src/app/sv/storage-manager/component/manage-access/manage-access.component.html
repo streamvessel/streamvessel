@@ -1,0 +1,159 @@
+<p *ngIf="lastGranted" data-testid="share-granted">{{ lastGranted }}</p>
+
+<form id="share-invite-form" [formGroup]="form" (ngSubmit)="submit()" class="flex flex-column gap-2">
+    <div class="field" *ngIf="picksConnection">
+        <label class="block mb-1" for="share-connection">Which connection</label>
+        <p-select inputId="share-connection" [options]="ownedConnections" optionLabel="connectionName"
+                    optionValue="connectionId" placeholder="Choose a connection"
+                    [ngModel]="selectedConnectionId" [ngModelOptions]="{standalone: true}"
+                    (onChange)="onConnectionChange($event.value)"
+                    data-testid="share-connection-picker"></p-select>
+        <small class="muted block mt-1" *ngIf="emptyPicker === 'none'" data-testid="share-no-connections">
+            You have no connection of your own to share. Create one first.
+        </small>
+        <small class="muted block mt-1" *ngIf="emptyPicker === 'device-only'" data-testid="share-device-only">
+            Only connections on your Stream Vessel Cloud account can be shared, and yours are all
+            saved on this device. Move one to your account from the Connections page first.
+        </small>
+        <small class="p-error block mt-1" *ngIf="connectionsFailed" data-testid="share-connections-failed">
+            We could not load your connections. Close this and try again.
+        </small>
+    </div>
+
+    <p *ngIf="embedded" class="muted mt-0 mb-1" data-testid="share-embedded-scope">
+        They get <code>s3://{{ pathValue }}</code> and everything in it under <b>Shared with me</b>, where
+        search, copy and MCP work. They sign in to Stream Vessel to open it.
+    </p>
+
+    <label class="block mb-1" for="recipientEmail">{{ embedded ? 'Email address' : 'Who' }}</label>
+    <input pInputText id="recipientEmail" #emailInput formControlName="recipientEmail"
+           placeholder="name&#64;company.com" aria-describedby="recipientEmail-errors"
+           data-testid="share-email"/>
+
+    <div class="field">
+        <!-- A selectButton renders a role="group" div, which <label for> cannot address. -->
+        <span class="block mb-1" id="permissionLabel">What they can do</span>
+        <!-- allowEmpty defaults to true: clicking the active option would deselect it, leaving
+             permission null and the caption rendering "undefined". -->
+        <p-selectButton [options]="levelOptions" formControlName="permission" [allowEmpty]="false"
+                        ariaLabelledBy="permissionLabel"
+                        optionLabel="label" optionValue="value"></p-selectButton>
+        <small class="muted block level-caption" data-testid="share-level-caption">{{ levelCaption }}</small>
+        <small class="muted block level-caption" *ngIf="mergeNote as note" data-testid="share-merge-note">{{ note }}</small>
+    </div>
+
+    <div class="field" *ngIf="!embedded">
+        <span class="block mb-1" id="scopeModeLabel">What they get</span>
+        <p-selectButton [options]="scopeModes" [(ngModel)]="scopeMode" [ngModelOptions]="{standalone: true}"
+                        [allowEmpty]="false" optionLabel="label" optionValue="value"
+                        ariaLabelledBy="scopeModeLabel" data-testid="share-scope-mode"></p-selectButton>
+    </div>
+
+    <p-inputGroup *ngIf="!embedded && scopeMode !== 'connection'">
+        <p-inputGroupAddon>s3://</p-inputGroupAddon>
+        <p-select *ngIf="!bucketsUnavailable" [options]="buckets" [(ngModel)]="bucket"
+                    [ngModelOptions]="{standalone: true}" placeholder="Choose a bucket"
+                    styleClass="w-full" class="scope-bucket" data-testid="share-bucket"></p-select>
+        <input *ngIf="bucketsUnavailable" pInputText class="scope-bucket" [(ngModel)]="bucket" [ngModelOptions]="{standalone: true}"
+               placeholder="bucket"/>
+        <input *ngIf="scopeMode === 'folder'" pInputText class="scope-prefix" [(ngModel)]="prefix" [ngModelOptions]="{standalone: true}"
+               placeholder="prefix/" data-testid="share-prefix"/>
+    </p-inputGroup>
+
+    <small class="muted" *ngIf="scopeMode === 'connection'">Every bucket, including ones created later.<ng-container
+        *ngIf="form.controls.permission.value === 'WRITE_ONLY'"> Usually you’d pick one folder for this.</ng-container></small>
+
+    <div id="recipientEmail-errors" role="alert">
+        <ng-container *ngIf="form.controls.recipientEmail.touched">
+            <small class="p-error" *ngIf="form.controls.recipientEmail.errors?.['required']">
+                Enter the email address to share with.
+            </small>
+            <small class="p-error" *ngIf="form.controls.recipientEmail.errors?.['maxlength']">
+                That address is too long.
+            </small>
+            <small class="p-error" *ngIf="form.controls.recipientEmail.errors?.['selfShare']">
+                That is your own address.
+            </small>
+            <small class="p-error" *ngIf="form.controls.recipientEmail.errors?.['email']">
+                Enter a valid email address.
+            </small>
+        </ng-container>
+    </div>
+    <small class="p-error" *ngIf="alreadyHasAccess" data-testid="share-already">
+        They already have exactly this access.
+    </small>
+    <small class="p-error" *ngIf="scopeError" data-testid="share-scope-error">{{ scopeError }}</small>
+    <small class="p-error" *ngIf="submitFailure === 'transport'" data-testid="share-error">
+        Sharing failed — check your connection and try again.
+    </small>
+    <small class="p-error" *ngIf="submitFailure === 'rateLimited'" data-testid="share-error">
+        You have shared with a lot of new people recently. Try again later.
+    </small>
+    <small class="p-error" *ngIf="submitFailure === 'rejected'" data-testid="share-error">
+        The server rejected this share.
+    </small>
+
+    <div class="share-invite-actions" *ngIf="!inShareDialog">
+        <button pButton type="submit" [label]="submitting ? (embedded ? 'Inviting…' : 'Sharing…') : (embedded ? 'Invite' : 'Share')"
+                [icon]="embedded ? 'pi pi-send' : undefined" [disabled]="!canSubmit" data-testid="share-submit" class="mt-2"></button>
+    </div>
+    <small *ngIf="assistantNoteShown" class="muted block mt-2" data-testid="share-assistant-note">
+        People you share with can use the assistant here, so these files can reach their own AI service.
+    </small>
+</form>
+
+<p-divider></p-divider>
+<h4 class="mb-2 share-people-heading">{{ embedded ? 'People with access' : 'People you\'ve shared with' }} ({{ visibleShares.length }})</h4>
+
+<p-progressSpinner *ngIf="loading" styleClass="w-2rem h-2rem" data-testid="share-loading"></p-progressSpinner>
+
+<p class="muted" *ngIf="!selectedConnectionId" data-testid="share-pick-connection">
+    Choose a connection to see who has access to it.
+</p>
+
+<p class="muted" *ngIf="selectedConnectionId && !loading && !loadFailed && visibleShares.length === 0"
+   data-testid="share-empty">
+    {{ embedded ? 'Nobody else can open this folder yet.' : 'Nobody else has access to this connection yet.' }}
+</p>
+
+<p class="p-error" *ngIf="connectionUnreadable" data-testid="share-connection-failed">
+    We could not load this connection, so sharing is unavailable. Close this and try again.
+</p>
+<p class="p-error" *ngIf="loadFailed" data-testid="share-load-failed">
+    Could not load who has access.
+    <button pButton type="button" label="Try again" class="p-button-text p-button-sm"
+            data-testid="share-load-retry" (click)="reload()"></button>
+</p>
+
+<p class="p-error" *ngIf="actionFailed && !loadFailed" data-testid="share-action-failed">
+    That change did not go through. The list below is what the server currently has.
+</p>
+
+<input *ngIf="offersPeopleFilter" pInputText type="search" class="w-full mb-2" placeholder="Find a person"
+       aria-label="Find a person" [(ngModel)]="peopleFilter" [ngModelOptions]="{standalone: true}"
+       data-testid="share-people-filter">
+<p class="muted" *ngIf="offersPeopleFilter && peopleFilter.trim() && listedShares.length === 0" data-testid="share-people-none">
+    Nobody with access matches “{{ peopleFilter.trim() }}”.
+</p>
+<div [class.share-people-scroll]="embedded && (showAllPeople || peopleFilter.trim())">
+    <app-share-list *ngIf="listedShares.length > 0" [shares]="listedShares" [busyShareIds]="busyShareIds"
+                    [highlightShareId]="highlightShareId"
+                    (changePermission)="changePermission($event.share, $event.permission)"
+                    (revoke)="revoke($event)" (resend)="resend($event)"></app-share-list>
+</div>
+<div class="share-people-more" *ngIf="embedded && (hiddenPeople || visibleShares.length > 0)">
+    <button *ngIf="hiddenPeople" pButton type="button" class="p-button-text p-button-sm"
+            [label]="'Show all ' + visibleShares.length + ' people'" (click)="showAllPeople = true"
+            data-testid="share-people-show-all"></button>
+    <a pButton routerLink="/sharing" class="p-button-text p-button-sm" label="Everyone you share with"
+       data-testid="share-people-overview"></a>
+</div>
+
+<!-- In the Share dialog the button is held at the bottom, as every way's main action is. -->
+<div class="sv-share-footer" *ngIf="inShareDialog">
+    <button pButton type="submit" form="share-invite-form"
+            [label]="submitting ? (embedded ? 'Inviting…' : 'Sharing…') : (embedded ? 'Invite' : 'Share')"
+            icon="pi pi-send" [disabled]="!canSubmit" data-testid="share-submit"></button>
+</div>
+
+<p-confirmDialog></p-confirmDialog>

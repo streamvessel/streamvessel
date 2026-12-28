@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <!--
+      This page only ever runs inside <iframe sandbox="allow-scripts"> (PdfViewerComponent), so
+      its origin is opaque: nothing here can read the app's cookies, storage or DOM. The policy
+      below takes away the network as well. pdf.js, its worker and the PDF arrive from the parent
+      by postMessage and run from blob: URLs; fonts and decoders are asked of the parent the same
+      way. So connect-src is 'none', and images are only what pdf.js draws itself.
+      'wasm-unsafe-eval' lets pdf.js's worker (which inherits this policy) compile its JPEG2000 and
+      JBIG2 decoders, without which a scanned PDF shows blank images; it allows no JavaScript eval.
+    -->
+    <meta http-equiv="Content-Security-Policy"
+          content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval'; worker-src blob:; style-src 'self' 'unsafe-inline'; img-src blob: data:; font-src blob: data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+    <meta name="referrer" content="no-referrer">
+    <title>PDF</title>
+    <link rel="stylesheet" href="../pdfjs/web/pdf_viewer.css">
+    <link rel="stylesheet" href="viewer.css">
+    <script src="viewer.js" defer></script>
+</head>
+
+<body>
+    <div class="toolbar">
+        <button type="button" id="outlineToggle" title="Outline" aria-label="Outline" aria-controls="outline"
+                aria-expanded="false" hidden>&#9776;</button>
+        <button type="button" id="zoomOut" title="Zoom out" aria-label="Zoom out" disabled>&minus;</button>
+        <button type="button" id="zoomIn" title="Zoom in" aria-label="Zoom in" disabled>+</button>
+        <button type="button" id="fitWidth" title="Fit to width" disabled>Fit width</button>
+        <button type="button" id="rotate" title="Rotate clockwise" aria-label="Rotate clockwise" disabled>&#8635;</button>
+        <span class="page-label">
+            <input type="number" id="pageNumber" min="1" aria-label="Page number" disabled>
+            <span id="pageCount" aria-live="polite"></span>
+        </span>
+        <input type="search" id="find" placeholder="Find in document" aria-label="Find in document" disabled>
+    </div>
+    <main>
+        <nav id="outline" class="outline" aria-label="Outline" hidden></nav>
+        <!-- Not a <form>: the sandbox has no allow-forms, so a form never submits (viewer.js). -->
+        <div id="passwordForm" class="password" hidden>
+            <label for="password" id="passwordPrompt"></label>
+            <input type="password" id="password" autocomplete="off" enterkeyhint="go">
+            <button type="button" id="passwordOpen">Open</button>
+        </div>
+        <div id="status" class="status" role="status">Loading…</div>
+        <div id="viewerContainer" tabindex="0" aria-label="Pages">
+            <div id="viewer" class="pdfViewer"></div>
+        </div>
+    </main>
+
+    <!-- A narrow frame (a phone): these replace the toolbar there (body.compact); the bar and the
+         pill step aside while reading (body.reading). -->
+    <div id="searchBar" class="search-bar" hidden>
+        <input type="search" id="findCompact" enterkeyhint="search" placeholder="Find in document"
+               aria-label="Find in document" autocomplete="off">
+        <span id="findCount" class="find-count" aria-live="polite"></span>
+        <button type="button" id="findPrev" class="icon-button" aria-label="Previous match"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button>
+        <button type="button" id="findNext" class="icon-button" aria-label="Next match"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+        <button type="button" id="findClose" class="icon-button" aria-label="Close search"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <button type="button" id="pagePill" class="page-pill" aria-label="Go to page" hidden></button>
+    <div id="hint" class="hint" hidden>Tap for controls · double-tap or pinch to zoom</div>
+    <div id="zoomToast" class="zoom-toast" aria-live="polite" hidden></div>
+    <nav id="bottomBar" class="bottom-bar" aria-label="Document" hidden>
+        <button type="button" id="barContents" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg><span>Contents</span></button>
+        <button type="button" id="barFind"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><span>Find</span></button>
+        <button type="button" id="barGoto"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M9 9h6M9 13h6M9 17h3"/></svg><span>Go to page</span></button>
+        <button type="button" id="barMore"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg><span>More</span></button>
+    </nav>
+    <div id="sheet" class="sheet-layer" hidden>
+        <button type="button" id="sheetScrim" class="scrim" aria-label="Close" tabindex="-1"></button>
+        <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+            <div class="grabber" aria-hidden="true"></div>
+            <header class="sheet-header">
+                <h2 id="sheetTitle"></h2>
+                <button type="button" id="sheetClose" class="icon-button" aria-label="Close"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+            </header>
+            <div id="sheetContents" class="sheet-body sheet-outline" hidden></div>
+            <div id="sheetGoto" class="sheet-body sheet-goto" hidden>
+                <label for="gotoPage">Page</label>
+                <input type="number" id="gotoPage" inputmode="numeric" min="1" enterkeyhint="go">
+                <span id="gotoCount"></span>
+                <button type="button" id="gotoGo" class="primary">Go</button>
+            </div>
+            <div id="sheetMore" class="sheet-body sheet-more" hidden>
+                <div class="sheet-row">
+                    <span>Zoom</span>
+                    <button type="button" id="moreZoomOut" class="icon-button boxed" aria-label="Zoom out">&minus;</button>
+                    <span id="zoomLevel" class="zoom-level"></span>
+                    <button type="button" id="moreZoomIn" class="icon-button boxed" aria-label="Zoom in">+</button>
+                </div>
+                <button type="button" id="moreFit" class="sheet-item"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h18"/><path d="m7 8-4 4 4 4M17 8l4 4-4 4"/></svg>Fit width</button>
+                <button type="button" id="moreRotate" class="sheet-item"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>Rotate pages</button>
+            </div>
+        </section>
+    </div>
+</body>
+
+</html>

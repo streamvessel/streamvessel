@@ -1,0 +1,73 @@
+:host {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    gap: 0.85rem;
+    min-width: 0;
+}
+
+.sv-share-footer { margin-top: auto; }
+
+.ai-label {
+    color: var(--p-heading-color);
+    font-weight: 600;
+    font-size: 0.875rem;
+}
+
+.ai-ok {
+    background: var(--p-success-background);
+    color: var(--p-success-notice-color);
+}
+
+.ai-confirm-actions {
+    display: flex;
+    gap: 0.4rem;
+    margin-left: auto;
+}
+
+.ai-footer-ask { justify-content: stretch; }
+
+.ai-confirm-leave {
+    display: grid;
+    gap: 0.6rem;
+    width: 100%;
+    color: var(--p-warn-notice-color);
+    font-size: 0.875rem;
+    line-height: 1.45;
+
+    .ai-confirm-actions { justify-content: flex-end; }
+}
+
+.ai-key-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.ai-key {
+    flex: 1;
+    min-width: 0;
+    padding: 0.4rem 0.6rem;
+    border-radius: var(--border-radius);
+    background: var(--p-subtle-background);
+    font-size: 0.8125rem;
+    overflow-wrap: anywhere;
+}
+
+.ai-cmd {
+    margin: 0;
+    padding: 0.6rem 0.75rem;
+    border-radius: var(--border-radius);
+    background: var(--p-subtle-background);
+    font-size: 0.8125rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.ai-key-row > button { justify-self: start; }
+
+@media (max-width: 575px) {
+    .ai-key-row { grid-template-columns: minmax(0, 1fr); }
+    .ai-confirm-actions { width: 100%; justify-content: flex-end; }
+}

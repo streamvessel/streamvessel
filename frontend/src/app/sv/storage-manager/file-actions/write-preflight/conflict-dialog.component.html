@@ -1,0 +1,62 @@
+<div data-testid="conflict-dialog">
+    <ng-container *ngIf="!perFile">
+        <ng-container *ngIf="single; else many">
+            <p class="mt-0 mb-3" data-testid="conflict-summary">
+                <strong>{{ conflicts[0].displayName }}</strong> already exists in <strong>{{ destination }}</strong>.
+            </p>
+        </ng-container>
+        <ng-template #many>
+            <p class="mt-0 mb-2" data-testid="conflict-summary">
+                {{ conflicts.length }}<ng-container *ngIf="total !== null"> of {{ total }}</ng-container> files already exist in <strong>{{ destination }}</strong>:
+            </p>
+            <ul class="conflict-names" data-testid="conflict-names">
+                <li *ngFor="let conflict of listed">{{ conflict.displayName }}</li>
+                <li *ngIf="unlisted > 0" class="text-color-secondary">and {{ unlisted }} more</li>
+            </ul>
+        </ng-template>
+
+        <div class="answers">
+            <button #answerButton *ngFor="let answer of answers" type="button" class="answer" [class.danger]="answer.choice === 'replace'"
+                    [attr.data-testid]="answer.testId" (click)="chooseForAll(answer.choice)">
+                <span class="title">{{ answer.title }}</span>
+                <span class="detail">{{ answer.detail }}</span>
+            </button>
+        </div>
+
+        <div class="conflict-actions">
+            <p-button *ngIf="canChooseEach" label="Choose for each file" styleClass="p-button-link" data-testid="conflict-each"
+                      (onClick)="chooseEach()"></p-button>
+            <p-button label="Cancel" styleClass="p-button-text" class="cancel" data-testid="conflict-cancel"
+                      (onClick)="cancel()"></p-button>
+        </div>
+    </ng-container>
+
+    <ng-container *ngIf="perFile">
+        <p class="mt-0 mb-2" data-testid="conflict-summary">
+            {{ conflicts.length }}<ng-container *ngIf="total !== null"> of {{ total }}</ng-container> files already exist in <strong>{{ destination }}</strong>. Choose what happens to each.
+        </p>
+        <ul class="key text-color-secondary" data-testid="conflict-key">
+            <li><strong>Skip</strong>: the existing file stays; the new one is left out.</li>
+            <li><strong>Save copy</strong>: the new file is saved with a number, like {{ copyName }}.</li>
+            <li><strong>Replace</strong>: {{ replaceKey }}</li>
+        </ul>
+        <div class="set-all text-color-secondary">
+            Set all to
+            <p-button *ngFor="let option of options" [label]="option.label" styleClass="p-button-link p-button-sm"
+                      [attr.data-testid]="'conflict-set-all-' + option.value" (onClick)="setAll(option.value)"></p-button>
+        </div>
+        <div class="conflict-rows" data-testid="conflict-rows">
+            <div class="conflict-row" *ngFor="let conflict of conflicts; let i = index" [attr.data-testid]="'conflict-row-' + conflict.displayName">
+                <span class="name" [id]="'conflict-name-' + i">{{ conflict.displayName }}</span>
+                <p-selectButton [options]="options" optionLabel="label" optionValue="value" [allowEmpty]="false"
+                                [ariaLabelledBy]="'conflict-name-' + i"
+                                [ngModel]="choices.get(conflict.key)" (ngModelChange)="choices.set(conflict.key, $event)"></p-selectButton>
+            </div>
+        </div>
+        <div class="conflict-actions">
+            <p-button label="Cancel" styleClass="p-button-text" class="cancel" data-testid="conflict-cancel"
+                      (onClick)="cancel()"></p-button>
+            <p-button #continueButton label="Continue" data-testid="conflict-continue" (onClick)="finish()"></p-button>
+        </div>
+    </ng-container>
+</div>

@@ -1,0 +1,33 @@
+// One more link in the height chain that starts at `.layout-main:has(app-explorer-shell)`
+// in styles.scss: without it the host defaults to `display: inline` and the view below
+// collapses.
+:host {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    // min() and not a bare 520px: a lone pane on a phone must still shrink to the
+    // viewport rather than force the row to scroll sideways.
+    min-width: min(520px, 100%);
+    min-height: 0;
+}
+
+// One surface beside another pane; the divider between them lives in the shell.
+// Deliberately not positioned: PrimeNG popups inside a pane write document
+// coordinates, which only resolve correctly against the body.
+:host(.multi-pane) {
+    background: var(--p-content-background);
+    overflow: hidden;
+}
+
+.pane-header {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0.625rem;
+}
+
+// Projected into FileExplorer's row beside the list, where its own styles cannot reach it:
+// it keeps its size rather than shrinking with the list.
+[listEnd] {
+    flex: none;
+}

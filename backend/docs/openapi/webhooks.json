@@ -1,0 +1,1488 @@
+{
+  "openapi" : "3.1.0",
+  "info" : {
+    "description" : "Rules for each call: docs/design-notes/webhook-api.md",
+    "title" : "StreamVessel automations API",
+    "version" : "1"
+  },
+  "servers" : [ {
+    "url" : "/be"
+  } ],
+  "paths" : {
+    "/api/webhooks" : {
+      "get" : {
+        "operationId" : "list",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "filter",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "default" : "all"
+          }
+        }, {
+          "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 25
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AutomationPage"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "4XX" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CodedErrorResponse"
+                }
+              }
+            },
+            "description" : "Refused; see errorCode and docs/design-notes/webhook-api.md"
+          }
+        },
+        "tags" : [ "webhook-controller" ]
+      },
+      "post" : {
+        "operationId" : "create",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateAutomationRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CreatedAutomationResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          },
+          "4XX" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CodedErrorResponse"
+                }
+              }
+            },
+            "description" : "Refused; see errorCode and docs/design-notes/webhook-api.md"
+          }
+        },
+        "tags" : [ "webhook-controller" ]
+      }
+    },
+    "/api/webhooks/addresses" : {
+      "get" : {
+        "operationId" : "addresses",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApprovedAddressList"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "4XX" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CodedErrorResponse"
+                }
+              }
+            },
+            "description" : "Refused; see errorCode and docs/design-notes/webhook-api.md"
+          }
+        },
+        "tags" : [ "webhook-controller" ]
+      },
+      "post" : {
+        "operationId" : "approve",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ApproveAddressRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApprovedAddressResult"
+                }
+              }
+            },
+            "description" : "Created"
+          },
+          "4XX" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CodedErrorResponse"
+                }
+              }
+            },
+            "description" : "Refused; see errorCode and docs/design-notes/webhook-api.md"
+          }
+        },
+        "tags" : [ "webhook-controller" ]
+      }
+    },
+    "/api/webhooks/addresses/{id}" : {
+      "delete" : {
+        "operationId" : "remove",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RemovedAddressResult"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "4XX" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CodedErrorResponse"
+                }
+              }
+            },
+            "description" : "Refused; see errorCode and docs/design-notes/webhook-api.md"
+          }
+        },
+        "tags" : [ "webhook-controller" ]
+      }
+    },
+    "/api/webhooks/test" : {
+      "post" : {
+        "operationId" : "draftTest",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateAutomationRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TestResult"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "4XX" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CodedErrorResponse"
+                }
+              }
+            },
+            "description" : "Refused; see errorCode and docs/design-notes/webhook-api.md"
+          }
+        },
+        "tags" : [ "webhook-controller" ]
+      }
+    },
+    "/api/webhooks/{id}" : {
+      "delete" : {
+        "operationId" : "delete",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "4XX" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CodedErrorResponse"
+                }
+              }
+            },
+            "description" : "Refused; see errorCode and docs/design-notes/webhook-api.md"
+          }
+        },
+        "tags" : [ "webhook-controller" ]
+      },
+      "get" : {
+        "operationId" : "get",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AutomationResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "4XX" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CodedErrorResponse"
+                }
+              }
+            },
+            "description" : "Refused; see errorCode and docs/design-notes/webhook-api.md"
+          }
+        },
+        "tags" : [ "webhook-controller" ]
+      },
+      "put" : {
+        "operationId" : "update",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateAutomationRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AutomationResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "4XX" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CodedErrorResponse"
+                }
+              }
+            },
+            "description" : "Refused; see errorCode and docs/design-notes/webhook-api.md"
+          }
+        },
+        "tags" : [ "webhook-controller" ]
+      }
+    },
+    "/api/webhooks/{id}/activity" : {
+      "get" : {
+        "operationId" : "activity",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ActivityResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "4XX" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CodedErrorResponse"
+                }
+              }
+            },
+            "description" : "Refused; see errorCode and docs/design-notes/webhook-api.md"
+          }
+        },
+        "tags" : [ "webhook-controller" ]
+      }
+    },
+    "/api/webhooks/{id}/deliveries" : {
+      "get" : {
+        "operationId" : "deliveries",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "default" : "all"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DeliveryList"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "4XX" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CodedErrorResponse"
+                }
+              }
+            },
+            "description" : "Refused; see errorCode and docs/design-notes/webhook-api.md"
+          }
+        },
+        "tags" : [ "webhook-controller" ]
+      }
+    },
+    "/api/webhooks/{id}/header" : {
+      "delete" : {
+        "operationId" : "clearHeader",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "4XX" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CodedErrorResponse"
+                }
+              }
+            },
+            "description" : "Refused; see errorCode and docs/design-notes/webhook-api.md"
+          }
+        },
+        "tags" : [ "webhook-controller" ]
+      },
+      "put" : {
+        "operationId" : "setHeader",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/HeaderRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AutomationResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "4XX" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CodedErrorResponse"
+                }
+              }
+            },
+            "description" : "Refused; see errorCode and docs/design-notes/webhook-api.md"
+          }
+        },
+        "tags" : [ "webhook-controller" ]
+      }
+    },
+    "/api/webhooks/{id}/header/reveal" : {
+      "post" : {
+        "operationId" : "revealHeader",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HeaderResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "4XX" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CodedErrorResponse"
+                }
+              }
+            },
+            "description" : "Refused; see errorCode and docs/design-notes/webhook-api.md"
+          }
+        },
+        "tags" : [ "webhook-controller" ]
+      }
+    },
+    "/api/webhooks/{id}/pause" : {
+      "post" : {
+        "operationId" : "pause",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AutomationResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "4XX" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CodedErrorResponse"
+                }
+              }
+            },
+            "description" : "Refused; see errorCode and docs/design-notes/webhook-api.md"
+          }
+        },
+        "tags" : [ "webhook-controller" ]
+      }
+    },
+    "/api/webhooks/{id}/resume" : {
+      "post" : {
+        "operationId" : "resume",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AutomationResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "4XX" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CodedErrorResponse"
+                }
+              }
+            },
+            "description" : "Refused; see errorCode and docs/design-notes/webhook-api.md"
+          }
+        },
+        "tags" : [ "webhook-controller" ]
+      }
+    },
+    "/api/webhooks/{id}/secret" : {
+      "put" : {
+        "operationId" : "setSecret",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SetSecretRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "4XX" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CodedErrorResponse"
+                }
+              }
+            },
+            "description" : "Refused; see errorCode and docs/design-notes/webhook-api.md"
+          }
+        },
+        "tags" : [ "webhook-controller" ]
+      }
+    },
+    "/api/webhooks/{id}/secret/reveal" : {
+      "post" : {
+        "operationId" : "revealSecret",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SecretResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "4XX" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CodedErrorResponse"
+                }
+              }
+            },
+            "description" : "Refused; see errorCode and docs/design-notes/webhook-api.md"
+          }
+        },
+        "tags" : [ "webhook-controller" ]
+      }
+    },
+    "/api/webhooks/{id}/secret/rotate" : {
+      "post" : {
+        "operationId" : "rotateSecret",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SecretResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "4XX" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CodedErrorResponse"
+                }
+              }
+            },
+            "description" : "Refused; see errorCode and docs/design-notes/webhook-api.md"
+          }
+        },
+        "tags" : [ "webhook-controller" ]
+      }
+    },
+    "/api/webhooks/{id}/test" : {
+      "post" : {
+        "operationId" : "test",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TestResult"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "4XX" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CodedErrorResponse"
+                }
+              }
+            },
+            "description" : "Refused; see errorCode and docs/design-notes/webhook-api.md"
+          }
+        },
+        "tags" : [ "webhook-controller" ]
+      }
+    }
+  },
+  "components" : {
+    "schemas" : {
+      "ActivityEntry" : {
+        "type" : "object",
+        "properties" : {
+          "action" : {
+            "type" : "string",
+            "enum" : [ "created", "updated", "paused", "resumed", "disabled", "address_approved", "secret_revealed", "secret_rotated", "secret_set", "header_revealed", "header_set", "header_cleared", "too_large", "checks_failed", "access_lost", "target_gone", "deliveries_failed" ]
+          },
+          "actor" : {
+            "$ref" : "#/components/schemas/ActorDto"
+          },
+          "at" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "ActivityResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ActivityEntry"
+            }
+          }
+        }
+      },
+      "ActorDto" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "tokenId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "type" : {
+            "type" : "string",
+            "enum" : [ "web", "token", "oauth" ]
+          }
+        }
+      },
+      "ApproveAddressRequest" : {
+        "type" : "object",
+        "properties" : {
+          "confirmation" : {
+            "type" : "string",
+            "maxLength" : 260,
+            "minLength" : 0
+          },
+          "host" : {
+            "type" : "string",
+            "maxLength" : 260,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "confirmation", "host" ]
+      },
+      "ApprovedAddressList" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ApprovedAddressResponse"
+            }
+          }
+        }
+      },
+      "ApprovedAddressResponse" : {
+        "type" : "object",
+        "properties" : {
+          "approvedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "automations" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "host" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "inactiveAutomations" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "ApprovedAddressResult" : {
+        "type" : "object",
+        "properties" : {
+          "address" : {
+            "$ref" : "#/components/schemas/ApprovedAddressResponse"
+          },
+          "automationsStarted" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "AutomationCounts" : {
+        "type" : "object",
+        "properties" : {
+          "all" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "attention" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "inactive" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "AutomationPage" : {
+        "type" : "object",
+        "properties" : {
+          "counts" : {
+            "$ref" : "#/components/schemas/AutomationCounts"
+          },
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AutomationResponse"
+            }
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "AutomationResponse" : {
+        "type" : "object",
+        "properties" : {
+          "bucket" : {
+            "type" : "string"
+          },
+          "connectionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "connectionName" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "createdBy" : {
+            "$ref" : "#/components/schemas/ActorDto"
+          },
+          "failingSince" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "glob" : {
+            "type" : "string"
+          },
+          "headerName" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "interval" : {
+            "type" : "string",
+            "enum" : [ "1m", "5m", "15m", "1h", "1d" ]
+          },
+          "kind" : {
+            "type" : "string",
+            "enum" : [ "managed", "custom" ]
+          },
+          "lastCheckedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "lastSentAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "lastStatusCode" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "linkMinutes" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "managedRef" : {
+            "$ref" : "#/components/schemas/ManagedRefDto"
+          },
+          "missedEvents" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "nextCheckAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "prefix" : {
+            "type" : "string"
+          },
+          "previousSecretValidUntil" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "recursive" : {
+            "type" : "boolean"
+          },
+          "signatureEnabled" : {
+            "type" : "boolean"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "active", "paused", "pending_approval", "failing", "too_large", "disabled" ]
+          },
+          "targetHost" : {
+            "type" : "string"
+          },
+          "targetUrl" : {
+            "type" : "string"
+          }
+        }
+      },
+      "CodedErrorResponse" : {
+        "properties" : {
+          "connectionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "errorCode" : {
+            "type" : "string",
+            "description" : "Branch on this; app-wide handlers also answer 404 and SecretKeyUnreadable",
+            "enum" : [ "ValidationFailed", "TargetUrlInvalid", "PrivateAddress", "HeaderNotAllowed", "ConfirmationMismatch", "ManagedNeedsToken", "ReceiverAuthRequired", "AutomationsNotAllowed", "WebSessionRequired", "AutomationManaged", "AddressNotApproved", "FolderTooLarge", "AutomationLimit", "SignatureDisabled", "NoHeader" ]
+          },
+          "exception" : {
+            "type" : "string"
+          },
+          "fieldErrors" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/FieldError"
+            }
+          },
+          "httpStatus" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "provider" : {
+            "$ref" : "#/components/schemas/ProviderErrorDto"
+          },
+          "regionMismatch" : {
+            "$ref" : "#/components/schemas/RegionMismatchDto"
+          }
+        }
+      },
+      "CreateAutomationRequest" : {
+        "type" : "object",
+        "properties" : {
+          "bucket" : {
+            "type" : "string",
+            "maxLength" : 255,
+            "minLength" : 0
+          },
+          "connectionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "glob" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0
+          },
+          "header" : {
+            "$ref" : "#/components/schemas/HeaderRequest"
+          },
+          "interval" : {
+            "type" : "string",
+            "enum" : [ "1m", "5m", "15m", "1h", "1d" ]
+          },
+          "linkMinutes" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "managedBy" : {
+            "type" : "string",
+            "enum" : [ "n8n" ]
+          },
+          "managedRef" : {
+            "$ref" : "#/components/schemas/ManagedRefDto"
+          },
+          "name" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0
+          },
+          "prefix" : {
+            "type" : "string",
+            "maxLength" : 1024,
+            "minLength" : 0
+          },
+          "recursive" : {
+            "type" : "boolean"
+          },
+          "secret" : {
+            "type" : "string",
+            "maxLength" : 94,
+            "minLength" : 38,
+            "pattern" : "^whsec_(?:(?:[A-Za-z0-9+/]{4}){8,21}|(?:[A-Za-z0-9+/]{4}){8,20}[A-Za-z0-9+/]{3}=|(?:[A-Za-z0-9+/]{4}){8,21}[A-Za-z0-9+/]{2}==)$"
+          },
+          "signatureEnabled" : {
+            "type" : "boolean"
+          },
+          "targetUrl" : {
+            "type" : "string",
+            "maxLength" : 2048,
+            "minLength" : 0,
+            "pattern" : "(?i)https://\\S+"
+          }
+        },
+        "required" : [ "bucket", "connectionId", "name", "prefix", "targetUrl" ]
+      },
+      "CreatedAutomationResponse" : {
+        "type" : "object",
+        "properties" : {
+          "approvalUrl" : {
+            "type" : "string"
+          },
+          "automation" : {
+            "$ref" : "#/components/schemas/AutomationResponse"
+          },
+          "secret" : {
+            "type" : "string"
+          }
+        }
+      },
+      "DeliveryList" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DeliveryResponse"
+            }
+          }
+        }
+      },
+      "DeliveryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "attempt" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "durationMs" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "eventId" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "lastAttemptAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "maxAttempts" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "nextAttemptAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "pending", "delivered", "dead" ]
+          },
+          "statusCode" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "test" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "FieldError" : {
+        "properties" : {
+          "errorCode" : {
+            "type" : "string"
+          },
+          "field" : {
+            "type" : "string"
+          }
+        }
+      },
+      "HeaderRequest" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string",
+            "maxLength" : 64,
+            "minLength" : 0,
+            "pattern" : "[!#$%&'*+\\-.^_`|~0-9A-Za-z]+"
+          },
+          "value" : {
+            "type" : "string",
+            "maxLength" : 1024,
+            "minLength" : 0,
+            "pattern" : "[\\t\\x20-\\x7E]+"
+          }
+        },
+        "required" : [ "name", "value" ]
+      },
+      "HeaderResponse" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "value" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ManagedRefDto" : {
+        "type" : "object",
+        "properties" : {
+          "editorUrl" : {
+            "type" : "string",
+            "maxLength" : 2048,
+            "minLength" : 0,
+            "pattern" : "(?i)https://\\S+"
+          },
+          "workflowId" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0
+          },
+          "workflowName" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "workflowId" ]
+      },
+      "ProviderErrorDto" : {
+        "properties" : {
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "RegionMismatchDto" : {
+        "properties" : {
+          "expectedRegion" : {
+            "type" : "string"
+          },
+          "signedRegion" : {
+            "type" : "string"
+          }
+        }
+      },
+      "RemovedAddressResult" : {
+        "type" : "object",
+        "properties" : {
+          "automationsWaitingForApproval" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "SecretResponse" : {
+        "type" : "object",
+        "properties" : {
+          "previousSecretValidUntil" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "secret" : {
+            "type" : "string"
+          }
+        }
+      },
+      "SetSecretRequest" : {
+        "type" : "object",
+        "properties" : {
+          "secret" : {
+            "type" : "string",
+            "maxLength" : 94,
+            "minLength" : 38,
+            "pattern" : "^whsec_(?:(?:[A-Za-z0-9+/]{4}){8,21}|(?:[A-Za-z0-9+/]{4}){8,20}[A-Za-z0-9+/]{3}=|(?:[A-Za-z0-9+/]{4}){8,21}[A-Za-z0-9+/]{2}==)$"
+          }
+        },
+        "required" : [ "secret" ]
+      },
+      "TestResult" : {
+        "type" : "object",
+        "properties" : {
+          "delivered" : {
+            "type" : "boolean"
+          },
+          "deliveryId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "durationMs" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "statusCode" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "UpdateAutomationRequest" : {
+        "type" : "object",
+        "properties" : {
+          "bucket" : {
+            "type" : "string",
+            "maxLength" : 255,
+            "minLength" : 0
+          },
+          "connectionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "glob" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0
+          },
+          "interval" : {
+            "type" : "string",
+            "enum" : [ "1m", "5m", "15m", "1h", "1d" ]
+          },
+          "linkMinutes" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "name" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0
+          },
+          "prefix" : {
+            "type" : "string",
+            "maxLength" : 1024,
+            "minLength" : 0
+          },
+          "recursive" : {
+            "type" : "boolean"
+          },
+          "signatureEnabled" : {
+            "type" : "boolean"
+          },
+          "targetUrl" : {
+            "type" : "string",
+            "maxLength" : 2048,
+            "minLength" : 0,
+            "pattern" : "(?i)https://\\S+"
+          }
+        },
+        "required" : [ "bucket", "connectionId", "interval", "linkMinutes", "name", "prefix", "recursive", "signatureEnabled", "targetUrl" ]
+      },
+      "WebhookPayload" : {
+        "properties" : {
+          "bucket" : {
+            "type" : "string"
+          },
+          "connectionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "contentType" : {
+            "type" : "string"
+          },
+          "downloadUrl" : {
+            "type" : "string"
+          },
+          "downloadUrlExpiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "etag" : {
+            "type" : "string"
+          },
+          "folder" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "lastModified" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "occurredAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "source" : {
+            "type" : "string",
+            "enum" : [ "scan", "test" ]
+          },
+          "subscriptionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "type" : {
+            "type" : "string",
+            "enum" : [ "object.created", "automation.test" ]
+          },
+          "viewUrl" : {
+            "type" : "string"
+          }
+        }
+      }
+    }
+  },
+  "webhooks" : {
+    "object.created" : {
+      "post" : {
+        "description" : "Signed per Standard Webhooks: webhook-id, webhook-timestamp, webhook-signature",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/WebhookPayload"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "2XX" : {
+            "description" : "Accepted; anything else is retried"
+          }
+        },
+        "summary" : "A file was added or replaced in a watched folder"
+      }
+    }
+  }
+}

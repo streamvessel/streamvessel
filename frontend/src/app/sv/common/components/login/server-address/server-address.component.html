@@ -1,0 +1,45 @@
+<div class="w-full mb-4">
+    @if (editing) {
+        <form (ngSubmit)="submit()" class="p-3 border-1 border-round surface-border">
+            <label for="server-address" class="block text-900 font-medium mb-2">Stream Vessel server</label>
+            <input id="server-address" type="url" pInputText class="w-full mb-2"
+                   placeholder="https://files.example.com" [formControl]="addressControl"
+                   autocomplete="url">
+            <small class="block text-600 mb-2">
+                The address you open Stream Vessel at. https://, or http:// to this computer or a private
+                network address.
+            </small>
+
+            @if (error) {
+                <small class="block p-error mb-2" data-testid="server-address-error">{{ error }}</small>
+            }
+
+            <button pButton pRipple type="submit" label="Use this server"
+                    class="w-full p-3 text-lg" [disabled]="saving || locked"
+                    data-testid="server-address-save"></button>
+            <button pButton pRipple type="button" class="p-button-text w-full mt-2"
+                    [label]="'Use the default, ' + defaultHost" [disabled]="saving || locked"
+                    (click)="useDefault()" data-testid="server-address-default"></button>
+            @if (!onDefault) {
+                <button pButton pRipple type="button" class="p-button-text p-button-secondary w-full"
+                        [label]="'Keep ' + currentHost" [disabled]="saving"
+                        (click)="cancel()" data-testid="server-address-cancel"></button>
+            }
+        </form>
+    } @else {
+        <div class="flex align-items-center justify-content-between gap-2 p-3 border-1 border-round surface-border">
+            <div class="flex flex-column gap-1">
+                <span class="text-600 text-sm font-medium">Server</span>
+                <div class="flex align-items-center gap-2">
+                    <span class="font-medium text-900" data-testid="server-address-current">{{ currentHost }}</span>
+                    @if (onDefault) {
+                        <span class="text-sm px-2 border-round-xl bg-primary-100 text-primary-800"
+                              data-testid="server-address-default-chip">Default</span>
+                    }
+                </div>
+            </div>
+            <button pButton pRipple type="button" class="p-button-text p-button-sm" label="Change"
+                    [disabled]="locked" (click)="edit()" data-testid="server-address-change"></button>
+        </div>
+    }
+</div>

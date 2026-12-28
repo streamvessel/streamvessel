@@ -1,0 +1,32 @@
+name: Set up Playwright
+description: Restore the Playwright browser from cache, or install it with its system dependencies on a miss
+runs:
+  using: composite
+  steps:
+    # Workspace-relative, so the Actions cache stays portable across runner homes.
+    - name: Point Playwright at the cached browsers
+      shell: bash
+      run: echo "PLAYWRIGHT_BROWSERS_PATH=$GITHUB_WORKSPACE/.pw-browsers" >> "$GITHUB_ENV"
+
+    # Keyed on the exact Playwright version, not the lockfile hash, so unrelated dependency
+    # bumps keep the browser cache.
+    - name: Resolve Playwright version
+      id: pw
+      shell: bash
+      working-directory: frontend
+      run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+    - name: Cache Playwright browsers
+      id: cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .pw-browsers
+        key: playwright-v2-${{ runner.os }}-${{ steps.pw.outputs.version }}
+
+    # On a hit nothing is installed: the browser comes from the cache, and the runner image
+    # already ships Chromium's system libraries.
+    - name: Install Playwright browser + deps (cache miss only)
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: frontend
+      run: pnpm exec playwright install --with-deps chromium

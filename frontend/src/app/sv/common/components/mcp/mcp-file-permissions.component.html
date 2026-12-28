@@ -1,0 +1,61 @@
+<div class="field" data-testid="mcp-permissions">
+    <span class="block mb-2" [id]="idPrefix + '-label'">What it can do with files</span>
+    <!-- One segmented control: five buttons of equal weight read as five separate actions. -->
+    <div class="perm-segments" role="group" [attr.aria-labelledby]="idPrefix + '-label'">
+        @for (preset of presets; track preset.id) {
+            <button type="button" class="perm-segment" [class.perm-segment-on]="activePreset === preset.id"
+                    [attr.aria-pressed]="activePreset === preset.id"
+                    [attr.data-testid]="'mcp-permission-preset-' + preset.id"
+                    (click)="pickPreset(preset)">{{ preset.label }}</button>
+        }
+        <button type="button" class="perm-segment" [class.perm-segment-on]="activePreset === null"
+                [attr.aria-pressed]="activePreset === null"
+                data-testid="mcp-permission-preset-custom" (click)="chooseYourself()">Choose yourself</button>
+    </div>
+
+    @if (activePreset === null) {
+        <div class="flex flex-column gap-3 mt-3" data-testid="mcp-permission-switches">
+            @for (option of options; track option.value) {
+                <div class="flex align-items-start gap-2" [attr.data-testid]="'mcp-permission-' + option.value">
+                    <p-checkbox [inputId]="idPrefix + '-' + option.value" [binary]="true"
+                                [ngModel]="holds(option.value)" (ngModelChange)="toggle(option.value, $event)"></p-checkbox>
+                    <label [for]="idPrefix + '-' + option.value" class="line-height-3">
+                        <span class="font-semibold">{{ option.label }}</span>
+                        <small class="block text-500">{{ option.sentence }}</small>
+                    </label>
+                </div>
+            }
+        </div>
+    } @else {
+        <ul class="list-none p-0 mt-2 mb-0" data-testid="mcp-permission-summary">
+            @for (option of options; track option.value) {
+                @if (holds(option.value)) {
+                    <li class="flex align-items-start gap-2 mb-1 text-sm">
+                        <i class="pi pi-check text-primary mt-1"></i>
+                        <span><span class="font-semibold">{{ option.label }}</span> &mdash; {{ option.sentence }}</span>
+                    </li>
+                }
+            }
+        </ul>
+    }
+
+    <ng-content></ng-content>
+
+    @if (empty) {
+        <small class="block p-error mt-2" data-testid="mcp-permission-empty">Choose at least one.</small>
+    }
+    @if (unusualNote) {
+        <small class="block text-500 mt-2" data-testid="mcp-permission-unusual">{{ unusualNote }}</small>
+    }
+    @if (createOnly) {
+        <div class="flex align-items-start gap-2 p-2 mt-2 border-round border-1 border-orange-300 bg-orange-50 text-orange-900 text-sm"
+             data-testid="mcp-permission-create-only">
+            <i class="pi pi-info-circle mt-1"></i>
+            <span class="line-height-3">
+                This {{ credential }} can add new files but not replace existing ones. On AWS its upload links refuse
+                to replace a file too. On other providers, a file created after a link was made can still be
+                replaced through that link.
+            </span>
+        </div>
+    }
+</div>

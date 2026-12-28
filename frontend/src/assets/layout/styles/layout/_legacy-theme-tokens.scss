@@ -1,0 +1,422 @@
+// The CSS variables the PrimeNG 17 Lara Light Indigo theme defined, which the app's own
+// stylesheets still read. Each one that names a theme colour now points at PrimeNG 21's design
+// token (`--p-*`, from the preset in primeng-theme.ts), so the app's styles and PrimeNG's draw
+// one palette and follow any change to the preset. New and touched styles read `--p-*`
+// directly; these names stay until nothing reads them.
+:root {
+  --text-color: var(--p-text-color);
+  --text-color-secondary: var(--p-text-muted-color);
+  --primary-color: var(--p-primary-color);
+  --primary-color-text: var(--p-primary-contrast-color);
+  --font-family:-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif, Apple Color Emoji, Segoe UI Emoji, Segoe UI Symbol;
+  --surface-0: var(--p-surface-0);
+  --surface-50: var(--p-surface-50);
+  --surface-100: var(--p-surface-100);
+  --surface-200: var(--p-surface-200);
+  --surface-300: var(--p-surface-300);
+  --surface-400: var(--p-surface-400);
+  --surface-500: var(--p-surface-500);
+  --surface-600: var(--p-surface-600);
+  --surface-700: var(--p-surface-700);
+  --surface-800: var(--p-surface-800);
+  --surface-900: var(--p-surface-900);
+  // A fixed grey scale, not the theme's: kept as PrimeNG 17 had it.
+  --gray-50: #FAFAFA;
+  --gray-100: #F5F5F5;
+  --gray-200: #EEEEEE;
+  --gray-300: #E0E0E0;
+  --gray-400: #BDBDBD;
+  --gray-500: #9E9E9E;
+  --gray-600: #757575;
+  --gray-700: #616161;
+  --gray-800: #424242;
+  --gray-900: #212121;
+  --border-radius: var(--p-border-radius-md);
+  // The page behind the cards: the app's own token, from the preset's `extend`.
+  --surface-ground: var(--p-page-background);
+  --surface-section: var(--p-content-background);
+  --surface-card: var(--p-content-background);
+  --surface-overlay: var(--p-content-background);
+  --surface-border: var(--p-content-border-color);
+  --surface-hover: var(--p-content-hover-background);
+  --focus-ring: var(--p-focus-ring-shadow);
+  --maskbg: var(--p-mask-background);
+  --highlight-bg: var(--p-highlight-background);
+  --highlight-text-color: var(--p-highlight-color);
+  // color-scheme is the preset's (light, or dark under .sv-dark-mode).
+}
+
+:root {
+  --blue-50:#f5f9ff;
+  --blue-100:#d0e1fd;
+  --blue-200:#abc9fb;
+  --blue-300:#85b2f9;
+  --blue-400:#609af8;
+  --blue-500:#3b82f6;
+  --blue-600:#326fd1;
+  --blue-700:#295bac;
+  --blue-800:#204887;
+  --blue-900:#183462;
+  --green-50:#f4fcf7;
+  --green-100:#caf1d8;
+  --green-200:#a0e6ba;
+  --green-300:#76db9b;
+  --green-400:#4cd07d;
+  --green-500:#22c55e;
+  --green-600:#1da750;
+  --green-700:#188a42;
+  --green-800:#136c34;
+  --green-900:#0e4f26;
+  --yellow-50:#fefbf3;
+  --yellow-100:#faedc4;
+  --yellow-200:#f6de95;
+  --yellow-300:#f2d066;
+  --yellow-400:#eec137;
+  --yellow-500:#eab308;
+  --yellow-600:#c79807;
+  --yellow-700:#a47d06;
+  --yellow-800:#816204;
+  --yellow-900:#5e4803;
+  --cyan-50:#f3fbfd;
+  --cyan-100:#c3edf5;
+  --cyan-200:#94e0ed;
+  --cyan-300:#65d2e4;
+  --cyan-400:#35c4dc;
+  --cyan-500:#06b6d4;
+  --cyan-600:#059bb4;
+  --cyan-700:#047f94;
+  --cyan-800:#036475;
+  --cyan-900:#024955;
+  --pink-50:#fef6fa;
+  --pink-100:#fad3e7;
+  --pink-200:#f7b0d3;
+  --pink-300:#f38ec0;
+  --pink-400:#f06bac;
+  --pink-500:#ec4899;
+  --pink-600:#c93d82;
+  --pink-700:#a5326b;
+  --pink-800:#822854;
+  --pink-900:#5e1d3d;
+  --indigo-50:#f7f7fe;
+  --indigo-100:#dadafc;
+  --indigo-200:#bcbdf9;
+  --indigo-300:#9ea0f6;
+  --indigo-400:#8183f4;
+  --indigo-500:#6366f1;
+  --indigo-600:#5457cd;
+  --indigo-700:#4547a9;
+  --indigo-800:#363885;
+  --indigo-900:#282960;
+  --teal-50:#f3fbfb;
+  --teal-100:#c7eeea;
+  --teal-200:#9ae0d9;
+  --teal-300:#6dd3c8;
+  --teal-400:#41c5b7;
+  --teal-500:#14b8a6;
+  --teal-600:#119c8d;
+  --teal-700:#0e8174;
+  --teal-800:#0b655b;
+  --teal-900:#084a42;
+  --orange-50:#fff8f3;
+  --orange-100:#feddc7;
+  --orange-200:#fcc39b;
+  --orange-300:#fba86f;
+  --orange-400:#fa8e42;
+  --orange-500:#f97316;
+  --orange-600:#d46213;
+  --orange-700:#ae510f;
+  --orange-800:#893f0c;
+  --orange-900:#642e09;
+  --bluegray-50:#f7f8f9;
+  --bluegray-100:#dadee3;
+  --bluegray-200:#bcc3cd;
+  --bluegray-300:#9fa9b7;
+  --bluegray-400:#818ea1;
+  --bluegray-500:#64748b;
+  --bluegray-600:#556376;
+  --bluegray-700:#465161;
+  --bluegray-800:#37404c;
+  --bluegray-900:#282e38;
+  --purple-50:#fbf7ff;
+  --purple-100:#ead6fd;
+  --purple-200:#dab6fc;
+  --purple-300:#c996fa;
+  --purple-400:#b975f9;
+  --purple-500:#a855f7;
+  --purple-600:#8f48d2;
+  --purple-700:#763cad;
+  --purple-800:#5c2f88;
+  --purple-900:#432263;
+  --red-50:#fff5f5;
+  --red-100:#ffd0ce;
+  --red-200:#ffaca7;
+  --red-300:#ff8780;
+  --red-400:#ff6259;
+  --red-500:#ff3d32;
+  --red-600:#d9342b;
+  --red-700:#b32b23;
+  --red-800:#8c221c;
+  --red-900:#661814;
+  --primary-50: var(--p-primary-50);
+  --primary-100: var(--p-primary-100);
+  --primary-200: var(--p-primary-200);
+  --primary-300: var(--p-primary-300);
+  --primary-400: var(--p-primary-400);
+  --primary-500: var(--p-primary-500);
+  --primary-600: var(--p-primary-600);
+  --primary-700: var(--p-primary-700);
+  --primary-800: var(--p-primary-800);
+  --primary-900: var(--p-primary-900);
+}
+
+// The dark scheme turns the old numbered scales over (50 <-> 900, 100 <-> 800, ...), so the
+// PrimeFlex utility classes the templates still use (`text-900`, `text-500`, `surface-100`,
+// `bg-orange-50 text-orange-900`, ...) keep their contrast: a heading stays the strongest text, a
+// tint the faintest ground. No stylesheet in src/ reads these names; new code reads `--p-*`.
+.sv-dark-mode {
+  --surface-0: var(--p-surface-900);
+  --surface-50: var(--p-surface-900);
+  --surface-100: var(--p-surface-800);
+  --surface-200: var(--p-surface-700);
+  --surface-300: var(--p-surface-600);
+  --surface-400: var(--p-surface-500);
+  --surface-500: var(--p-surface-400);
+  --surface-600: var(--p-surface-300);
+  --surface-700: var(--p-surface-200);
+  --surface-800: var(--p-surface-100);
+  --surface-900: var(--p-surface-50);
+  --gray-50: #212121;
+  --gray-100: #424242;
+  --gray-200: #616161;
+  --gray-300: #757575;
+  --gray-400: #9E9E9E;
+  --gray-500: #BDBDBD;
+  --gray-600: #E0E0E0;
+  --gray-700: #EEEEEE;
+  --gray-800: #F5F5F5;
+  --gray-900: #FAFAFA;
+  --blue-50: #183462;
+  --blue-100: #204887;
+  --blue-200: #295bac;
+  --blue-300: #326fd1;
+  --blue-400: #3b82f6;
+  --blue-500: #609af8;
+  --blue-600: #85b2f9;
+  --blue-700: #abc9fb;
+  --blue-800: #d0e1fd;
+  --blue-900: #f5f9ff;
+  --green-50: #0e4f26;
+  --green-100: #136c34;
+  --green-200: #188a42;
+  --green-300: #1da750;
+  --green-400: #22c55e;
+  --green-500: #4cd07d;
+  --green-600: #76db9b;
+  --green-700: #a0e6ba;
+  --green-800: #caf1d8;
+  --green-900: #f4fcf7;
+  --yellow-50: #5e4803;
+  --yellow-100: #816204;
+  --yellow-200: #a47d06;
+  --yellow-300: #c79807;
+  --yellow-400: #eab308;
+  --yellow-500: #eec137;
+  --yellow-600: #f2d066;
+  --yellow-700: #f6de95;
+  --yellow-800: #faedc4;
+  --yellow-900: #fefbf3;
+  --cyan-50: #024955;
+  --cyan-100: #036475;
+  --cyan-200: #047f94;
+  --cyan-300: #059bb4;
+  --cyan-400: #06b6d4;
+  --cyan-500: #35c4dc;
+  --cyan-600: #65d2e4;
+  --cyan-700: #94e0ed;
+  --cyan-800: #c3edf5;
+  --cyan-900: #f3fbfd;
+  --pink-50: #5e1d3d;
+  --pink-100: #822854;
+  --pink-200: #a5326b;
+  --pink-300: #c93d82;
+  --pink-400: #ec4899;
+  --pink-500: #f06bac;
+  --pink-600: #f38ec0;
+  --pink-700: #f7b0d3;
+  --pink-800: #fad3e7;
+  --pink-900: #fef6fa;
+  --indigo-50: #282960;
+  --indigo-100: #363885;
+  --indigo-200: #4547a9;
+  --indigo-300: #5457cd;
+  --indigo-400: #6366f1;
+  --indigo-500: #8183f4;
+  --indigo-600: #9ea0f6;
+  --indigo-700: #bcbdf9;
+  --indigo-800: #dadafc;
+  --indigo-900: #f7f7fe;
+  --teal-50: #084a42;
+  --teal-100: #0b655b;
+  --teal-200: #0e8174;
+  --teal-300: #119c8d;
+  --teal-400: #14b8a6;
+  --teal-500: #41c5b7;
+  --teal-600: #6dd3c8;
+  --teal-700: #9ae0d9;
+  --teal-800: #c7eeea;
+  --teal-900: #f3fbfb;
+  --orange-50: #642e09;
+  --orange-100: #893f0c;
+  --orange-200: #ae510f;
+  --orange-300: #d46213;
+  --orange-400: #f97316;
+  --orange-500: #fa8e42;
+  --orange-600: #fba86f;
+  --orange-700: #fcc39b;
+  --orange-800: #feddc7;
+  --orange-900: #fff8f3;
+  --bluegray-50: #282e38;
+  --bluegray-100: #37404c;
+  --bluegray-200: #465161;
+  --bluegray-300: #556376;
+  --bluegray-400: #64748b;
+  --bluegray-500: #818ea1;
+  --bluegray-600: #9fa9b7;
+  --bluegray-700: #bcc3cd;
+  --bluegray-800: #dadee3;
+  --bluegray-900: #f7f8f9;
+  --purple-50: #432263;
+  --purple-100: #5c2f88;
+  --purple-200: #763cad;
+  --purple-300: #8f48d2;
+  --purple-400: #a855f7;
+  --purple-500: #b975f9;
+  --purple-600: #c996fa;
+  --purple-700: #dab6fc;
+  --purple-800: #ead6fd;
+  --purple-900: #fbf7ff;
+  --red-50: #661814;
+  --red-100: #8c221c;
+  --red-200: #b32b23;
+  --red-300: #d9342b;
+  --red-400: #ff3d32;
+  --red-500: #ff6259;
+  --red-600: #ff8780;
+  --red-700: #ffaca7;
+  --red-800: #ffd0ce;
+  --red-900: #fff5f5;
+  --primary-50: var(--p-primary-900);
+  --primary-100: var(--p-primary-800);
+  --primary-200: var(--p-primary-700);
+  --primary-300: var(--p-primary-600);
+  --primary-400: var(--p-primary-500);
+  --primary-500: var(--p-primary-400);
+  --primary-600: var(--p-primary-300);
+  --primary-700: var(--p-primary-200);
+  --primary-800: var(--p-primary-100);
+  --primary-900: var(--p-primary-50);
+}
+
+// Under PrimeNG's layer (see the order in styles.scss), as the old theme had it under each
+// component's own rule: unlayered, it would size every tag, badge and small button at 1rem.
+@layer sv-base {
+  .p-component {
+    font-family: var(--font-family);
+    font-size: 1rem;
+    font-weight: normal;
+  }
+
+  // PrimeNG 17 hid a cell's own column label, which a table shows only in its phone layout.
+  .p-datatable-tbody > tr > td > .p-column-title {
+    display: none;
+  }
+}
+
+// Utility classes PrimeNG 17 defined (in primeng.css and the theme) and 21 no longer does; the
+// templates still use them, as it defined them.
+.p-error {
+  color: var(--p-form-error-color);
+}
+
+.p-sr-only {
+  border: 0;
+  clip: rect(1px, 1px, 1px, 1px);
+  clip-path: inset(50%);
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  width: 1px;
+  word-wrap: normal !important;
+}
+
+.p-link {
+  text-align: left;
+  background-color: transparent;
+  margin: 0;
+  padding: 0;
+  border: none;
+  cursor: pointer;
+  user-select: none;
+  font-size: 1rem;
+  font-family: var(--font-family);
+  border-radius: 6px;
+}
+
+.p-link:disabled {
+  cursor: default;
+}
+
+.p-link:focus-visible {
+  outline: 0 none;
+  outline-offset: 0;
+  box-shadow: var(--focus-ring);
+}
+
+// PrimeNG 17's theme widened the form controls inside any element with the class `p-fluid`. In
+// 21 only its own <p-fluid> component and each control's [fluid] input do, so the forms that put
+// the class on a plain wrapper get the 17 rules back here.
+.p-fluid .p-inputtext,
+.p-fluid .p-select,
+.p-fluid .p-password {
+  width: 100%;
+}
+
+.p-fluid .p-password-input {
+  width: 100%;
+}
+
+.p-fluid .p-button {
+  width: 100%;
+}
+
+.p-fluid .p-button-icon-only,
+.p-fluid .p-inputgroup .p-button {
+  width: auto;
+}
+
+// PrimeNG 21's TreeTable gives a resizable column and its handle the old class names
+// (p-resizable-column, p-column-resizer), while its theme styles only the new ones
+// (p-treetable-resizable-column, p-treetable-column-resizer). Unstyled, the handle is an empty
+// inline span and no tree-table column can be resized. These are the theme's rules, under the
+// names the directive gives. Drop them once the directive and the theme agree.
+@layer primeng {
+  .p-treetable .p-treetable-thead > tr > th.p-resizable-column {
+    background-clip: padding-box;
+    position: relative;
+  }
+
+  .p-treetable .p-treetable-thead > tr > th.p-resizable-column > .p-column-resizer {
+    display: block;
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 0;
+    margin: 0;
+    width: var(--p-treetable-column-resizer-width, 0.5rem);
+    height: 100%;
+    padding: 0;
+    cursor: col-resize;
+    border: 1px solid transparent;
+  }
+}

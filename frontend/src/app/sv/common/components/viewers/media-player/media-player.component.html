@@ -1,0 +1,28 @@
+<!-- One element throughout: the card's details appear around it, never a second element. -->
+<div #stage class="frame" [class.is-card]="asCard" [attr.data-testid]="asCard ? 'audio-card' : null">
+    <ng-container *ngIf="asCard">
+        <i class="pi pi-volume-up audio-card-icon" aria-hidden="true"></i>
+        <div class="audio-card-name" data-testid="audio-card-name">{{ name }}</div>
+        <div class="audio-card-meta">
+            <span *ngIf="duration" data-testid="audio-card-duration">{{ duration }}</span>
+            <span *ngIf="$safeNavigationMigration(event?.size) !== undefined" data-testid="audio-card-size">{{ $safeNavigationMigration(event?.size) | filesize }}</span>
+        </div>
+        <div *ngIf="note" class="audio-card-note" data-testid="audio-card-note">{{ note }}</div>
+    </ng-container>
+    <video *ngIf="!framed" controls preload="metadata" playsinline [src]="url"
+           [attr.aria-label]="label"
+           [appMediaState]="extension" #state="appMediaState" [renewable]="!!renew"
+           [appMediaRenewal]="renew" (gaveUp)="state.renewalGaveUp()"
+           (metadata)="onMetadata($event)" (durationchange)="onDurationChange(state.media)"
+           (play)="onPlay()" (pause)="onPause()"></video>
+    <!-- Desktop: the same element in a sandboxed frame, with the same directives on the frame.
+         The sandbox is static, so it is in place before src is bound. -->
+    <iframe *ngIf="framed" sandbox="allow-scripts" [src]="page" referrerpolicy="no-referrer"
+            [title]="label" data-testid="media-viewer-frame"
+            [appFramedMedia]="source" [label]="label" [fill]="asCard"
+            [appMediaState]="extension" #framedState="appMediaState" [renewable]="!!renew"
+            [appMediaRenewal]="renew" (gaveUp)="framedState.renewalGaveUp()"
+            (metadata)="onMetadata($event)" (durationchange)="onDurationChange(framedState.media)"
+            (play)="onPlay()" (pause)="onPause()"></iframe>
+    <app-fullscreen-toggle *ngIf="framed && !asCard" [stage]="stage" data-testid="media-viewer-fullscreen"></app-fullscreen-toggle>
+</div>

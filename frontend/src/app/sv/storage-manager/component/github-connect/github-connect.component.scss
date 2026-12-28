@@ -1,0 +1,83 @@
+.github-connect {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+
+    p {
+        margin: 0;
+    }
+
+    .muted {
+        color: var(--text-color-secondary);
+        font-size: .875rem;
+    }
+
+    .failure {
+        color: var(--p-danger-color);
+        font-size: .875rem;
+    }
+
+    .pending {
+        background: var(--p-caution-background);
+        border-left: 2px solid var(--p-caution-solid);
+        padding: .625rem .75rem;
+        font-size: .875rem;
+    }
+}
+
+.code-slab {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    background: var(--p-subtle-background);
+    border: 1px solid var(--p-strong-border-color);
+    border-radius: 6px;
+    padding: 1rem;
+}
+
+.user-code {
+    font-family: var(--font-family-monospace, monospace);
+    font-size: 1.75rem;
+    font-weight: 600;
+    letter-spacing: .1em;
+}
+
+.waiting {
+    margin-top: -.25rem;
+}
+
+.repositories {
+    margin: 0;
+    padding: .5rem .75rem;
+    list-style: none;
+    border: 1px solid var(--p-strong-border-color);
+    border-radius: 6px;
+    font-size: .875rem;
+
+    li + li {
+        margin-top: .25rem;
+    }
+}
+
+.field {
+    display: flex;
+    flex-direction: column;
+    gap: .375rem;
+
+    label {
+        font-size: .8125rem;
+        color: var(--text-color-secondary);
+    }
+}
+
+.actions {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: .5rem;
+
+    &.start {
+        justify-content: flex-start;
+    }
+}

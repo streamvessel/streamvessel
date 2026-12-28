@@ -1,0 +1,100 @@
+// Shared by the Maintenance page and the three check sections it hosts. Colours come only from
+// the PrimeNG theme's variables, so every rule reads correctly in the dark themes too; a status
+// tint is the theme's own palette colour mixed into the card surface, never a fixed hex.
+
+.font-mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: .875rem;
+}
+
+// One check inside the bucket detail: a label column (title, when it last ran, its action) and
+// a body. The columns stack on their own once the panel is too narrow for both.
+.m-section {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .75rem 1.5rem;
+    padding: 1.25rem 0;
+    border-top: 1px solid var(--surface-border);
+}
+
+.m-section-label {
+    flex: 0 0 13rem;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: .25rem;
+}
+
+.m-section-title {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    font-weight: 600;
+    color: var(--text-color);
+
+    .pi {
+        color: var(--text-color-secondary);
+    }
+}
+
+.m-section-meta {
+    font-size: .8125rem;
+    color: var(--text-color-secondary);
+}
+
+.m-section-body {
+    flex: 1 1 18rem;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: .75rem;
+}
+
+.m-section-action {
+    margin-top: .5rem;
+}
+
+.m-ok {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    color: var(--text-color);
+
+    .pi {
+        color: var(--p-success-solid);
+    }
+}
+
+.m-muted {
+    margin: 0;
+    color: var(--text-color-secondary);
+}
+
+.m-reading {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+}
+
+.m-reading-label {
+    width: 5rem;
+    flex-shrink: 0;
+    font-size: .8125rem;
+    color: var(--text-color-secondary);
+}
+
+.m-figure {
+    font-size: 1.5rem;
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--text-color);
+}
+
+.m-small {
+    font-size: .8125rem;
+    color: var(--text-color-secondary);
+
+    &:empty {
+        display: none;
+    }
+}

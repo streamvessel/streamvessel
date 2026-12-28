@@ -1,0 +1,23 @@
+<p-dialog header="Keyboard shortcuts" [visible]="list.visible()" (visibleChange)="$event || close()"
+          [modal]="true" [dismissableMask]="true" [closeOnEscape]="true" [draggable]="false"
+          [resizable]="false" [style]="{ width: 'min(92vw, 28rem)' }" styleClass="shortcut-list"
+          appendTo="body">
+    <div data-testid="shortcut-list" class="shortcut-list-body" tabindex="0" autofocus>
+        <section *ngFor="let group of groups">
+            <h3>{{ group.title }}</h3>
+            <table>
+                <tr *ngFor="let row of group.rows">
+                    <th scope="row">{{ row.label }}</th>
+                    <td>
+                        <ng-container *ngIf="row.text; else chords">{{ row.text }}</ng-container>
+                        <ng-template #chords>
+                            <ng-container *ngFor="let key of row.keys; let last = last">
+                                <kbd>{{ key }}</kbd><ng-container *ngIf="!last">, </ng-container>
+                            </ng-container>
+                        </ng-template>
+                    </td>
+                </tr>
+            </table>
+        </section>
+    </div>
+</p-dialog>

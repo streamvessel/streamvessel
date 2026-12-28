@@ -1,0 +1,44 @@
+<!-- The area the image is fitted to. Its box is written by the component, outside change
+     detection, so a drag or a pinch does not redraw the template. -->
+<div #stage class="image-stage" data-testid="image-stage">
+    <img *ngIf="!framed" #image [src]="url" [alt]="name" draggable="false" data-testid="image-viewer-img"
+         [class.checkerboard]="transparent" (load)="onLoad()" (error)="onError()">
+    <!-- Desktop: the image in a sandboxed frame, placed by the box this component posts.
+         It takes no pointer events, so every gesture lands on the stage as before. The sandbox
+         is static, so it is in place before src is bound. -->
+    <iframe *ngIf="framed" #frame class="image-frame" sandbox="allow-scripts" [src]="page"
+            referrerpolicy="no-referrer" [title]="name" tabindex="-1" data-testid="image-viewer-frame"></iframe>
+
+    <div *ngIf="upscaled" class="image-note" data-testid="image-upscaled-note">Shown at {{ percent }}%</div>
+
+    <!-- Always shown, never on hover: a touch screen has no hover to find it by. -->
+    <div *ngIf="view" class="image-toolbar" role="toolbar" aria-label="Image view" data-testid="image-toolbar">
+        <button type="button" class="image-tool" data-testid="image-zoom-out" aria-label="Zoom out"
+                pTooltip="Zoom out (−)" tooltipPosition="top" [disabled]="!canZoomOut" (click)="zoomOut()">
+            <i class="pi pi-search-minus" aria-hidden="true"></i>
+        </button>
+        <span #zoom class="image-zoom" data-testid="image-zoom">{{ percent }}%</span>
+        <button type="button" class="image-tool" data-testid="image-zoom-in" aria-label="Zoom in"
+                pTooltip="Zoom in (+)" tooltipPosition="top" [disabled]="!canZoomIn" (click)="zoomIn()">
+            <i class="pi pi-search-plus" aria-hidden="true"></i>
+        </button>
+        <span class="image-divider" aria-hidden="true"></span>
+        <button type="button" class="image-tool" data-testid="image-fit" aria-label="Fit to window"
+                pTooltip="Fit to window (0)" tooltipPosition="top" [attr.aria-pressed]="fitted" (click)="fitToArea()">
+            <i class="pi pi-expand" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="image-tool image-tool-text" data-testid="image-actual" aria-label="Actual size"
+                pTooltip="Actual size (1)" tooltipPosition="top" [attr.aria-pressed]="actual" (click)="showActualSize()">1:1</button>
+        <button type="button" class="image-tool" data-testid="image-rotate" aria-label="Rotate"
+                pTooltip="Rotate (R)" tooltipPosition="top" (click)="rotateClockwise()">
+            <i class="pi pi-refresh" aria-hidden="true"></i>
+        </button>
+        <ng-container *ngIf="hasSource">
+            <span class="image-divider" aria-hidden="true"></span>
+            <button type="button" class="image-tool" data-testid="image-view-source" aria-label="View source"
+                    pTooltip="View source" tooltipPosition="top" (click)="viewSource()">
+                <i class="pi pi-code" aria-hidden="true"></i>
+            </button>
+        </ng-container>
+    </div>
+</div>

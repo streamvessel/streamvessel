@@ -1,0 +1,1903 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "StreamVessel assistant API",
+    "version": "1",
+    "description": "Written by hand and kept in step with the code by AssistantOpenApiContractTest (docs/testing.md). Rules for each call: docs/design-notes/assistant.md. Every route answers 404 while app.assistant.enabled is off. Events follow @ag-ui/core 1.0.5. Bucket versioning is in connections.json (/api/s3/connections/{id}/versioning)."
+  },
+  "servers": [
+    {
+      "url": "/be"
+    }
+  ],
+  "paths": {
+    "/api/assistant/ai-services": {
+      "get": {
+        "operationId": "listAiServices",
+        "tags": [
+          "AI services"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AiService"
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Refused; see errorCode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createAiService",
+        "tags": [
+          "AI services"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiServiceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiService"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Refused; see errorCode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assistant/ai-services/models": {
+      "post": {
+        "operationId": "listAiServiceModels",
+        "tags": [
+          "AI services"
+        ],
+        "description": "The models the AI services form may offer, for a key typed in the form (apiKey) or the stored key of serviceId, which is used only while kind and baseUrl still match it (else 400 on apiKey). Asks the AI service's own list (GET /v1/models), through the same address policy as every call; the key is never answered. 422 ModelListUnavailable when the AI service has no list (404, 405, 501) or answers one this cannot read; 422 or 502 with aiService {status, message} when it refuses or fails; 404 for another user's serviceId; 409 SecretKeyUnreadable; 429 AssistantBusy when the gate is full (a newer list from the same user aborts an older one instead). The call to the AI service is aborted after 30 seconds.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelListRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The models, as the AI service named them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Refused; see errorCode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The AI service did not answer; see errorCode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assistant/ai-services/{id}": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "put": {
+        "operationId": "updateAiService",
+        "tags": [
+          "AI services"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiServiceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiService"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Refused; see errorCode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteAiService",
+        "tags": [
+          "AI services"
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "4XX": {
+            "description": "Refused; see errorCode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assistant/ai-services/{id}/test": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "testAiService",
+        "tags": [
+          "AI services"
+        ],
+        "description": "Sends one short message with one tool. 422 ToolsUnsupported when the model does not call it; 422 or 502 with aiService {status, message} when the AI service refuses or fails; 409 SecretKeyUnreadable; 429 AssistantBusy.",
+        "responses": {
+          "200": {
+            "description": "The AI service called the tool",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiServiceTestResult"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Refused; see errorCode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The AI service did not answer; see errorCode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assistant/agent": {
+      "post": {
+        "operationId": "runAgent",
+        "tags": [
+          "Agent"
+        ],
+        "description": "One run, as AG-UI events over server-sent events. Refusals before the stream are HTTP errors: 400 for missing or oversized input, 400 AiServiceRequired, 404 for a connection the user cannot reach, 409 SecretKeyUnreadable, 429 AssistantBusy with Retry-After. A new run on a thread with a run going takes it over; the old stream ends with RUN_ERROR AssistantSuperseded. After the stream starts, failures are RUN_ERROR. See docs/design-notes/assistant.md.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunAgentInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Each 'data:' line holds one event.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantEvent"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Refused; see errorCode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assistant/threads/{threadId}": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "threadId",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getTranscript",
+        "tags": [
+          "Agent"
+        ],
+        "description": "The user's thread for a tab that reloads. A thread the user has nothing on (new, expired or another user's) answers empty; 400 for a blank or over-long id.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadTranscript"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Refused; see errorCode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assistant/threads/{threadId}/messages": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "threadId",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "queueMessage",
+        "tags": [
+          "Agent"
+        ],
+        "description": "A message for the run in progress on this thread. It joins before the run's next call to the AI service, marked by CUSTOM sv.queued_message_taken; a message answered 202 is always taken before RUN_FINISHED. 409 RunNotActive when no run is going (send it as a new run), 400 InvalidQueuedMessage, 429 past 10 waiting.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueuedMessageRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueuedMessageAccepted"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Refused; see errorCode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assistant/threads/{threadId}/stop": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "threadId",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "stopRun",
+        "tags": [
+          "Agent"
+        ],
+        "description": "Stops the run on this thread: the AI call is aborted, the step running finishes, and the stream ends with CUSTOM sv.stopped then RUN_FINISHED. No run, or another user's thread: nothing happens.",
+        "responses": {
+          "202": {
+            "description": "Stopping"
+          },
+          "4XX": {
+            "description": "Refused; see errorCode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assistant/consents": {
+      "get": {
+        "operationId": "listConsents",
+        "tags": [
+          "Consents"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Consent"
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Refused; see errorCode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createConsent",
+        "tags": [
+          "Consents"
+        ],
+        "description": "Stores 'Don't ask again for this bucket' from a waiting card that offers it (canStoreConsent), for a bucket its change writes in. Otherwise 409 ConsentNotOffered.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Consent"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Refused; see errorCode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assistant/consents/{id}": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "delete": {
+        "operationId": "deleteConsent",
+        "tags": [
+          "Consents"
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "4XX": {
+            "description": "Refused; see errorCode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assistant/versioning-requests": {
+      "post": {
+        "operationId": "requestVersioning",
+        "tags": [
+          "Versioning requests"
+        ],
+        "description": "Mails the connection's owner asking to turn on versioning. 409 VersioningRequestNotOffered when this share cannot ask; 429 TooManyVersioningRequests past the daily limits. A repeat within 7 days answers the earlier date.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersioningRequestBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sent now or earlier",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersioningRequest"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Refused; see errorCode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "openVersioningRequests",
+        "tags": [
+          "Versioning requests"
+        ],
+        "description": "The signed-in owner's open requests, newest first. Turning versioning on for the bucket answers them.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OpenVersioningRequest"
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Refused; see errorCode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assistant/versioning-requests/{id}/dismiss": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "dismissVersioningRequest",
+        "tags": [
+          "Versioning requests"
+        ],
+        "description": "The owner dismisses a request. 404 for a request that is not to them.",
+        "responses": {
+          "204": {
+            "description": "Dismissed"
+          },
+          "4XX": {
+            "description": "Refused; see errorCode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AguiToolMessage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "const": "tool"
+          },
+          "toolCallId": {
+            "type": "string",
+            "description": "The confirm_change call this answers."
+          },
+          "content": {
+            "type": "string",
+            "description": "JSON text of ConfirmChangeResult."
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "toolCallId",
+          "content"
+        ]
+      },
+      "AguiUserMessage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "const": "user"
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 20000
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "content"
+        ]
+      },
+      "AiService": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AiServiceKind"
+          },
+          "name": {
+            "type": "string",
+            "description": "The user's name for it."
+          },
+          "baseUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Set only for OPENAI_COMPATIBLE."
+          },
+          "model": {
+            "type": "string",
+            "description": "The model id sent to the AI service."
+          },
+          "isDefault": {
+            "type": "boolean",
+            "description": "Used when a run names no aiServiceId."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "keyHint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 4,
+            "description": "The key's last four characters, for a key of at least 24 characters ending in letters, digits, - or _; else null. Null too for a service saved before it was kept. Never the key or its prefix."
+          },
+          "keySavedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the key was last saved; null for a service saved before it was kept."
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "model",
+          "isDefault",
+          "createdAt"
+        ],
+        "description": "One of the user's AI services. The key is write-only and never answered; keyHint shows at most its last four characters."
+      },
+      "AiServiceAnswer": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "integer",
+            "description": "The AI service's HTTP status."
+          },
+          "message": {
+            "type": "string",
+            "description": "The AI service's own text."
+          }
+        },
+        "required": [
+          "status",
+          "message"
+        ],
+        "description": "What the AI service said, in the shape storage errors use for provider."
+      },
+      "AiServiceKind": {
+        "type": "string",
+        "enum": [
+          "ANTHROPIC",
+          "OPENAI",
+          "OPENAI_COMPATIBLE"
+        ],
+        "description": "ANTHROPIC speaks Anthropic Messages; OPENAI and OPENAI_COMPATIBLE speak OpenAI Chat Completions. OPENAI_COMPATIBLE needs baseUrl."
+      },
+      "AiServiceRequest": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/AiServiceKind"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "baseUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri",
+            "description": "Required for OPENAI_COMPATIBLE, refused otherwise. https only; the host must resolve to public addresses."
+          },
+          "model": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "apiKey": {
+            "type": "string",
+            "writeOnly": true,
+            "maxLength": 1000,
+            "description": "Write-only. Required on create, and on an update that changes kind or baseUrl; otherwise absent keeps the stored key."
+          },
+          "isDefault": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "model"
+        ]
+      },
+      "AiServiceTestResult": {
+        "type": "object",
+        "properties": {
+          "toolsSupported": {
+            "type": "boolean",
+            "const": true
+          },
+          "model": {
+            "type": "string",
+            "description": "The model that answered, as the AI service named it."
+          }
+        },
+        "required": [
+          "toolsSupported"
+        ],
+        "description": "The test message was answered with a tool call."
+      },
+      "ModelListRequest": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/AiServiceKind"
+          },
+          "baseUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2048,
+            "description": "For OPENAI_COMPATIBLE only."
+          },
+          "apiKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 1000,
+            "writeOnly": true,
+            "description": "A key typed in the form. Absent uses the stored key of serviceId."
+          },
+          "serviceId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "A saved AI service whose stored key may be used."
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "description": "Which models an AI service offers, asked before or after it is saved."
+      },
+      "ModelList": {
+        "type": "object",
+        "properties": {
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListedModel"
+            },
+            "maxItems": 1000
+          },
+          "source": {
+            "$ref": "#/components/schemas/ModelListSource"
+          }
+        },
+        "required": [
+          "models",
+          "source"
+        ],
+        "description": "The models the form may offer, and where the list came from."
+      },
+      "ListedModel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The id to save as the AI service's model."
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The AI service's own name for it, where it gives one."
+          },
+          "createdAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Set only by a list this deployment chooses itself; null leaves the words to the web app."
+          },
+          "recommended": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "As description."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "ModelListSource": {
+        "type": "string",
+        "enum": [
+          "AI_SERVICE"
+        ],
+        "description": "AI_SERVICE: the AI service's own list, asked with the user's key."
+      },
+      "AssistantError": {
+        "type": "object",
+        "properties": {
+          "httpStatus": {
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          },
+          "errorCode": {
+            "$ref": "#/components/schemas/AssistantErrorCode"
+          },
+          "aiService": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AiServiceAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when the AI service answered."
+          }
+        },
+        "required": [
+          "httpStatus",
+          "message"
+        ]
+      },
+      "AssistantErrorCode": {
+        "type": "string",
+        "enum": [
+          "AssistantBusy",
+          "AiServiceRequired",
+          "SecretKeyUnreadable",
+          "AiServiceRejectedKey",
+          "AiServiceRateLimited",
+          "AiServiceUnavailable",
+          "AiServiceRefused",
+          "ContextTooLong",
+          "ToolsUnsupported",
+          "ModelListUnavailable",
+          "ThreadExpired",
+          "RunLimitReached",
+          "VersioningRequestNotOffered",
+          "TooManyVersioningRequests",
+          "ConsentNotOffered",
+          "AssistantFailed",
+          "AssistantSuperseded",
+          "RunNotActive",
+          "InvalidQueuedMessage"
+        ],
+        "description": "errorCode of an HTTP refusal before the stream, or RUN_ERROR.code after it."
+      },
+      "AssistantEvent": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/RunStartedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/TextMessageStartEvent"
+          },
+          {
+            "$ref": "#/components/schemas/TextMessageContentEvent"
+          },
+          {
+            "$ref": "#/components/schemas/TextMessageEndEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ToolCallStartEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ToolCallArgsEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ToolCallEndEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ToolCallResultEvent"
+          },
+          {
+            "$ref": "#/components/schemas/RunFinishedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/RunErrorEvent"
+          },
+          {
+            "$ref": "#/components/schemas/CustomEvent"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type"
+        },
+        "description": "One event's data. A ': keep-alive' SSE comment comes every 2 seconds."
+      },
+      "AssistantForwardedProps": {
+        "type": "object",
+        "properties": {
+          "aiServiceId": {
+            "oneOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Absent uses the default AI service."
+          },
+          "explorer": {
+            "$ref": "#/components/schemas/ExplorerView"
+          }
+        },
+        "required": [
+          "explorer"
+        ],
+        "description": "RunAgentInput.forwardedProps for this agent. Other keys, such as CopilotKit's __copilotkitRequestId, are ignored."
+      },
+      "ChangeAction": {
+        "type": "string",
+        "enum": [
+          "CREATE",
+          "OVERWRITE",
+          "MOVE",
+          "DELETE",
+          "SET_METADATA",
+          "SET_STORAGE_CLASS",
+          "ABORT_UPLOADS"
+        ],
+        "description": "CREATE: new files outside the bucket on screen, or after the run read another connection. Consent never covers CREATE: its card offers only Allow once and Don't do it."
+      },
+      "ChangePlace": {
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "connectionName": {
+            "type": "string"
+          },
+          "bucket": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "connectionId",
+          "connectionName",
+          "bucket"
+        ]
+      },
+      "ConfirmChangeArgs": {
+        "type": "object",
+        "properties": {
+          "confirmationId": {
+            "type": "string",
+            "description": "Echoed in the answer. The server runs the kept call only if it matches a kept call of the same user and thread."
+          },
+          "action": {
+            "$ref": "#/components/schemas/ChangeAction"
+          },
+          "connection": {
+            "$ref": "#/components/schemas/ChangePlace"
+          },
+          "destination": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChangePlace"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The destination's connection and bucket, for a move or copy."
+          },
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "description": "At most 20 shown; objects gives the full count."
+          },
+          "toolCallId": {
+            "type": "string",
+            "description": "The change's own tool call; its TOOL_CALL_* events come once the card is answered or dropped."
+          },
+          "prefix": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Set instead of keys when the change covers a folder."
+          },
+          "destinationPrefix": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where a folder's copy or move goes: the destination folder, empty for the bucket root. Null otherwise."
+          },
+          "destinationKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where one file's copy or move goes. Null otherwise."
+          },
+          "storageClass": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The storage class a SET_STORAGE_CLASS change asks for, as the model spelled it. Null otherwise."
+          },
+          "objects": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many objects will change; null when a folder could not be counted, and then the change always asks."
+          },
+          "bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Their total size, when known."
+          },
+          "objectsAtDestination": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "On an overwriting copy or move: objects already in the destination folder, or 1 when the destination file exists. Null when unknown."
+          },
+          "versioning": {
+            "$ref": "#/components/schemas/Versioning"
+          },
+          "overwrites": {
+            "type": "boolean",
+            "description": "Files already at the destination are replaced: an OVERWRITE, or a MOVE told to overwrite. Show it on the card."
+          },
+          "canStoreConsent": {
+            "type": "boolean",
+            "description": "Offer 'Don't ask again for this bucket'."
+          },
+          "canTurnOnVersioning": {
+            "type": "boolean",
+            "description": "The user owns the connection, it covers the whole bucket, and the storage answered versioning as NEVER_ON or SUSPENDED: offer 'Turn on versioning and don't ask again' (POST /api/s3/connections/{id}/versioning; 422 VersioningNotSupported when the storage answers 501)."
+          },
+          "canAskOwner": {
+            "type": "boolean",
+            "description": "Offer POST /api/assistant/versioning-requests. Only while versioning is NEVER_ON or SUSPENDED."
+          },
+          "owner": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The owner's display name, on a shared connection."
+          }
+        },
+        "required": [
+          "confirmationId",
+          "toolCallId",
+          "action",
+          "connection",
+          "objects",
+          "versioning",
+          "overwrites",
+          "canStoreConsent",
+          "canTurnOnVersioning",
+          "canAskOwner"
+        ],
+        "description": "The arguments of the confirm_change call the web app shows as a card; never sent to the AI service. A change that would change nothing, or that the tool would refuse, gets no card. See docs/design-notes/assistant.md."
+      },
+      "ConfirmChangeResult": {
+        "type": "object",
+        "properties": {
+          "confirmationId": {
+            "type": "string"
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "ALLOW",
+              "DENY"
+            ]
+          }
+        },
+        "required": [
+          "confirmationId",
+          "decision"
+        ],
+        "description": "The answer, sent as the content of the tool message. 'Don't ask again' is stored first with POST /api/assistant/consents; this carries only allow or deny."
+      },
+      "Consent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bucket": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "connectionId",
+          "bucket",
+          "createdAt"
+        ],
+        "description": "'Don't ask again for this bucket'. Checked against current access at every use."
+      },
+      "ConsentRequest": {
+        "type": "object",
+        "properties": {
+          "confirmationId": {
+            "type": "string",
+            "description": "The waiting card this consent comes from."
+          },
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bucket": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirmationId",
+          "connectionId",
+          "bucket"
+        ],
+        "description": "Consent for one bucket the card names: its connection's bucket, or for a move its destination too."
+      },
+      "CustomEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "CUSTOM"
+          },
+          "timestamp": {
+            "type": "integer",
+            "description": "Milliseconds since the epoch."
+          },
+          "name": {
+            "type": "string",
+            "enum": [
+              "sv.queued_message_taken",
+              "sv.stopped"
+            ]
+          },
+          "value": {
+            "type": "object",
+            "description": "sv.queued_message_taken: {messageId}. sv.stopped: {}."
+          }
+        },
+        "required": [
+          "type",
+          "name",
+          "value"
+        ],
+        "description": "AG-UI's CUSTOM event, which a client passes on whole."
+      },
+      "ExplorerView": {
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bucket": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "prefix": {
+            "type": "string",
+            "maxLength": 1024,
+            "description": "The folder on screen, ending in '/', or empty for the bucket root."
+          },
+          "selectedKeys": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 1024
+            },
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "connectionId",
+          "bucket"
+        ],
+        "description": "What the file explorer shows. The server checks the caller reaches the connection, then gives it to the model as data in a delimited user-role block."
+      },
+      "OpenVersioningRequest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bucket": {
+            "type": "string"
+          },
+          "requesterEmail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sentAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "connectionId",
+          "bucket",
+          "sentAt"
+        ],
+        "description": "A request the owner sees beside the connection's versioning setting, until they turn versioning on or dismiss it."
+      },
+      "QueuedMessageAccepted": {
+        "type": "object",
+        "properties": {
+          "queued": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "queued"
+        ],
+        "description": "Queued. A run that ends without taking it lists it in RUN_ERROR metadata.untakenMessageIds."
+      },
+      "QueuedMessageRequest": {
+        "type": "object",
+        "properties": {
+          "messageId": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "The web app's id for the message; it comes back in sv.queued_message_taken."
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 20000
+          }
+        },
+        "required": [
+          "messageId",
+          "content"
+        ]
+      },
+      "RunAgentInput": {
+        "type": "object",
+        "properties": {
+          "threadId": {
+            "type": "string",
+            "description": "Keys the server-held thread, together with the signed-in user."
+          },
+          "runId": {
+            "type": "string"
+          },
+          "protocolVersion": {
+            "type": "string",
+            "example": "1.0"
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/AguiUserMessage"
+                },
+                {
+                  "$ref": "#/components/schemas/AguiToolMessage"
+                }
+              ]
+            },
+            "maxItems": 1000,
+            "description": "The server reads only the last message: a user message, or the tool message answering confirm_change. The server keeps the conversation itself."
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Ignored: the server declares confirm_change itself, so a client may send it without a schema."
+          },
+          "context": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Ignored."
+          },
+          "state": {
+            "description": "Ignored."
+          },
+          "forwardedProps": {
+            "$ref": "#/components/schemas/AssistantForwardedProps"
+          }
+        },
+        "required": [
+          "threadId",
+          "runId",
+          "messages",
+          "forwardedProps"
+        ],
+        "description": "@ag-ui/core 1.0.5 RunAgentInput, with what this agent reads."
+      },
+      "RunErrorEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "RUN_ERROR"
+          },
+          "timestamp": {
+            "type": "integer",
+            "description": "Milliseconds since the epoch."
+          },
+          "message": {
+            "type": "string"
+          },
+          "code": {
+            "$ref": "#/components/schemas/AssistantErrorCode"
+          },
+          "metadata": {
+            "type": "object",
+            "properties": {
+              "aiService": {
+                "$ref": "#/components/schemas/AiServiceAnswer"
+              },
+              "untakenMessageIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Queued messages the run never took; absent when none."
+              }
+            },
+            "description": "AG-UI's open metadata. aiService is set when the AI service answered; absent otherwise."
+          }
+        },
+        "required": [
+          "type",
+          "message",
+          "code"
+        ]
+      },
+      "RunFinishedEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "RUN_FINISHED"
+          },
+          "timestamp": {
+            "type": "integer",
+            "description": "Milliseconds since the epoch."
+          },
+          "threadId": {
+            "type": "string"
+          },
+          "runId": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "success"
+              },
+              "pendingToolCallIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The confirm_change call waiting for the user, when the run stopped to ask."
+              }
+            },
+            "required": [
+              "type"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "threadId",
+          "runId"
+        ],
+        "description": "The run answered, or stopped to ask. The answer to a confirm_change starts a new run on the same thread."
+      },
+      "RunStartedEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "RUN_STARTED"
+          },
+          "timestamp": {
+            "type": "integer",
+            "description": "Milliseconds since the epoch."
+          },
+          "threadId": {
+            "type": "string"
+          },
+          "runId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "threadId",
+          "runId"
+        ]
+      },
+      "TextMessageContentEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "TEXT_MESSAGE_CONTENT"
+          },
+          "timestamp": {
+            "type": "integer",
+            "description": "Milliseconds since the epoch."
+          },
+          "messageId": {
+            "type": "string"
+          },
+          "delta": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Never empty. Markdown with no images or HTML: '![' becomes '[', '<' outside fenced code becomes '&lt;'. Places are links of the form [label](sv:place?c=<connectionId>&b=<bucket>&p=<path>), written by the model, so possibly wrong: check c before opening."
+          }
+        },
+        "required": [
+          "type",
+          "messageId",
+          "delta"
+        ],
+        "description": "One model turn's text, sent when the AI service has answered that turn."
+      },
+      "TextMessageEndEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "TEXT_MESSAGE_END"
+          },
+          "timestamp": {
+            "type": "integer",
+            "description": "Milliseconds since the epoch."
+          },
+          "messageId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "messageId"
+        ]
+      },
+      "TextMessageStartEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "TEXT_MESSAGE_START"
+          },
+          "timestamp": {
+            "type": "integer",
+            "description": "Milliseconds since the epoch."
+          },
+          "messageId": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "const": "assistant"
+          }
+        },
+        "required": [
+          "type",
+          "messageId"
+        ]
+      },
+      "ThreadTranscript": {
+        "type": "object",
+        "properties": {
+          "threadId": {
+            "type": "string"
+          },
+          "running": {
+            "type": "boolean",
+            "description": "A run on this thread is still going. A tab that reloads mid-answer: its new run on the same thread takes over the old one."
+          },
+          "interrupted": {
+            "type": "boolean",
+            "description": "The last run ended before it finished: the tab left mid-answer, or an error. The last user message may have no answer: offer to send it again. False while running."
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TranscriptMessage"
+            }
+          }
+        },
+        "required": [
+          "threadId",
+          "running",
+          "interrupted",
+          "messages"
+        ],
+        "description": "A thread as the stream showed it, never file contents; a waiting card comes last as its confirm_change call."
+      },
+      "ToolCallArgsEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "TOOL_CALL_ARGS"
+          },
+          "timestamp": {
+            "type": "integer",
+            "description": "Milliseconds since the epoch."
+          },
+          "toolCallId": {
+            "type": "string"
+          },
+          "delta": {
+            "type": "string",
+            "description": "JSON text of the arguments, whole; for confirm_change, ConfirmChangeArgs. '<' and '![' are sent as JSON escapes."
+          }
+        },
+        "required": [
+          "type",
+          "toolCallId",
+          "delta"
+        ]
+      },
+      "ToolCallEndEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "TOOL_CALL_END"
+          },
+          "timestamp": {
+            "type": "integer",
+            "description": "Milliseconds since the epoch."
+          },
+          "toolCallId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "toolCallId"
+        ]
+      },
+      "ToolCallResultEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "TOOL_CALL_RESULT"
+          },
+          "timestamp": {
+            "type": "integer",
+            "description": "Milliseconds since the epoch."
+          },
+          "messageId": {
+            "type": "string"
+          },
+          "toolCallId": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "const": "tool"
+          },
+          "content": {
+            "type": "string",
+            "description": "For a server-side tool, what the chat shows: 'Done.', 'Refused: <reason for the user>' or 'Nothing to do: <reason>'. Never file contents. For confirm_change, sent only when the card can no longer be answered: {\"confirmationId\": \"...\", \"decision\": \"NO_ANSWER\"}."
+          }
+        },
+        "required": [
+          "type",
+          "messageId",
+          "toolCallId",
+          "content"
+        ]
+      },
+      "ToolCallStartEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "TOOL_CALL_START"
+          },
+          "timestamp": {
+            "type": "integer",
+            "description": "Milliseconds since the epoch."
+          },
+          "toolCallId": {
+            "type": "string"
+          },
+          "toolCallName": {
+            "type": "string"
+          },
+          "parentMessageId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "toolCallId",
+          "toolCallName"
+        ],
+        "description": "A tool call. confirm_change is the only one the web app answers; every other tool runs in the server and its TOOL_CALL_RESULT follows in the same run."
+      },
+      "TranscriptFunctionCall": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "arguments": {
+            "type": "string",
+            "description": "JSON text of the arguments; '<' and '![' as JSON escapes."
+          }
+        },
+        "required": [
+          "name",
+          "arguments"
+        ]
+      },
+      "TranscriptMessage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stays the same for the thread's life, as older turns are trimmed."
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant",
+              "tool"
+            ]
+          },
+          "content": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cleaned like TEXT_MESSAGE_CONTENT. For a tool message, the same summary TOOL_CALL_RESULT carried, never file contents."
+          },
+          "toolCalls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TranscriptToolCall"
+            },
+            "description": "On an assistant message: the calls that have a result, or the confirm_change card waiting for an answer."
+          },
+          "toolCallId": {
+            "type": "string",
+            "description": "On a tool message: the call it answers."
+          }
+        },
+        "required": [
+          "id",
+          "role"
+        ],
+        "description": "An AG-UI message."
+      },
+      "TranscriptToolCall": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "const": "function"
+          },
+          "function": {
+            "$ref": "#/components/schemas/TranscriptFunctionCall"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "function"
+        ],
+        "description": "An AG-UI tool call."
+      },
+      "Versioning": {
+        "type": "string",
+        "enum": [
+          "ON",
+          "SUSPENDED",
+          "NEVER_ON",
+          "NOT_SUPPORTED",
+          "UNKNOWN"
+        ],
+        "description": "Read again for each card (GetBucketVersioning, cached one minute). SUSPENDED and NEVER_ON both show as off. NOT_SUPPORTED: the storage answered 501. UNKNOWN: the read failed (refused, or no answer); offer neither turn-on nor ask-the-owner, and treat the change as permanent. Only the card has UNKNOWN; GET /api/s3/connections/{id}/versioning answers the provider's refusal instead."
+      },
+      "VersioningRequest": {
+        "type": "object",
+        "properties": {
+          "sentAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the owner was mailed. A repeat within 7 days answers the earlier date and sends nothing."
+          }
+        },
+        "required": [
+          "sentAt"
+        ]
+      },
+      "VersioningRequestBody": {
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bucket": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "connectionId",
+          "bucket"
+        ]
+      }
+    }
+  }
+}

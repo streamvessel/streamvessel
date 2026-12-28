@@ -1,0 +1,13 @@
+// A fact about the place on screen, not a control: the Read-only chip on an archive's breadcrumb
+// segment and on its tree-table row. Listed in each component's styleUrls; each sets its margin.
+.archive-chip {
+    padding: 0 0.45rem;
+    border-radius: 999px;
+    border: 1px solid var(--surface-border);
+    background: var(--p-subtle-background);
+    color: var(--text-color-secondary);
+    font-size: 0.75rem;
+    line-height: 1.4rem;
+    white-space: nowrap;
+    flex-shrink: 0;
+}

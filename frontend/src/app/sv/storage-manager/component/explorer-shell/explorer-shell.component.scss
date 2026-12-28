@@ -1,0 +1,128 @@
+// Link in the height chain that starts at `.layout-main:has(app-explorer-shell)`
+// in styles.scss: the host defaults to `display: inline` and would otherwise
+// break it, leaving the active view to size itself and overflow the shell.
+:host {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+}
+
+.explorer-shell {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+}
+
+// Every link in this chain needs min-height:0, or the panes size to their content
+// and overflow the shell instead of scrolling inside it.
+.explorer-body {
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-height: 0;
+}
+
+.explorer-panes {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    // At auto a phone's action row widens the pane instead of scrolling inside it.
+    min-width: 0;
+}
+
+// Panes keep a 520px minimum, so a window narrower than the ones the user has open
+// scrolls this row instead of the page. Single-pane shrinks to fit and stays unclipped.
+.explorer-panes.panes-scroll {
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+}
+
+// The boundary is a control now, so it draws itself rather than being a border on
+// the pane after it.
+.pane-gutter {
+    // Width mirrored as PANE_GUTTER in explorer-shell.component.ts, which the pane
+    // cap subtracts before dividing the row.
+    flex: 0 0 7px;
+    align-self: stretch;
+    background: var(--surface-border);
+    background-clip: content-box;
+    border-inline: 3px solid transparent;
+    cursor: col-resize;
+    // Or the browser claims the drag as a scroll gesture on a touch screen.
+    touch-action: none;
+}
+
+.pane-gutter:hover,
+.pane-gutter:focus-visible,
+.pane-gutter.dragging {
+    background-color: var(--p-accent-hover-border-color);
+    // Thicker, not wider: the hit area is fixed and the box is border-box, so
+    // trading border for content costs no layout.
+    border-inline-width: 2px;
+}
+
+.pane-gutter:focus-visible {
+    // Outside the box: an inset ring lands on the fill it has to be seen against.
+    outline: 2px solid var(--primary-color);
+    outline-offset: 1px;
+}
+
+// One shared icon box for both segments, so growing one glyph cannot leave the two
+// buttons at different widths. Sized in rem, not em: the button's inherited font-size
+// is not always 1rem.
+.view-toggle-icon {
+    width: 1.3rem;
+    height: 1.3rem;
+}
+
+// The selector's host is width:100%, which fills a pane header but claims the whole
+// toolbar row and pushes the action buttons onto a second line.
+:host ::ng-deep .p-toolbar-start > app-bucket-selector {
+    width: auto;
+}
+
+:host ::ng-deep .p-toolbar {
+    padding: 0.25rem 0.5rem;
+}
+
+// Everything below is the shell's own row (`styleClass="shell-toolbar"`), never a
+// toolbar a view draws inside the shell: the views' phone rows scroll sideways and
+// have layouts of their own that a bare `.p-toolbar` rule here would rewrite.
+
+// One row, always: the actions fold what does not fit into their More menu
+// (app-explorer-actions takes the width the row has left), and the view switch is
+// pinned at the right end. Nothing here wraps.
+:host ::ng-deep .shell-toolbar {
+    flex-wrap: nowrap;
+}
+
+:host ::ng-deep .shell-toolbar > .p-toolbar-start {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+:host ::ng-deep .shell-toolbar > .p-toolbar-end {
+    flex: none;
+    // Air between the last action and the switch, which the actions fold to respect.
+    margin-left: 1.25rem;
+}
+
+// Never shrunk: its two dropdowns would wrap under each other before the actions
+// beside it had folded a single control.
+:host ::ng-deep .shell-toolbar > .p-toolbar-start > app-bucket-selector {
+    flex: none;
+}
+
+// A long connection or bucket name ends in an ellipsis rather than pushing the actions
+// and the view switch off the row.
+:host ::ng-deep .shell-toolbar > .p-toolbar-start .bucket-selector-dropdown {
+    max-width: 18rem;
+}
+
+// Row-scoped siblings of the actions (the tree-table's Upload) keep their width too.
+:host ::ng-deep .shell-toolbar > .p-toolbar-start > app-deny-tooltip {
+    flex: none;
+}

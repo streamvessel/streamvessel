@@ -1,0 +1,56 @@
+<div class="flex flex-column gap-3 report-form" *ngIf="state === 'form' || state === 'sending'" [formGroup]="form">
+    <p class="m-0">
+        We'll analyse the error your storage provider returned and email you back with what to
+        change. The report includes your connection settings and the exact error —
+        <strong>never your secret key.</strong>
+    </p>
+
+    <div class="field">
+        <label for="reportEmail">Your email *</label>
+        <input pInputText id="reportEmail" type="email" formControlName="email" class="w-full"/>
+        <small class="block text-color-secondary">Only used to reply about this report. Nothing else.</small>
+    </div>
+
+    <div class="field">
+        <label for="reportNote">Anything else we should know?</label>
+        <textarea pTextarea id="reportNote" formControlName="note" rows="3" class="w-full"></textarea>
+    </div>
+
+    <div class="report-disclosure" [class.report-disclosure--expanded]="!previewCollapsed">
+        <button type="button" class="report-disclosure__toggle" data-testid="report-preview-toggle"
+                [attr.aria-expanded]="!previewCollapsed" (click)="previewCollapsed = !previewCollapsed">
+            <i class="pi" [ngClass]="previewCollapsed ? 'pi-chevron-right' : 'pi-chevron-down'"></i>
+            <span>What will be sent</span>
+            <small class="text-color-secondary ml-auto">{{ previewBytes }} bytes</small>
+        </button>
+        <pre *ngIf="!previewCollapsed" data-testid="report-preview" class="report-preview">{{ previewJson }}</pre>
+    </div>
+
+    <div class="flex justify-content-end gap-2">
+        <button pButton type="button" label="Cancel" class="p-button-text"
+                [disabled]="state === 'sending'" (click)="close()"></button>
+        <button pButton type="button" label="Send report" data-testid="report-send"
+                [loading]="state === 'sending'" (click)="send()"></button>
+    </div>
+</div>
+
+<div class="flex flex-column align-items-center gap-2 p-4" *ngIf="state === 'sent'" data-testid="report-sent">
+    <i class="pi pi-check-circle text-3xl text-green-500"></i>
+    <h3 class="m-0">Report sent — thank you</h3>
+    <p class="m-0 text-center">We'll email {{ form.value.email }} once we've worked out what's wrong.</p>
+    <code data-testid="report-reference">{{ reportId }}</code>
+    <p class="m-0 text-sm text-color-secondary">Quote this reference if you reply.</p>
+    <button pButton type="button" label="Close" (click)="close()"></button>
+</div>
+
+<div class="flex flex-column align-items-center gap-2 p-4" *ngIf="state === 'failed'" data-testid="report-failed">
+    <i class="pi pi-exclamation-triangle text-3xl text-orange-500"></i>
+    <h3 class="m-0">Couldn't send the report</h3>
+    <p class="m-0 text-center">{{ failureMessage }}</p>
+    <div class="flex gap-2">
+        <button pButton type="button" label="Close" class="p-button-text" data-testid="report-failed-close"
+                (click)="close()"></button>
+        <button pButton type="button" label="Copy report" class="p-button-outlined" (click)="copyReport()"></button>
+        <button pButton type="button" label="Try again" (click)="retry()"></button>
+    </div>
+</div>

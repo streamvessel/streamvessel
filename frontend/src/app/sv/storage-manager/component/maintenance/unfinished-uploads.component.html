@@ -1,0 +1,63 @@
+<div class="flex flex-column gap-3" data-testid="unfinished-uploads">
+    <div class="uploads-toolbar">
+        <p-selectButton [options]="filterOptions" [(ngModel)]="filter" optionLabel="label" optionValue="value"
+                        data-testid="unfinished-filter"></p-selectButton>
+        <span class="flex-grow-1"></span>
+        <button pButton type="button" class="p-button-outlined p-button-danger p-button-sm"
+                [label]="'Abort all older than ' + staleDays + ' days (' + staleRows.length + ')'"
+                [disabled]="staleRows.length === 0" data-testid="unfinished-abort-stale"
+                (click)="confirmAbort(staleRows)"></button>
+        <button pButton type="button" class="p-button-danger p-button-sm"
+                [label]="'Abort selected (' + selected.length + ')'"
+                [disabled]="selected.length === 0" data-testid="unfinished-abort-selected"
+                (click)="confirmAbort(selected)"></button>
+    </div>
+
+    <p *ngIf="rows.length === 0" class="m-0 text-color-secondary" data-testid="unfinished-empty">
+        No unfinished uploads.
+    </p>
+
+    <p-table *ngIf="rows.length > 0" [value]="visibleRows" [(selection)]="selected" dataKey="uploadId"
+             [rowSelectable]="isSelectable" [rowTrackBy]="trackByUploadId"
+             [tableStyle]="{ 'min-width': showBucket ? '50rem' : '40rem' }"
+             styleClass="unfinished-uploads-table p-datatable-sm">
+        <ng-template pTemplate="header">
+            <tr>
+                <th style="width: 3rem"><app-all-rows-checkbox label="Select all unfinished uploads"></app-all-rows-checkbox></th>
+                <th *ngIf="showBucket">Bucket</th>
+                <th>File</th>
+                <th>Started</th>
+                <th class="text-right">Parts</th>
+                <th class="text-right">Size</th>
+                <th></th>
+            </tr>
+        </ng-template>
+        <ng-template pTemplate="body" let-row>
+            <tr data-testid="unfinished-upload-row" [attr.data-upload-id]="row.uploadId"
+                [class.text-color-secondary]="row.uploadingNow">
+                <td><app-row-checkbox [value]="row" [disabled]="row.uploadingNow" [label]="'Select ' + (row.displayKey ?? row.key)"></app-row-checkbox></td>
+                <td class="font-mono" *ngIf="showBucket"><span class="p-column-title">Bucket</span>{{ row.bucket }}</td>
+                <td class="font-mono cell-file"><span class="p-column-title">File</span>{{ row.displayKey ?? row.key }}</td>
+                <td [pTooltip]="row.initiated | date:'medium'" tooltipPosition="top"><span class="p-column-title">Started</span>{{ ageLabel(row) }}</td>
+                <td class="text-right" [class.cell-blank]="!row.parts"><span class="p-column-title">Parts</span>{{ row.parts ? row.parts.partCount : '' }}</td>
+                <td class="text-right">
+                    <span class="p-column-title">Size</span>
+                    <ng-container *ngIf="row.parts">{{ row.parts.bytes | filesize }}</ng-container>
+                    <i *ngIf="row.measuring" class="pi pi-spin pi-spinner"></i>
+                    <a *ngIf="!row.parts && !row.measuring" href="javascript:void(0)" data-testid="unfinished-measure"
+                       (click)="requestMeasure(row)">{{ row.measureFailed ? 'Could not measure. Retry' : 'Measure' }}</a>
+                </td>
+                <td>
+                    <p-tag *ngIf="row.uploadingNow" severity="info" value="Uploading now"></p-tag>
+                    <p-tag *ngIf="!row.uploadingNow && row.stale" severity="warn" [value]="'Older than ' + staleDays + ' days'"></p-tag>
+                    <p-tag *ngIf="!row.uploadingNow && row.recent" severity="info" value="Started recently"></p-tag>
+                    <p-tag *ngIf="row.abortFailure" severity="danger"
+                           [value]="(row.abortFailure.status === 'refused' ? 'Refused: ' : 'Failed: ') + row.abortFailure.message"></p-tag>
+                </td>
+            </tr>
+        </ng-template>
+    </p-table>
+    <small *ngIf="rows.length > 0" class="m-small">
+        Size is the parts uploaded so far. Measuring reads each upload once, so it is on demand.
+    </small>
+</div>

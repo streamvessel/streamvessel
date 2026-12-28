@@ -1,0 +1,27 @@
+# squawk (https://github.com/sbdchd/squawk): PostgreSQL migrations that take locks or break the
+# running app. CI runs it on the migrations a pull request adds or changes, never the applied ones
+# (docs/database.md: those are frozen). A finding that is right for this migration, such as a plain
+# CREATE INDEX on a table created in the same file, takes a comment on the line before the statement,
+# with the reason:
+#     -- squawk-ignore require-concurrent-index-creation
+# Flyway wraps each migration in a transaction, which CREATE INDEX CONCURRENTLY refuses. A .conf
+# with executeInTransaction=false is not enough either: Flyway keeps a transaction open on its own
+# connection while it migrates, and a concurrent build waits for it to end, so the deploy hangs
+# (seen with V038's index). On a small table, take the plain CREATE INDEX with the ignore above.
+
+pg_version = "16.0"
+
+excluded_rules = [
+    # Column-type style, not safety: varchar(n) and int ids are deliberate in the existing schema.
+    "prefer-text-field",
+    "prefer-identity",
+    "prefer-timestamp-tz",
+    "prefer-bigint-over-int",
+    "prefer-bigint-over-smallint",
+    # IF NOT EXISTS is for re-runnable scripts; Flyway runs a version once and records it.
+    "prefer-robust-stmts",
+    # A SET at the top of every file is the wrong place for these. No lock_timeout is configured
+    # yet; once one is, it belongs to Flyway, once (spring.flyway.init-sqls).
+    "require-lock-timeout",
+    "require-statement-timeout",
+]

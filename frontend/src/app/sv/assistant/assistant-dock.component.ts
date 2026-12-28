@@ -1,0 +1,94 @@
+import {
+    ChangeDetectionStrategy, ChangeDetectorRef, Component, ComponentRef, createNgModule, DestroyRef, DoCheck,
+    ElementRef, EventEmitter, Injector, Input, NgModuleRef, OnInit, Output, ViewChild, ViewContainerRef,
+} from '@angular/core';
+import { KeyValueStorage } from '../../service/runtime/key-value-storage';
+import type { AssistantPanelView } from './assistant-panel-entry';
+import { loadAssistantPanel } from './load-assistant-panel';
+import { ResizeEdgeDirective } from './resize-edge.directive';
+
+/** The width the user dragged the dock to, in pixels; none means the default. */
+export const ASSISTANT_DOCK_WIDTH_KEY = 'assistant_dock_width';
+
+/** Small and eager: the panel and its chat come from `import()` the first time it opens. */
+@Component({
+    selector: 'app-assistant-dock',
+    templateUrl: './assistant-dock.component.html',
+    styleUrl: './assistant-dock.component.scss',
+    host: { 'data-testid': 'assistant-dock' },
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    standalone: false,
+})
+export class AssistantDockComponent implements OnInit, DoCheck {
+    /** Closed, the dock stays (and keeps the conversation) but no longer follows the explorer. */
+    @Input() open = true;
+    /** The tree-table shows a bucket from its root: it has no folder on screen. */
+    @Input() treeTable = false;
+    @Output() closeRequested = new EventEmitter<void>();
+    @ViewChild('panelHost', { read: ViewContainerRef, static: true }) panelHost: ViewContainerRef;
+    @ViewChild(ResizeEdgeDirective, { static: true }) private edge: ResizeEdgeDirective;
+
+    /** Room for the transcript and its input; most of the window, so the panes keep a strip. */
+    readonly minWidth = 288;
+    /** The stylesheet's `max-width: 70vw` holds it there as the window narrows; this stops a drag at it. */
+    readonly maxWidth = () => window.innerWidth * 0.7;
+    readonly host: HTMLElement;
+
+    loading = true;
+    failed = false;
+    private destroyed = false;
+    private panelRef: ComponentRef<AssistantPanelView> | null = null;
+    private moduleRef: NgModuleRef<unknown> | null = null;
+
+    constructor(private injector: Injector,
+                private cdr: ChangeDetectorRef,
+                private storage: KeyValueStorage,
+                el: ElementRef<HTMLElement>,
+                destroyRef: DestroyRef) {
+        this.host = el.nativeElement;
+        destroyRef.onDestroy(() => {
+            this.destroyed = true;
+            // The panel first, so it can stop a run; then its module, whose DestroyRef callbacks run.
+            this.panelRef?.destroy();
+            this.moduleRef?.destroy();
+        });
+    }
+
+    /** Checked with the explorer, so the panel's context line follows it. */
+    ngDoCheck(): void {
+        if (this.open) this.panelRef?.instance.sampleExplorer(this.treeTable);
+    }
+
+    ngOnInit(): void {
+        void this.load();
+        void this.storage.get<number>(ASSISTANT_DOCK_WIDTH_KEY).then(width => {
+            if (typeof width === 'number') this.edge.apply(width);
+        });
+    }
+
+    keepWidth(width: number): void {
+        void this.storage.set(ASSISTANT_DOCK_WIDTH_KEY, width);
+    }
+
+    resetWidth(): void {
+        this.host.style.flexBasis = '';
+        void this.storage.remove(ASSISTANT_DOCK_WIDTH_KEY);
+    }
+
+    async load(): Promise<void> {
+        this.loading = true;
+        this.failed = false;
+        this.cdr.markForCheck();
+        try {
+            const entry = await loadAssistantPanel();
+            if (this.destroyed || this.panelRef) return;
+            this.moduleRef = createNgModule(entry.module, this.injector);
+            this.panelRef = this.panelHost.createComponent(entry.panel, { ngModuleRef: this.moduleRef });
+        } catch (error) {
+            console.error('The assistant did not load', error);
+            this.failed = true;
+        }
+        this.loading = false;
+        this.cdr.markForCheck();
+    }
+}

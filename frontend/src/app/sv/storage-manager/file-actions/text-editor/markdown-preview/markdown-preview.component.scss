@@ -1,0 +1,121 @@
+:host {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+}
+
+.md-images-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    margin-bottom: 0.5rem;
+    border-radius: 6px;
+    background: var(--p-subtle-background);
+    color: var(--text-color-secondary);
+}
+
+.markdown-body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    // A readable column width, centred with padding so narrow tables stay left-aligned.
+    padding: 0.5rem max(1.5rem, calc((100% - 60rem) / 2)) 2rem;
+    color: var(--text-color);
+    line-height: 1.6;
+    outline: none;
+    // Paint containment clips the file's content and anchors any `position: fixed` inside it
+    // here, so nothing in a file can cover the app.
+    position: relative;
+    contain: paint;
+    isolation: isolate;
+    overflow-wrap: break-word;
+
+    // The content is injected HTML without _ngcontent attributes, so these rules use ::ng-deep,
+    // scoped under .markdown-body.
+
+    ::ng-deep h1, ::ng-deep h2 {
+        padding-bottom: 0.3em;
+        border-bottom: 1px solid var(--surface-border);
+    }
+    ::ng-deep h1, ::ng-deep h2, ::ng-deep h3, ::ng-deep h4, ::ng-deep h5, ::ng-deep h6 {
+        margin-top: 1.5em;
+        margin-bottom: 0.75em;
+        line-height: 1.25;
+        scroll-margin-top: 0.5rem;
+    }
+    ::ng-deep h1 { font-size: 2em; }
+    ::ng-deep h2 { font-size: 1.5em; }
+    ::ng-deep h3 { font-size: 1.25em; }
+    > ::ng-deep :first-child { margin-top: 0; }
+
+    ::ng-deep a { color: var(--primary-color); }
+    // Preview links have no href, so they need the pointer set explicitly.
+    ::ng-deep a[role="link"] { cursor: pointer; }
+
+    ::ng-deep code {
+        padding: 0.15em 0.35em;
+        border-radius: 4px;
+        background: var(--p-subtle-background);
+        font-family: var(--font-family-monospace, monospace);
+        font-size: 0.875em;
+    }
+    ::ng-deep pre {
+        padding: 0.75rem 1rem;
+        overflow: auto;
+        border-radius: 6px;
+        background: var(--p-subtle-background);
+        line-height: 1.45;
+
+        code {
+            padding: 0;
+            background: none;
+            font-size: 0.85em;
+        }
+    }
+
+    ::ng-deep blockquote {
+        margin: 0 0 1em;
+        padding: 0 1em;
+        border-left: 0.25em solid var(--surface-border);
+        color: var(--text-color-secondary);
+    }
+
+    ::ng-deep table {
+        display: block;
+        width: max-content;
+        max-width: 100%;
+        overflow: auto;
+        border-collapse: collapse;
+    }
+    ::ng-deep th, ::ng-deep td {
+        padding: 0.4em 0.8em;
+        border: 1px solid var(--surface-border);
+    }
+    ::ng-deep tr:nth-child(2n) { background: var(--p-faint-background); }
+
+    ::ng-deep img { max-width: 100%; }
+    ::ng-deep hr {
+        height: 0.25em;
+        border: 0;
+        background: var(--surface-border);
+    }
+
+    ::ng-deep .md-task { margin-right: 0.35em; }
+    ::ng-deep li:has(> .md-task), ::ng-deep li:has(> p > .md-task) { list-style: none; }
+
+    ::ng-deep .md-blocked-image, ::ng-deep .md-missing-image {
+        display: inline-block;
+        padding: 0.1em 0.5em;
+        border: 1px dashed var(--surface-border);
+        border-radius: 4px;
+        color: var(--text-color-secondary);
+        font-size: 0.875em;
+    }
+    ::ng-deep .md-blocked-image::before, ::ng-deep .md-missing-image::before {
+        content: '\e972';
+        font-family: 'primeicons';
+        margin-right: 0.35em;
+    }
+}

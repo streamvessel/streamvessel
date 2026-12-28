@@ -1,0 +1,6 @@
+// A status tint: the theme's own palette colour mixed into the card surface, never a fixed hex.
+// Mixins only, so a stylesheet that needs just this does not compile the shared rules too.
+@mixin tone($colour) {
+    background: color-mix(in srgb, #{$colour} 10%, var(--surface-card));
+    border-color: color-mix(in srgb, #{$colour} 40%, var(--surface-card));
+}

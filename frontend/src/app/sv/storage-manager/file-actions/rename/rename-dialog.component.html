@@ -1,0 +1,23 @@
+<div class="grid formgrid p-fluid">
+    <div class="field col-12">
+        <label for="rename-name">New name</label>
+        <input #nameInput pInputText id="rename-name" autocomplete="off" spellcheck="false"
+               [value]="name"
+               (input)="onInput(nameInput.value)"
+               (keydown.enter)="onEnter($event)"
+               [attr.aria-invalid]="message ? true : null"
+               [attr.aria-describedby]="message ? 'rename-error' : null">
+        <small *ngIf="message" id="rename-error" class="p-error" data-testid="rename-error">{{ message }}</small>
+    </div>
+    <p *ngIf="copiesToRename" class="col-12 mt-0 text-color-secondary" data-testid="rename-copy-hint">
+        Renaming a folder here copies every object in it to the new name, then deletes the originals.
+        A large folder takes a while; the transfer panel shows the progress and can stop it.
+    </p>
+    <div class="flex justify-content-end gap-2 col-12">
+        <p-button label="Cancel" type="button" styleClass="p-button-text" data-testid="rename-cancel"
+                  [disabled]="busy" (onClick)="cancel()"></p-button>
+        <p-button label="Rename" type="button" data-testid="rename-submit"
+                  [disabled]="busy || !check.ok" [loading]="busy"
+                  (onClick)="submit()"></p-button>
+    </div>
+</div>

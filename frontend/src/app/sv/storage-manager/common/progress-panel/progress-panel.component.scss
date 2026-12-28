@@ -1,0 +1,319 @@
+@use 'panel-rows';
+
+// The upload and transfer progress panel. Widths follow the dialog's own breakpoints: the full
+// width on a phone, 300px from 768px and 400px from 1200px. Below 1200px a row's bytes and speed
+// go under its name, since 300px leaves the name no room beside them.
+:host {
+  display: block;
+  height: 100%;
+}
+
+.panel {
+  width: 85vw;
+  max-height: min(60vh, 420px);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+
+  &.collapsed {
+    max-height: none;
+  }
+}
+
+.overall {
+  flex: 0 0 auto;
+  padding: 0 1.25rem;
+}
+
+.overall-top {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+// Takes the bar's place once everything landed: a full bar reads as one still moving.
+.complete {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  // The dialog's content clips at its top edge, where the icon's circle would lose a pixel.
+  padding-top: 0.25rem;
+  font-weight: 600;
+  color: var(--p-status-success-color);
+
+  .pi {
+    font-size: 1.25rem;
+    color: var(--p-status-success-icon-color);
+  }
+}
+
+.track {
+  flex: 1;
+  position: relative;
+  display: flex;
+  height: 6px;
+  border-radius: 6px;
+  background: var(--surface-border);
+  overflow: hidden;
+
+  .fill {
+    display: block;
+    height: 100%;
+    background: var(--p-accent-solid);
+  }
+
+  .fail-seg {
+    display: block;
+    height: 100%;
+    background: var(--p-danger-solid);
+  }
+}
+
+// A total still unknown: the bar moves without claiming a share. One sliding bar at most;
+// the rows' unknown sizes are striped and still.
+.ind {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 40%;
+  border-radius: 6px;
+  background: var(--p-accent-solid);
+  animation: progress-slide 1.4s ease-in-out infinite;
+}
+
+@keyframes progress-slide {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+
+.fold {
+  all: unset;
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  margin-right: -0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--border-radius);
+  color: var(--text-color-secondary);
+  cursor: pointer;
+
+  &:focus-visible {
+    box-shadow: var(--focus-ring);
+  }
+}
+
+.counts {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
+  line-height: 1.4;
+
+  // The bytes stay on one line; the count beside them wraps instead.
+  .muted {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  strong {
+    color: var(--p-heading-color);
+  }
+}
+
+.muted,
+.speed {
+  color: var(--text-color-secondary);
+}
+
+.speed {
+  font-size: 0.875rem;
+  margin-top: 0.15rem;
+}
+
+.file-list {
+  flex: 1 1 auto;
+  // A flex item's min-height is otherwise its content, and the footer leaves the dialog.
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  margin-top: 0.4rem;
+  scrollbar-width: thin;
+}
+
+.group-header {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1.25rem 0.25rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-color-secondary);
+  cursor: pointer;
+
+  .pi {
+    font-size: 0.75rem;
+  }
+
+  .count {
+    font-weight: 400;
+  }
+
+  .rule {
+    flex: 1;
+    height: 1px;
+    background: var(--surface-border);
+  }
+
+  &.tally {
+    cursor: default;
+  }
+
+  .chevron-spacer {
+    width: 0.75rem;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: -2px;
+  }
+
+  &.group-failed { color: var(--p-danger-strong-color); }
+  &.group-inProgress { color: var(--primary-color); }
+  &.group-skipped { color: var(--sv-warning-text); }
+  &.group-uploaded { color: var(--sv-success-text); }
+}
+
+// A folder row is a real button, so a keyboard opens it and a screen reader says whether it is open.
+button.row {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 30px;
+  padding: 0 1.25rem;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--surface-hover);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: -2px;
+  }
+
+  .chev {
+    font-size: 0.75rem;
+  }
+}
+
+.mini {
+  position: relative;
+  display: block;
+  width: 56px;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--surface-border);
+  overflow: hidden;
+
+  .fill {
+    display: block;
+    height: 100%;
+    background: var(--p-accent-solid);
+  }
+
+  .stripes {
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(45deg, var(--p-accent-solid) 0 4px, var(--surface-border) 4px 8px);
+  }
+}
+
+.children {
+  margin-left: 2.1rem;
+  border-left: 1px solid var(--surface-border);
+}
+
+.more {
+  all: unset;
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  padding: 0.4rem 1.25rem 0.4rem 2.85rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--primary-color);
+  cursor: pointer;
+
+  .children & {
+    padding-left: 0.75rem;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: -2px;
+  }
+}
+
+.actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  border-top: 1px solid var(--surface-border);
+  // Room for the button's focus ring on the right and below.
+  padding: 0.6rem 1.25rem 1rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ind {
+    animation: none;
+    width: 100%;
+    background: repeating-linear-gradient(45deg, var(--p-accent-solid) 0 4px, var(--surface-border) 4px 8px);
+  }
+
+  .pi-spin {
+    animation: none;
+  }
+}
+
+// Phone: rows and headers are tap targets, so 44px.
+@media screen and (max-width: 767px) {
+  button.row,
+  .group-header {
+    min-height: 44px;
+  }
+}
+
+@media screen and (max-width: 1199px) {
+  button.row {
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+  }
+}
+
+@media screen and (min-width: 768px) {
+  .panel {
+    width: 300px;
+  }
+}
+
+@media screen and (min-width: 1200px) {
+  .panel {
+    width: 400px;
+  }
+}

@@ -1,0 +1,144 @@
+@if (signedIn) {
+    <!-- Present from the start, so what is written into it is announced. -->
+    <div class="p-hidden-accessible" aria-live="polite" data-testid="mcp-announcer">{{ announcement }}</div>
+
+    <div class="mcp-page-head">
+        <div>
+            <h4 class="m-0" data-testid="mcp-heading">AI apps</h4>
+            <p class="mt-1 mb-0 text-color-secondary">Apps that can reach your storage over MCP.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+            <button pButton type="button" label="New key" icon="pi pi-key" class="p-button-outlined"
+                    data-testid="mcp-new-token" [disabled]="!!newToken"
+                    pTooltip="Copy and dismiss the new key first" tooltipPosition="left"
+                    [tooltipDisabled]="!newToken"
+                    (click)="openCreate()"></button>
+            @if (loaded && !firstVisit) {
+                <button pButton type="button" label="Connect an AI app" icon="pi pi-sparkles"
+                        data-testid="mcp-connect-open" (click)="openConnect()"></button>
+            }
+        </div>
+    </div>
+
+    @if (newToken) {
+        <app-mcp-new-token-banner [token]="newToken" [expiresAt]="newTokenExpiresAt"
+                                  (dismiss)="dismissNewToken()"></app-mcp-new-token-banner>
+    } @else if (firstVisit) {
+        <!-- Nothing set up yet: the two ways in and the setup steps, on the page. -->
+        <div class="card" data-testid="mcp-connect-card">
+            <h5 class="mt-0 mb-1">Connect an AI app</h5>
+            <p class="mt-0 mb-3 text-color-secondary line-height-3">
+                Use your storage from ChatGPT, Claude, Codex, Cursor and other AI apps through Stream Vessel's MCP server.
+            </p>
+            <div class="mcp-doors" data-testid="mcp-doors">
+                <button type="button" class="mcp-door" data-testid="mcp-door-signin" (click)="kit.pick('chatgpt')">
+                    <i class="pi pi-user mcp-door-icon mcp-door-signin"></i>
+                    <span><b>I use ChatGPT or Claude</b><span>It signs in. No key needed.</span></span>
+                </button>
+                <button type="button" class="mcp-door" data-testid="mcp-door-token" (click)="openCreate()">
+                    <i class="pi pi-key mcp-door-icon"></i>
+                    <span><b>I use Claude Code, Codex, Cursor&hellip;</b><span>Create a key; the setup comes filled in.</span></span>
+                </button>
+            </div>
+            <app-mcp-connect-kit #kit [token]="null" (createToken)="openCreate()"></app-mcp-connect-kit>
+        </div>
+    }
+
+    <p-dialog header="Connect an AI app" [(visible)]="connectOpen" [modal]="true" [dismissableMask]="true"
+              [style]="{ width: 'min(52rem, 95vw)' }" data-testid="mcp-connect-dialog">
+        <!-- Only while open, and never beside the banner's own kit: two would repeat every test id. -->
+        @if (connectOpen && !newToken) {
+            <app-mcp-connect-kit [token]="null" (createToken)="createFromKit()"></app-mcp-connect-kit>
+        }
+    </p-dialog>
+
+    <div class="card">
+        <div class="flex justify-content-between align-items-center gap-3 mb-1">
+            <h5 class="m-0">With access</h5>
+        </div>
+        <small class="block text-500 mb-2">
+            A key is for apps that don't sign in. Rotating one? Create the new key, point your app at it, then revoke the old one.
+        </small>
+        @if (automationsOn) {
+            <small class="block text-500 mb-2" data-testid="mcp-app-access-pointer">
+                Keys for apps like n8n are on the <a routerLink="/automations">Automations</a> page, under App access.
+            </small>
+        }
+
+        @if (loadFailed) {
+            <div class="mb-3" data-testid="mcp-token-load-failed">
+                <p-message severity="error" styleClass="w-full" text="Couldn't load your keys and apps."></p-message>
+                <button pButton type="button" label="Retry" class="p-button-text p-button-sm mt-2"
+                        data-testid="mcp-token-retry" (click)="load()"></button>
+            </div>
+        }
+
+        <app-mcp-token-list [tokens]="activeTokens" [loading]="loading" [loadFailed]="loadFailed"
+                            [highlightTokenId]="newTokenId" [connectionNames]="connectionNames"
+                            [automationCounts]="automationCounts" [placesOpen]="true"
+                            (openPlace)="openPlace($event)"
+                            (revoke)="confirmRevoke($event)"></app-mcp-token-list>
+
+        @if (inactiveTokens.length) {
+            <details class="mcp-fold" data-testid="mcp-inactive">
+                <summary>Expired and revoked ({{ inactiveTokens.length }})</summary>
+                <app-mcp-token-list [tokens]="inactiveTokens" [connectionNames]="connectionNames"
+                                    [automationCounts]="automationCounts" emptyText=""></app-mcp-token-list>
+            </details>
+        }
+    </div>
+
+    <!-- The settings most people never need, folded away. -->
+    <details class="mcp-fold mcp-advanced" data-testid="mcp-advanced">
+        <summary>Advanced: activity log, trusted app addresses</summary>
+        <app-mcp-audit-settings></app-mcp-audit-settings>
+        <app-mcp-trusted-redirects></app-mcp-trusted-redirects>
+    </details>
+
+    <p-confirmDialog></p-confirmDialog>
+} @else {
+    <div class="card" data-testid="mcp-signed-out">
+        <div class="flex flex-column align-items-center text-center gap-3 py-4 px-3 mx-auto"
+             style="max-width: 32rem;">
+            <i class="pi pi-sparkles text-3xl text-primary"></i>
+            <h5 class="m-0 text-xl">Let an AI app work your buckets</h5>
+            <p class="m-0 text-color-secondary line-height-3">
+                An MCP key lets Claude, Codex, Cursor, Gemini CLI, Qwen Code or VS Code browse and manage storage on your
+                behalf. Keys are issued against the cloud connections on your Stream Vessel
+                Cloud account, so there is nothing to issue one against until you sign in.
+            </p>
+            <ul class="list-none p-0 m-0 text-left w-full surface-100 border-round p-3 line-height-3">
+                <li class="flex align-items-start gap-2">
+                    <i class="pi pi-check text-primary mt-1"></i>
+                    <span>List buckets and folders, and read file contents</span>
+                </li>
+                <li class="flex align-items-start gap-2 mt-2">
+                    <i class="pi pi-check text-primary mt-1"></i>
+                    <span>Upload, move and delete objects</span>
+                </li>
+                <li class="flex align-items-start gap-2 mt-2">
+                    <i class="pi pi-check text-primary mt-1"></i>
+                    <span>Find and abort unfinished uploads</span>
+                </li>
+                <li class="flex align-items-start gap-2 mt-2">
+                    <i class="pi pi-check text-primary mt-1"></i>
+                    <span>Measure how much a bucket holds</span>
+                </li>
+                <li class="flex align-items-start gap-2 mt-2">
+                    <i class="pi pi-check text-primary mt-1"></i>
+                    <span>Revoke a key at any time, without touching your keys</span>
+                </li>
+            </ul>
+            <button pButton type="button" label="Sign up free" icon="pi pi-sign-in"
+                    data-testid="mcp-sign-in" (click)="signIn()"></button>
+            <div class="text-sm text-color-secondary">Keys live on your Stream Vessel Cloud account. Already have one? The same button signs you in.</div>
+            <div class="flex align-items-start gap-2 text-left text-sm text-color-secondary">
+                <i class="pi pi-lock text-green-600 mt-1"></i>
+                <span>
+                    Connections saved on this device keep working without an account &mdash; and stay
+                    out of MCP's reach, because your keys never leave this browser.
+                </span>
+            </div>
+        </div>
+    </div>
+}

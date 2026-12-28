@@ -1,0 +1,26 @@
+@use 'maintenance-shared';
+
+.exposure-reading {
+    display: flex;
+    flex-direction: column;
+    gap: .5rem;
+
+    & + & {
+        padding-top: .75rem;
+        border-top: 1px solid var(--surface-border);
+    }
+}
+
+.exposure-bucket {
+    font-weight: 600;
+}
+
+// The probed key, labelled by CSS so the element holds the key alone.
+.exposure-key {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+    &::before {
+        content: 'Probed object: ';
+        font-family: var(--font-family);
+    }
+}

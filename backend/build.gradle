@@ -1,0 +1,275 @@
+buildscript {
+	dependencies {
+		// The Spring Boot and Hibernate plugins bring older versions with known advisories. Drop each
+		// once its plugin moves past it.
+		constraints {
+			classpath('org.apache.commons:commons-lang3:3.20.0') { because 'GHSA-j288-q9x7-2f5v' }
+			classpath('org.freemarker:freemarker:2.3.35') { because 'GHSA-27j2-h3m2-8237' }
+		}
+	}
+}
+
+plugins {
+	id 'java'
+	id 'org.springframework.boot' version '4.1.4'
+	id 'io.spring.dependency-management' version '1.1.7'
+	id 'org.hibernate.orm' version '7.4.18.Final'
+	id 'com.diffplug.spotless' version '8.10.4'
+}
+
+group = 'com.streamvessel'
+version = '0.0.1-SNAPSHOT'
+
+java {
+	// Toolchain (not sourceCompatibility): compiles and tests on real JDK 25 regardless of the
+	// JDK launching Gradle, auto-provisioned via the foojay plugin in settings.gradle.
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(25)
+	}
+}
+
+// The image's Dockerfile: this folder's own, else the one a folder up, where a repository that holds
+// this one in a subfolder keeps it. DockerfileJvmFlagsTest finds it the same way.
+def dockerfile = file('Dockerfile').isFile() ? file('Dockerfile') : file('../Dockerfile')
+
+// The toolchain and the Dockerfile runtime image must name the same Java major. Either drifting
+// alone is silent: a lost toolchain quietly tests on whatever JDK launched Gradle, and an image
+// bump alone ships a JVM the suite never ran on. Checked here, declaration against declaration —
+// the code itself stays unaware of the JVM it runs on.
+def verifyRuntimeImageMatchesToolchain = tasks.register('verifyRuntimeImageMatchesToolchain') {
+	inputs.file(dockerfile)
+	def toolchainMajor = java.toolchain.languageVersion.get().asInt()
+	doLast {
+		def match = (dockerfile.text =~ /FROM \S*amazoncorretto:(\d+)/)
+		if (!match.find()) {
+			throw new GradleException('Dockerfile declares no amazoncorretto runtime image')
+		}
+		def imageMajor = match.group(1) as int
+		if (imageMajor != toolchainMajor) {
+			throw new GradleException("Dockerfile runtime image is corretto:${imageMajor} but the " +
+					"toolchain compiles and tests on Java ${toolchainMajor} — bump them together")
+		}
+	}
+}
+tasks.named('test') {
+	dependsOn verifyRuntimeImageMatchesToolchain
+}
+
+configurations {
+	compileOnly {
+		extendsFrom annotationProcessor
+	}
+	// The 2.57 AWS SDK BOM's service modules pull apache5-client and HttpClient 5 at runtime. With
+	// it beside apache-client the SDK's default lookup prefers Apache 5, so a client built without an
+	// explicit httpClient (BucketMetricsService's CloudWatch one) would switch stacks unseen, and the
+	// 512MB instance would carry a second HTTP library. S3 names its client (GuardedHttp) either way.
+	configureEach {
+		exclude group: 'software.amazon.awssdk', module: 'apache5-client'
+	}
+}
+
+// rest-assured 5.5.x requires Groovy 4.x, but the Spring Boot 4.1 BOM manages Groovy 5.0.x
+// (Spring Framework 7), which breaks rest-assured's Groovy metaclass machinery. Override the
+// BOM-managed Groovy version back to 4.x. Only the (test-only) rest-assured uses Groovy — the
+// application itself does not, so this has no production impact.
+ext['groovy.version'] = '4.0.22'
+
+repositories {
+	mavenCentral()
+}
+
+dependencies {
+	implementation 'org.springframework.boot:spring-boot-starter-actuator'
+	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+	// Boot 4.0 extracted autoconfiguration into per-integration modules; the Flyway
+	// autoconfig now lives in spring-boot-flyway (which brings flyway-core transitively).
+	// Depending on flyway-core alone no longer triggers migrations.
+	implementation 'org.springframework.boot:spring-boot-flyway'
+	// HTTP sessions in Postgres (V032); see docs/configuration.md, HTTP sessions.
+	implementation 'org.springframework.boot:spring-boot-starter-session-jdbc'
+	implementation 'org.flywaydb:flyway-database-postgresql'
+	implementation 'org.springframework.boot:spring-boot-starter-oauth2-client'
+	implementation 'org.springframework.boot:spring-boot-starter-security'
+	// The library, not the Boot starter, so no auto-configured chain joins the existing ones.
+	implementation 'org.springframework.security:spring-security-oauth2-authorization-server'
+	implementation 'org.springframework.boot:spring-boot-starter-web'
+	implementation 'org.springframework.boot:spring-boot-starter-validation'
+	// SMTP email provider (app.email.provider=smtp). Its auto-configuration stays inert: it keys on
+	// spring.mail.host, and EmailConfiguration builds the sender from app.email.smtp.* instead.
+	implementation 'org.springframework.boot:spring-boot-starter-mail'
+	implementation platform('software.amazon.awssdk:bom:2.57.3')
+	implementation 'software.amazon.awssdk:s3'
+	// Named rather than left transitive: S3ClientProvider configures it (StorageEndpointPolicy's DnsResolver).
+	implementation 'software.amazon.awssdk:apache-client'
+	implementation 'software.amazon.awssdk:cloudwatch'
+	// AssumeRole for connections whose organisation issues roles rather than long-lived keys.
+	implementation 'software.amazon.awssdk:sts'
+	// MCP server. Spring AI 2.0.x is built against Boot 4.1.0 and the underlying MCP SDK
+	// uses Jackson 3, matching this app. spring-ai-model/-commons declare kotlin-stdlib and
+	// kotlin-reflect <optional>, so they are already absent from runtimeClasspath; the exclude
+	// is a guard against an upstream release dropping that flag and adding ~2MB of metaspace
+	// to the 512MB instance.
+	implementation('org.springframework.ai:spring-ai-starter-mcp-server-webmvc:2.0.2') {
+		exclude group: 'org.jetbrains.kotlin'
+	}
+	compileOnly 'org.projectlombok:lombok'
+	developmentOnly 'org.springframework.boot:spring-boot-devtools'
+	developmentOnly 'org.springframework.boot:spring-boot-docker-compose'
+	runtimeOnly 'org.postgresql:postgresql'
+	// Optional, see settings.gradle. Runtime only, so nothing here can come to depend on it.
+	if (findProject(':private')) {
+		runtimeOnly project(':private')
+	}
+	annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
+	annotationProcessor 'org.projectlombok:lombok'
+	testCompileOnly 'org.projectlombok:lombok'
+	testAnnotationProcessor 'org.projectlombok:lombok'
+	testImplementation 'org.springframework.boot:spring-boot-starter-test'
+	// Test-only: OpenApiSpecTest generates docs/openapi/<group>.json from the controllers.
+	// Its swagger-core needs Jackson 2, which must stay off the runtime classpath (Jackson 3 only).
+	testImplementation 'org.springdoc:springdoc-openapi-starter-webmvc-api:3.2.0'
+	testImplementation 'org.springframework.security:spring-security-test'
+	testImplementation 'com.h2database:h2'
+	testImplementation 'org.mockito:mockito-core'
+	testImplementation 'org.springframework.boot:spring-boot-testcontainers'
+	testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
+	testImplementation 'org.testcontainers:testcontainers-postgresql'
+	// MiniStack 0.1.5 is binary-compatible with Testcontainers 2.0 (Boot 4.1's managed
+	// version), but its POM still pulls the pre-2.0 `org.testcontainers:junit-jupiter`
+	// coordinate (renamed to `testcontainers-junit-jupiter` in TC 2.0) and pins an old
+	// JUnit 5. Exclude both so the Boot-4.1-managed TC 2.0 + JUnit 6 win.
+	testImplementation('org.ministack:testcontainers-ministack:0.1.5') {
+		exclude group: 'org.testcontainers', module: 'junit-jupiter'
+		exclude group: 'org.junit.jupiter', module: 'junit-jupiter'
+	}
+	// rest-assured is no longer managed by the Spring Boot BOM as of Boot 4.x — pin explicitly.
+	testImplementation 'io.rest-assured:rest-assured:6.0.0'
+	testImplementation 'no.nav.security:mock-oauth2-server:6.1.2'
+	// mock-oauth2-server 4.0.1 pulls BouncyCastle 1.84. Raised here rather than by moving to its
+	// 6.x line, whose API the auth tests would have to follow.
+	constraints {
+		testImplementation('org.bouncycastle:bcprov-jdk18on:1.86') { because 'GHSA-9pwp-9qqc-pr26, GHSA-qp49-qgx5-5m26' }
+		testImplementation('org.bouncycastle:bcpkix-jdk18on:1.86') { because 'kept on bcprov\'s version' }
+		testImplementation('org.bouncycastle:bcutil-jdk18on:1.86') { because 'kept on bcprov\'s version' }
+	}
+	// Declared explicitly rather than relied on transitively: the E2E test drives the server
+	// with the MCP *client*, and an upstream restructure must not silently break it.
+	testImplementation 'io.modelcontextprotocol.sdk:mcp:2.0.0'
+}
+
+// Two optional folders join the main and test source sets, rather than being Gradle subprojects,
+// because their code builds on the application's own classes. Nothing in src/ may use either: CI
+// builds and tests without ee/.
+//   ee/    -> the Enterprise features, under their own license (ee/README.md)
+//   cloud/ -> the official edition's own backend code, which only that edition's build has
+['ee', 'cloud'].findAll { file(it).isDirectory() }.each { folder ->
+	sourceSets {
+		main {
+			java.srcDir "${folder}/src/main/java"
+			resources.srcDir "${folder}/src/main/resources"
+		}
+		test {
+			java.srcDir "${folder}/src/test/java"
+			resources.srcDir "${folder}/src/test/resources"
+		}
+	}
+}
+
+// Test suites are partitioned by class-name convention (see docs/testing.md):
+//   *IT       -> service-level integration tests (real backend via Testcontainers, no HTTP)
+//   *E2ETest  -> end-to-end tests (HTTP over a real socket via Testcontainers)
+//   everything else -> unit / slice / context tests (H2, no Docker)
+// CI runs these as separate steps; `check` (and therefore `build`) still runs all three locally.
+
+// Stream per-test results (passed/skipped/failed) and full exception traces to the
+// console so the CI logs show test execution + results directly, for all suites.
+tasks.withType(Test).configureEach {
+	testLogging {
+		events 'passed', 'skipped', 'failed'
+		exceptionFormat 'full'
+	}
+}
+
+tasks.named('test') {
+	useJUnitPlatform()
+	// DockerfileJvmFlagsTest reads the Dockerfile off disk; without declaring it an input,
+	// Gradle's test cache serves a stale PASSED across Dockerfile edits.
+	inputs.file(dockerfile).withPathSensitivity(PathSensitivity.RELATIVE)
+	description = 'Runs unit, slice and context tests (H2 in-memory, no Docker required).'
+	filter {
+		excludeTestsMatching '*IT'
+		excludeTestsMatching '*E2ETest'
+		// Real external-provider tests (need credentials) run only in the realBackendTest task.
+		excludeTestsMatching '*RealBackendTest'
+	}
+}
+
+tasks.register('integrationTest', Test) {
+	useJUnitPlatform()
+	group = 'verification'
+	description = 'Runs service-level integration tests (*IT) against real backends via Testcontainers.'
+	// MiniStackSupport reads the MiniStack image tag off compose.yaml; without declaring it an
+	// input, Gradle's test cache serves the last run's results across a version bump.
+	inputs.file('compose.yaml').withPathSensitivity(PathSensitivity.RELATIVE)
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
+	filter {
+		// Convention: classes ending in `IT` that carry @Test methods. Abstract bases
+		// (e.g. AbstractPostgresIT) match the pattern but are harmless — JUnit skips them.
+		includeTestsMatching '*IT'
+	}
+	shouldRunAfter tasks.named('test')
+}
+
+tasks.register('e2eTest', Test) {
+	useJUnitPlatform()
+	group = 'verification'
+	description = 'Runs end-to-end tests (*E2ETest) over a real HTTP socket via Testcontainers.'
+	// MiniStackSupport reads the MiniStack image tag off compose.yaml; without declaring it an
+	// input, Gradle's test cache serves the last run's results across a version bump.
+	inputs.file('compose.yaml').withPathSensitivity(PathSensitivity.RELATIVE)
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
+	filter {
+		includeTestsMatching '*E2ETest'
+	}
+	shouldRunAfter tasks.named('integrationTest')
+}
+
+tasks.register('realBackendTest', Test) {
+	useJUnitPlatform()
+	group = 'verification'
+	description = 'Runs tests against real external S3 providers (IDrive e2, AWS). Requires ' +
+			'credentials via env vars; individual tests skip themselves when their vars are absent. ' +
+			'Intentionally NOT part of check/CI gate: run it by hand.'
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
+	filter {
+		includeTestsMatching '*RealBackendTest'
+	}
+}
+
+// Keep `./gradlew check`/`build` comprehensive: run every suite, not just unit tests.
+// (realBackendTest is excluded on purpose — it depends on external credentials.)
+tasks.named('check') {
+	dependsOn 'integrationTest', 'e2eTest'
+}
+
+spotless {
+	java {
+		target 'src/**/*.java', 'ee/src/**/*.java', 'cloud/src/**/*.java', 'private/src/**/*.java'
+		palantirJavaFormat('2.98.0')
+		removeUnusedImports()
+		trimTrailingWhitespace()
+		endWithNewline()
+	}
+}
+
+hibernate {
+	enhancement {
+		// Bidirectional association management is deprecated for removal in Hibernate 7
+		// and the app maps no bidirectional associations, so this is a no-op either way.
+		enableAssociationManagement = false
+	}
+}
+

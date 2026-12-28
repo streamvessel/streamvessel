@@ -1,0 +1,1128 @@
+{
+  "openapi" : "3.1.0",
+  "info" : {
+    "description" : "Storage connections, their buckets and bucket CORS. Signed out, every call answers 401: DefaultErrorResponse on a session, no body on a client token. On a session, every write answers 403 DefaultErrorResponse for a refused CSRF token.",
+    "title" : "StreamVessel connections API",
+    "version" : "1"
+  },
+  "servers" : [ {
+    "url" : "/be"
+  } ],
+  "paths" : {
+    "/api/s3/connections" : {
+      "get" : {
+        "operationId" : "getS3Connections",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "include",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/S3ConnectionDto"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "s-3-connection-controller" ]
+      },
+      "post" : {
+        "operationId" : "createS3Connection",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "checkConnection",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "description" : "Configures bucket CORS for this origin when corsAllowed is set",
+          "in" : "header",
+          "name" : "Origin",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/S3ConnectionDto"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "oneOf" : [ {
+                    "$ref" : "#/components/schemas/CreatedConnectionDto"
+                  }, {
+                    "$ref" : "#/components/schemas/TestConnectionResultDto"
+                  } ]
+                }
+              }
+            },
+            "description" : "The saved connection and its per-bucket CORS outcomes; with checkConnection=true, nothing is saved and the body is the test result"
+          },
+          "4XX" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "anyOf" : [ {
+                    "$ref" : "#/components/schemas/ErrorResponse"
+                  }, {
+                    "$ref" : "#/components/schemas/CodedErrorResponse"
+                  }, {
+                    "$ref" : "#/components/schemas/DefaultErrorResponse"
+                  } ]
+                }
+              }
+            },
+            "description" : "400 InvalidRegion or UnknownRegion on the region field (ErrorResponse); any other refused or missing field, including connectionName, is 400 DefaultErrorResponse. 404 when the connection is not the caller's (DefaultErrorResponse). 403 FederatedConnectionLocked when the connection is a federated one, which its storage provider manages (CodedErrorResponse). 409 SecretKeyUnreadable when the stored secret will not decrypt (CodedErrorResponse). 422 when checkConnection=true and the test fails, for any storage failure (ErrorResponse: fieldErrors[0] has the code, and the field when one is known; provider is set when the provider answered). From the provider (ErrorResponse, with provider {status, message}): its 403, 404 and 429 keep their status; any other 4xx, a 501 and a WrongRegion refusal are 422. The connection's 404 and the 409 come only with checkConnection=true and a connectionId. The provider's own statuses and the 502 come only from saving, when listing the buckets to configure CORS; with checkConnection=true every storage failure is the 422."
+          },
+          "502" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "The provider answered with a 5xx (provider is set), or never answered: fieldErrors[0] is serviceEndpoint with UnknownHost, StorageTlsFailed or StorageUnreachable"
+          }
+        },
+        "tags" : [ "s-3-connection-controller" ]
+      }
+    },
+    "/api/s3/connections/{connectionId}" : {
+      "delete" : {
+        "operationId" : "deleteS3Connection",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          },
+          "4XX" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CodedErrorResponse"
+                }
+              }
+            },
+            "description" : "403 FederatedConnectionLocked when the connection is a federated one, which its storage provider manages (CodedErrorResponse). A missing connection deletes nothing and answers 200."
+          }
+        },
+        "tags" : [ "s-3-connection-controller" ]
+      },
+      "get" : {
+        "operationId" : "getS3Connection",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/S3ConnectionDto"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "4XX" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DefaultErrorResponse"
+                }
+              }
+            },
+            "description" : "404 when the connection is not the caller's (DefaultErrorResponse)."
+          }
+        },
+        "tags" : [ "s-3-connection-controller" ]
+      },
+      "put" : {
+        "operationId" : "updateS3Connection",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Configures bucket CORS for this origin when corsAllowed is set",
+          "in" : "header",
+          "name" : "Origin",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/S3ConnectionDto"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/CorsOutcome"
+                  }
+                }
+              }
+            },
+            "description" : "Per-bucket CORS outcomes; empty when CORS was not configured"
+          },
+          "4XX" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "anyOf" : [ {
+                    "$ref" : "#/components/schemas/ErrorResponse"
+                  }, {
+                    "$ref" : "#/components/schemas/CodedErrorResponse"
+                  }, {
+                    "$ref" : "#/components/schemas/DefaultErrorResponse"
+                  } ]
+                }
+              }
+            },
+            "description" : "400 InvalidRegion or UnknownRegion on the region field (ErrorResponse); any other refused or missing field, including connectionName, is 400 DefaultErrorResponse. 400 when the connection is not an S3 one (DefaultErrorResponse). 404 when the connection is not the caller's (DefaultErrorResponse). 403 FederatedConnectionLocked when the connection is a federated one, which its storage provider manages (CodedErrorResponse). 409 SecretKeyUnreadable when the stored secret will not decrypt (CodedErrorResponse). From the provider (ErrorResponse, with provider {status, message}): its 403, 404 and 429 keep their status; any other 4xx, a 501 and a WrongRegion refusal are 422. The provider's refusals come from listing the buckets to configure CORS."
+          },
+          "502" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "The provider answered with a 5xx (provider is set), or never answered: fieldErrors[0] is serviceEndpoint with UnknownHost, StorageTlsFailed or StorageUnreachable"
+          }
+        },
+        "tags" : [ "s-3-connection-controller" ]
+      }
+    },
+    "/api/s3/connections/{connectionId}/buckets" : {
+      "get" : {
+        "operationId" : "getBuckets",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "type" : "string"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "4XX" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "anyOf" : [ {
+                    "$ref" : "#/components/schemas/ErrorResponse"
+                  }, {
+                    "$ref" : "#/components/schemas/CodedErrorResponse"
+                  }, {
+                    "$ref" : "#/components/schemas/DefaultErrorResponse"
+                  } ]
+                }
+              }
+            },
+            "description" : "400 when the connection is not an S3 one (DefaultErrorResponse). 404 when the connection is not the caller's (DefaultErrorResponse). 409 SecretKeyUnreadable when the stored secret will not decrypt (CodedErrorResponse). From the provider (ErrorResponse, with provider {status, message}): its 403, 404 and 429 keep their status; any other 4xx, a 501 and a WrongRegion refusal are 422."
+          },
+          "502" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "The provider answered with a 5xx (provider is set), or never answered: fieldErrors[0] is serviceEndpoint with UnknownHost, StorageTlsFailed or StorageUnreachable"
+          }
+        },
+        "tags" : [ "s-3-connection-controller" ]
+      },
+      "post" : {
+        "operationId" : "createBucket",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Configures CORS on the new bucket for this origin when the connection asks for it",
+          "in" : "header",
+          "name" : "Origin",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateBucketRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CreatedBucketDto"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "4XX" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "anyOf" : [ {
+                    "$ref" : "#/components/schemas/BucketCreationErrorResponse"
+                  }, {
+                    "$ref" : "#/components/schemas/CodedErrorResponse"
+                  }, {
+                    "$ref" : "#/components/schemas/DefaultErrorResponse"
+                  } ]
+                }
+              }
+            },
+            "description" : "The bucket was refused (BucketCreationErrorResponse, s3ErrorCode): 400 InvalidBucketName, InvalidLocationConstraint or the provider's code for another 4xx; 403 ScopedConnection or AccessDenied; 409 for a name taken, or OperationAborted. 400 when the connection is not an S3 one (DefaultErrorResponse). 404 when the connection is not the caller's (DefaultErrorResponse). 409 SecretKeyUnreadable when the stored secret will not decrypt (CodedErrorResponse)."
+          },
+          "501" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BucketCreationErrorResponse"
+                }
+              }
+            },
+            "description" : "The provider cannot create buckets"
+          },
+          "502" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "The provider answered with a 5xx (provider is set), or never answered: fieldErrors[0] is serviceEndpoint with UnknownHost, StorageTlsFailed or StorageUnreachable"
+          }
+        },
+        "tags" : [ "s-3-connection-controller" ]
+      }
+    },
+    "/api/s3/connections/{connectionId}/cors" : {
+      "get" : {
+        "operationId" : "checkCorsForBucket",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "bucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CorsOutcome"
+                }
+              }
+            },
+            "description" : "Whether the bucket's CORS rules let the web app in: NOT_CONFIGURED when no rule covers its origins, NOT_SUPPORTED when the provider has no CORS API, FAILED when the check itself failed. Open to a share recipient as well as the owner."
+          },
+          "4XX" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "anyOf" : [ {
+                    "$ref" : "#/components/schemas/CodedErrorResponse"
+                  }, {
+                    "$ref" : "#/components/schemas/DefaultErrorResponse"
+                  } ]
+                }
+              }
+            },
+            "description" : "400 when bucket is missing or blank (DefaultErrorResponse). 400 when the connection is not an S3 one (DefaultErrorResponse). 404 when the connection is neither the caller's nor shared with them (DefaultErrorResponse). 403 when the bucket is outside the connection's own scope (reason OUT_OF_SCOPE) or, for a share recipient, outside what was shared (DefaultErrorResponse). 409 SecretKeyUnreadable when the stored secret will not decrypt (CodedErrorResponse)."
+          },
+          "502" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "The provider answered with a 5xx (provider is set), or never answered: fieldErrors[0] is serviceEndpoint with UnknownHost, StorageTlsFailed or StorageUnreachable"
+          }
+        },
+        "tags" : [ "s-3-connection-controller" ]
+      },
+      "post" : {
+        "operationId" : "setCors",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "The one bucket to configure; without it, every bucket of the connection",
+          "in" : "query",
+          "name" : "bucket",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The origin to allow on the buckets",
+          "in" : "header",
+          "name" : "Origin",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "oneOf" : [ {
+                    "type" : "array",
+                    "items" : {
+                      "$ref" : "#/components/schemas/CorsOutcome"
+                    }
+                  }, {
+                    "$ref" : "#/components/schemas/CorsOutcome"
+                  } ]
+                }
+              }
+            },
+            "description" : "Without bucket, every bucket's CORS outcome; with bucket, that bucket's. A bucket that failed is reported here, not as an error, with the provider's answer when it gave one. A connection with corsAllowed off has it turned on when the one bucket's rule takes."
+          },
+          "4XX" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "anyOf" : [ {
+                    "$ref" : "#/components/schemas/ErrorResponse"
+                  }, {
+                    "$ref" : "#/components/schemas/CodedErrorResponse"
+                  }, {
+                    "$ref" : "#/components/schemas/DefaultErrorResponse"
+                  } ]
+                }
+              }
+            },
+            "description" : "400 without an Origin header (DefaultErrorResponse). 400 when bucket is missing or blank (DefaultErrorResponse). 400 when the connection is not an S3 one (DefaultErrorResponse). 404 when the connection is not the caller's (DefaultErrorResponse). 403 when the bucket is outside the connection's own scope (reason OUT_OF_SCOPE) or, for a share recipient, outside what was shared (DefaultErrorResponse). 409 SecretKeyUnreadable when the stored secret will not decrypt (CodedErrorResponse). From the provider (ErrorResponse, with provider {status, message}): its 403, 404 and 429 keep their status; any other 4xx, a 501 and a WrongRegion refusal are 422. The provider's refusals come from listing the buckets, without bucket."
+          },
+          "502" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "The provider answered with a 5xx (provider is set), or never answered: fieldErrors[0] is serviceEndpoint with UnknownHost, StorageTlsFailed or StorageUnreachable"
+          }
+        },
+        "tags" : [ "s-3-connection-controller" ]
+      }
+    },
+    "/api/s3/connections/{connectionId}/item" : {
+      "get" : {
+        "operationId" : "describeItem",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "bucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StorageItemDto"
+                }
+              }
+            },
+            "description" : "The one item key names, as a listing of its folder stamps it: a file with its size, ETag, last-modified time, content type and the caller's level there; isFolder for a key that only prefixes other keys (written without its slash); exists false for nothing there, never a 404, with the level a write there would have. Open to a share recipient as well as the owner."
+          },
+          "4XX" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "anyOf" : [ {
+                    "$ref" : "#/components/schemas/ErrorResponse"
+                  }, {
+                    "$ref" : "#/components/schemas/CodedErrorResponse"
+                  }, {
+                    "$ref" : "#/components/schemas/DefaultErrorResponse"
+                  } ]
+                }
+              }
+            },
+            "description" : "400 when bucket is missing or blank (DefaultErrorResponse). 400 when key is missing, blank or only a slash (DefaultErrorResponse). 400 when the connection is not an S3 one (DefaultErrorResponse). 404 when the connection is neither the caller's nor shared with them (DefaultErrorResponse). 403 when the bucket or key is outside the connection's own scope (reason OUT_OF_SCOPE) or, for a share recipient, outside what was shared and not a folder leading toward it (DefaultErrorResponse). 409 SecretKeyUnreadable when the stored secret will not decrypt (CodedErrorResponse). From the provider (ErrorResponse, with provider {status, message}): its 403, 404 and 429 keep their status; any other 4xx, a 501 and a WrongRegion refusal are 422."
+          },
+          "502" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "The provider answered with a 5xx (provider is set), or never answered: fieldErrors[0] is serviceEndpoint with UnknownHost, StorageTlsFailed or StorageUnreachable"
+          }
+        },
+        "tags" : [ "s-3-connection-controller" ]
+      }
+    },
+    "/api/s3/connections/{connectionId}/versioning" : {
+      "get" : {
+        "operationId" : "getVersioning",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "bucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BucketVersioningDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "bucket-versioning-controller" ]
+      },
+      "post" : {
+        "operationId" : "setVersioning",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "bucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BucketVersioningRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BucketVersioningChangeDto"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "bucket-versioning-controller" ]
+      }
+    }
+  },
+  "components" : {
+    "schemas" : {
+      "Bucket" : {
+        "type" : "object",
+        "properties" : {
+          "cors" : {
+            "type" : "boolean"
+          },
+          "corsError" : {
+            "type" : "string"
+          },
+          "corsStatus" : {
+            "type" : "string",
+            "enum" : [ "CONFIGURED", "NOT_CONFIGURED", "NOT_SUPPORTED", "FAILED", "SKIPPED", "PROVIDER_MANAGED" ]
+          },
+          "creationDate" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        }
+      },
+      "BucketCreationErrorResponse" : {
+        "type" : "object",
+        "properties" : {
+          "error" : {
+            "type" : "string"
+          },
+          "s3ErrorCode" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "BucketVersioningChangeDto" : {
+        "type" : "object",
+        "properties" : {
+          "expireOldVersionsAfterDays" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "oldVersionExpiry" : {
+            "type" : "string",
+            "enum" : [ "EXPIRES", "KEPT_UNTIL_DELETED", "NOT_SUPPORTED", "FAILED", "UNCHANGED" ]
+          },
+          "provider" : {
+            "$ref" : "#/components/schemas/ProviderErrorDto"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "ON", "SUSPENDED", "NEVER_ON", "NOT_SUPPORTED" ]
+          }
+        }
+      },
+      "BucketVersioningDto" : {
+        "type" : "object",
+        "properties" : {
+          "canChange" : {
+            "type" : "boolean"
+          },
+          "expireOldVersionsAfterDays" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "managedByProvider" : {
+            "type" : "boolean"
+          },
+          "mfaDelete" : {
+            "type" : "boolean"
+          },
+          "objectLock" : {
+            "type" : "boolean"
+          },
+          "oldVersionExpiry" : {
+            "type" : "string",
+            "enum" : [ "EXPIRES", "KEPT_UNTIL_DELETED", "NOT_SUPPORTED", "FAILED", "UNCHANGED" ]
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "ON", "SUSPENDED", "NEVER_ON", "NOT_SUPPORTED" ]
+          }
+        }
+      },
+      "BucketVersioningRequest" : {
+        "type" : "object",
+        "properties" : {
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "expireOldVersionsAfterDays" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 3650,
+            "minimum" : 1
+          }
+        },
+        "required" : [ "enabled" ]
+      },
+      "CodedErrorResponse" : {
+        "type" : "object",
+        "properties" : {
+          "connectionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "errorCode" : {
+            "type" : "string",
+            "description" : "The coded errors these calls answer",
+            "enum" : [ "SecretKeyUnreadable", "FederatedConnectionLocked" ]
+          },
+          "exception" : {
+            "type" : "string"
+          },
+          "fieldErrors" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/FieldError"
+            }
+          },
+          "httpStatus" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "provider" : {
+            "$ref" : "#/components/schemas/ProviderErrorDto"
+          },
+          "regionMismatch" : {
+            "$ref" : "#/components/schemas/RegionMismatchDto"
+          }
+        }
+      },
+      "CorsOutcome" : {
+        "type" : "object",
+        "properties" : {
+          "bucket" : {
+            "type" : "string"
+          },
+          "error" : {
+            "type" : "string"
+          },
+          "provider" : {
+            "$ref" : "#/components/schemas/ProviderError"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "CONFIGURED", "NOT_CONFIGURED", "NOT_SUPPORTED", "FAILED", "SKIPPED", "PROVIDER_MANAGED" ]
+          }
+        }
+      },
+      "CreateBucketRequest" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "region" : {
+            "type" : "string"
+          }
+        }
+      },
+      "CreatedBucketDto" : {
+        "type" : "object",
+        "properties" : {
+          "cors" : {
+            "$ref" : "#/components/schemas/CorsOutcome"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "region" : {
+            "type" : "string"
+          }
+        }
+      },
+      "CreatedConnectionDto" : {
+        "type" : "object",
+        "properties" : {
+          "connection" : {
+            "$ref" : "#/components/schemas/S3ConnectionDto"
+          },
+          "corsOutcomes" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CorsOutcome"
+            }
+          }
+        },
+        "required" : [ "connection", "corsOutcomes" ]
+      },
+      "DefaultErrorResponse" : {
+        "type" : "object",
+        "description" : "Boot's error page: the status, its reason phrase and the path, with no message",
+        "properties" : {
+          "error" : {
+            "type" : "string",
+            "description" : "The status's reason phrase"
+          },
+          "path" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "ErrorResponse" : {
+        "type" : "object",
+        "properties" : {
+          "connectionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "exception" : {
+            "type" : "string"
+          },
+          "fieldErrors" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/FieldError"
+            }
+          },
+          "httpStatus" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "provider" : {
+            "$ref" : "#/components/schemas/ProviderErrorDto"
+          },
+          "regionMismatch" : {
+            "$ref" : "#/components/schemas/RegionMismatchDto"
+          }
+        }
+      },
+      "FieldError" : {
+        "type" : "object",
+        "properties" : {
+          "errorCode" : {
+            "type" : "string"
+          },
+          "field" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ProviderError" : {
+        "type" : "object",
+        "properties" : {
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "ProviderErrorDto" : {
+        "type" : "object",
+        "properties" : {
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "RegionMismatchDto" : {
+        "type" : "object",
+        "properties" : {
+          "expectedRegion" : {
+            "type" : "string"
+          },
+          "signedRegion" : {
+            "type" : "string"
+          }
+        }
+      },
+      "S3ConnectionDto" : {
+        "type" : "object",
+        "properties" : {
+          "accessKey" : {
+            "type" : "string"
+          },
+          "account" : {
+            "type" : "string"
+          },
+          "assumeRole" : {
+            "type" : "boolean"
+          },
+          "bucketPath" : {
+            "type" : "string"
+          },
+          "connectionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "connectionName" : {
+            "type" : "string"
+          },
+          "connector" : {
+            "type" : "string",
+            "enum" : [ "s3", "github", "drive", "zoom", "webex" ]
+          },
+          "corsAllowed" : {
+            "type" : "boolean"
+          },
+          "credentialMode" : {
+            "type" : "string",
+            "enum" : [ "stored-key", "federated" ],
+            "readOnly" : true
+          },
+          "externalId" : {
+            "type" : "string",
+            "pattern" : "|[\\w+=,.@:/-]{2,1224}"
+          },
+          "grantKind" : {
+            "type" : "string",
+            "readOnly" : true
+          },
+          "grantStatus" : {
+            "type" : "string",
+            "readOnly" : true
+          },
+          "newSecretKey" : {
+            "type" : "boolean"
+          },
+          "owned" : {
+            "type" : "boolean",
+            "readOnly" : true
+          },
+          "ownerEmail" : {
+            "type" : "string",
+            "readOnly" : true
+          },
+          "permission" : {
+            "type" : "string",
+            "enum" : [ "READ", "WRITE", "FULL", "WRITE_ONLY" ],
+            "readOnly" : true
+          },
+          "region" : {
+            "type" : "string"
+          },
+          "roleArn" : {
+            "type" : "string",
+            "maxLength" : 2048,
+            "minLength" : 0
+          },
+          "scopes" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SharedScopeDto"
+            },
+            "readOnly" : true
+          },
+          "secretKey" : {
+            "type" : "string"
+          },
+          "serviceEndpoint" : {
+            "type" : "string"
+          },
+          "stsEndpoint" : {
+            "type" : "string",
+            "maxLength" : 255,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "connectionName" ]
+      },
+      "SharedScopeDto" : {
+        "type" : "object",
+        "properties" : {
+          "bucket" : {
+            "type" : "string"
+          },
+          "keyPrefix" : {
+            "type" : "string"
+          },
+          "permission" : {
+            "type" : "string",
+            "enum" : [ "READ", "WRITE", "FULL", "WRITE_ONLY" ]
+          },
+          "shareId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "viaPublicLink" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "StorageItemDto" : {
+        "type" : "object",
+        "properties" : {
+          "contentType" : {
+            "type" : "string"
+          },
+          "etag" : {
+            "type" : "string"
+          },
+          "exists" : {
+            "type" : "boolean"
+          },
+          "isFolder" : {
+            "type" : "boolean"
+          },
+          "lastModified" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "permission" : {
+            "type" : "string",
+            "enum" : [ "READ", "WRITE", "FULL", "WRITE_ONLY" ]
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "TestConnectionResultDto" : {
+        "type" : "object",
+        "properties" : {
+          "bucket" : {
+            "type" : "string"
+          },
+          "buckets" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Bucket"
+            }
+          },
+          "corsError" : {
+            "type" : "string"
+          },
+          "corsStatus" : {
+            "type" : "string",
+            "enum" : [ "CONFIGURED", "NOT_CONFIGURED", "NOT_SUPPORTED", "FAILED", "SKIPPED", "PROVIDER_MANAGED" ]
+          },
+          "mode" : {
+            "type" : "string"
+          },
+          "prefix" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "mode" ]
+      }
+    }
+  }
+}

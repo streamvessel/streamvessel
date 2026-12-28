@@ -1,0 +1,33 @@
+name: Proposal
+description: A new feature, or a change in how something works.
+labels: [proposal]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: What you would like
+      description: How you imagine it working. There is often more than one way; say what matters most to you.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do now
+      description: Workarounds or other tools you use for this today.
+  - type: dropdown
+    id: apps
+    attributes:
+      label: Apps
+      description: Where you would use it.
+      multiple: true
+      options:
+        - Web app
+        - Chrome extension
+        - Desktop app

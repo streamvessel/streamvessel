@@ -1,0 +1,212 @@
+<div class="assistant-settings" data-testid="assistant-settings" [class.assistant-settings-form-open]="!!form()">
+    <section class="assistant-settings-section" aria-labelledby="assistant-ai-services">
+        <div class="assistant-settings-head">
+            <h3 id="assistant-ai-services">AI services</h3>
+            <p-button *ngIf="!form()" label="Add" icon="pi pi-plus" size="small" [text]="true"
+                      data-testid="ai-service-add" (onClick)="add()"></p-button>
+        </div>
+        <p class="assistant-settings-hint assistant-settings-intro" data-testid="ai-service-intro">{{ intro }}</p>
+
+        <p *ngIf="state.aiServicesFailed()" class="assistant-settings-problem" role="alert">Your AI services could not be read.</p>
+
+        <!-- A new service is added at the top; a saved one is changed under its own row. -->
+        <ng-container *ngIf="editingId() === null" [ngTemplateOutlet]="serviceForm"></ng-container>
+
+        <ul class="assistant-service-list" data-testid="ai-service-list">
+            <li *ngFor="let service of state.aiServices() ?? []" class="assistant-service" data-testid="ai-service-row"
+                [class.assistant-service-editing]="editingId() === service.id" [attr.data-service]="service.name">
+                <div class="assistant-service-main">
+                    <span class="assistant-service-name">{{ service.name }}</span>
+                    <p-tag *ngIf="service.isDefault" value="Default" severity="secondary"></p-tag>
+                    <ng-container *ngIf="testOf(service.id) as test">
+                        <p-tag *ngIf="test.state === 'passed'" value="Can use tools" severity="success" icon="pi pi-check"
+                               data-testid="ai-service-tools-ok"></p-tag>
+                        <p-tag *ngIf="cannotUseTools(test)" value="Can't use tools" severity="danger"
+                               data-testid="ai-service-tools-no"></p-tag>
+                    </ng-container>
+                    <span class="assistant-service-meta">{{ serviceLabel(service) }} · {{ serviceModel(service) }}<ng-container
+                          *ngIf="service.keyHint"> · <span aria-hidden="true" data-testid="ai-service-row-key">•••• {{ service.keyHint }}</span><span
+                          class="p-sr-only">, key ending in {{ service.keyHint }}</span></ng-container></span>
+                </div>
+                <div *ngIf="editingId() !== service.id" class="assistant-service-actions">
+                    <p-button label="Test" size="small" [text]="true" data-testid="ai-service-test"
+                              [disabled]="testOf(service.id)?.state === 'testing'" (onClick)="test(service)"></p-button>
+                    <p-button label="Change" size="small" [text]="true" data-testid="ai-service-edit" (onClick)="edit(service)"></p-button>
+                    <span class="assistant-service-actions-end">
+                        <p-button *ngIf="deleting() !== service.id" icon="pi pi-trash" size="small" [text]="true" severity="danger"
+                                  [ariaLabel]="'Delete ' + service.name" pTooltip="Delete" tooltipPosition="left"
+                                  data-testid="ai-service-delete" (onClick)="deleting.set(service.id)"></p-button>
+                        <ng-container *ngIf="deleting() === service.id">
+                            <p-button label="Delete it" size="small" severity="danger" data-testid="ai-service-delete-confirm"
+                                      (onClick)="remove(service)"></p-button>
+                            <p-button label="Keep" size="small" [text]="true" (onClick)="deleting.set(null)"></p-button>
+                        </ng-container>
+                    </span>
+                </div>
+                <div *ngIf="testOf(service.id) as test" class="assistant-service-test" data-testid="ai-service-test-result"
+                     [attr.data-state]="test.state" role="status">
+                    <ng-container [ngSwitch]="test.state">
+                        <span *ngSwitchCase="'testing'"><i class="pi pi-spin pi-spinner" aria-hidden="true"></i> Testing…</span>
+                        <!-- The chip on the row says it can use tools. -->
+                        <span *ngSwitchCase="'passed'">It answered{{ answeredAs(test) }}.</span>
+                        <ng-container *ngSwitchCase="'failed'">
+                            <span class="assistant-settings-problem">{{ failedWith(test) }}</span>
+                            <p-button *ngIf="cannotUseTools(test) && editingId() !== service.id" label="Change model" size="small"
+                                      [link]="true" data-testid="ai-service-change-model" (onClick)="edit(service)"></p-button>
+                        </ng-container>
+                    </ng-container>
+                </div>
+                <ng-container *ngIf="editingId() === service.id" [ngTemplateOutlet]="serviceForm"></ng-container>
+            </li>
+        </ul>
+    </section>
+
+    <section class="assistant-settings-section assistant-consents" aria-labelledby="assistant-consents">
+        <h3 id="assistant-consents">Buckets where changes don't ask</h3>
+        <p class="assistant-settings-hint">In these buckets the assistant changes and deletes files without asking
+            first, except a change to more than 1,000 files.</p>
+        <p *ngIf="!consentRows().length" class="assistant-settings-empty" data-testid="consent-empty">None. Every change asks first.</p>
+        <ul class="assistant-consent-list" data-testid="consent-list">
+            <li *ngFor="let row of consentRows()" class="assistant-consent" data-testid="consent-row">
+                <span>{{ row.connectionName }} › {{ row.consent.bucket }}</span>
+                <p-button label="Always ask first" size="small" [text]="true" data-testid="consent-remove"
+                          (onClick)="removeConsent(row.consent)"></p-button>
+            </li>
+        </ul>
+        <p *ngIf="listProblem() as problem" class="assistant-settings-problem" role="alert">{{ problem }}</p>
+    </section>
+</div>
+
+<!-- Key first: the key brings the account's models, so it comes before the model, and the name last. -->
+<ng-template #serviceForm>
+    <form *ngIf="form() as f" class="assistant-service-form" data-testid="ai-service-form" (ngSubmit)="save()">
+        <label for="ai-service-kind">Service</label>
+        <p-select inputId="ai-service-kind" [options]="choices" optionLabel="label" optionValue="value"
+                  [ngModel]="f.choice" (ngModelChange)="update('choice', $event)" name="kind" appendTo="body"></p-select>
+
+        <ng-container *ngIf="kindOfChoice(f.choice) === 'OPENAI_COMPATIBLE'">
+            <label for="ai-service-url">API address</label>
+            <input pInputText id="ai-service-url" name="baseUrl" type="url" autocomplete="off" [ngModel]="f.baseUrl"
+                   (ngModelChange)="update('baseUrl', $event)" (change)="keyEntered()" placeholder="https://api.example.com/v1">
+        </ng-container>
+
+        <!-- A saved key is shown, never put in an input: Replace key brings an empty one. -->
+        <ng-container *ngIf="keyState() === 'saved' && savedKey() as saved; else keyInput">
+            <span id="ai-service-key-label" class="assistant-field-label">API key</span>
+            <div class="assistant-saved-key" role="group" aria-labelledby="ai-service-key-label" data-testid="ai-service-saved-key">
+                <span class="assistant-saved-key-value">
+                    <span aria-hidden="true" class="assistant-saved-key-mask" data-testid="ai-service-saved-key-shown">{{ saved.shown }}</span>
+                    <span *ngIf="saved.date" aria-hidden="true" class="assistant-saved-key-date">{{ saved.date }}</span>
+                    <span class="p-sr-only" data-testid="ai-service-saved-key-spoken">{{ saved.spoken }}</span>
+                </span>
+                <p-button label="Replace key" size="small" [outlined]="true" severity="secondary"
+                          data-testid="ai-service-replace-key" (onClick)="replaceKey()"></p-button>
+            </div>
+        </ng-container>
+        <ng-template #keyInput>
+            <label for="ai-service-key">API key</label>
+            <!-- What the saved key was given for no longer matches: the form says why it asks again, and the way back. -->
+            <small *ngIf="keyState() === 'required' && savedKey() as saved" class="assistant-settings-hint assistant-key-required"
+                   data-testid="ai-service-key-required">The saved key was for {{ saved.place }}. Enter a key for {{ newPlace() }}.
+                <p-button [label]="'Back to ' + saved.place" size="small" [link]="true"
+                          data-testid="ai-service-back-to-saved-key" (onClick)="backToSavedKey()"></p-button></small>
+            <p-password inputId="ai-service-key" name="apiKey" [feedback]="false" [toggleMask]="true"
+                        autocomplete="off" [ngModel]="f.apiKey" (ngModelChange)="update('apiKey', $event)"
+                        (paste)="keyEntered()" (change)="keyEntered()"
+                        [placeholder]="keyState() === 'new' ? '' : 'Paste the new key'"></p-password>
+            <small *ngIf="keySuggestion() as suggestion" class="assistant-settings-hint assistant-key-suggestion"
+                   data-testid="ai-service-key-suggestion">This looks like an {{ suggestion.label }} key.
+                <p-button [label]="'Use ' + suggestion.label" size="small" [link]="true"
+                          data-testid="ai-service-use-suggested" (onClick)="useSuggestedService()"></p-button></small>
+            <small id="ai-service-key-hint" class="assistant-settings-hint" data-testid="ai-service-key-hint">{{ keyHint() }}
+                <a *ngIf="keysAt() as url" [href]="url" target="_blank" rel="noopener noreferrer"
+                   data-testid="ai-service-get-key">Get a key</a></small>
+            <span *ngIf="keyState() === 'replace'">
+                <p-button label="Keep the saved key" size="small" [link]="true" styleClass="assistant-keep-key"
+                          data-testid="ai-service-keep-saved-key" (onClick)="keepSavedKey()"></p-button>
+            </span>
+        </ng-template>
+        <small *ngIf="keyProblem() as problem" class="assistant-settings-problem" role="alert"
+               data-testid="ai-service-key-problem">{{ problem }}</small>
+
+        <div class="assistant-model-label">
+            <label for="ai-service-model">Model</label>
+            <!-- Which list the field offers: always in view, each choice saying why when it cannot be had. -->
+            <div class="assistant-model-source" role="radiogroup" aria-label="Models to pick from">
+                <span data-testid="ai-service-suggested-models">
+                    <button type="button" role="radio" [attr.aria-checked]="suggestedOn()"
+                            [class.assistant-model-source-on]="suggestedOn()" [disabled]="!hasCatalog()"
+                            [attr.title]="hasCatalog() ? null : 'No suggestions for this service'"
+                            (click)="listSource.set('suggested')">Suggested</button>
+                </span>
+                <span data-testid="ai-service-list-models">
+                    <button type="button" role="radio" [attr.aria-checked]="listSource() === 'account'"
+                            [class.assistant-model-source-on]="listSource() === 'account'"
+                            [disabled]="!canListModels() || accountModels().state === 'loading' || listStatus().noList"
+                            [attr.title]="canListModels() ? null : 'Enter the API key first'"
+                            (click)="showAccountModels()">{{ listStatus().label }}</button>
+                </span>
+            </div>
+        </div>
+        <!--
+            One field whether or not there is a list, so a list that arrives while the user types does
+            not take the field away. The value is always the id: a picked row gives its id, and typed
+            text stays as typed. With no list it opens nothing and has no button.
+        -->
+        <p-autoComplete inputId="ai-service-model" name="model" styleClass="assistant-model-picker"
+                        inputStyleClass="w-full" panelStyleClass="assistant-model-panel" appendTo="body"
+                        [ngModel]="f.model" (ngModelChange)="update('model', $event ?? '')"
+                        [suggestions]="suggestions()" (completeMethod)="suggestModels($event.query)" (onSelect)="showPickedId($event.value)"
+                        [group]="true" optionGroupLabel="label" optionGroupChildren="items"
+                        [optionValue]="modelValue" [optionLabel]="modelLabel"
+                        [dropdown]="hasList()" dropdownMode="blank" dropdownAriaLabel="Show the models"
+                        [minLength]="0" [delay]="0" [scrollHeight]="listHeight()" autocomplete="off" [showEmptyMessage]="false"
+                        [placeholder]="hasList() ? 'Pick or type a model' : 'As your AI service names it'"
+                        data-testid="ai-service-model-picker">
+            <!-- PrimeNG 21 reads its templates from #group, #item and #footer; pTemplate="group" is ignored. -->
+            <ng-template #group let-group>
+                <span class="assistant-model-group">{{ group.label }}</span>
+            </ng-template>
+            <ng-template #item let-model>
+                <!-- Two lines at most: the name with the id beside it, then the words, when there are any. -->
+                <div class="assistant-model-option" data-testid="ai-service-model-option" [attr.data-model]="model.id">
+                    <span class="assistant-model-option-line">
+                        <span class="assistant-model-option-name">{{ model.label || shortName(model.id) }}</span>
+                        <span *ngIf="(model.label || shortName(model.id)) !== model.id" class="assistant-model-option-id">{{ model.id }}</span>
+                    </span>
+                    <span *ngIf="model.blurb" class="assistant-model-option-blurb">{{ model.blurb }}</span>
+                </div>
+            </ng-template>
+            <ng-template #footer>
+                <div *ngIf="hiddenEarlier()" class="assistant-model-footer" data-testid="ai-service-earlier-hidden">
+                    {{ hiddenEarlier() }} earlier {{ hiddenEarlier() === 1 ? 'version' : 'versions' }} not shown. Type a name to find them.
+                </div>
+            </ng-template>
+        </p-autoComplete>
+        <small *ngIf="modelHint() as hint" id="ai-service-model-hint" class="assistant-settings-hint"
+               data-testid="ai-service-model-hint">{{ hint }}</small>
+        <small *ngIf="listStatus().text" class="assistant-settings-hint" role="status"
+               data-testid="ai-service-list-status" [attr.data-state]="accountModels().state">
+            <span [class.assistant-settings-problem]="listStatus().problem">{{ listStatus().text }}</span>
+        </small>
+
+        <label for="ai-service-name">Name</label>
+        <input pInputText id="ai-service-name" name="name" autocomplete="off" [ngModel]="f.name"
+               (ngModelChange)="update('name', $event)" placeholder="Work account">
+
+        <div class="assistant-service-default">
+            <p-checkbox inputId="ai-service-default" name="isDefault" [binary]="true" [ngModel]="f.isDefault"
+                        (ngModelChange)="update('isDefault', $event)"></p-checkbox>
+            <label for="ai-service-default">Make this the default</label>
+        </div>
+
+        <p *ngIf="formProblem() as problem" class="assistant-settings-problem" role="alert"
+           data-testid="ai-service-form-problem">{{ problem }}</p>
+        <div class="assistant-service-form-actions">
+            <p-button type="submit" [label]="f.id ? 'Save' : 'Add'" size="small" data-testid="ai-service-save"
+                      [disabled]="!!missing() || saving()" [loading]="saving()"></p-button>
+            <p-button label="Cancel" size="small" [text]="true" (onClick)="cancel()"></p-button>
+            <small *ngIf="missing() as missing" class="assistant-settings-hint">{{ missing }}</small>
+        </div>
+    </form>
+</ng-template>

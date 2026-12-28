@@ -1,0 +1,266 @@
+:host {
+    display: block;
+}
+
+.properties {
+    display: flex;
+    flex-direction: column;
+    max-height: min(80vh, 48rem);
+}
+
+.properties-header {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 1rem 1rem 0.5rem 1.25rem;
+}
+
+.properties-title {
+    flex: 1;
+    min-width: 0;
+
+    h2 {
+        margin: 0;
+        font-size: 1.15rem;
+        font-weight: 600;
+        line-height: 1.4;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+.properties-kicker {
+    font-size: 0.75rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-color-secondary);
+}
+
+.properties-body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 0 1.25rem 0.5rem;
+}
+
+.plain {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+}
+
+.summary {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 0.35rem 1rem;
+    margin: 0 0 0.75rem;
+    padding: 0.75rem 1rem;
+    border-radius: 6px;
+    background: var(--p-subtle-background);
+
+    // Each pair is a <div> for the dl's sake; the grid lays its children out as if it were not there.
+    > div {
+        display: contents;
+    }
+
+    dt {
+        color: var(--text-color-secondary);
+    }
+
+    dd {
+        margin: 0;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+}
+
+.loading, .note, .empty {
+    color: var(--text-color-secondary);
+}
+
+.load-problem {
+    margin: 0 0 0.75rem;
+
+    p {
+        margin: 0.25rem 0 0.5rem;
+        color: var(--text-color-secondary);
+    }
+}
+
+.note {
+    margin: 0 0 0.5rem;
+}
+
+.empty {
+    margin: 0 0 0.25rem;
+}
+
+.section-heading {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin-top: 0.5rem;
+
+    h3 {
+        margin: 0.5rem 0;
+        font-size: 1rem;
+        font-weight: 600;
+    }
+}
+
+.help-toggle {
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+}
+
+.help {
+    margin: 0 0 0.75rem;
+    color: var(--text-color-secondary);
+}
+
+.rows {
+    display: flex;
+    flex-direction: column;
+}
+
+.row {
+    display: grid;
+    grid-template-columns: minmax(8rem, 2fr) minmax(0, 3fr);
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+    min-height: 2.5rem;
+    padding: 0.25rem 0;
+    border-bottom: 1px solid var(--surface-border);
+
+    // While editing, every row keeps a Remove column, so a read-only value lines up with the inputs.
+    .editing & {
+        grid-template-columns: minmax(8rem, 2fr) minmax(0, 3fr) 2.5rem;
+    }
+}
+
+.row-name {
+    color: var(--text-color-secondary);
+    overflow-wrap: anywhere;
+}
+
+.row-value, .row-name-input {
+    min-width: 0;
+    width: 100%;
+}
+
+.read-only {
+    overflow-wrap: anywhere;
+}
+
+.row-action {
+    width: 2.5rem;
+    height: 2.5rem;
+}
+
+.row-error {
+    grid-column: 1 / -1;
+}
+
+:host ::ng-deep .add-field {
+    margin-top: 0.5rem;
+    min-width: 12rem;
+}
+
+.add-user {
+    margin-top: 0.25rem;
+}
+
+.properties-footer {
+    padding: 0.75rem 1.25rem 1rem;
+    border-top: 1px solid var(--surface-border);
+}
+
+.properties-footer, .confirm {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.confirm {
+    flex: 1;
+}
+
+.status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    color: var(--text-color-secondary);
+}
+
+.dirty-dot {
+    font-size: 0.5rem;
+    color: var(--primary-color);
+}
+
+.buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-left: auto;
+}
+
+// A phone stacks a system field's name over its value, so a value gets the whole width. A user
+// field keeps its name and value side by side: stacked, one field's value sat closer to the next
+// field's name than to its own.
+@media screen and (max-width: 575px) {
+    .properties-header {
+        padding: 0.75rem 0.5rem 0.5rem 1rem;
+    }
+
+    .properties-body {
+        padding: 0 1rem 0.5rem;
+    }
+
+    .properties-footer {
+        padding: 0.75rem 1rem;
+    }
+
+    .row, .editing .row {
+        grid-template-columns: minmax(0, 1fr) 2.5rem;
+        gap: 0.25rem 0.5rem;
+    }
+
+    .row > .row-name, .row > .read-only {
+        grid-column: 1 / -1;
+    }
+
+    .editing .row.user {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 2.5rem;
+    }
+}
+
+.summary .version {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.75rem;
+    align-items: baseline;
+    min-width: 0;
+
+    code {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 100%;
+        font-size: 0.8rem;
+    }
+}
+
+.version-history-link {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-size: 0.85rem;
+    color: var(--p-link-color);
+    cursor: pointer;
+}

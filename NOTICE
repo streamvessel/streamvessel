@@ -1,0 +1,96 @@
+Stream Vessel
+Copyright (c) 2026 Stream Vessel
+
+Third-party notices, as their licenses require. REUSE.toml says which files each
+one covers, LICENSES/ holds the license texts, and LICENSE.md says how the rest
+of Stream Vessel is licensed.
+
+
+-------------------------------------------------------------------------------
+PrimeNG theme and the Sakai application template
+-------------------------------------------------------------------------------
+
+The web app's application shell began as PrimeTek's Sakai template, and the
+bundled theme is PrimeNG's. Both are licensed under the MIT License:
+
+MIT License
+
+Copyright (c) 2018-2022 PrimeTek
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+-------------------------------------------------------------------------------
+DuckDB
+-------------------------------------------------------------------------------
+
+DuckDB's JSON extension, shipped with the log viewer.
+Copyright 2018-2025 Stichting DuckDB Foundation.
+Licensed under the MIT License (LICENSES/MIT.txt).
+
+
+-------------------------------------------------------------------------------
+Lucide
+-------------------------------------------------------------------------------
+
+Icons from Lucide.
+Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part
+of Feather (MIT). All other copyright (c) for Lucide are held by Lucide
+Contributors 2022.
+Licensed under the ISC License (LICENSES/ISC.txt).
+
+
+-------------------------------------------------------------------------------
+Gradle wrapper
+-------------------------------------------------------------------------------
+
+The backend's build scripts backend/gradlew and backend/gradlew.bat, and
+backend/gradle/wrapper/gradle-wrapper.jar, come from Gradle.
+Copyright 2015-2021 the original authors.
+Licensed under the Apache License, Version 2.0 (LICENSES/Apache-2.0.txt).
+
+
+-------------------------------------------------------------------------------
+Electron, Chromium and FFmpeg (desktop app)
+-------------------------------------------------------------------------------
+
+The desktop app is built on Electron, which is licensed under the MIT License.
+Copyright (c) Electron contributors. Copyright (c) 2013-2020 GitHub Inc.
+
+Electron includes Chromium, which is made of many components under their own
+licenses, most of them BSD-style. Their notices are in LICENSES.chromium.html,
+which is installed next to the app's executable.
+
+Electron's media support is FFmpeg, shipped as a separate library (ffmpeg.dll
+on Windows) and licensed under the GNU Lesser General Public License, version
+2.1 or later. It is used unmodified as Electron publishes it. You may replace
+that library with your own build of FFmpeg. Its source is Chromium's FFmpeg at
+https://chromium.googlesource.com/chromium/third_party/ffmpeg, at the revision
+the Chromium version of the bundled Electron release pins. On request we will
+provide that source for at least three years after we last distribute the
+release that contains it: write to support@streamvessel.com.
+
+
+-------------------------------------------------------------------------------
+Dependencies
+-------------------------------------------------------------------------------
+
+The frontend's npm packages and the backend's Gradle dependencies are not
+stored in this repository. Each is licensed as its own package states, and the
+release builds include an SBOM that lists them.

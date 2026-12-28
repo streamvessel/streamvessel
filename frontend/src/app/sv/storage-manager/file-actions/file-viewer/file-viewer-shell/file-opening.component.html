@@ -1,0 +1,20 @@
+<div *ngIf="shown && opening as file" class="opening" data-testid="viewer-opening">
+    <span *ngIf="!file.url" class="opening-verb">Preparing</span>&ngsp;
+    <span class="opening-name" [title]="file.name">{{ file.name }}</span>
+    <ng-container *ngIf="file.url; else reading">
+        <span class="opening-detail">is ready</span>
+        <button pButton type="button" class="p-button-sm" label="Open" data-testid="viewer-opening-open"
+                [attr.aria-label]="'Open ' + file.name + ' in a new tab'" (click)="openReady()"></button>
+    </ng-container>
+    <ng-template #reading>
+        <span class="opening-detail" data-testid="viewer-opening-progress">
+            {{ file.loaded | filesize }}<ng-container *ngIf="file.total"> of {{ file.total | filesize }}<span class="opening-percent"> ({{ percent }}%)</span></ng-container>
+        </span>
+    </ng-template>
+    <button pButton type="button" class="p-button-sm p-button-text" [label]="file.url ? 'Dismiss' : 'Cancel'"
+            data-testid="viewer-opening-cancel" (click)="cancel()"></button>
+    <div *ngIf="!file.url && file.total" class="opening-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+         [attr.aria-valuenow]="percent" [attr.aria-label]="'Preparing ' + file.name">
+        <div [style.width.%]="percent"></div>
+    </div>
+</div>

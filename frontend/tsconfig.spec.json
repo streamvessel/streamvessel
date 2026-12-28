@@ -1,0 +1,37 @@
+/* To learn more about this file see: https://angular.io/config/tsconfig. */
+{
+    "extends": "./tsconfig.json",
+    "compilerOptions": {
+        "outDir": "./out-tsc/spec",
+        // avbridge is imported lazily by the AVI player; bundled into the test build it
+        // pushed the suite past CI's heap. `paths` replaces the root's, so it is restated.
+        "paths": {
+            "@stream-vessel/s3-endpoint-kit": ["./packages/s3-endpoint-kit/src/index.ts"],
+            "avbridge/player": ["./src/testing/avbridge-player.stub.ts"]
+        },
+        "types": [
+            "vitest/globals",
+            "chrome",
+            "node"
+        ]
+    },
+    "files": [
+        "src/testing/zone-vitest.ts",
+        "src/testing/scroller-layout.ts",
+        "src/testing/jasmine-equality.ts",
+        "src/buffer-polyfill.ts"
+    ],
+    "include": [
+        "src/**/*.spec.ts",
+        "src/**/*.d.ts",
+        "packages/*/src/**/*.spec.ts"
+    ],
+    "angularCompilerOptions": {
+      "extendedDiagnostics": {
+        "checks": {
+          "nullishCoalescingNotNullable": "suppress",
+          "optionalChainNotNullable": "suppress"
+        }
+      }
+    }
+}

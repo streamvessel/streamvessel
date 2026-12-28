@@ -1,0 +1,155 @@
+@use '../log-shared' as *;
+
+:host {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+
+.log-rows {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid var(--surface-border);
+    border-radius: 6px;
+    font-size: 12px;
+}
+
+.log-rows-head-box {
+    flex: none;
+    overflow: hidden;
+    border-bottom: 1px solid var(--surface-border);
+    background: var(--p-faint-background);
+}
+
+.log-rows-head,
+.log-rows-row {
+    display: grid;
+    align-items: center;
+
+    > span {
+        min-width: 0;
+        padding: 0 10px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+.log-rows-head {
+    height: 32px;
+    color: var(--text-color);
+    font-weight: 600;
+}
+
+.log-rows-viewport {
+    flex: 1;
+    min-height: 0;
+}
+
+.log-rows-row {
+    box-sizing: border-box;
+    height: 28px;
+    border-bottom: 1px solid var(--p-faint-border-color);
+    color: var(--text-color);
+    cursor: pointer;
+
+    &:hover {
+        background: var(--surface-hover);
+    }
+}
+
+// A phone's Events list: the summary under the time and level, as wide as the row.
+.log-rows-stacked {
+    .log-rows-row {
+        align-content: center;
+        height: 44px;
+        row-gap: 1px;
+    }
+
+    // The second line of the grid, from the time to the row's end.
+    .log-rows-summary {
+        grid-row: 2;
+        grid-column: 2 / -1;
+    }
+}
+
+.log-rows-open {
+    background: var(--p-faint-background);
+}
+
+.log-rows-pending {
+    cursor: default;
+
+    &:hover {
+        background: none;
+    }
+}
+
+.log-rows-bar {
+    display: block;
+    width: 70%;
+    height: 8px;
+    border-radius: 4px;
+    background: var(--p-subtle-strong-background);
+}
+
+.log-rows-mono {
+    font-family: $mono;
+}
+
+.log-rows-head > span:first-child,
+.log-rows-row > .log-rows-toggle {
+    padding: 0 0 0 10px;
+    text-overflow: clip;
+}
+
+.log-rows-toggle button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: none;
+    border-radius: 4px;
+    background: none;
+    color: var(--text-color-secondary);
+    cursor: pointer;
+
+    .pi {
+        font-size: 10px;
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--p-accent-hover-border-color);
+    }
+}
+
+.log-rows-detail {
+    border-bottom: 1px solid var(--surface-border);
+    background: var(--p-subtle-background);
+}
+
+.log-rows-empty {
+    position: absolute;
+    top: 33px;
+    right: 0;
+    left: 0;
+    padding: 10px 12px;
+    color: var(--text-color-secondary);
+}
+
+.log-level-tag {
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+@include level-colors;

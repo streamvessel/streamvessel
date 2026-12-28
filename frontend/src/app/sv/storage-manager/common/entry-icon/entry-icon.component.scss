@@ -1,0 +1,49 @@
+// The theme declares `.pi { font-size: 1rem }`, which outranks anything the host
+// inherits down — without this, callers that size the icon get it only on the svg.
+i {
+    font-size: inherit;
+}
+
+// The font and binary icons are masks on an inline-block box, which sits on the baseline
+// where a PrimeIcons glyph sits on its own descent; this lines the two up.
+i.sv-icon {
+    vertical-align: -0.125em;
+}
+
+// Two tones, the same in light and dark: a darker back (and a bucket's rim), a lighter front.
+.tone-back {
+    fill: #d8960a;
+}
+
+.tone-front {
+    fill: #ffc93c;
+}
+
+.tone-inside {
+    fill: #a86f05;
+}
+
+// 1em: the svg tracks the caller's font-size like the PrimeIcons glyph does.
+svg {
+    width: 1em;
+    height: 1em;
+    vertical-align: -0.125em;
+}
+
+// The fixed width is load-bearing: a glyph's advance width is not its font-size,
+// so font-size alone starts labels at a different x per glyph.
+:host(.icon-lg) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.5em;
+
+    svg {
+        width: 1.5em;
+        height: 1.5em;
+    }
+
+    i {
+        font-size: 1.5em;
+    }
+}

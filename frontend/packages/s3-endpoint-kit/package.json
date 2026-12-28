@@ -1,0 +1,33 @@
+{
+    "name": "@stream-vessel/s3-endpoint-kit",
+    "version": "0.1.0",
+    "description": "Parse, validate and normalise S3-compatible endpoints: provider detection, bucket-in-endpoint correction, s3:// URIs and region recovery. Zero dependencies.",
+    "license": "AGPL-3.0-only",
+    "private": true,
+    "type": "module",
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "default": "./dist/index.js"
+        }
+    },
+    "files": [
+        "dist"
+    ],
+    "sideEffects": false,
+    "keywords": [
+        "s3",
+        "aws",
+        "minio",
+        "cloudflare-r2",
+        "backblaze-b2",
+        "wasabi",
+        "digitalocean-spaces",
+        "endpoint",
+        "bucket"
+    ],
+    "dependencies": {},
+    "peerDependencies": {}
+}

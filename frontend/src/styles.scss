@@ -1,0 +1,854 @@
+/* You can add global styles to this file, and also import other style files */
+
+// Must stay first; the partial says why.
+@use 'assets/layout/styles/layout/layer-order';
+
+@use 'assets/layout/styles/layout/layout';
+
+/* PrimeNG */
+// By package name: Sass silences deprecations in a dependency only when an importer resolved it, and a
+// relative path into node_modules counts as our own code.
+@use 'primeflex/primeflex' with ($gutter: 1rem);
+@import "../node_modules/primeicons/primeicons.css";
+
+// The page's ground before PrimeNG writes its tokens at startup, when every var() here is still
+// undefined and the canvas would be white. The fallbacks are the preset's `page.background` in each
+// scheme (primeng-theme.ts, held to it by primeng-theme.spec.ts); src/assets/color-scheme-boot.js puts the class on before the first
+// paint. Every build loads this stylesheet before it paints: none inlines critical CSS
+// (`inlineCritical: false`), which would keep only the rules that match the page as built, and
+// that page has no dark class.
+html {
+    background: var(--p-page-background, #eff3f8);
+}
+
+html.sv-dark-mode {
+    background: var(--p-page-background, #0d1017);
+    color-scheme: dark;
+}
+
+// The page before the app has started (index.html). The preset's tokens may not be there yet, so it
+// takes the page's text colour, which `color-scheme` turns light on the dark ground. It waits half a
+// second to show, so an ordinary start does not flash it.
+.sv-app-loading {
+    position: fixed;
+    inset: 0;
+    width: 2.5rem;
+    height: 2.5rem;
+    margin: auto;
+    border: 3px solid currentColor;
+    border-top-color: transparent;
+    border-radius: 50%;
+    opacity: 0;
+    animation: sv-app-loading-show .2s .5s forwards, sv-app-loading-turn 1s linear infinite;
+}
+
+@keyframes sv-app-loading-show {
+    to { opacity: .5; }
+}
+
+@keyframes sv-app-loading-turn {
+    to { transform: rotate(1turn); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sv-app-loading {
+        animation: sv-app-loading-show .2s .5s forwards;
+    }
+}
+
+// A storage provider's logo, in the topbar and on the sign-in card. One logo serves both schemes
+// and most are drawn for white, so the dark scheme sets it on a plate (`--p-brand-logo-background`).
+.sv-brand-logo {
+    background: var(--p-brand-logo-background);
+    border-radius: 6px;
+    object-fit: contain;
+}
+
+html.sv-dark-mode .sv-brand-logo {
+    padding: .25rem .5rem;
+}
+
+// PrimeNG greys a disabled control with opacity alone. On the dark card that turns a filled
+// button into a murky indigo that still reads as a live one, so in the dark scheme a disabled
+// filled button is a flat grey control instead. In PrimeNG's layer, so an app rule still wins.
+// A danger button keeps PrimeNG's dimming: its solid red comes from an unlayered rule below,
+// which this one cannot repaint, and without the opacity it would look enabled.
+@layer primeng {
+    html.sv-dark-mode .p-button:disabled:not(.p-button-outlined, .p-button-text, .p-button-link, .p-button-danger) {
+        opacity: 1;
+        background: var(--p-subtle-background);
+        border-color: var(--p-content-border-color);
+        color: var(--p-text-muted-color);
+    }
+}
+
+body {
+    font-family: var(--font-family);
+    font-weight: normal;
+    background: var(--surface-ground);
+    color: var(--text-color);
+    padding: 1rem;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    width: 100%;
+}
+
+// Contrast-checked status colours: PrimeNG puts white text on its 500 shades and tints a
+// toast's text from its border, both short of WCAG AA's 4.5:1 for small text. Each pair is
+// measured at AA or better in both schemes; the values and their ratios are the preset's
+// (`status` in primeng-theme.ts), as are the primary and muted text colours.
+:root {
+    --sv-success-solid: var(--p-status-success-solid);
+    --sv-info-solid: var(--p-status-info-solid);
+    --sv-warning-solid: var(--p-status-warning-solid);   // orange, not red: a warning, not an error
+    --sv-danger-solid: var(--p-status-danger-solid);
+    --sv-success-text: var(--p-status-success-color);
+    --sv-info-text: var(--p-status-info-color);
+    --sv-warning-text: var(--p-status-warning-color);
+    --sv-danger-text: var(--p-status-danger-color);
+    --sv-danger-bg: var(--p-status-danger-background);
+    --sv-danger-hover: var(--p-status-danger-hover);
+}
+
+// PrimeNG calls the warning severity `warn`.
+@each $severity, $token in (success: success, info: info, warn: warning, danger: danger) {
+    .p-tag.p-tag-#{$severity},
+    .p-badge.p-badge-#{$severity} {
+        background-color: var(--sv-#{$token}-solid);
+        color: var(--p-status-on-solid-color);
+    }
+}
+
+.p-button.p-button-danger {
+    background: var(--sv-danger-solid);
+    border-color: var(--sv-danger-solid);
+    // White on both solids in either scheme: Lara's dark danger text (red 950) suits its own
+    // light red, not these.
+    color: var(--p-status-on-solid-color);
+}
+
+.p-button.p-button-danger:enabled:hover,
+.p-button.p-button-danger:enabled:active {
+    background: var(--sv-danger-hover);
+    border-color: var(--sv-danger-hover);
+    color: var(--p-status-on-solid-color);
+}
+
+.p-button.p-button-danger.p-button-outlined,
+.p-button.p-button-danger.p-button-text,
+.p-button.p-button-danger.p-button-outlined:enabled:hover,
+.p-button.p-button-danger.p-button-text:enabled:hover,
+.p-button.p-button-danger.p-button-outlined:enabled:active,
+.p-button.p-button-danger.p-button-text:enabled:active {
+    background: transparent;
+    color: var(--sv-danger-text);
+}
+
+// The solid rule above is unlayered, so it beats PrimeNG's own transparent border on a text button.
+.p-button.p-button-danger.p-button-text,
+.p-button.p-button-danger.p-button-text:enabled:hover,
+.p-button.p-button-danger.p-button-text:enabled:active {
+    border-color: transparent;
+}
+
+// PrimeNG calls the toast's warning `warn` and its danger `error`.
+@each $severity, $token in (success: success, info: info, warn: warning, error: danger) {
+    .p-toast .p-toast-message.p-toast-message-#{$severity} {
+        color: var(--sv-#{$token}-text);
+
+        .p-toast-message-icon,
+        .p-toast-close-button {
+            color: var(--sv-#{$token}-text);
+        }
+    }
+}
+
+// A neutral tag must not read as a status of its own. Neutral means quiet: "not checked", "unknown", a connection's kind.
+.p-tag.p-tag-secondary {
+    background: color-mix(in srgb, var(--text-color-secondary) 18%, var(--surface-card));
+    color: var(--text-color);
+}
+
+// The Deleted tag beside a row's name in Show deleted, in both Explorer views.
+.deleted-chip {
+    margin-left: 0.5rem;
+    flex: 0 0 auto;
+    font-size: 0.75rem;
+    padding: 0 0.4rem;
+}
+
+body.has-ext-update-banner {
+    .layout-topbar {
+        top: 3rem;
+    }
+    .layout-sidebar {
+        top: calc(7rem + 3rem);
+    }
+    .layout-main-container {
+        padding-top: calc(7rem + 3rem);
+    }
+}
+
+// The banners in the shared slot (BannerSlot: the desktop storage warning, the rate prompt,
+// the account prompt) share this class, so the layout only ever offsets for one. They never
+// show together: the account prompt checks the slot, and the rate prompt shows only in the
+// extension, where the storage warning never does. A fixed banner with a class of its own would square the
+// combinations below, not add to them.
+body.has-engagement-banner {
+    .layout-topbar {
+        top: 3rem;
+    }
+    .layout-sidebar {
+        top: calc(7rem + 3rem);
+    }
+    .layout-main-container {
+        padding-top: calc(7rem + 3rem);
+    }
+}
+
+body.has-ext-update-banner.has-engagement-banner {
+    .layout-topbar {
+        top: 6rem;
+    }
+    .layout-sidebar {
+        top: calc(7rem + 6rem);
+    }
+    .layout-main-container {
+        padding-top: calc(7rem + 6rem);
+    }
+}
+
+.card {
+    background: var(--surface-card);
+    padding: 2rem;
+    border-radius: 10px;
+    margin-bottom: 1rem;
+}
+
+.drag-over {
+    background-color: var(--p-drop-target-background) !important;
+}
+
+.p-dialog-header {
+    max-width: 100vw;
+
+    .p-dialog-title {
+        text-overflow: ellipsis;
+        overflow: hidden;
+        white-space: nowrap;
+    }
+}
+
+// The progress panel's dialog (common/progress-panel): the panel alone sets the width. The
+// header adds none of its own (contain: inline-size), so a long title wraps to two lines
+// instead of widening the dialog past the panel.
+.sv-progress-dialog {
+    .p-dialog-header {
+        contain: inline-size;
+    }
+
+    .p-dialog-header .p-dialog-title {
+        white-space: normal;
+        overflow-wrap: anywhere;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+    }
+}
+
+// A window that is the whole screen on a phone: the file viewer's and the log viewer's
+// (SHEET_WINDOW_CLASS). Each sizes itself above the breakpoint with a class of its own. The size
+// and place are `!important`: PrimeNG writes a drag's place and a resize's size inline, and a
+// size kept from a wider screen would leave the sheet off its edges. So is the content's height,
+// which a resize writes too. Neither the resize handle nor maximize has anything to do here.
+@media screen and (max-width: 767.98px) {
+    .p-dialog.sv-sheet-window {
+        top: 0 !important;
+        left: 0 !important;
+        width: 100vw !important;
+        height: 100vh !important;
+        height: 100dvh !important;
+        max-height: none;
+        margin: 0 !important;
+        border-radius: 0;
+
+        .p-dialog-content {
+            flex: 1 1 auto;
+            height: auto !important;
+            min-height: 0;
+        }
+
+        .p-resizable-handle,
+        .p-dialog-maximize-button {
+            display: none;
+        }
+    }
+}
+
+// The Share dialog (share-dialog.service.ts): its content is a column whose panel alone scrolls,
+// so the dialog holds a height and the content does not scroll itself. On a phone it is the whole
+// screen, the head at the top and the panel's action at the bottom.
+.p-dialog.sv-share-dialog {
+    max-height: min(92vh, 56rem);
+
+    // One height for every way and step, so switching tabs or creating a key does not move the dialog.
+    @media screen and (min-width: 576px) {
+        height: min(86vh, 44rem);
+    }
+
+    .p-dialog-content {
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow: hidden;
+        padding-bottom: 0;
+    }
+}
+
+@media screen and (max-width: 575.98px) {
+    .p-dialog.sv-share-dialog {
+        top: 0 !important;
+        left: 0 !important;
+        width: 100vw !important;
+        height: 100vh !important;
+        height: 100dvh !important;
+        max-height: none;
+        margin: 0 !important;
+        border-radius: 0;
+
+        .p-dialog-content {
+            padding: 0 1rem;
+        }
+    }
+}
+
+// A table whose rows become cards on a phone (`styleClass="sv-card-table"`): its columns ran off
+// the screen there. `.cell-label` names a column inside its cell; `.cell-main` leads the card.
+.sv-card-table .cell-label { display: none; }
+
+@media (max-width: 640px) {
+    .sv-card-table {
+        .p-datatable-thead { display: none; }
+        .cell-label { display: inline; }
+
+        .p-datatable-tbody > tr {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.25rem 0.75rem;
+            padding: 0.6rem 0;
+            border-bottom: 1px solid var(--surface-border);
+        }
+
+        .p-datatable-tbody > tr > td { border: 0; padding: 0; }
+        .p-datatable-tbody > tr > td.cell-main { flex: 1 1 100%; order: -1; }
+        .p-datatable-tbody > tr > td.cell-end { width: auto !important; margin-left: auto; }
+    }
+}
+
+// A panel's main action, kept on screen at the bottom of the Share dialog's scrolling panel.
+.sv-share-footer {
+    position: sticky;
+    bottom: -1rem;
+    z-index: 1;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0 -0.15rem -1rem;
+    padding: 0.75rem 0.15rem 1rem;
+    border-top: 1px solid var(--surface-border);
+    background: var(--p-dialog-background, var(--surface-card));
+}
+
+@media screen and (max-width: 575.98px) {
+    .sv-share-footer > .p-button,
+    .sv-share-footer > button {
+        flex: 1 1 100%;
+    }
+}
+
+// The log viewer's window (log-viewer.service.ts). On a phone, a tighter header and padding, so
+// the rows keep as much of the screen as they can.
+.p-dialog.sv-log-window {
+    width: 95vw;
+    height: 90vh;
+}
+
+@media screen and (max-width: 767.98px) {
+    .p-dialog.sv-log-window {
+        .p-dialog-header {
+            padding: 0.5rem 0.5rem 0.5rem 0.75rem;
+        }
+
+        .p-dialog-title {
+            font-size: 1rem;
+        }
+
+        .p-dialog-content {
+            padding: 0 0.5rem 0.5rem;
+        }
+    }
+}
+
+/*use full screen width and height in mobile browsers*/
+@media screen and (max-width: 992px) {
+  .layout-wrapper.layout-overlay .layout-main-container {
+    margin-left: 0;
+    padding-left: 0;
+    padding-right: 0;
+    padding-top: 5rem;
+  }
+  body.has-ext-update-banner .layout-wrapper.layout-overlay .layout-main-container {
+    padding-top: calc(5rem + 3rem);
+  }
+  body.has-engagement-banner .layout-wrapper.layout-overlay .layout-main-container {
+    padding-top: calc(5rem + 3rem);
+  }
+  body.has-ext-update-banner.has-engagement-banner .layout-wrapper.layout-overlay .layout-main-container {
+    padding-top: calc(5rem + 6rem);
+  }
+}
+
+// Info icon next to the "Bucket / path" label in connection forms.
+.bucket-path-info {
+    color: var(--text-color-secondary);
+    font-size: 0.875rem;
+    cursor: help;
+    vertical-align: middle;
+}
+
+// Multi-line tooltip that lists bucket / path rules. The constant
+// in bucket-path.ts uses real newlines; `white-space: pre-line` makes
+// the tooltip preserve them, and `text-align: left` overrides the
+// default centered tooltip text so bullet lists read naturally.
+.p-tooltip.bucket-rules-tooltip {
+    .p-tooltip-text {
+        white-space: pre-line;
+        text-align: left;
+        line-height: 1.5;
+        max-width: 22rem;
+    }
+}
+
+// A cut-off name shown whole over its own row (ExpandNameOnHoverDirective). On the body,
+// fixed over the label: the containers around the lists all clip. Inline styles place it and
+// copy the label's type and the row's fill; this is the part that says "the row, continued".
+.sv-expanded-name {
+    position: fixed;
+    z-index: 1200;
+    box-sizing: border-box;
+    padding-right: 0.5rem;
+    border-radius: 0 6px 6px 6px;
+    box-shadow: 0 1px 4px rgb(0 0 0 / 18%);
+    // pre-wrap, not normal: an S3 key may end in spaces, and normal would render them away.
+    // break-all, because a key often has no space to break at.
+    white-space: pre-wrap;
+    word-break: break-all;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+// Scoped connection success row, shown in both cloud and extension forms.
+.scoped-result-line {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    max-width: 600px;
+    margin-left: auto;
+    margin-right: auto;
+    padding: 0.6rem 0.9rem;
+    background: var(--p-success-background);
+    border: 1px solid var(--p-success-border-color);
+    border-radius: 6px;
+    color: var(--p-success-deep-color);
+    font-size: 0.875rem;
+
+    > .pi-check-circle {
+        color: var(--p-success-solid);
+        font-size: 1rem;
+    }
+
+    > code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 0.8125rem;
+        background: color-mix(in srgb, var(--p-success-solid) 8%, transparent);
+        padding: 1px 6px;
+        border-radius: 4px;
+        word-break: break-all;
+    }
+}
+
+// Bucket-search dialog action-hide: applied to the p-dialog-mask (which
+// PrimeNG appends to <body>, so component-scoped styles can't reach it) when
+// a result-row action overlay is open. Hides the dialog AND its modal mask
+// so non-modal overlays launched from a search result (file viewer, share
+// popover) are fully visible and interactive. The dialog stays mounted —
+// only display flips — so PrimeNG's open/close lifecycle never runs and
+// no (visibleChange) is emitted (eliminating the e2e flake where a leaked
+// false closed the search dialog permanently after a confirm-accept).
+.sv-search-action-hidden {
+    display: none !important;
+}
+
+// Explorer views derive their height from the shell box instead of inflating it.
+//
+// Two rules, and both are needed:
+//
+// 1. `.layout-main-container` ships `min-height: 100vh` — a *floor*, not a
+//    ceiling. Nothing stopped it growing, so any descendant that demands its
+//    full content height simply pushed the whole page taller and produced a
+//    window scrollbar. `height: 100vh` makes it a definite box, which is what
+//    turns the chain below into a real constraint rather than a suggestion.
+//    This is not obvious from the virtualised views: the tree-table and the
+//    file list both scroll internally and never demand their content height, so
+//    they looked fine. `p-tree` in the two-pane folder pane renders every node,
+//    demands ~1400px for a deep bucket, and exposed it.
+//
+// 2. `.layout-main` is a flex item and defaults to `min-height: auto`, which
+//    refuses to shrink below its content. `min-height: 0` hands the constraint
+//    down the chain — the shell, the explorer host, the splitter, the panes and
+//    the table each take `flex: 1; min-height: 0` — until the scrollable
+//    element (PrimeNG's `scrollHeight="flex"` body, or the folder pane's own
+//    `overflow: auto`) is the one thing that scrolls.
+//
+// Scoped with `:has()` so this applies *only* to explorer views. Every other
+// page keeps the default behaviour of growing the container and scrolling the
+// window; nothing here disables window scrolling app-wide.
+// padding applies at every width: the default 7rem/2rem (_content.scss) left
+// ~28px above the toolbar and dead space below the list. Both are trimmed to
+// ~5px, and the footer is hidden at every width (not just below 768px) since
+// its 15px plus the old 0.5rem padding was the rest of that bottom gap.
+.layout-main-container:has(app-explorer-shell) {
+    height: 100vh;
+    padding-top: calc(5rem + 5px);
+    padding-bottom: 5px;
+
+    app-footer {
+        display: none;
+    }
+}
+
+// The shared banner rules above assume the default 7rem topbar padding and
+// re-add it wholesale, which brings back the 28px gap this file just trimmed.
+// Re-derive the same banner heights (3rem / 6rem) on top of the explorer's
+// 5rem baseline instead, at high enough specificity to win over them.
+body.has-ext-update-banner .layout-main-container:has(app-explorer-shell),
+body.has-engagement-banner .layout-main-container:has(app-explorer-shell) {
+    padding-top: calc(5rem + 3rem + 5px);
+}
+
+body.has-ext-update-banner.has-engagement-banner .layout-main-container:has(app-explorer-shell) {
+    padding-top: calc(5rem + 6rem + 5px);
+}
+
+.layout-main:has(app-explorer-shell) {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+// _responsive.scss pins `.layout-main` to 1504px from 1960px up, which holds only two
+// MIN_PANE_WIDTH (520px) panes; the explorer takes the full width instead. `100%`, not
+// `auto`: the pin's auto margins would shrink a flex item to its content.
+@media screen and (min-width: 1960px) {
+    .layout-main:has(app-explorer-shell) {
+        width: 100%;
+    }
+}
+
+/*
+ * PrimeNG rings a focused control the same way whether the focus arrived from the keyboard
+ * or from the click that just operated it. On a segmented control the ring's white inner
+ * stop also prints a gap between the segments. Keyboard focus still rings.
+ *
+ * Two selectors: SelectButton's segments are divs, which :enabled cannot match, and a
+ * button carrying a severity needs the specificity to outrank the theme's own rule.
+ */
+.p-button:focus:not(:focus-visible),
+.p-button:enabled:focus:not(:focus-visible) {
+    box-shadow: none;
+}
+
+/*
+ * Line icons painted as CSS masks, so they take the colour of whatever they sit in. Global
+ * because the span they land on belongs to PrimeNG's own view, not to any component here.
+ */
+$sv-icons: upload, folder-plus, clipboard-paste, refresh-cw, search, eye, download, copy,
+           scissors, link, trash-2, file-pen, info, users, folder, plus, drive,
+           square-check, folder-tree, panel-left, database, chevron-down, pencil-line, scroll-text,
+           file-text, type, binary, ellipsis, rotate-ccw, globe, share-2, lock, zap, sparkles, git-compare, pin, history, save, archive-restore;
+
+.sv-icon {
+    display: inline-block;
+    flex: 0 0 auto;
+    // Sized off font-size the way `.pi` is, so a caller that shrinks one still can.
+    font-size: 1.25rem;
+    width: 1em;
+    height: 1em;
+    background-color: currentColor;
+}
+
+// A solid mark among hairlines, so it carries more ink at the same box size.
+.sv-icon-drive {
+    font-size: 1.125rem;
+}
+
+/*
+ * A notice inside a panel: what a choice means, in the info tint, or in orange for something
+ * that cannot be taken back. Text and ground are the toast pairs, so contrast is already checked.
+ */
+.sv-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 0.55rem 0.75rem;
+    border-radius: var(--border-radius);
+    background: var(--p-note-info-background);
+    color: var(--sv-info-text);
+    font-size: 0.875rem;
+    line-height: 1.45;
+
+    .sv-icon { font-size: 1rem; margin-top: 0.1rem; }
+    code { font-size: 0.8125rem; background: color-mix(in srgb, var(--p-content-background) 60%, transparent); border-radius: 4px; padding: 0 0.3rem; overflow-wrap: anywhere; }
+}
+
+.sv-note-warn { background: var(--p-note-warn-background); color: var(--sv-warning-text); }
+.sv-note-danger { background: var(--sv-danger-bg); color: var(--sv-danger-text); }
+
+@each $name in $sv-icons {
+    .sv-icon-#{$name} {
+        -webkit-mask: url('./assets/icons/#{$name}.svg') no-repeat center / contain;
+                mask: url('./assets/icons/#{$name}.svg') no-repeat center / contain;
+    }
+}
+
+/*
+ * Greyed but still hoverable. The entry is a real PrimeNG `disabled` item, which is what
+ * binds aria-disabled and what greys it — .p-disabled
+ * already carries the theme's opacity, so nothing is dimmed here. The cost is that
+ * .p-disabled also sets pointer-events:none, which would silence the tooltip saying why the
+ * entry is denied. Restored here: primeng.css lives in @layer primeng, and an unlayered rule
+ * outranks every layered one. Global rather than in item-menu.component.scss because p-menu's
+ * list items belong to Menu's own view.
+ */
+// Menu and TieredMenu name their parts apart (.p-menu-item-link, .p-tieredmenu-item-link); every
+// rule below covers both, since an item menu is either one.
+.sv-menu-item-denied:is(.p-menu-item, .p-tieredmenu-item) {
+    &.p-disabled,
+    &.p-disabled * {
+        pointer-events: auto;
+    }
+
+    :is(.p-menu-item-link, .p-tieredmenu-item-link) {
+        cursor: default;
+    }
+}
+
+/* Delete, set apart by its own section and colour so it is not one slip below Rename. */
+.sv-item-menu .sv-menu-item-danger:is(.p-menu-item, .p-tieredmenu-item):not(.p-disabled) {
+    :is(.p-menu-item-label, .p-tieredmenu-item-label, .p-menu-item-icon, .p-tieredmenu-item-icon) {
+        color: var(--p-status-danger-item-color);
+    }
+}
+
+.p-tieredmenu.sv-item-menu {
+    width: auto;
+    min-width: 12.5rem;
+    max-width: calc(100vw - 1rem);
+}
+
+.sv-item-menu .p-menuitem-badge.sv-menu-key {
+    margin-left: auto;
+    padding: 0 0 0 1.5rem;
+    min-width: 0;
+    height: auto;
+    line-height: inherit;
+    border-radius: 0;
+    background: none;
+    color: var(--text-color-secondary);
+    font-size: 0.85em;
+    font-weight: normal;
+}
+
+/* The toolbar's More menu: entries on one line each, wide enough for its longest. */
+.sv-more-menu {
+    min-width: 13rem;
+
+    :is(.p-menu-item-label, .p-tieredmenu-item-label) {
+        white-space: nowrap;
+    }
+}
+
+@media (hover: none) {
+    .sv-item-menu .sv-menu-key {
+        display: none;
+    }
+}
+
+/*
+ * Too narrow for a submenu beside its parent, on either side, so it expands in place.
+ * `position` is the whole fix — static leaves PrimeNG's `left` nothing to apply to.
+ */
+@media screen and (max-width: 600px) {
+    .sv-item-menu .p-tieredmenu-submenu {
+        position: static;
+        box-shadow: none;
+    }
+
+    .sv-item-menu .p-tieredmenu-submenu .p-tieredmenu-item-link {
+        padding-left: 2.25rem;
+    }
+
+    .sv-item-menu .p-tieredmenu-submenu-icon {
+        transform: rotate(90deg);
+    }
+}
+
+table[data-keyboard-list] {
+    outline: none;
+}
+
+table[data-keyboard-list]:focus-visible:not(:has(tr.is-current)),
+table[data-keyboard-list]:focus-visible tr.is-current {
+    outline: 2px solid var(--primary-color);
+    outline-offset: -2px;
+}
+
+/* A row's ⋮ (RowActionRevealDirective marks the row) is always on screen but quiet at rest:
+   a control that appears only on hover tells no one the row has actions, and touch has no
+   hover at all. It brightens where the row is pointed at, focused or revealed by a press. */
+.sv-row-actions .row-kebab {
+    opacity: 0.45;
+    transition: opacity 120ms ease;
+}
+
+.sv-row-actions:hover .row-kebab,
+.sv-row-actions:focus-within .row-kebab,
+.sv-row-actions.row-action-revealed .row-kebab,
+table[data-keyboard-list]:focus-visible tr.is-current .row-kebab {
+    opacity: 1;
+}
+
+/* Nothing on a touch screen brightens it, and there it is the way into the row's menu. */
+@media (hover: none) {
+    .sv-row-actions .row-kebab {
+        opacity: 1;
+    }
+}
+
+// The upload and transfer panels open bottom-right too, and a toast over one swallowed
+// the click meant for it. BackgroundPanelSlotsService publishes their height; 20px is
+// PrimeNG's own offset for the position, which PrimeNG 21 sets as an inline style on the host:
+// hence !important.
+.p-toast.p-toast-bottom-right {
+    bottom: calc(20px + var(--sv-background-panels, 0px)) !important;
+}
+
+// Toasts stay out of PrimeNG's z-index stack ([autoZIndex]="false") and sit over every dialog
+// here instead: PrimeNG 21's dialog closes on Esc only while it is topmost in that stack, so a
+// toast that joined it, such as Undo after a delete, left Esc doing nothing until it went.
+// Dialogs open from a base of 10000 (the viewer window) plus PrimeNG's own 1100 and up.
+.p-toast {
+    z-index: 30000;
+}
+
+// PrimeNG 21 fades a mask out (a table's or tree's loading mask, a dialog's) and keeps it in the
+// page until the fade ends. A leaving mask blocks nothing, so it must not take the press or the
+// drag meant for the rows it no longer covers.
+.p-overlay-mask-leave-active {
+    pointer-events: none;
+}
+
+// PrimeNG 17 put .p-disabled, and with it `pointer-events: none`, on a disabled p-button's host;
+// 21 disables only the inner button. The host's own pTooltip then opened over the reason that
+// app-deny-tooltip shows around it, two tooltips on top of each other.
+p-button:has(> .p-button:disabled) {
+    pointer-events: none;
+}
+
+// The skip link: out of sight until it takes focus, then over the banners at the top left.
+.skip-link {
+    position: fixed;
+    top: 0.5rem;
+    left: 0.5rem;
+    z-index: 1200;
+    padding: 0.5rem 1rem;
+    border-radius: 6px;
+    background: var(--surface-card);
+    color: var(--primary-color);
+    font-size: 1rem;
+    font-weight: 600;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.2);
+    transform: translateY(-200%);
+
+    &:focus {
+        transform: none;
+        outline: 2px solid var(--primary-color);
+        outline-offset: 2px;
+    }
+}
+
+// The main region takes focus only from the skip link; it needs no ring of its own.
+.layout-main:focus {
+    outline: none;
+}
+
+// A public link's page (AppLayoutComponent.publicLinkPage): a visitor has no account, and every
+// row of the app's menu would only ask them to sign in.
+.layout-wrapper.layout-public-link {
+    .layout-menu-button,
+    .layout-sidebar,
+    .layout-mask {
+        display: none !important;
+    }
+
+    .layout-main-container {
+        margin-left: 0 !important;
+    }
+}
+
+// The breadcrumb's copy menu (appended to body): label, then a preview of what it copies.
+.copy-path-menu {
+    width: auto;
+    min-width: 14rem;
+
+    .copy-path-item {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+    }
+
+    .copy-path-item .p-menu-item-label {
+        flex: 0 0 10.5rem;
+    }
+
+    // previewTail already shortens the text; this only guards against wide fonts.
+    .copy-preview {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 0.8125rem;
+        color: var(--text-color-secondary);
+        max-width: 18rem;
+        overflow: hidden;
+        white-space: nowrap;
+    }
+}
+
+// A button that reads as a link inside a sentence, at the sentence's own size.
+.sv-text-link {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: var(--p-link-color);
+    text-align: start;
+    text-decoration: underline;
+    cursor: pointer;
+
+    &:focus-visible {
+        outline: 2px solid var(--p-focus-ring-color, var(--p-primary-color));
+        outline-offset: 1px;
+    }
+}

@@ -1,0 +1,162 @@
+<div class="vh" data-testid="version-history">
+
+    <header class="vh-head">
+        <div class="vh-head-main">
+            <span class="vh-fileicon" aria-hidden="true">{{ extensionMark }}</span>
+            <div class="vh-head-text">
+                <h2 data-testid="version-history-title">Version history</h2>
+                <div class="vh-path" data-testid="version-history-path" [attr.title]="path.join(' › ')">
+                    <ng-container *ngFor="let part of path; let last = last">
+                        <span [class.vh-strong]="last">{{ part }}</span><span *ngIf="!last" aria-hidden="true"> › </span>
+                    </ng-container>
+                </div>
+            </div>
+        </div>
+        <div class="vh-head-side">
+            <span *ngIf="tag" class="vh-tag" [class.is-warn]="tag.tone === 'warn'" [class.is-off]="tag.tone === 'off'"
+                  data-testid="version-history-status">{{ tag.label }}</span>
+            <button pButton type="button" icon="pi pi-times" data-testid="version-history-close"
+                    class="p-button-text p-button-rounded p-button-secondary" aria-label="Close"
+                    pTooltip="Close" tooltipPosition="left" (click)="close()"></button>
+        </div>
+    </header>
+
+    <div *ngIf="loadProblem" class="vh-problem" role="alert" data-testid="version-history-error">
+        <p>{{ loadProblem }}</p>
+        <button pButton type="button" class="p-button-outlined p-button-sm" label="Try again" icon="pi pi-refresh"
+                data-testid="version-history-retry" (click)="loadFirst()"></button>
+    </div>
+
+    <div *ngIf="!loadProblem" class="vh-body" [class.show-detail]="showingDetail">
+        <section class="vh-list" aria-label="Versions">
+            <div class="vh-list-head">
+                <span data-testid="version-history-count">{{ loading ? 'Loading…' : count }}</span>
+                <span *ngIf="!loading" class="vh-muted" data-testid="version-history-kept">{{ keptInHistory }}</span>
+            </div>
+            <div *ngIf="status === 'SUSPENDED'" class="vh-notice warn vh-suspended" role="note" data-testid="version-history-suspended">
+                Versioning is suspended. New saves and deletes replace the file for good. Versions kept before it was suspended are still here.
+            </div>
+            <div class="vh-rows" role="listbox" tabindex="0" aria-label="Versions" data-testid="version-history-rows"
+                 [attr.aria-activedescendant]="selected ? 'vh-' + selected.version.versionId : null">
+                <div *ngIf="loading" class="vh-skel" aria-hidden="true"></div>
+                <ng-container *ngFor="let row of rows; let first = first; let last = last; trackBy: trackRow">
+                    <div *ngIf="row.day" class="vh-day">{{ row.day }}</div>
+                    <button type="button" class="vh-row" role="option" [id]="'vh-' + row.version.versionId"
+                            [class.first]="first" [class.last]="last && complete"
+                            [class.is-current]="row.current" [class.is-marker]="row.version.deleteMarker"
+                            [attr.aria-selected]="row === selected" data-testid="version-row"
+                            [attr.data-version-id]="row.version.versionId" (click)="choose(row, true)">
+                        <span class="vh-dot" aria-hidden="true"></span>
+                        <span class="vh-r-main">
+                            <span class="vh-r-time">
+                                {{ row.time }} <small>{{ row.age }}</small>
+                                <span *ngIf="row.current" class="vh-chip" data-testid="version-current">CURRENT</span>
+                            </span>
+                            <span *ngIf="row.note" class="vh-r-note" [class.is-del]="row.version.deleteMarker">{{ row.note }}</span>
+                        </span>
+                        <span *ngIf="!row.version.deleteMarker" class="vh-r-size">
+                            {{ row.version.size | filesize }}
+                            <small *ngIf="row.sizeChange">{{ row.sizeChange }}</small>
+                        </span>
+                    </button>
+                </ng-container>
+            </div>
+            <div class="vh-list-foot">
+                <button *ngIf="!loading && !complete" pButton type="button" class="p-button-text p-button-sm"
+                        [label]="loadingOlder ? 'Loading…' : 'Load older'" [disabled]="loadingOlder"
+                        data-testid="version-history-older" (click)="loadOlder()"></button>
+                <span *ngIf="complete" class="vh-muted" data-testid="version-history-oldest">Oldest version shown. A renamed or moved file keeps its older history under its old name.</span>
+            </div>
+        </section>
+
+        <section class="vh-detail" aria-live="polite" data-testid="version-detail">
+            <ng-container *ngIf="selected">
+                <div class="vh-d-head">
+                    <div class="vh-d-title-block">
+                        <button type="button" class="vh-back" (click)="backToList()">‹ All versions</button>
+                        <h3 class="vh-d-title" [attr.title]="selectedFullDate">
+                            {{ selected.version.deleteMarker ? 'Deleted ' + selectedName : selectedName }}
+                            <span *ngIf="selected.current" class="vh-chip">CURRENT</span>
+                        </h3>
+                        <div class="vh-d-sub">{{ selectedAge }}<ng-container *ngIf="selectedSize"> · {{ selectedSize }}</ng-container></div>
+                    </div>
+                </div>
+
+                <div class="vh-d-scroll">
+                    <ng-container [ngSwitch]="preview.kind">
+                        <div *ngSwitchCase="'loading'" class="vh-skel" aria-hidden="true"></div>
+                        <div *ngSwitchCase="'text'" class="vh-code" data-testid="version-preview">
+                            <div *ngFor="let line of $any(preview).lines; let index = index" class="vh-line">
+                                <span class="n">{{ index + 1 }}</span><span class="t">{{ line }}</span>
+                            </div>
+                            <div *ngIf="$any(preview).more" class="vh-gap">Open the version to read the rest.</div>
+                        </div>
+                        <div *ngSwitchCase="'image'" class="vh-image">
+                            <img [src]="$any(preview).url" [alt]="'The ' + selectedName + ' version of ' + item.name" />
+                        </div>
+                        <div *ngSwitchCase="'card'" class="vh-empty" [class.is-del]="selected.version.deleteMarker">
+                            <div class="ic" aria-hidden="true"><i class="sv-icon sv-icon-history"></i></div>
+                            <p>{{ $any(preview).reason }}</p>
+                        </div>
+                        <div *ngSwitchCase="'failed'" class="vh-notice err" role="alert">{{ $any(preview).reason }}</div>
+                    </ng-container>
+
+                    <dl *ngIf="!selected.version.deleteMarker" class="vh-facts" data-testid="version-facts">
+                        <dt>Version ID</dt>
+                        <dd>
+                            <code data-testid="version-id">{{ selected.version.versionId }}</code>
+                            <button type="button" class="vh-copy" (click)="copyVersionId()" aria-label="Copy version ID">Copy</button>
+                        </dd>
+                        <ng-container *ngIf="selected.version.etag">
+                            <dt>ETag</dt>
+                            <dd><code>{{ selected.version.etag }}</code></dd>
+                        </ng-container>
+                        <ng-container *ngIf="contentType">
+                            <dt>Content type</dt>
+                            <dd>{{ contentType }}</dd>
+                        </ng-container>
+                        <dt>Storage class</dt>
+                        <dd>{{ selected.version.storageClass || 'STANDARD' }}</dd>
+                    </dl>
+                </div>
+            </ng-container>
+        </section>
+    </div>
+
+    <div *ngIf="toast" class="vh-toast" role="status" data-testid="version-history-toast">
+        <span>{{ toast.text }}</span>
+        <button *ngIf="toast.undo" type="button" data-testid="version-history-undo" (click)="undoToast()">Undo</button>
+        <button type="button" class="vh-toast-close" aria-label="Dismiss" data-testid="version-history-toast-close"
+                (click)="dismissToast()"><i class="pi pi-times" aria-hidden="true"></i></button>
+    </div>
+
+    <footer *ngIf="selected && !loadProblem" class="vh-bar" [class.is-confirm]="confirming" [class.list-only]="!showingDetail"
+            [class.is-danger]="confirming && confirmKind === 'purge'"
+            [class.is-error]="barNotice?.tone === 'error'" data-testid="version-history-bar">
+        <ng-container *ngIf="confirming; else actionBar">
+            <span class="grow" data-testid="version-history-confirm">{{ restoreProgress || confirming }}</span>
+            <button pButton type="button" class="p-button-text" label="Cancel" data-testid="version-history-cancel"
+                    (click)="cancelRestore()"></button>
+            <button *ngIf="confirmKind === 'restore'" pButton type="button" label="Restore" icon="sv-icon sv-icon-rotate-ccw" [loading]="restoring"
+                    data-testid="version-history-confirm-restore" (click)="confirmRestore()"></button>
+            <button *ngIf="confirmKind === 'purge'" pButton type="button" label="Delete version" icon="sv-icon sv-icon-trash-2"
+                    class="p-button-danger" data-testid="version-history-confirm-purge" (click)="confirmPurge()"></button>
+        </ng-container>
+        <ng-template #actionBar>
+            <span class="grow">{{ barNotice?.text || actions.explanation || '' }}</span>
+            <button *ngIf="actions.read" pButton type="button" class="p-button-text" label="Download" icon="sv-icon sv-icon-download"
+                    data-testid="version-history-download" (click)="download()"></button>
+            <button *ngIf="actions.read" pButton type="button" class="p-button-text" label="Open" icon="sv-icon sv-icon-eye"
+                    data-testid="version-history-open" (click)="open()"></button>
+            <button *ngIf="showsCompare()" pButton type="button" class="p-button-outlined" label="Compare with current"
+                    icon="sv-icon sv-icon-git-compare" data-testid="version-history-compare" (click)="compareWithCurrent()"></button>
+            <button *ngIf="actions.purge" pButton type="button" class="p-button-text p-button-danger" label="Delete version"
+                    icon="sv-icon sv-icon-trash-2" [disabled]="restoring" data-testid="version-history-purge"
+                    (click)="askPurge()"></button>
+            <button *ngIf="actions.restore" pButton type="button" label="Restore this version" icon="sv-icon sv-icon-rotate-ccw"
+                    [disabled]="restoring" data-testid="version-history-restore" (click)="askRestore()"></button>
+            <button *ngIf="actions.undelete" pButton type="button" label="Undo deletion" icon="sv-icon sv-icon-rotate-ccw"
+                    [loading]="restoring" data-testid="version-history-undelete" (click)="undelete()"></button>
+        </ng-template>
+    </footer>
+</div>

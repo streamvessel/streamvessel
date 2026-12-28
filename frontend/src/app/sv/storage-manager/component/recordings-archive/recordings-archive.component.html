@@ -1,0 +1,244 @@
+<div class="recordings-archive">
+
+    <p *ngIf="loading" class="muted" data-testid="recordings-archive-loading">Reading the archive settings…</p>
+
+    <ng-container *ngIf="!loading && loadError">
+        <p class="failure" data-testid="recordings-archive-load-error">{{ loadError }}</p>
+        <div class="actions">
+            <span class="spacer"></span>
+            <button pButton type="button" label="Close" class="p-button-text" (click)="close()"></button>
+            <button pButton type="button" label="Try again" (click)="load()"></button>
+        </div>
+    </ng-container>
+
+    <ng-container *ngIf="!loading && !loadError" [ngSwitch]="confirming">
+
+        <section *ngSwitchCase="'delete'" class="confirm" data-testid="recordings-archive-confirm-delete">
+            <p>After each recording is copied to <code>{{ destinationLabel }}</code> and its size is checked, it is
+                deleted from {{ provider.label }} permanently. It does not go to {{ provider.trashName }}. This takes
+                effect when you save.</p>
+            <p class="warning">It cannot be restored afterwards, by you, by us or by {{ provider.label }}. Your bucket
+                holds the only copy.</p>
+            <div class="check">
+                <p-checkbox [binary]="true" inputId="recordingsArchiveUnderstood" [(ngModel)]="understood"
+                            data-testid="recordings-archive-understood"></p-checkbox>
+                <label for="recordingsArchiveUnderstood">I understand that recordings deleted this way cannot be
+                    restored.</label>
+            </div>
+            <div class="actions">
+                <span class="spacer"></span>
+                <button pButton type="button" label="Cancel" class="p-button-text" (click)="cancelConfirm()"></button>
+                <button pButton type="button" label="Delete permanently after copying" class="p-button-danger"
+                        data-testid="recordings-archive-confirm-delete-button" [disabled]="!understood"
+                        (click)="confirmDelete()"></button>
+            </div>
+        </section>
+
+        <section *ngSwitchCase="'stop'" class="confirm" data-testid="recordings-archive-confirm-stop">
+            <p>The automation and its settings are deleted. New recordings are no longer copied.</p>
+            <ul>
+                <li>Files already copied stay in your bucket.</li>
+                <li *ngIf="rule?.afterCopy !== 'KEEP'">Recordings not yet moved or deleted stay in
+                    {{ provider.label }}.</li>
+                <li>If you set it up again, it starts from scratch and copies those recordings again.</li>
+            </ul>
+            <p class="muted">To stop for a while instead, pause it with the switch.</p>
+            <p *ngIf="error" class="failure" data-testid="recordings-archive-error">{{ error }}</p>
+            <div class="actions">
+                <span class="spacer"></span>
+                <button pButton type="button" label="Cancel" class="p-button-text" (click)="cancelConfirm()"></button>
+                <button pButton type="button" label="Remove automation" class="p-button-danger"
+                        data-testid="recordings-archive-stop" [loading]="busy" (click)="stop()"></button>
+            </div>
+        </section>
+
+        <ng-container *ngSwitchDefault>
+
+            <ng-container *ngIf="viewing; else form">
+                <section class="state-card" [class.paused]="!rule.enabled" data-testid="recordings-archive-status">
+                    <div class="state-head">
+                        <span class="dot" aria-hidden="true"></span>
+                        <div class="state-text">
+                            <b data-testid="recordings-archive-state">{{ rule.enabled ? 'Archiving is on' : 'Archiving is paused' }}</b>
+                            <span class="muted">
+                                <ng-container *ngIf="rule.enabled; else pausedNote">
+                                    Copies each new recording as soon as {{ provider.label }} says it is ready<ng-container
+                                    *ngIf="rule.nextRunAt">, and checks for missed ones next
+                                    {{ rule.nextRunAt | date: 'MMM d, h:mm a' }}</ng-container>.
+                                </ng-container>
+                                <ng-template #pausedNote>Nothing is copied, moved or deleted until you resume.</ng-template>
+                            </span>
+                        </div>
+                        <p-toggleswitch inputId="recordingsArchiveEnabled" [ngModel]="enabled" [disabled]="busy"
+                                       (ngModelChange)="setEnabled($event)" ariaLabel="Archive on"
+                                       data-testid="recordings-archive-enabled"></p-toggleswitch>
+                    </div>
+
+                    <div class="stats" role="group" [attr.aria-label]="'So far ' + counts"
+                         data-testid="recordings-archive-counts">
+                        <div class="stat" *ngFor="let stat of stats" [class.bad]="stat.bad" aria-hidden="true">
+                            <span class="value">{{ stat.value }}</span>
+                            <span class="muted">{{ stat.label }}</span>
+                        </div>
+                    </div>
+
+                    <span class="muted">
+                        <ng-container *ngIf="rule.lastRunAt; else never">Last check
+                            {{ rule.lastRunAt | date: 'MMM d, y, h:mm a' }}<ng-container *ngIf="runOutcome">:
+                            {{ runOutcome }}</ng-container>.</ng-container>
+                        <ng-template #never>Not checked yet. The first recording is copied when it is ready, or
+                            press Check now.</ng-template>
+                    </span>
+                    <p *ngIf="rule.lastError" class="failure" data-testid="recordings-archive-last-error">{{ rule.lastError }}</p>
+                    <ul *ngIf="rule.recentFailures?.length" class="failures" data-testid="recordings-archive-failures">
+                        <li *ngFor="let failure of rule.recentFailures">
+                            <b>{{ failure.name }}</b> — {{ failure.error }}
+                            <span class="muted">{{ failure.at | date: 'short' }}</span>
+                        </li>
+                    </ul>
+                </section>
+
+                <dl class="summary" data-testid="recordings-archive-summary">
+                    <dt>Copies to</dt>
+                    <dd><code>{{ rule.destinationBucket }}/{{ rule.destinationPrefix }}</code><span class="muted"> on
+                        {{ destinationName }}</span></dd>
+                    <dt>What</dt>
+                    <dd>{{ kindsSummary }}</dd>
+                    <dt>Recordings made</dt>
+                    <dd>On or after {{ rule.archiveFrom | date: 'MMM d, y' }}</dd>
+                    <ng-container *ngIf="company">
+                        <dt>Whose</dt>
+                        <dd>{{ usersSummary }}</dd>
+                    </ng-container>
+                    <dt>Checks for missed ones</dt>
+                    <dd>{{ intervalLabel }}</dd>
+                    <dt>After copying</dt>
+                    <dd [class.danger]="rule.afterCopy === 'DELETE'">{{ afterCopySummary }}</dd>
+                </dl>
+
+                <p *ngIf="error" class="failure" data-testid="recordings-archive-error">{{ error }}</p>
+
+                <div class="actions footer">
+                    <button pButton type="button" label="Remove automation" icon="pi pi-trash"
+                            class="p-button-outlined p-button-danger" data-testid="recordings-archive-remove"
+                            [disabled]="busy" (click)="askStop()"></button>
+                    <span class="spacer"></span>
+                    <button pButton type="button" label="Check now" icon="pi pi-refresh" class="p-button-text"
+                            data-testid="recordings-archive-run" [disabled]="busy"
+                            (click)="runNow()"></button>
+                    <button pButton type="button" label="Edit settings" icon="pi pi-pencil" class="p-button-outlined"
+                            data-testid="recordings-archive-edit" [disabled]="busy" (click)="edit()"></button>
+                    <button pButton type="button" label="Close" data-testid="recordings-archive-close"
+                            (click)="close()"></button>
+                </div>
+            </ng-container>
+
+            <ng-template #form>
+                <section class="group">
+                    <h3>Where to copy</h3>
+                    <p *ngIf="destinations.length === 0" class="failure" data-testid="recordings-archive-no-destination">
+                        An archive writes to an S3 connection on your account. Add one first, then come back here.
+                    </p>
+                    <div class="pair">
+                        <div class="entry">
+                            <label for="recordingsArchiveDestination">Storage connection</label>
+                            <p-select inputId="recordingsArchiveDestination" [options]="destinations"
+                                        optionLabel="connectionName" optionValue="connectionId"
+                                        placeholder="Choose a connection" appendTo="body"
+                                        [ngModel]="destinationConnectionId" (ngModelChange)="pickDestination($event)"
+                                        data-testid="recordings-archive-destination"></p-select>
+                        </div>
+                        <div class="entry">
+                            <label for="recordingsArchiveBucket">Bucket</label>
+                            <p-select inputId="recordingsArchiveBucket" [options]="buckets" placeholder="Choose a bucket"
+                                        appendTo="body" [(ngModel)]="destinationBucket"
+                                        [disabled]="!destinationConnectionId"
+                                        [emptyMessage]="bucketsLoading ? 'Listing buckets…' : 'No buckets'"
+                                        data-testid="recordings-archive-bucket"></p-select>
+                            <span *ngIf="bucketsError" class="failure">{{ bucketsError }}</span>
+                        </div>
+                    </div>
+                    <div class="entry">
+                        <label for="recordingsArchivePrefix">Folder in the bucket</label>
+                        <input pInputText id="recordingsArchivePrefix" [(ngModel)]="destinationPrefix"
+                               [placeholder]="provider.defaultPrefix">
+                        <span class="muted">For example <code>{{ examplePath }}</code></span>
+                    </div>
+                </section>
+
+                <section class="group">
+                    <h3>What to copy</h3>
+                    <div class="checks">
+                        <div class="check" *ngFor="let option of kindOptions">
+                            <p-checkbox [binary]="true" [inputId]="'recordings-archive-kind-' + option.kind"
+                                        [ngModel]="hasKind(option.kind)" [disabled]="kindsLocked"
+                                        (onChange)="toggleKind(option.kind, $event.checked)">
+                            </p-checkbox>
+                            <label [for]="'recordings-archive-kind-' + option.kind">{{ option.label }}</label>
+                        </div>
+                    </div>
+                    <span *ngIf="kindsLocked" class="muted" data-testid="recordings-archive-kinds-locked">
+                        {{ provider.label }} removes a whole recording at once, so every kind is copied first.</span>
+                    <div class="setting">
+                        <label for="recordingsArchiveFrom">Recordings made on or after</label>
+                        <input pInputText type="date" id="recordingsArchiveFrom" [(ngModel)]="archiveFrom">
+                        <span class="muted">Older ones are left alone.</span>
+                    </div>
+                </section>
+
+                <ng-container [ngComponentOutlet]="scopePicker()" [ngComponentOutletInputs]="{ scope }"></ng-container>
+
+                <section class="group">
+                    <h3>When to copy</h3>
+                    <span>Right away, as soon as {{ provider.label }} says a recording is ready.</span>
+                    <div class="setting">
+                        <label for="recordingsArchiveInterval">Also check for missed recordings</label>
+                        <p-select inputId="recordingsArchiveInterval" [options]="intervals" optionLabel="label"
+                                    optionValue="value" [(ngModel)]="intervalHours" appendTo="body"></p-select>
+                    </div>
+                    <span class="muted">In case {{ provider.label }}'s notice is lost or late.</span>
+                </section>
+
+                <section class="group" role="radiogroup" aria-labelledby="recordingsArchiveAfterHeading">
+                    <h3 id="recordingsArchiveAfterHeading">After copying, once the copy's size is checked</h3>
+                    <div class="check">
+                        <p-radioButton name="recordingsArchiveAfter" value="KEEP" [ngModel]="afterCopy"
+                                       (ngModelChange)="setAfterCopy($event)" inputId="recordingsArchiveKeep"></p-radioButton>
+                        <label for="recordingsArchiveKeep">Keep the recording in {{ provider.label }}</label>
+                    </div>
+                    <div class="check">
+                        <p-radioButton name="recordingsArchiveAfter" value="TRASH" [ngModel]="afterCopy"
+                                       (ngModelChange)="setAfterCopy($event)" inputId="recordingsArchiveTrash"></p-radioButton>
+                        <label for="recordingsArchiveTrash">Move it to {{ provider.trashName }}</label>
+                        <p-select [options]="trashDelays" optionLabel="label" optionValue="value"
+                                    [(ngModel)]="trashAfterDays" [disabled]="afterCopy !== 'TRASH'" appendTo="body"
+                                    ariaLabel="When to move it" data-testid="recordings-archive-days"></p-select>
+                    </div>
+                    <span *ngIf="afterCopy === 'TRASH'" class="muted indent">{{ provider.trashKeeps }}</span>
+                    <div class="check">
+                        <p-radioButton name="recordingsArchiveAfter" value="DELETE" [ngModel]="afterCopy"
+                                       (ngModelChange)="setAfterCopy($event)" inputId="recordingsArchiveDelete"
+                                       data-testid="recordings-archive-delete"></p-radioButton>
+                        <label for="recordingsArchiveDelete">Delete it from {{ provider.label }} permanently
+                            <p-tag severity="danger" value="Cannot be undone"></p-tag></label>
+                    </div>
+                </section>
+
+                <p *ngIf="error" class="failure" data-testid="recordings-archive-error">{{ error }}</p>
+
+                <div class="actions footer">
+                    <span class="spacer"></span>
+                    <button *ngIf="rule; else closeButton" pButton type="button" label="Cancel" class="p-button-text"
+                            data-testid="recordings-archive-cancel" [disabled]="busy" (click)="cancelEdit()"></button>
+                    <ng-template #closeButton>
+                        <button pButton type="button" label="Close" class="p-button-text"
+                                data-testid="recordings-archive-close" (click)="close()"></button>
+                    </ng-template>
+                    <button pButton type="button" [label]="rule ? 'Save' : 'Start archiving'"
+                            data-testid="recordings-archive-save" [loading]="busy" [disabled]="!canSave"
+                            (click)="save()"></button>
+                </div>
+            </ng-template>
+        </ng-container>
+    </ng-container>
+</div>

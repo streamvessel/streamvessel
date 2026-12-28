@@ -1,0 +1,106 @@
+.tree {
+    margin: 0;
+    padding: 0 0 0 1rem;
+    list-style: none;
+    font-family: monospace;
+    font-size: 0.8rem;
+}
+
+:host > .tree {
+    padding-left: 0;
+}
+
+.tree-line {
+    display: flex;
+    align-items: baseline;
+    gap: 0.4rem;
+    min-height: 1.5rem;
+    padding: 0.05rem 0.25rem;
+    border-radius: 3px;
+
+    &:hover {
+        background: var(--surface-hover);
+
+        .tree-actions {
+            visibility: visible;
+        }
+    }
+}
+
+.tree-toggle {
+    width: 1rem;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--text-color-secondary);
+    cursor: pointer;
+
+    .pi {
+        font-size: 0.7rem;
+    }
+}
+
+.tree-spacer {
+    flex: 0 0 1rem;
+}
+
+.tree-key {
+    flex: none;
+    color: var(--p-accent-color);
+
+    &::after {
+        content: ':';
+        color: var(--text-color-secondary);
+    }
+}
+
+.tree-summary,
+.tree-null {
+    color: var(--text-color-secondary);
+}
+
+.tree-value {
+    min-width: 0;
+    word-break: break-all;
+    white-space: pre-wrap;
+}
+
+.tree-number,
+.tree-boolean {
+    color: var(--p-info-color);
+}
+
+.tree-string {
+    color: var(--p-success-deep-color);
+}
+
+.tree-actions {
+    display: inline-flex;
+    flex: none;
+    gap: 0.15rem;
+    margin-left: auto;
+
+    button {
+        padding: 0.1rem 0.3rem;
+        border: 1px solid var(--surface-border);
+        border-radius: 3px;
+        background: var(--surface-card);
+        color: var(--text-color-secondary);
+        cursor: pointer;
+
+        &:hover {
+            color: var(--primary-color);
+        }
+    }
+
+    .pi {
+        font-size: 0.7rem;
+    }
+}
+
+// A line's filter buttons wait for a hover only where there is one: a touch screen shows them.
+@media (hover: hover) {
+    .tree-actions {
+        visibility: hidden;
+    }
+}

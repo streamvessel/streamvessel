@@ -1,0 +1,39 @@
+// Fixed at 3rem because styles.scss offsets the layout by exactly that under
+// body.has-engagement-banner, so the message must not wrap: it is clipped with an ellipsis.
+.storage-warning-banner {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 998;
+    height: 3rem;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 1rem;
+    background: var(--p-caution-background);
+    color: var(--p-caution-notice-color);
+    border-bottom: 1px solid var(--p-caution-strong-border-color);
+    font-size: 0.9rem;
+
+    &__msg {
+        flex: 1 1 auto;
+        min-width: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+}
+
+// The extension update banner owns the top 3rem when it is up, so this sits below it.
+:host-context(body.has-ext-update-banner) .storage-warning-banner {
+    top: 3rem;
+}
+
+.storage-warning-banner__msg--short { display: none; }
+
+@media screen and (max-width: 992px) {
+    .storage-warning-banner__msg--long { display: none; }
+    .storage-warning-banner__msg--short { display: inline; }
+}

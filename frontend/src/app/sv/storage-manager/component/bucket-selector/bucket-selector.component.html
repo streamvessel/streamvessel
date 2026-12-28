@@ -1,0 +1,182 @@
+<ng-template #connectionRow let-option>
+    @let connection = asConnection(option);
+    <span class="connection-option">
+        <span class="connection-option-name">{{ connection.connectionName }}</span>
+        <p-tag *ngIf="kindChip(connection) as chip" data-testid="picker-connection-kind"
+               severity="secondary" [value]="chip"></p-tag>
+    </span>
+</ng-template>
+
+<ng-template #bucketRow let-option>
+    <span class="bucket-option">
+        <span class="bucket-option-name">{{ option?.name }}</span>
+        <p-tag *ngIf="option?.exposure && exposureBadge[option.exposure] as badge" data-testid="bucket-exposure-badge"
+               [attr.data-verdict]="option.exposure" [severity]="badge.severity" [value]="badge.label" [icon]="badge.icon"
+               [pTooltip]="badge.tooltip" tooltipPosition="top" styleClass="bucket-exposure-badge"></p-tag>
+    </span>
+</ng-template>
+
+<!-- PrimeNG's own spinner, under a handle of ours: the e2e pick helpers wait for it to go,
+     and a wait on a PrimeNG class name would pass vacuously the day the class is renamed. -->
+<ng-template #loadingIcon>
+    <span class="p-select-dropdown-icon pi pi-spinner pi-spin" data-testid="selector-loading"
+          aria-hidden="true"></span>
+</ng-template>
+
+<ng-template #picker>
+    <div *ngIf="listingNotice as notice" class="selector-notice mb-2"
+         data-testid="bucket-account-unreachable">
+        <span>{{ notice }}</span>
+        <button pButton type="button" class="p-button-sm p-button-outlined" label="Try again"
+                data-testid="bucket-retry-listing" [disabled]="listingInFlight"
+                (click)="retryListing()"></button>
+    </div>
+    <div class="flex flex-wrap align-items-center gap-2">
+        <label class="picker-label" *ngIf="compact">Connection</label>
+        <p-select [options]="connections"
+                    [(ngModel)]="connection"
+                    optionLabel="connectionName"
+                    optionValue="connectionId"
+                    (onChange)="onConnectionSelect($event)"
+                    [loading]="listingInFlight"
+                    placeholder="Select connection"
+                    pTooltip="Connection" tooltipPosition="top"
+                    styleClass="bucket-selector-dropdown"
+                    panelStyleClass="bucket-selector-panel">
+            <ng-template pTemplate="loadingicon">
+                <ng-container *ngTemplateOutlet="loadingIcon"></ng-container>
+            </ng-template>
+            <ng-template let-picked pTemplate="selectedItem">
+                <ng-container *ngTemplateOutlet="connectionRow; context: { $implicit: picked }"></ng-container>
+            </ng-template>
+            <ng-template let-option pTemplate="item">
+                <ng-container *ngTemplateOutlet="connectionRow; context: { $implicit: option }"></ng-container>
+            </ng-template>
+        </p-select>
+        <ng-container *ngIf="!scoped">
+            <label class="picker-label" *ngIf="compact">{{ rootNoun }}</label>
+            <!-- Spinner in place of the caret, and no opening, while the roots are on their way. -->
+            <p-select #bucketDropdown
+                        [options]="buckets"
+                        [(ngModel)]="bucket"
+                        optionLabel="name"
+                        optionValue="name"
+                        (onChange)="onBucketSelect($event)"
+                        [loading]="bucketsLoading"
+                        [placeholder]="bucketPlaceholder"
+                        [pTooltip]="rootNoun" tooltipPosition="top"
+                        styleClass="bucket-selector-dropdown"
+                        panelStyleClass="bucket-selector-panel">
+                <ng-template pTemplate="loadingicon">
+                    <ng-container *ngTemplateOutlet="loadingIcon"></ng-container>
+                </ng-template>
+                <!-- The option itself, not the template's `let-` value: PrimeNG hands selectedItem
+                     the option object, and the badge has to follow a re-badge of the same name. -->
+                <ng-template pTemplate="selectedItem">
+                    <ng-container *ngTemplateOutlet="bucketRow; context: { $implicit: selectedBucketOption ?? { name: bucket } }"></ng-container>
+                </ng-template>
+                <ng-template let-option pTemplate="item">
+                    <ng-container *ngTemplateOutlet="bucketRow; context: { $implicit: option }"></ng-container>
+                </ng-template>
+                <ng-template pTemplate="footer">
+                    <div *ngIf="canCreateBucket" class="bucket-panel-footer">
+                        <button pButton type="button" class="p-button-text p-button-sm w-full justify-content-start"
+                                icon="pi pi-plus" label="New bucket" data-testid="create-bucket"
+                                (click)="bucketDropdown.hide(); openCreateBucket()"></button>
+                    </div>
+                </ng-template>
+            </p-select>
+        </ng-container>
+        <div *ngIf="scoped" class="scoped-breadcrumb" data-testid="scoped-bucket-label"
+             [pTooltip]="scopedTooltip" tooltipPosition="bottom">
+            <i class="sv-icon sv-icon-database"></i>
+            <span class="seg">{{ bucket }}</span>
+            <ng-container *ngFor="let seg of scopedSegments">
+                <span class="sep">›</span>
+                <span class="seg">{{ seg }}</span>
+            </ng-container>
+        </div>
+    </div>
+</ng-template>
+
+<ng-container *ngIf="!compact; else chipMode">
+    <ng-container *ngTemplateOutlet="picker"></ng-container>
+</ng-container>
+
+<ng-template #chipMode>
+    <!-- Beside the chip, not inside it, so the badge has its own tooltip. Public only. -->
+    <span class="storage-chip-row">
+        <button type="button" class="storage-chip" data-testid="storage-chip"
+                [pTooltip]="chipTooltip" tooltipPosition="bottom"
+                aria-haspopup="dialog" [attr.aria-expanded]="pickerVisible"
+                (click)="openPicker()">
+            <i class="sv-icon sv-icon-database" *ngIf="scoped" data-testid="storage-chip-scoped" aria-hidden="true"></i>
+            <span class="chip-name">{{ connectionLabel }}</span>
+            <i class="sv-icon sv-icon-chevron-down chip-caret" aria-hidden="true"></i>
+        </button>
+        <p-tag *ngIf="chipBadge as badge" tabindex="0"
+               data-testid="bucket-exposure-badge" data-verdict="public"
+               [severity]="badge.severity" [value]="badge.label" [icon]="badge.icon"
+               [pTooltip]="badge.tooltip" tooltipPosition="bottom" [attr.aria-label]="badge.tooltip"
+               styleClass="bucket-exposure-badge"></p-tag>
+    </span>
+
+    <!-- storage-picker-dialog is the e2e handle: p-dialog takes no data-testid.
+         No baseZIndex, or the host-grant prompt this component opens lands behind it. -->
+    <p-dialog header="Open storage" [(visible)]="pickerVisible" [modal]="true"
+              [dismissableMask]="true" [draggable]="false" [resizable]="false"
+              [style]="{ width: 'min(92vw, 30rem)' }"
+              styleClass="storage-picker-dialog">
+        <!-- Projected content is built regardless of `visible`; without this the dropdowns live on behind a closed dialog. -->
+        <div class="picker-dialog-body" *ngIf="pickerVisible">
+            <ng-container *ngTemplateOutlet="picker"></ng-container>
+        </div>
+    </p-dialog>
+</ng-template>
+
+<div *ngIf="needsSignInConnectionId" class="selector-notice mt-2"
+     data-testid="bucket-needs-signin">
+    <span>GitHub no longer accepts this connection's sign-in.</span>
+    <button pButton type="button" class="p-button-sm p-button-outlined" label="Sign in again"
+            data-testid="bucket-github-signin" (click)="signInAgain(needsSignInConnectionId)"></button>
+</div>
+
+<div *ngIf="needsAccessConnectionId" class="selector-notice mt-2"
+     data-testid="bucket-needs-access">
+    <span>Permission needed to reach this storage.</span>
+    <button pButton type="button" class="p-button-sm p-button-outlined" label="Grant access"
+            data-testid="bucket-grant-access" (click)="grantAccess(needsAccessConnectionId)"></button>
+</div>
+
+<!-- Opened by the breadcrumb's caret; this component already lists and badges the roots. -->
+<p-popover #rootList styleClass="root-switch-panel">
+    <ng-template pTemplate="content">
+        <div data-testid="bucket-switch-list">
+            <p-listbox [options]="buckets" [(ngModel)]="rootListValue" optionLabel="name" optionValue="name"
+                       [filter]="(buckets?.length ?? 0) > 5" [filterPlaceHolder]="'Filter ' + rootNounPlural"
+                       [ariaLabel]="rootNounPlural" [listStyle]="{ 'max-height': '18rem' }"
+                       (onChange)="pickRoot($event.value)">
+                <ng-template let-option pTemplate="item">
+                    <ng-container *ngTemplateOutlet="bucketRow; context: { $implicit: option }"></ng-container>
+                </ng-template>
+            </p-listbox>
+        </div>
+    </ng-template>
+</p-popover>
+
+<!-- A new bucket whose CORS rule failed offers Try CORS again. -->
+<p-toast [key]="corsToastKey" position="bottom-right" [autoZIndex]="false"
+         [breakpoints]="{ '767.98px': { width: 'calc(100% - 2rem)', right: '1rem', left: '1rem' } }">
+    <ng-template let-message pTemplate="message">
+        <div class="bucket-cors-toast" data-testid="bucket-cors-toast">
+            <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
+            <div class="bucket-cors-toast-text">
+                <div class="p-toast-summary">{{ message.summary }}</div>
+                <div class="p-toast-detail">{{ message.detail }}</div>
+                <button pButton type="button" class="p-button-sm p-button-outlined" label="Try CORS again"
+                        data-testid="bucket-cors-retry" [loading]="corsRetrying.has($safeNavigationMigration(message.data?.rootId))"
+                        (click)="retryCors(message.data)"></button>
+            </div>
+        </div>
+    </ng-template>
+</p-toast>

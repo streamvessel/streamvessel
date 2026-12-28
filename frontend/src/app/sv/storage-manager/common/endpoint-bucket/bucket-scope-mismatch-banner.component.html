@@ -1,0 +1,14 @@
+<div class="bucket-scope-mismatch-banner mt-3"
+     data-testid="bucket-scope-mismatch-banner"
+     role="alert">
+    <p-message severity="warn" styleClass="w-full" [text]="messageText"></p-message>
+    <div class="mt-2">
+        <button pButton
+                type="button"
+                class="p-button-sm"
+                data-testid="bucket-scope-mismatch-fix"
+                (click)="accept.emit()">
+            Fix endpoint
+        </button>
+    </div>
+</div>

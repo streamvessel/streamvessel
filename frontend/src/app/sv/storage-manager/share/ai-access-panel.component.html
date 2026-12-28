@@ -1,0 +1,180 @@
+<div class="ai-panel" data-testid="ai-panel">
+    @if (step === 'created' && created && createdApp) {
+        <app-ai-key-created [created]="created" [app]="createdApp" [place]="place" [connectionName]="connection?.connectionName"
+                            [level]="createdLevel" [expiresAt]="createdExpiresAt" [confirmingLeave]="confirmingLeave"
+                            [leaving]="leaving" (handedOff)="keyHandedOff()" (done)="done()" (leaveAnyway)="leaveAnyway()"
+                            (stay)="stay()"></app-ai-key-created>
+    } @else {
+        @if (wholeAccount.length) {
+            <div class="ai-reach-all" data-testid="ai-whole-account">
+                <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
+                <span><b>{{ wholeAccountNames }}</b> {{ wholeAccount.length === 1 ? 'reaches' : 'reach' }} every connection,
+                    this {{ placeKind }} included.</span>
+                <button pButton type="button" class="p-button-text p-button-sm" label="Manage" icon="pi pi-external-link"
+                        iconPos="right" data-testid="ai-whole-manage" (click)="openAiApps()"></button>
+            </div>
+        }
+
+        @if (extendable.length) {
+            <div class="ai-field">
+                <span class="ai-label" id="ai-through-label">Give access to</span>
+                <p-selectButton [options]="throughOptions" [ngModel]="through" (ngModelChange)="throughChanged($event)"
+                                [allowEmpty]="false" optionLabel="label" optionValue="value"
+                                ariaLabelledBy="ai-through-label" data-testid="ai-through"></p-selectButton>
+            </div>
+        }
+
+        @if (through === 'existing') {
+            <div class="ai-field">
+                <label class="ai-label" for="ai-extend-picker">App</label>
+                <p-select inputId="ai-extend-picker" styleClass="w-full" appendTo="body" data-testid="ai-extend-picker"
+                          [options]="extendOptions" optionLabel="label" optionValue="value"
+                          [ngModel]="extendId" (ngModelChange)="extendId = $event; extendError = null">
+                    <ng-template let-option pTemplate="selectedItem">
+                        <span class="font-semibold">{{ option.name }}</span>
+                        <span class="ml-2 text-sm text-color-secondary">{{ option.kind }}</span>
+                    </ng-template>
+                    <ng-template let-option pTemplate="item">
+                        <div class="ai-extend-option">
+                            <span><span class="font-semibold">{{ option.name }}</span>
+                                <span class="ml-2 text-sm text-color-secondary">{{ option.kind }}</span></span>
+                            <small>{{ option.detail }}</small>
+                        </div>
+                    </ng-template>
+                </p-select>
+                <small class="ai-hint">Names come from the apps, so the dates help tell them apart.</small>
+            </div>
+            @if (extendWarning; as warning) {
+                <div class="sv-note" data-testid="ai-extend-warning">
+                    <i class="sv-icon sv-icon-info" aria-hidden="true"></i><span>{{ warning }}</span>
+                </div>
+            }
+        } @else {
+            <div class="ai-field">
+                <label class="ai-label" for="ai-app-picker">App</label>
+                <p-select inputId="ai-app-picker" styleClass="w-full" appendTo="body" data-testid="ai-app-picker"
+                          [options]="appGroups" [group]="true" optionGroupLabel="label" optionGroupChildren="items"
+                          optionLabel="name" optionValue="id" scrollHeight="min(360px, 50vh)"
+                          [ngModel]="appId" (ngModelChange)="chooseApp($event)">
+                    <ng-template pTemplate="selectedItem">
+                        <div class="flex align-items-center gap-2">
+                            <span class="ai-mono" [style.background]="app.color">{{ app.monogram }}</span>
+                            <span class="flex-1 min-w-0 overflow-hidden text-overflow-ellipsis">{{ app.name }}</span>
+                            <span class="text-sm text-color-secondary">{{ signsIn ? 'Signs in' : 'Uses a key' }}</span>
+                        </div>
+                    </ng-template>
+                    <ng-template let-client pTemplate="item">
+                        <div class="flex align-items-center gap-2" [attr.data-testid]="'ai-app-option-' + client.id">
+                            <span class="ai-mono" [style.background]="client.color">{{ client.monogram }}</span>{{ client.name }}
+                        </div>
+                    </ng-template>
+                </p-select>
+            </div>
+
+            @if (signsIn) {
+                <div class="sv-note" data-testid="ai-signs-in-note">
+                    <i class="sv-icon sv-icon-info" aria-hidden="true"></i>
+                    <span><b>{{ app.name }} signs in by itself</b>, so there’s no key. Get its sign-in screen ready for
+                        <b class="white-space-nowrap">{{ placeLabel }}</b>, then add Stream Vessel in {{ app.name }}.</span>
+                </div>
+                <div class="ai-field" data-testid="ai-signs-in-access">
+                    <span class="ai-label">Access</span>
+                    <small class="ai-hint">You choose what {{ app.name }} can do on Stream Vessel’s sign-in screen.
+                        You can disconnect it anytime on the AI apps page.</small>
+                </div>
+                @if (hinted) {
+                    <div class="sv-note ai-ok" data-testid="ai-hinted">
+                        <i class="pi pi-check-circle" aria-hidden="true"></i>
+                        <span><b>Ready for 15 minutes.</b>
+                            Sign in from {{ app.name }} as below: the {{ placeKind }} will be chosen for you.</span>
+                    </div>
+                }
+                <span class="ai-label">Then, in {{ app.name }}</span>
+                <app-mcp-connect-kit [app]="appId"></app-mcp-connect-kit>
+            } @else {
+                <div class="ai-field">
+                    <span class="ai-label" id="ai-access-label">Access</span>
+                    <p-selectButton [options]="presets" [ngModel]="preset" (ngModelChange)="preset = $event" [allowEmpty]="false"
+                                    optionLabel="label" optionValue="value" optionDisabled="disabled"
+                                    ariaLabelledBy="ai-access-label" styleClass="ai-access" [class.ai-access-full]="preset === 'full'"
+                                    data-testid="ai-access"></p-selectButton>
+                    <small class="ai-hint" [class.ai-hint-danger]="preset === 'full'">{{ presetSentences[preset] }}</small>
+                    @if (sharedLimit; as limit) {
+                        <div class="sv-note" data-testid="ai-shared-warning">
+                            <i class="sv-icon sv-icon-info" aria-hidden="true"></i><span>{{ limit }}</span>
+                        </div>
+                    } @else if (sharedWarning; as warning) {
+                        <div class="sv-note sv-note-warn" data-testid="ai-shared-warning">
+                            <i class="pi pi-exclamation-triangle" aria-hidden="true"></i><span>{{ warning }}</span>
+                        </div>
+                    }
+                </div>
+
+                @if (!moreOptions) {
+                    <div class="ai-more" data-testid="ai-more-summary">
+                        <span>Expires <b>{{ expiresOn | date:'mediumDate' }}</b> · named <b>{{ name || defaultName() }}</b></span>
+                        <button type="button" class="ai-link" data-testid="ai-more-options" (click)="moreOptions = true">Change</button>
+                    </div>
+                } @else {
+                    <div class="ai-row">
+                        <div class="ai-field">
+                            <label class="ai-label" for="ai-expiry">Expires</label>
+                            <p-select inputId="ai-expiry" styleClass="w-full" appendTo="body" data-testid="ai-expiry"
+                                      [options]="expiryOptions" optionLabel="label" optionValue="value"
+                                      [ngModel]="expiry" (ngModelChange)="expiryChanged($event)"></p-select>
+                            @if (expiry === 'custom') {
+                                <p-datepicker inputId="ai-custom-expiry" styleClass="w-full mt-2" appendTo="body"
+                                              [(ngModel)]="customExpiry" [minDate]="minDate" [maxDate]="maxDate"
+                                              [showIcon]="true" dateFormat="M d, yy" ariaLabel="Custom expiry date"></p-datepicker>
+                            }
+                            @if (customError) {
+                                <small class="p-error block" data-testid="ai-expiry-error">{{ customError }}</small>
+                            } @else if (expiresOn) {
+                                <small class="ai-hint">On {{ expiresOn | date:'mediumDate' }}</small>
+                            }
+                        </div>
+                        <div class="ai-field">
+                            <label class="ai-label" for="ai-key-name">Name</label>
+                            <input id="ai-key-name" type="text" pInputText class="w-full" [maxlength]="maxName"
+                                   data-testid="ai-key-name" [ngModel]="name" (ngModelChange)="nameChanged($event)">
+                            <small class="ai-hint">Shown on the AI apps page.</small>
+                        </div>
+                    </div>
+                }
+            }
+        }
+
+        <app-ai-apps-here [place]="place" [tokens]="allTokens" [(open)]="hereOpen" (manage)="openAiApps()"></app-ai-apps-here>
+
+        @if (through === 'existing') {
+            <div class="sv-share-footer">
+                @if (extendError) {
+                    <small class="p-error flex-1 align-self-center" data-testid="ai-extend-error">{{ extendError }}</small>
+                }
+                <button pButton type="button" [disabled]="!chosenExtend" [loading]="extending" icon="sv-icon sv-icon-sparkles"
+                        [label]="'Add this ' + placeKind" data-testid="ai-extend-submit" (click)="extend()"></button>
+            </div>
+        } @else if (signsIn) {
+            <div class="sv-share-footer">
+                @if (hinted) {
+                    <button pButton type="button" label="Done" data-testid="ai-signin-done" (click)="close()"></button>
+                } @else {
+                    @if (hintFailed) {
+                        <small class="p-error flex-1 align-self-center" data-testid="ai-suggest-error">Couldn’t get it ready. Try again.</small>
+                    }
+                    <button pButton type="button" icon="sv-icon sv-icon-sparkles" [loading]="hinting"
+                            [label]="'Get ' + app.name + ' ready for this ' + placeKind"
+                            data-testid="ai-suggest" (click)="suggest()"></button>
+                }
+            </div>
+        } @else {
+            <div class="sv-share-footer">
+                @if (createError) {
+                    <small class="p-error flex-1 align-self-center" data-testid="ai-create-error">{{ createError }}</small>
+                }
+                <button pButton type="button" icon="pi pi-key" [label]="'Create key for this ' + placeKind" [loading]="creating"
+                        data-testid="ai-create" (click)="create()"></button>
+            </div>
+        }
+    }
+</div>

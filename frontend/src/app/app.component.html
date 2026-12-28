@@ -1,0 +1,10 @@
+<!-- Bottom-right, clear of the toolbar (view toggle, Add pane) that top-right covered.
+     An identical toast while one is open adds nothing: one network failure is one toast. -->
+<p-toast [life]="10000" position="bottom-right" [preventOpenDuplicates]="true" [autoZIndex]="false"
+         (onClose)="staleToasts?.closed($event.message)"
+         [breakpoints]="{ '767.98px': { width: 'calc(100% - 2rem)', right: '1rem', left: '1rem' } }"></p-toast>
+@if (serverUnreachable) {
+    <app-server-unreachable></app-server-unreachable>
+} @else {
+    <router-outlet></router-outlet>
+}

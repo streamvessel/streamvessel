@@ -1,0 +1,153 @@
+Stream Vessel Enterprise License
+Version 1.0
+
+Copyright (c) 2026 Stream Vessel
+
+This license covers the Enterprise Software: every part of Stream Vessel that we
+marked as Enterprise in the LICENSE.md of the version we published, in source or
+compiled form, and any work based on it. It does not cover the rest of Stream
+Vessel, which is licensed under the GNU Affero General Public License, version 3
+only. Nothing here limits the rights that license gives you, including how many
+people may use that part.
+
+
+1. Words used here
+
+"We" and "us" mean the copyright holder named above. "You" means the person or
+organization using the Enterprise Software. "Your Group" means you and every
+organization that controls you, is controlled by you, or is under common
+control with you.
+
+"Production Use" means any use other than developing, testing, evaluating or
+demonstrating the software. Using it for real work, or offering it to your
+customers, is Production Use.
+
+The Enterprise Software is "turned on" when a server is configured to enable it
+(with the setting APP_ENTERPRISE_ENABLED, or another setting we document for
+this), or when the software is changed or arranged in any other way so that an
+Enterprise feature works. Being part of a build, an image, an app or a web page
+does not by itself turn it on.
+
+An "Enterprise Installation" is a running copy of Stream Vessel in Production
+Use with the Enterprise Software turned on. If an organization offers it to its
+customers, for example under its own brand or through its console, that
+organization runs it, whoever hosts or configures it. Otherwise, whoever
+controls its configuration runs it. Its Users count for the group of the
+organization that runs it, and a person counts once in that group, however many
+of its installations they use.
+
+A "User" is a person who has an account in an Enterprise Installation, or who
+has signed in to it in any other way, for example through a storage provider's
+console, whether or not they use an Enterprise feature. Employees, contractors
+and customers all count, a storage provider's customers included. A person with
+several accounts is one User, and several people sharing one account are several
+Users. These are not Users: a person whose account was deleted or whose access
+was ended, a person who only opens a public link, and a program or access token.
+
+
+2. What you may do free of charge
+
+a) Development, testing, evaluation and demonstration, with any number of
+   people.
+
+b) Production Use, while all the Enterprise Installations that Your Group runs,
+   for itself or for others, have no more than 10 Users in total.
+
+c) Any use of a build, an image, an app or an extension that contains the
+   Enterprise Software while it is not turned on, running it in production
+   included, with any number of people. Section 4 says how to pass it on.
+
+d) Using an installation that someone else runs. Whoever runs it needs the
+   license, not the people who use it.
+
+You need no key and no registration. By turning the Enterprise Software on, or
+by changing or sharing it, you accept this license.
+
+
+3. More than 10 Users
+
+Production Use beyond the limit in section 2(b) needs a paid license from us.
+Write to support@streamvessel.com.
+
+If you pass the limit, you have 30 days from that day to buy a license, return
+to 10 Users or fewer, or turn the Enterprise Software off. Use during those 30
+days is permitted. After one grace period begins, another can begin only 12
+months later.
+
+When no grace period applies, or once it is over, your right to Production Use
+with the Enterprise Software turned on is suspended until you are within the
+limit again or hold a paid license. Your other rights under this license stay.
+
+If you have a signed agreement with us, that agreement decides wherever it
+differs from this license.
+
+
+4. Copying, changing and sharing
+
+For the uses permitted by sections 2 and 3, you may copy and change the
+Enterprise Software.
+
+You may also share copies of it, changed or not, free of charge, including in a
+fork of the repository or in a container image, if you:
+
+a) include this license and keep all copyright and license notices;
+b) say clearly that you changed it, if you did; and
+c) make clear that whoever receives it needs our license for Production Use
+   beyond the limit in section 2(b).
+
+Passing on an unchanged copy together with this file meets all three conditions.
+Letting people use an installation over a network, including the code their
+browser or app downloads to do so, is not sharing a copy.
+
+Everyone who receives a copy gets these same rights to our work directly from
+us. You may not sell, rent or sublicense the Enterprise Software, or put it
+under another license, unless we agree in writing. Charging for your own work,
+hosting or support is not selling it, as long as you do not charge for the right
+to use the Enterprise Software.
+
+You own the changes you make, but may use and share them only as this license
+permits. If you share them, you permit everyone who receives them, us included,
+to use, change and share them for every use that this license, or a paid license
+from us, permits.
+
+
+5. Patents
+
+For the uses this license permits, it covers any patent claims that we can
+license and that the Enterprise Software, as we provide it, would infringe. This
+patent permission ends if Your Group claims in court that the Enterprise
+Software infringes a patent.
+
+
+6. What is not included
+
+You have no rights to the Enterprise Software beyond those that this license, a
+signed agreement with us, or the law gives you.
+
+This license gives no right to the Stream Vessel name, logos or icons, beyond
+what LICENSE.md allows. Third-party components keep their own licenses.
+
+
+7. Ending
+
+If you break this license, your rights under it end. They come back if you stop
+the breach within 30 days of first learning of it, whether from us or otherwise;
+this can happen once in any 12 months. While your rights are ended, receiving
+another copy gives you no new ones. Passing the limit in section 2(b) is governed
+by section 3 alone. Your rights to the parts of Stream Vessel under the AGPL are
+governed by the AGPL alone.
+
+We may publish new versions of this license. The version that came with your
+copy of the Enterprise Software keeps applying to that copy.
+
+
+8. No warranty and limited liability
+
+As far as the law allows, the Enterprise Software is provided "as is", without
+warranty of any kind, express or implied, including warranties of
+merchantability, fitness for a particular purpose and non-infringement. As far
+as the law allows, we are not liable for any damages arising from this license
+or from the use of the Enterprise Software, on any legal ground. Nothing here
+excludes liability that the law does not allow to be excluded.
+
+If part of this license cannot be enforced, the rest stays in force.

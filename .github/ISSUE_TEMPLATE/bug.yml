@@ -1,0 +1,58 @@
+name: Bug report
+description: Something does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. Please leave out access keys, secret keys, signed URLs and anything else you would not publish; logs and screenshots often contain them.
+  - type: dropdown
+    id: app
+    attributes:
+      label: App
+      options:
+        - Web app (app.streamvessel.com)
+        - Web app (self-hosted)
+        - Chrome extension
+        - Desktop app
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: As chrome://extensions, Windows' Installed apps or the Microsoft Store shows it, or your server's image tag.
+  - type: input
+    id: provider
+    attributes:
+      label: Storage provider
+      description: Which storage the problem happens with, if any.
+      placeholder: e.g. AWS S3, Cloudflare R2, MinIO, WebDAV, Google Drive
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a connection to …
+        2. Select …
+        3. Click …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead
+      description: Include any error message as text. Screenshots help too.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Browser and operating system
+      placeholder: e.g. Chrome 141 on Windows 11

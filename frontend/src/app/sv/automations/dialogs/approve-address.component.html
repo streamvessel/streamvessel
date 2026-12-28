@@ -1,0 +1,41 @@
+<form (ngSubmit)="approve()" data-testid="approve-address">
+    <p class="mt-0 line-height-3">
+        <b>{{ setUpBy }}</b> set up the automation <b>{{ automation.name }}</b>. It will send new files to this
+        address, which isn't approved:
+    </p>
+    <div class="secret-value text-xl font-semibold mb-3" data-testid="approve-host">{{ host }}</div>
+    <dl class="kv mb-3">
+        <dt>Folder</dt><dd>{{ folder }}</dd>
+        <dt>What is sent</dt>
+        <dd>
+            Each new file's name, size and type@if (automation.linkMinutes) {, and a link that downloads the file for
+            {{ automation.linkMinutes }} minutes}
+        </dd>
+        <dt>After you approve</dt>
+        <dd>
+            Other automations can also send to {{ host }} without asking you again. You can remove it anytime under
+            Approved addresses.
+        </dd>
+    </dl>
+    <div class="automation-notice mb-3">
+        Approve only an address you know. Whoever runs it can download every file this automation sends.
+    </div>
+    <div class="field">
+        <label for="approve-confirm">To approve, type <code>{{ host }}</code></label>
+        <input id="approve-confirm" name="confirm" pInputText class="w-full" [(ngModel)]="typed" [placeholder]="host"
+               autocomplete="off" data-testid="approve-confirm">
+    </div>
+    @if (error) { <small class="block p-error mb-2">{{ error }}</small> }
+    <div class="flex flex-wrap justify-content-between gap-2 mt-3">
+        <button pButton type="button" class="p-button-text p-button-danger"
+                label="Don't approve, delete automation" [loading]="busy === 'deleted'" [disabled]="!!busy"
+                (click)="deleteAutomation()" data-testid="approve-delete"></button>
+        <div class="flex gap-2">
+            <button pButton type="button" class="p-button-outlined" label="Decide later" [disabled]="!!busy"
+                    (click)="ref.close()"></button>
+            <button pButton type="submit" label="Approve address" [disabled]="!matches || !!busy"
+                    [loading]="busy === 'approved'" [title]="matches ? '' : 'Type the address to approve it'"
+                    data-testid="approve-submit"></button>
+        </div>
+    </div>
+</form>

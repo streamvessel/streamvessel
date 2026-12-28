@@ -1,0 +1,834 @@
+{
+  "openapi" : "3.1.0",
+  "info" : {
+    "description" : "Owner routes under /api/public-links need a signed-in session; visitor routes under /public/links/{token} need none. Rules for each call: docs/design-notes/public-links.md",
+    "title" : "StreamVessel public links API",
+    "version" : "1"
+  },
+  "servers" : [ {
+    "url" : "/be"
+  } ],
+  "paths" : {
+    "/api/public-links" : {
+      "get" : {
+        "operationId" : "list",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/PublicLinkDto"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        }, {
+          "clientToken" : [ ]
+        } ],
+        "tags" : [ "public-link-controller" ]
+      },
+      "post" : {
+        "operationId" : "create",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreatePublicLinkRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PublicLinkDto"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        }, {
+          "clientToken" : [ ]
+        } ],
+        "tags" : [ "public-link-controller" ]
+      }
+    },
+    "/api/public-links/added" : {
+      "post" : {
+        "operationId" : "add",
+        "parameters" : [ {
+          "$ref" : "#/components/parameters/LinkGrant"
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AddPublicLinkRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AddedPublicLinkDto"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "examples" : {
+                  "password_required" : {
+                    "value" : {
+                      "error" : "password_required"
+                    }
+                  }
+                },
+                "schema" : {
+                  "anyOf" : [ {
+                    "$ref" : "#/components/schemas/PublicLinkErrorResponse"
+                  }, {
+                    "$ref" : "#/components/schemas/DefaultErrorResponse"
+                  } ]
+                }
+              }
+            },
+            "description" : "Refused: password_required. Signed out, it is DefaultErrorResponse on a session and has no body on a client token"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "examples" : {
+                  "not_found" : {
+                    "value" : {
+                      "error" : "not_found"
+                    }
+                  }
+                },
+                "schema" : {
+                  "$ref" : "#/components/schemas/PublicLinkErrorResponse"
+                }
+              }
+            },
+            "description" : "Refused: not_found"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "examples" : {
+                  "already_shared" : {
+                    "value" : {
+                      "error" : "already_shared"
+                    }
+                  },
+                  "email_required" : {
+                    "value" : {
+                      "error" : "email_required"
+                    }
+                  },
+                  "file_link" : {
+                    "value" : {
+                      "error" : "file_link"
+                    }
+                  }
+                },
+                "schema" : {
+                  "$ref" : "#/components/schemas/PublicLinkErrorResponse"
+                }
+              }
+            },
+            "description" : "Refused: file_link or already_shared or email_required"
+          },
+          "410" : {
+            "content" : {
+              "application/json" : {
+                "examples" : {
+                  "expired" : {
+                    "value" : {
+                      "error" : "expired"
+                    }
+                  }
+                },
+                "schema" : {
+                  "$ref" : "#/components/schemas/PublicLinkErrorResponse"
+                }
+              }
+            },
+            "description" : "Refused: expired"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        }, {
+          "clientToken" : [ ]
+        } ],
+        "tags" : [ "public-link-controller" ]
+      }
+    },
+    "/api/public-links/{id}" : {
+      "delete" : {
+        "operationId" : "revoke",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        }, {
+          "clientToken" : [ ]
+        } ],
+        "tags" : [ "public-link-controller" ]
+      }
+    },
+    "/public/links/{token}" : {
+      "get" : {
+        "operationId" : "visitorInfo",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "token",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "$ref" : "#/components/parameters/LinkGrant"
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PublicLinkInfoDto"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "examples" : {
+                  "not_found" : {
+                    "value" : {
+                      "error" : "not_found"
+                    }
+                  }
+                },
+                "schema" : {
+                  "$ref" : "#/components/schemas/PublicLinkErrorResponse"
+                }
+              }
+            },
+            "description" : "Refused: not_found"
+          },
+          "410" : {
+            "content" : {
+              "application/json" : {
+                "examples" : {
+                  "expired" : {
+                    "value" : {
+                      "error" : "expired"
+                    }
+                  }
+                },
+                "schema" : {
+                  "$ref" : "#/components/schemas/PublicLinkErrorResponse"
+                }
+              }
+            },
+            "description" : "Refused: expired"
+          }
+        },
+        "security" : [ ],
+        "tags" : [ "public-link-view-controller" ]
+      }
+    },
+    "/public/links/{token}/file" : {
+      "get" : {
+        "operationId" : "visitorFile",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "token",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "$ref" : "#/components/parameters/LinkGrant"
+        }, {
+          "in" : "query",
+          "name" : "path",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "inline",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PublicFileLinkDto"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "examples" : {
+                  "password_required" : {
+                    "value" : {
+                      "error" : "password_required"
+                    }
+                  }
+                },
+                "schema" : {
+                  "$ref" : "#/components/schemas/PublicLinkErrorResponse"
+                }
+              }
+            },
+            "description" : "Refused: password_required"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "examples" : {
+                  "not_found" : {
+                    "value" : {
+                      "error" : "not_found"
+                    }
+                  }
+                },
+                "schema" : {
+                  "$ref" : "#/components/schemas/PublicLinkErrorResponse"
+                }
+              }
+            },
+            "description" : "Refused: not_found"
+          },
+          "410" : {
+            "content" : {
+              "application/json" : {
+                "examples" : {
+                  "expired" : {
+                    "value" : {
+                      "error" : "expired"
+                    }
+                  }
+                },
+                "schema" : {
+                  "$ref" : "#/components/schemas/PublicLinkErrorResponse"
+                }
+              }
+            },
+            "description" : "Refused: expired"
+          }
+        },
+        "security" : [ ],
+        "tags" : [ "public-link-view-controller" ]
+      }
+    },
+    "/public/links/{token}/list" : {
+      "get" : {
+        "operationId" : "visitorList",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "token",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "$ref" : "#/components/parameters/LinkGrant"
+        }, {
+          "in" : "query",
+          "name" : "path",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "continuationToken",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PublicListPageDto"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "examples" : {
+                  "password_required" : {
+                    "value" : {
+                      "error" : "password_required"
+                    }
+                  }
+                },
+                "schema" : {
+                  "$ref" : "#/components/schemas/PublicLinkErrorResponse"
+                }
+              }
+            },
+            "description" : "Refused: password_required"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "examples" : {
+                  "not_found" : {
+                    "value" : {
+                      "error" : "not_found"
+                    }
+                  }
+                },
+                "schema" : {
+                  "$ref" : "#/components/schemas/PublicLinkErrorResponse"
+                }
+              }
+            },
+            "description" : "Refused: not_found"
+          },
+          "410" : {
+            "content" : {
+              "application/json" : {
+                "examples" : {
+                  "expired" : {
+                    "value" : {
+                      "error" : "expired"
+                    }
+                  }
+                },
+                "schema" : {
+                  "$ref" : "#/components/schemas/PublicLinkErrorResponse"
+                }
+              }
+            },
+            "description" : "Refused: expired"
+          }
+        },
+        "security" : [ ],
+        "tags" : [ "public-link-view-controller" ]
+      }
+    },
+    "/public/links/{token}/unlock" : {
+      "post" : {
+        "operationId" : "visitorUnlock",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "token",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UnlockRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UnlockResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "examples" : {
+                  "wrong_password" : {
+                    "value" : {
+                      "error" : "wrong_password"
+                    }
+                  }
+                },
+                "schema" : {
+                  "$ref" : "#/components/schemas/PublicLinkErrorResponse"
+                }
+              }
+            },
+            "description" : "Refused: wrong_password"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "examples" : {
+                  "not_found" : {
+                    "value" : {
+                      "error" : "not_found"
+                    }
+                  }
+                },
+                "schema" : {
+                  "$ref" : "#/components/schemas/PublicLinkErrorResponse"
+                }
+              }
+            },
+            "description" : "Refused: not_found"
+          },
+          "410" : {
+            "content" : {
+              "application/json" : {
+                "examples" : {
+                  "expired" : {
+                    "value" : {
+                      "error" : "expired"
+                    }
+                  }
+                },
+                "schema" : {
+                  "$ref" : "#/components/schemas/PublicLinkErrorResponse"
+                }
+              }
+            },
+            "description" : "Refused: expired"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "examples" : {
+                  "too_many_attempts" : {
+                    "value" : {
+                      "error" : "too_many_attempts"
+                    }
+                  }
+                },
+                "schema" : {
+                  "$ref" : "#/components/schemas/PublicLinkErrorResponse"
+                }
+              }
+            },
+            "description" : "Refused: too_many_attempts",
+            "headers" : {
+              "Retry-After" : {
+                "description" : "Seconds until this address may try a password again",
+                "schema" : {
+                  "type" : "integer"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ ],
+        "tags" : [ "public-link-view-controller" ]
+      }
+    }
+  },
+  "components" : {
+    "parameters" : {
+      "LinkGrant" : {
+        "description" : "The grant from POST /public/links/{token}/unlock, for a link with a password; valid 12 hours",
+        "in" : "header",
+        "name" : "X-Link-Grant",
+        "required" : false,
+        "schema" : {
+          "type" : "string"
+        }
+      }
+    },
+    "schemas" : {
+      "AddPublicLinkRequest" : {
+        "type" : "object",
+        "properties" : {
+          "token" : {
+            "type" : "string",
+            "minLength" : 1
+          }
+        },
+        "required" : [ "token" ]
+      },
+      "AddedPublicLinkDto" : {
+        "type" : "object",
+        "properties" : {
+          "bucket" : {
+            "type" : "string"
+          },
+          "connectionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "keyPrefix" : {
+            "type" : "string"
+          },
+          "owned" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "CreatePublicLinkRequest" : {
+        "type" : "object",
+        "properties" : {
+          "bucket" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "connectionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "expiresInDays" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32",
+            "maximum" : 365,
+            "minimum" : 1
+          },
+          "folder" : {
+            "type" : "boolean"
+          },
+          "key" : {
+            "type" : "string",
+            "maxLength" : 1024,
+            "minLength" : 0
+          },
+          "password" : {
+            "type" : [ "string", "null" ],
+            "maxLength" : 128,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "bucket", "connectionId", "key" ]
+      },
+      "DefaultErrorResponse" : {
+        "type" : "object",
+        "description" : "Boot's error page: the status, its reason phrase and the path, with no message",
+        "properties" : {
+          "error" : {
+            "type" : "string",
+            "description" : "The status's reason phrase"
+          },
+          "path" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "PublicFileLinkDto" : {
+        "type" : "object",
+        "properties" : {
+          "expiresInMinutes" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "url" : {
+            "type" : "string"
+          }
+        }
+      },
+      "PublicItemDto" : {
+        "type" : "object",
+        "properties" : {
+          "folder" : {
+            "type" : "boolean"
+          },
+          "lastModified" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "path" : {
+            "type" : "string"
+          },
+          "size" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          }
+        }
+      },
+      "PublicLinkDto" : {
+        "type" : "object",
+        "properties" : {
+          "addedCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "bucket" : {
+            "type" : "string"
+          },
+          "connectionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "expiresAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "folder" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "passwordProtected" : {
+            "type" : "boolean"
+          },
+          "token" : {
+            "type" : "string"
+          }
+        }
+      },
+      "PublicLinkErrorResponse" : {
+        "type" : "object",
+        "properties" : {
+          "error" : {
+            "type" : "string",
+            "enum" : [ "already_shared", "email_required", "expired", "file_link", "not_found", "password_required", "too_many_attempts", "wrong_password" ]
+          }
+        },
+        "required" : [ "error" ]
+      },
+      "PublicLinkInfoDto" : {
+        "type" : "object",
+        "properties" : {
+          "expiresAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "folder" : {
+            "type" : "boolean"
+          },
+          "lastModified" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "name" : {
+            "type" : [ "string", "null" ]
+          },
+          "passwordRequired" : {
+            "type" : "boolean"
+          },
+          "size" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          }
+        }
+      },
+      "PublicListPageDto" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PublicItemDto"
+            }
+          },
+          "nextContinuationToken" : {
+            "type" : [ "string", "null" ]
+          }
+        }
+      },
+      "UnlockRequest" : {
+        "type" : "object",
+        "properties" : {
+          "password" : {
+            "type" : "string"
+          }
+        }
+      },
+      "UnlockResponse" : {
+        "type" : "object",
+        "properties" : {
+          "grant" : {
+            "type" : "string",
+            "description" : "Send this back as the X-Link-Grant request header on the link's other calls; empty when the link has no password"
+          }
+        }
+      }
+    },
+    "securitySchemes" : {
+      "clientToken" : {
+        "description" : "A packaged client's svcs_ token; see docs/design-notes/client-token-auth.md",
+        "scheme" : "bearer",
+        "type" : "http"
+      },
+      "session" : {
+        "description" : "The web app's signed-in session; a POST or DELETE also sends the XSRF-TOKEN cookie's value as X-XSRF-TOKEN",
+        "in" : "cookie",
+        "name" : "JSESSIONID",
+        "type" : "apiKey"
+      }
+    }
+  }
+}

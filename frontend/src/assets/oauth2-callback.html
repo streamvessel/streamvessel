@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Signed in — Stream Vessel</title>
+<script>
+    // Declining the consent screen also redirects here, with an error in the fragment,
+    // so this is what a user who cancelled reads too.
+    // Google puts the error in the fragment; a code flow (Zoom, Webex, via the server) puts it in the query.
+    const refused = new URLSearchParams(location.hash.slice(1)).has('error')
+        || new URLSearchParams(location.search).has('error');
+    // BroadcastChannel, not postMessage to the opener: Google's error page sends an
+    // enforced cross-origin-opener-policy, which leaves this window with no opener.
+    // Deliberately not closed — closing in the same task can drop the message.
+    new BroadcastChannel('sv-oauth').postMessage({ svOauthRedirect: window.location.href });
+    // The fragment carries the access token. A window that cannot close itself must
+    // not sit there displaying it.
+    history.replaceState(null, '', window.location.pathname);
+    if (refused) {
+        document.documentElement.className = 'refused';
+        document.title = 'Not connected — Stream Vessel';
+    }
+    window.close();
+</script>
+<style>
+    :root {
+        color-scheme: light dark;
+        --ink: #1f2430;
+        --muted: #5b6472;
+        --ground: #f6f7f9;
+        --card: #ffffff;
+        --edge: #e3e6ec;
+    }
+    @media (prefers-color-scheme: dark) {
+        :root {
+            --ink: #e8eaef;
+            --muted: #9aa3b2;
+            --ground: #14171d;
+            --card: #1c2029;
+            --edge: #2b313c;
+        }
+    }
+    body {
+        margin: 0;
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        box-sizing: border-box;
+        background: var(--ground);
+        color: var(--ink);
+        font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    main {
+        max-width: 22rem;
+        padding: 32px 28px;
+        border: 1px solid var(--edge);
+        border-radius: 14px;
+        background: var(--card);
+        text-align: center;
+    }
+    h1 {
+        margin: 16px 0 8px;
+        font-size: 1.125rem;
+        font-weight: 600;
+    }
+    p {
+        margin: 0;
+        color: var(--muted);
+    }
+    .refused-only {
+        display: none;
+    }
+    .refused .signed-only {
+        display: none;
+    }
+    .refused .refused-only {
+        display: block;
+    }
+</style>
+<!-- Visible on purpose: a tab that cannot close itself has nothing else to act on.
+     Every provider lands here and the redirect does not say which, so the text names none. -->
+<main>
+    <img src="icons/128w/sv_icon.png" alt="" width="48" height="48">
+    <div class="signed-only">
+        <h1>Signed in</h1>
+        <p>Switch back to Stream Vessel to finish. This tab can be closed.</p>
+    </div>
+    <div class="refused-only">
+        <h1>Not connected</h1>
+        <p>Switch back to Stream Vessel to try again. This tab can be closed.</p>
+    </div>
+</main>

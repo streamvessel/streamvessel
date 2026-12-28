@@ -1,0 +1,544 @@
+<div class="card flex justify-content-start flex-column gap-3">
+    <app-maintenance-alert-banner *ngIf="maintenanceEnabled" [deviceConnectionIds]="deviceConnectionIds"></app-maintenance-alert-banner>
+    <div *ngIf="showSignInBanner" data-testid="connections-sign-in"
+         class="flex flex-wrap align-items-center gap-3 border-1 border-round p-3"
+         style="background: var(--p-highlight-background); border-color: var(--p-highlight-focus-background);">
+        <span class="flex align-items-center justify-content-center border-round"
+              style="width: 2.5rem; height: 2.5rem; background: var(--p-highlight-focus-background); flex-shrink: 0;">
+            <i class="pi pi-cloud text-xl" style="color: var(--p-accent-color);"></i>
+        </span>
+        <span class="flex flex-column gap-1 flex-grow-1" style="min-width: 14rem;">
+            <span class="font-semibold text-900" style="font-size: 1.1rem;">Take your connections with you</span>
+            <span style="font-size: 1.05rem; line-height: 1.5;">
+                A Stream Vessel Cloud account keeps your connections available in every browser
+                you sign in on, and signing up is free. Already have one? The same button signs
+                you in. What is on this device keeps working either way.
+            </span>
+        </span>
+        <button type="button" pButton label="Sign up free" icon="pi pi-cloud-upload"
+                data-testid="connections-sign-in-accept" (click)="signIn()"></button>
+        <button type="button" pButton icon="pi pi-times" class="p-button-text p-button-rounded"
+                pTooltip="Don't show this again" data-testid="connections-sign-in-dismiss"
+                aria-label="Don't show this again" (click)="dismissSignInBanner()"></button>
+    </div>
+
+    <div class="flex flex-wrap gap-2 mt-3">
+        <button type="button" pButton label="Add connection" icon="pi pi-plus" data-testid="add-connection-button"
+                (click)="createNewConnection('connections_list')"></button>
+        <button type="button" pButton label="Export connections"
+                *ngIf="localOnly"
+                (click)="exportConnections()"
+                class="p-button-secondary">
+        </button>
+        <label *ngIf="localOnly" class="p-button p-button-secondary p-component" style="cursor: pointer;">
+            <span class="p-button-label">Import connections</span>
+            <input type="file"
+                   accept=".json,application/json"
+                   (change)="importConnections($event)"
+                   style="display: none;">
+        </label>
+        <a *ngIf="aiAgentsLinkShown" routerLink="/mcp" data-testid="connections-mcp-link"
+           class="connections-ai-link ml-auto align-self-center text-sm font-medium no-underline flex align-items-center gap-2">
+            <i class="pi pi-sparkles"></i>Use your storage from ChatGPT, Claude, Codex&hellip;
+        </a>
+    </div>
+
+    <app-share-invitations *ngIf="showInvitations && pendingInvitations.length > 0" [invitations]="pendingInvitations"
+                           (accepted)="onAcceptInvitation($event)"
+                           (declined)="onDeclineInvitation($event)"></app-share-invitations>
+
+    <app-versioning-requests [connections]="ownedConnections"></app-versioning-requests>
+
+    <p-tabs *ngIf="showTabs && !showAllTabs" [(value)]="activeTabIndex">
+        <p-tablist>
+            <p-tab [value]="0">My connections</p-tab>
+            <p-tab [value]="1">Shared with me</p-tab>
+        </p-tablist>
+        <p-tabpanels>
+            <p-tabpanel [value]="0">
+                <ng-container *ngTemplateOutlet="ownedList; context: { $implicit: ownedConnections }"></ng-container>
+            </p-tabpanel>
+            <p-tabpanel [value]="1">
+                <ng-container *ngTemplateOutlet="sharedList"></ng-container>
+            </p-tabpanel>
+        </p-tabpanels>
+    </p-tabs>
+
+    <ng-container *ngIf="!showTabs && !showAllTabs" [ngTemplateOutlet]="ownedList"
+                  [ngTemplateOutletContext]="{ $implicit: ownedConnections }"></ng-container>
+
+    <!-- Only the open tab's rows are in the page: each panel renders its content while active. -->
+    <p-tabs *ngIf="showAllTabs" [(value)]="activeTabIndex" data-testid="connections-tabs">
+        <p-tablist>
+            <p-tab [value]="0">All</p-tab>
+            <p-tab [value]="1">This device</p-tab>
+            <p-tab [value]="2">Cloud</p-tab>
+            <p-tab *ngIf="showSharedTab" [value]="3">Shared with me</p-tab>
+        </p-tablist>
+        <p-tabpanels>
+            <p-tabpanel [value]="0">
+                <ng-container *ngIf="activeTabIndex === 0">
+                    <ng-container *ngTemplateOutlet="allList"></ng-container>
+                </ng-container>
+            </p-tabpanel>
+            <p-tabpanel [value]="1">
+                <ng-container *ngIf="activeTabIndex === 1">
+                    <ng-container *ngTemplateOutlet="ownedList;
+                                  context: { $implicit: deviceConnections,
+                                             empty: 'Nothing is stored on this device yet.', emptyCta: true }"></ng-container>
+                </ng-container>
+            </p-tabpanel>
+            <p-tabpanel [value]="2">
+                <ng-container *ngIf="activeTabIndex === 2">
+                    <ng-container *ngTemplateOutlet="accountTab;
+                                  context: { $implicit: 'Connections saved to a Stream Vessel Cloud account appear here. Signing up is free.',
+                                             rows: ownedList,
+                                             rowsContext: { $implicit: cloudConnections, empty: 'No connections on your account yet.' } }"></ng-container>
+                </ng-container>
+            </p-tabpanel>
+            <p-tabpanel *ngIf="showSharedTab" [value]="3">
+                <ng-container *ngIf="activeTabIndex === 3">
+                    <ng-container *ngTemplateOutlet="accountTab;
+                                  context: { $implicit: 'Connections other people have shared with you appear here once you sign in.',
+                                             rows: sharedList }"></ng-container>
+                </ng-container>
+            </p-tabpanel>
+        </p-tabpanels>
+    </p-tabs>
+
+    <ng-template #accountTab let-lead let-rows="rows" let-rowsContext="rowsContext">
+        <ng-container *ngIf="showAccountRows; else accountNotice"
+                      [ngTemplateOutlet]="rows" [ngTemplateOutletContext]="rowsContext"></ng-container>
+
+        <ng-template #accountNotice>
+            <div *ngIf="accountPanel as panel" class="empty-state">
+                <p data-testid="account-panel-lead">{{ panel.lead || lead }}</p>
+                <p *ngIf="accountAccess === 'signed-out'" class="muted">What is on this device stays on this device, and
+                    keeps working whether you sign in or not.</p>
+                <button *ngIf="panel.action" pButton type="button"
+                        data-testid="account-panel-action"
+                        [label]="panel.action"
+                        (click)="onAccountAction()">
+                </button>
+            </div>
+        </ng-template>
+    </ng-template>
+
+    <ng-template #emptyState>
+        <div data-testid="connections-empty-state" class="empty-state">
+            <i class="pi pi-database empty-state-icon"></i>
+            <h3>No connections yet</h3>
+            <p>Add a storage connection to start browsing files.</p>
+            <button pButton type="button"
+                    data-testid="empty-state-cta"
+                    label="Set up your first connection"
+                    icon="pi pi-plus"
+                    (click)="createNewConnection('empty_state')">
+            </button>
+        </div>
+    </ng-template>
+
+    <ng-template #rowActions let-s3Connection>
+        <!-- A connection whose kind the server switched off opens nothing: Delete is what is left. -->
+        <button pButton
+                *ngIf="!turnedOff(s3Connection)"
+                [attr.aria-label]="'Open ' + s3Connection.connectionName"
+                data-testid="connection-row-open"
+                class="p-button-rounded p-button-text"
+                style="font-size: 1.5rem"
+                pTooltip="open"
+                tooltipPosition="top"
+                (click)="onOpen(s3Connection)">
+            <i class="pi pi-folder-open" style="font-size: 1.5rem"></i>
+        </button>
+        <!-- One Share… for people and AI apps; Where in the connection is picked in the dialog. -->
+        <button pButton
+                *ngIf="offersShare(s3Connection)"
+                [attr.aria-label]="'Share ' + s3Connection.connectionName"
+                data-testid="connection-row-share"
+                class="p-button-rounded p-button-text"
+                style="font-size: 1.5rem"
+                pTooltip="Share… — invite people or give AI apps access"
+                tooltipPosition="top"
+                (click)="onShare(s3Connection)">
+            <i class="sv-icon sv-icon-share-2" style="font-size: 1.5rem"></i>
+        </button>
+        <button pButton
+                *ngIf="offersDeviceShare(s3Connection)"
+                [attr.aria-label]="'Share access to ' + s3Connection.connectionName"
+                data-testid="connection-row-share-device"
+                class="p-button-rounded p-button-text"
+                style="font-size: 1.5rem"
+                pTooltip="Share access — needs your Stream Vessel Cloud account"
+                tooltipPosition="top"
+                (click)="onShareDeviceConnection(s3Connection)">
+            <i class="pi pi-users" style="font-size: 1.5rem"></i>
+        </button>
+        <button pButton
+                *ngIf="canEdit(s3Connection)"
+                [attr.aria-label]="'Edit ' + s3Connection.connectionName"
+                data-testid="connection-row-edit"
+                [disabled]="isPromoting(s3Connection)"
+                class="p-button-rounded p-button-text"
+                style="font-size: 1.5rem"
+                pTooltip="edit"
+                tooltipPosition="top"
+                (click)="onEdit(s3Connection)">
+            <i class="pi pi-pencil" style="font-size: 1.5rem"></i>
+        </button>
+        <button pButton
+                *ngIf="canReauthorizeGithub(s3Connection)"
+                data-testid="connection-row-github-signin"
+                class="p-button-rounded p-button-text"
+                style="font-size: 1.5rem"
+                pTooltip="Sign in to GitHub again"
+                tooltipPosition="top"
+                (click)="onReauthorizeGithub(s3Connection)">
+            <i class="pi pi-sign-in" style="font-size: 1.5rem"></i>
+        </button>
+        <button pButton
+                *ngIf="canManageRecordings(s3Connection)"
+                [attr.aria-label]="recordingsSignInLabel(s3Connection)"
+                data-testid="connection-row-recordings-signin"
+                class="p-button-rounded p-button-text"
+                [class.p-button-danger]="recordingsNeedsSignIn(s3Connection)"
+                style="font-size: 1.5rem"
+                [pTooltip]="recordingsSignInLabel(s3Connection)"
+                tooltipPosition="top"
+                (click)="onReauthorizeRecordings(s3Connection)">
+            <i class="pi pi-sign-in" style="font-size: 1.5rem"></i>
+        </button>
+        <button pButton
+                *ngIf="canManageRecordings(s3Connection)"
+                [attr.aria-label]="'Automatic archive for ' + s3Connection.connectionName"
+                data-testid="connection-row-recordings-archive"
+                class="p-button-rounded p-button-text"
+                style="font-size: 1.5rem"
+                pTooltip="Automatic archive"
+                tooltipPosition="top"
+                (click)="onArchiveRecordings(s3Connection)">
+            <i class="pi pi-history" style="font-size: 1.5rem"></i>
+        </button>
+        <button pButton
+                *ngIf="canPromote(s3Connection)"
+                data-testid="connection-row-promote"
+                class="p-button-rounded p-button-text"
+                style="font-size: 1.5rem"
+                [pTooltip]="promoteTooltip(s3Connection)"
+                tooltipPosition="top"
+                [disabled]="moveBlocked(s3Connection)"
+                (click)="onPromote(s3Connection)">
+            <i class="pi pi-cloud-upload" style="font-size: 1.5rem"></i>
+        </button>
+        <span class="maintenance-action" *ngIf="showMaintenance(s3Connection)">
+            <button pButton
+                    data-testid="connection-row-maintenance"
+                    class="p-button-rounded p-button-text"
+                    style="font-size: 1.5rem"
+                    [pTooltip]="maintenanceLabel(s3Connection)"
+                    tooltipPosition="top"
+                    [attr.aria-label]="maintenanceLabel(s3Connection)"
+                    (click)="onMaintenance(s3Connection)">
+                <i class="pi pi-wrench" style="font-size: 1.5rem"></i>
+            </button>
+            <span *ngIf="badgeOf(s3Connection) as badge" class="p-badge maintenance-badge"
+                  [class.p-badge-danger]="badge.severity === 'danger'"
+                  [class.p-badge-secondary]="badge.severity === 'secondary'"
+                  data-testid="connection-row-maintenance-badge">{{ badge.value }}</span>
+            <button type="button"
+                    *ngIf="exposureBadgeOf(s3Connection) as exposureBadge"
+                    data-testid="connection-row-exposure-badge"
+                    class="p-badge exposure-badge" [ngClass]="'p-badge-' + publicSeverity"
+                    [pTooltip]="exposureLabel(s3Connection)"
+                    tooltipPosition="top"
+                    [attr.aria-label]="exposureLabel(s3Connection)"
+                    (click)="onMaintenance(s3Connection)">
+                <i class="pi pi-lock-open"></i>{{ exposureBadge.count }}
+            </button>
+        </span>
+        <!-- The storage provider manages a federated connection: no Edit, no Delete, a lock in their place. -->
+        <span *ngIf="locked(s3Connection)" class="connection-locked"
+              data-testid="connection-row-locked"
+              role="img"
+              [attr.aria-label]="lockReason()"
+              [pTooltip]="lockReason()"
+              tooltipPosition="top">
+            <i class="pi pi-lock" style="font-size: 1.5rem" aria-hidden="true"></i>
+        </span>
+        <button pButton
+                *ngIf="canDelete(s3Connection)"
+                [attr.aria-label]="'Delete ' + s3Connection.connectionName"
+                data-testid="connection-row-delete"
+                [disabled]="isPromoting(s3Connection)"
+                class="p-button-rounded p-button-text"
+                style="font-size: 1.5rem"
+                pTooltip="delete"
+                tooltipPosition="top"
+                (click)="onDelete(s3Connection)">
+            <i class="pi pi-trash" style="font-size: 1.5rem"></i>
+        </button>
+    </ng-template>
+
+    <ng-template #sharedList>
+        <div *ngIf="!showLoadingSpinner && sharedConnections.length === 0"
+             data-testid="connections-tab-empty" class="empty-state">
+            <p>Nothing has been shared with you yet.</p>
+        </div>
+
+        <p-table *ngIf="showLoadingSpinner || sharedConnections.length > 0" [value]="sharedConnections"
+                 dataKey="connectionId" [tableStyle]="{ 'min-width': '50rem' }" [loading]="showLoadingSpinner"
+                 styleClass="connections-table">
+            <ng-template pTemplate="loadingbody">
+                <tr>
+                    <td><p-skeleton></p-skeleton></td>
+                    <td><p-skeleton></p-skeleton></td>
+                    <td><p-skeleton></p-skeleton></td>
+                    <td><p-skeleton></p-skeleton></td>
+                    <td><p-skeleton></p-skeleton></td>
+                </tr>
+            </ng-template>
+            <ng-template pTemplate="header">
+                <tr>
+                    <th>Name</th>
+                    <th>Shared by</th>
+                    <th>Scope</th>
+                    <th>Access</th>
+                    <th>Actions</th>
+                </tr>
+            </ng-template>
+            <ng-template pTemplate="body" let-s3Connection>
+                <tr data-testid="shared-connection-row" [attr.data-connection-name]="s3Connection.connectionName">
+                    <td data-testid="shared-connection-name">{{ s3Connection.connectionName }}</td>
+                    <td data-testid="shared-connection-owner">{{ s3Connection.ownerEmail }}
+                        <p-tag *ngIf="viaPublicLink(s3Connection)" value="public link" severity="info" class="ml-1"
+                               data-testid="shared-connection-public-link"
+                               pTooltip="You added this from a public link. It ends when the link does."></p-tag></td>
+                    <td data-testid="shared-connection-scope" [pTooltip]="scopeTooltip(s3Connection)">{{ scopeLabel(s3Connection) }}</td>
+                    <td>
+                        <p-tag *ngIf="!mixedScopeLevels(s3Connection)"
+                               data-testid="shared-connection-access"
+                               [value]="levelName(s3Connection.permission)"
+                               [severity]="severity(s3Connection.permission)"></p-tag>
+                        <ng-container *ngIf="mixedScopeLevels(s3Connection)">
+                            <p-tag *ngFor="let badge of scopeBadges(s3Connection); trackBy: trackByPath"
+                                   data-testid="shared-connection-scope-badge"
+                                   class="mr-1"
+                                   [value]="levelName(badge.permission)"
+                                   [severity]="severity(badge.permission)"
+                                   [pTooltip]="badge.path"
+                                   [attr.aria-label]="levelName(badge.permission) + ' on ' + badge.path"></p-tag>
+                            <span *ngIf="scopeOverflow(s3Connection)"
+                                  data-testid="shared-connection-scope-more"
+                                  class="text-sm text-color-secondary"
+                                  [attr.aria-label]="scopeOverflow(s3Connection) + ' more scopes'">+{{ scopeOverflow(s3Connection) }} more</span>
+                        </ng-container>
+                    </td>
+                    <td>
+                        <button pButton
+                                data-testid="shared-connection-open"
+                                class="p-button-rounded p-button-text"
+                                style="font-size: 1.5rem"
+                                [pTooltip]="uploadOnly(s3Connection) ? 'Upload files' : 'open'"
+                                tooltipPosition="top"
+                                (click)="onOpen(s3Connection)">
+                            <i class="pi pi-folder-open" style="font-size: 1.5rem"></i>
+                        </button>
+                        <!-- Shared with you: AI apps are the one way to share it on, and a place
+                             you may only upload to is not shared on at all. -->
+                        <button pButton
+                                *ngIf="offersAi(s3Connection) && !uploadOnly(s3Connection)"
+                                [attr.aria-label]="'Share ' + s3Connection.connectionName + ' with AI apps'"
+                                data-testid="shared-connection-share"
+                                class="p-button-rounded p-button-text"
+                                style="font-size: 1.5rem"
+                                pTooltip="Share… with AI apps"
+                                tooltipPosition="top"
+                                (click)="onShare(s3Connection)">
+                            <i class="sv-icon sv-icon-share-2" style="font-size: 1.5rem"></i>
+                        </button>
+                        <button pButton
+                                data-testid="shared-connection-leave"
+                                class="p-button-rounded p-button-text"
+                                style="font-size: 1.5rem"
+                                pTooltip="Leave"
+                                tooltipPosition="top"
+                                (click)="onLeaveConnection(s3Connection)">
+                            <i class="pi pi-sign-out" style="font-size: 1.5rem"></i>
+                        </button>
+                    </td>
+                </tr>
+            </ng-template>
+        </p-table>
+    </ng-template>
+
+    <ng-template #allList>
+        <p *ngIf="allAccountNote as note" class="muted" data-testid="all-account-note">{{ note }}</p>
+
+        <div *ngIf="!showLoadingSpinner && userCount(allConnections) === 0 && allAccountNote"
+             data-testid="connections-tab-empty" class="empty-state">
+            <p *ngIf="!canSignIn">Nothing is stored on this device yet.</p>
+            <p *ngIf="canSignIn">
+                Nothing is stored on this device yet. A Stream Vessel Cloud account adds connections
+                that follow you to every browser you sign in on, and signing up is free.
+            </p>
+            <div class="flex flex-wrap justify-content-center gap-2">
+                <button pButton type="button"
+                        data-testid="empty-state-cta"
+                        label="Set up your first connection"
+                        icon="pi pi-plus"
+                        (click)="createNewConnection('empty_state')">
+                </button>
+                <button *ngIf="canSignIn" pButton type="button"
+                        data-testid="empty-state-sign-in"
+                        label="Sign up free" icon="pi pi-sign-in"
+                        class="p-button-outlined"
+                        (click)="signIn()">
+                </button>
+            </div>
+        </div>
+
+        <ng-container *ngIf="!showLoadingSpinner && userCount(allConnections) === 0 && !allAccountNote"
+                      [ngTemplateOutlet]="emptyState"></ng-container>
+
+        <p-table *ngIf="showLoadingSpinner || allConnections.length > 0"
+                 [value]="allConnections" dataKey="connectionId" [tableStyle]="{ 'min-width': '30rem' }"
+                 [loading]="showLoadingSpinner" styleClass="connections-table">
+            <ng-template pTemplate="header">
+                <tr>
+                    <th>Name</th>
+                    <th>Access</th>
+                    <th>Actions</th>
+                </tr>
+            </ng-template>
+            <ng-template pTemplate="loadingbody">
+                <tr>
+                    <td><p-skeleton></p-skeleton></td>
+                    <td><p-skeleton></p-skeleton></td>
+                    <td><p-skeleton></p-skeleton></td>
+                </tr>
+            </ng-template>
+            <ng-template pTemplate="body" let-s3Connection>
+                <tr data-testid="connection-row" [attr.data-connection-name]="s3Connection.connectionName">
+                    <td data-testid="connection-row-name">
+                        {{ s3Connection.connectionName }}
+                        <p-tag *ngIf="typeChip(s3Connection) as chip"
+                               class="ml-2" data-testid="connection-row-type"
+                               severity="info" [value]="chip"></p-tag>
+                        <p-tag *ngIf="turnedOff(s3Connection)"
+                               class="ml-2" data-testid="connection-row-turned-off"
+                               severity="warn" value="Turned off on this server"></p-tag>
+                        <p-tag *ngIf="locked(s3Connection)"
+                               class="ml-2" data-testid="connection-row-managed"
+                               severity="secondary" icon="pi pi-lock" [value]="lockLabel()"
+                               [pTooltip]="lockReason()"></p-tag>
+                        <p-tag *ngIf="kindChip(s3Connection) as chip"
+                               class="ml-2" data-testid="connection-row-kind"
+                               severity="secondary" [value]="chip"></p-tag>
+                        <div *ngIf="s3Connection.bucketPath" class="connection-scope" data-testid="connection-row-scope">
+                            <small class="muted">s3://{{ s3Connection.bucketPath }}</small>
+                        </div>
+                        <div *ngIf="metaLine(s3Connection) as meta"
+                             class="connection-scope" data-testid="connection-row-meta">
+                            <small class="muted">{{ meta }}</small>
+                        </div>
+                    </td>
+                    <td>
+                        <p-tag *ngIf="s3Connection.owned === false"
+                               data-testid="connection-row-access"
+                               [value]="accessLabel(s3Connection)"
+                               [severity]="accessLabelSeverity(s3Connection)"
+                               [pTooltip]="scopeTooltip(s3Connection)"
+                               [attr.aria-label]="scopeTooltip(s3Connection) || accessLabel(s3Connection)"></p-tag>
+                        <span *ngIf="s3Connection.owned !== false" data-testid="connection-row-access"
+                              role="img" aria-label="No access limit">&#8212;</span>
+                    </td>
+                    <td>
+                        <ng-container *ngTemplateOutlet="rowActions; context: { $implicit: s3Connection }"></ng-container>
+                    </td>
+                </tr>
+            </ng-template>
+        </p-table>
+    </ng-template>
+
+    <ng-template #ownedList let-rows let-empty="empty" let-emptyCta="emptyCta">
+        <div *ngIf="!showLoadingSpinner && userCount(rows) === 0 && empty"
+             data-testid="connections-tab-empty" class="empty-state">
+            <p>{{ empty }}</p>
+            <button *ngIf="emptyCta" pButton type="button"
+                    data-testid="empty-state-cta"
+                    label="Add a connection on this device"
+                    icon="pi pi-plus"
+                    (click)="createNewConnection('device_tab', kinds.local)">
+            </button>
+        </div>
+
+        <ng-container *ngIf="!showLoadingSpinner && userCount(rows) === 0 && !empty"
+                      [ngTemplateOutlet]="emptyState"></ng-container>
+
+        <p-table #dt *ngIf="showLoadingSpinner || rows.length > 0"
+                 [value]="rows" dataKey="connectionId" [tableStyle]="{ 'min-width': '50rem' }"
+                 [loading]="showLoadingSpinner" styleClass="connections-table">
+            <ng-template pTemplate="header">
+                <tr>
+                    <th>Name</th>
+                    <th>Endpoint</th>
+                    <th>Account</th>
+                    <th>Actions</th>
+                </tr>
+            </ng-template>
+            <ng-template pTemplate="loadingbody">
+                <tr>
+                    <td><p-skeleton></p-skeleton></td>
+                    <td><p-skeleton></p-skeleton></td>
+                    <td><p-skeleton></p-skeleton></td>
+                    <td><p-skeleton></p-skeleton></td>
+                </tr>
+            </ng-template>
+            <ng-template pTemplate="body" let-s3Connection>
+                <tr data-testid="connection-row" [attr.data-connection-name]="s3Connection.connectionName">
+                    <td data-testid="connection-row-name">
+                        {{ s3Connection.connectionName }}
+                        <p-tag *ngIf="typeChip(s3Connection) as chip"
+                               class="ml-2" data-testid="connection-row-type"
+                               severity="info" [value]="chip"></p-tag>
+                        <p-tag *ngIf="turnedOff(s3Connection)"
+                               class="ml-2" data-testid="connection-row-turned-off"
+                               severity="warn" value="Turned off on this server"></p-tag>
+                        <p-tag *ngIf="locked(s3Connection)"
+                               class="ml-2" data-testid="connection-row-managed"
+                               severity="secondary" icon="pi pi-lock" [value]="lockLabel()"
+                               [pTooltip]="lockReason()"></p-tag>
+                        <div *ngIf="s3Connection.bucketPath" class="connection-scope" data-testid="connection-row-scope">
+                            <small class="muted">s3://{{ s3Connection.bucketPath }}</small>
+                        </div>
+                        <div *ngIf="recipientsOf(s3Connection.connectionId).length as shared"
+                             class="connection-shared" data-testid="connection-row-shared"
+                             tabindex="0" tooltipEvent="both"
+                             [attr.aria-label]="'Shared with ' + recipientsOf(s3Connection.connectionId).join(', ')"
+                             [pTooltip]="recipientsOf(s3Connection.connectionId).join(', ')">
+                            <small class="muted">
+                                <i class="pi pi-users"></i>
+                                {{ shared }} {{ shared === 1 ? 'person' : 'people' }}
+                            </small>
+                        </div>
+                    </td>
+                    <td>
+                        <ng-container *ngIf="endpointOf(s3Connection) as endpoint">
+                            <span class="cell-label">Endpoint</span>{{ endpoint }}
+                        </ng-container>
+                    </td>
+                    <td>
+                        <ng-container *ngIf="accountOf(s3Connection) as account">
+                            <span class="cell-label">Account</span>{{ account }}
+                        </ng-container>
+                    </td>
+                    <td>
+                        <ng-container *ngTemplateOutlet="rowActions;
+                                      context: { $implicit: s3Connection }"></ng-container>
+                    </td>
+                </tr>
+            </ng-template>
+        </p-table>
+    </ng-template>
+    <p-confirmDialog></p-confirmDialog>
+</div>

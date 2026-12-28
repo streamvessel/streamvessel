@@ -1,0 +1,22 @@
+@use 'maintenance-shared';
+
+.versioning-actions {
+    display: flex;
+    gap: .5rem;
+}
+
+.versioning-confirm-text {
+    display: flex;
+    flex-direction: column;
+    gap: .5rem;
+}
+
+.versioning-confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: .5rem;
+}
+
+.versioning-problem {
+    color: var(--sv-danger-text);
+}

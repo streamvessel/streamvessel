@@ -1,0 +1,102 @@
+<div class="listing-status" [attr.data-testid]="testId(problem ? 'load-error' : loading ? 'loading' : 'empty')">
+    @if (problem?.blocked) {
+        <app-cors-remedy [failure]="problem.blocked" place="archive" subject="archive" [offersDownload]="false"
+                         (fixed)="retry.emit()" (retry)="retry.emit()"
+                         [attr.data-testid]="testId('cors-remedy')"></app-cors-remedy>
+    } @else if (problem) {
+        <div role="alert" class="listing-status-body">
+            <i class="pi pi-exclamation-triangle listing-status-icon is-problem" aria-hidden="true"></i>
+            <p class="listing-status-title" [attr.data-testid]="testId('load-error-title')">{{ problem.title }}</p>
+            <p class="listing-status-detail" [attr.data-testid]="testId('load-error-detail')">{{ problem.detail }}</p>
+            @if (openByName) {
+                <form class="listing-status-open" (ngSubmit)="open()">
+                    <input pInputText type="text" name="rootName" [(ngModel)]="rootName"
+                           placeholder="Bucket name" aria-label="Bucket name"
+                           autocomplete="off" spellcheck="false"
+                           [attr.data-testid]="testId('open-name')"/>
+                    <p-button type="submit" label="Open" [disabled]="!rootName.trim()"
+                              [attr.data-testid]="testId('open-by-name')"></p-button>
+                </form>
+            }
+            @if (problem.signInAgain && federatedSignIn.available) {
+                <p-button label="Sign in again" icon="pi pi-sign-in"
+                          [attr.data-testid]="testId('sign-in-again')" (onClick)="federatedSignIn.signIn()"></p-button>
+            }
+            @if (editConnection) {
+                <p-button label="Edit connection" icon="pi pi-pencil" [outlined]="true"
+                          [attr.data-testid]="testId('edit-connection')" (onClick)="editConnection()"></p-button>
+            }
+            @if (canRetry) {
+                <p-button label="Try again" icon="pi pi-refresh" [outlined]="true"
+                          [attr.data-testid]="testId('retry')" (onClick)="retry.emit()"></p-button>
+            }
+        </div>
+    } @else if (loading) {
+        <!-- The table draws its own spinner over this; the words are for a screen reader. -->
+        <p role="status" class="listing-status-loading">Loading…</p>
+    } @else if (!hasRoot) {
+        <div class="listing-status-body">
+            <i class="pi pi-cloud listing-status-icon" aria-hidden="true"></i>
+            <!-- A connection with no buckets yet has nothing open, and nothing to upload into. -->
+            @if (createFirstBucket) {
+                <p class="listing-status-title" data-testid="no-buckets-yet">This connection has no buckets yet.</p>
+                <button pButton type="button" icon="pi pi-plus" label="New bucket"
+                        data-testid="create-first-bucket" (click)="createFirstBucket()"></button>
+            } @else {
+                <p class="listing-status-title" [attr.data-testid]="testId('no-bucket')">No bucket is open.</p>
+            }
+        </div>
+    } @else if (writeOnly) {
+        <div class="listing-status-body" [attr.data-testid]="testId('write-only')">
+            <i class="sv-icon sv-icon-upload listing-status-icon" aria-hidden="true"></i>
+            <p class="listing-status-title" [attr.data-testid]="testId('write-only-title')">
+                {{ placeName ? 'Upload files to ' + placeName : 'Upload files here' }}</p>
+            <p class="listing-status-detail" [attr.data-testid]="testId('write-only-detail')">Files you add go to
+                {{ ownerEmail || 'the owner' }}. You can’t see or change what is already here. A file with the
+                same name as one already here won’t upload.</p>
+            @if (offersUpload) {
+                <p-button label="Upload files" icon="sv-icon sv-icon-upload"
+                          [attr.data-testid]="testId('write-only-upload')" (onClick)="upload.emit()"></p-button>
+                @if (dropHint) {
+                    <p class="listing-status-detail">or drop files here</p>
+                }
+            }
+            @if (sent.length) {
+                <section class="listing-status-sent" [attr.data-testid]="testId('sent')">
+                    <p class="listing-status-sent-title">Added by you just now</p>
+                    <ul>
+                        @for (file of sent; track file.name) {
+                            <li [attr.data-testid]="testId('sent-file')">
+                                <i class="pi pi-check" aria-hidden="true"></i>
+                                <span class="sent-name">{{ file.name }}</span>
+                                <span class="sent-meta">{{ sentMeta(file) }}</span>
+                            </li>
+                        }
+                    </ul>
+                    <p class="listing-status-detail">Sent. Only the owner can see these files. This list clears when
+                        you leave.</p>
+                </section>
+            }
+        </div>
+    } @else {
+        <div class="listing-status-body">
+            <i class="pi pi-folder-open listing-status-icon" aria-hidden="true"></i>
+            <p class="listing-status-title" [attr.data-testid]="testId('empty-title')">This folder is empty</p>
+            <!-- Refresh always: folders are often filled by something else. -->
+            @if (!canUpload && !neverWritten && readOnlyReason) {
+                <p class="listing-status-detail" [attr.data-testid]="testId('empty-readonly')">{{ readOnlyReason }}</p>
+            }
+            <div class="flex flex-wrap justify-content-center gap-2">
+                @if (offersUpload) {
+                    <p-button label="Upload files" icon="sv-icon sv-icon-upload"
+                              [attr.data-testid]="testId('empty-upload')" (onClick)="upload.emit()"></p-button>
+                }
+                <p-button label="Refresh" icon="pi pi-refresh" [outlined]="true"
+                          [attr.data-testid]="testId('empty-refresh')" (onClick)="retry.emit()"></p-button>
+            </div>
+            @if (offersUpload && dropHint) {
+                <p class="listing-status-detail">or drop files here</p>
+            }
+        </div>
+    }
+</div>

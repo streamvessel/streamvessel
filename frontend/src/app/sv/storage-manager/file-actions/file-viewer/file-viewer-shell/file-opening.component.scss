@@ -1,0 +1,50 @@
+.opening {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    padding: 0.25rem 0.5rem 0.25rem 1rem;
+    border-bottom: 1px solid var(--p-content-border-color);
+    background: var(--p-subtle-background);
+}
+
+.opening-name {
+    min-width: 0;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+button,
+.opening-verb {
+    flex: none;
+}
+
+.opening-detail {
+    flex: 1 0 auto;
+    color: var(--p-text-muted-color);
+    font-variant-numeric: tabular-nums;
+}
+
+.opening-bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3px;
+
+    div {
+        height: 100%;
+        background: var(--p-primary-color);
+    }
+}
+
+// The bar still says both, and the name needs the room.
+@media screen and (max-width: 767.98px) {
+    .opening-verb,
+    .opening-percent {
+        display: none;
+    }
+}

@@ -1,0 +1,136 @@
+<div class="maintenance" data-testid="maintenance-page">
+    <header class="maintenance-header">
+        <div class="maintenance-title">
+            <h1>Maintenance</h1>
+            <p>Pick a bucket to see who can read it, what it is paying for, and how big it is.</p>
+        </div>
+        <div class="maintenance-connection">
+            <label for="maintenance-connection">Connection</label>
+            <p-select inputId="maintenance-connection" [options]="connections" [ngModel]="selected"
+                        optionLabel="connectionName" placeholder="Choose a connection"
+                        styleClass="w-full" data-testid="maintenance-connection"
+                        (onChange)="onSelect($event.value)">
+                <ng-template let-connection pTemplate="item">
+                    <span class="flex align-items-center gap-2">
+                        <span>{{ connection.connectionName }}</span>
+                        <p-tag *ngIf="kindChip(connection)" [value]="kindChip(connection)"></p-tag>
+                    </span>
+                </ng-template>
+            </p-select>
+            <small *ngIf="accountFailed" class="text-color-secondary" data-testid="maintenance-account-failed">
+                Your account's connections could not be loaded.
+            </small>
+        </div>
+        <button pButton type="button" icon="pi pi-refresh" label="Check all buckets"
+                [disabled]="!selected || checking" [loading]="checking" data-testid="maintenance-check"
+                pTooltip="Looks for unfinished uploads and checks who can read each bucket. Size is measured per bucket."
+                tooltipPosition="bottom" (click)="checkAll()"></button>
+    </header>
+
+    <p-message *ngIf="failure" severity="error" styleClass="w-full" [text]="failureMessage()"
+               data-testid="maintenance-failure"></p-message>
+
+    <!-- No bucket list to pick from, but the exposure check lists buckets on its own and may
+         still answer: offer it for the whole connection, as the page did before the list. -->
+    <section *ngIf="selected && failure && !report" class="bucket-detail card" data-testid="maintenance-exposure-fallback">
+        <app-bucket-exposure [connection]="selected"></app-bucket-exposure>
+    </section>
+
+    <div *ngIf="loaded && !selected && connections.length === 0" class="card m-0" data-testid="maintenance-no-connections">
+        <p class="m-0">Set up your first connection on the Connections page, then come back here.</p>
+    </div>
+
+    <div *ngIf="loaded && !selected && connections.length > 0" class="maintenance-placeholder card m-0">
+        <i class="pi pi-database" aria-hidden="true"></i>
+        <span>Choose a connection to check its buckets.</span>
+    </div>
+
+    <ng-container *ngIf="selected && (report || checking)">
+        <section class="maintenance-summary" [class.opacity-60]="reportIsOld" data-testid="maintenance-tiles" aria-label="Summary">
+            <span class="summary-headline">
+                <ng-container *ngIf="checking && !report">Checking buckets…</ng-container>
+                <ng-container *ngIf="report">
+                    <ng-container *ngIf="attention > 0">{{ attention }} of {{ bucketItems.length }} {{ bucketItems.length === 1 ? 'bucket needs' : 'buckets need' }} attention</ng-container>
+                    <ng-container *ngIf="attention === 0">Nothing needs attention</ng-container>
+                </ng-container>
+            </span>
+            <span class="summary-stats">
+                <span class="summary-stat"><strong data-testid="maintenance-tile-total">{{ checking && !report ? '…' : total }}</strong> unfinished {{ total === 1 ? 'upload' : 'uploads' }}</span>
+                <span class="summary-stat" [class.is-warn]="stale > 0"><strong data-testid="maintenance-tile-stale">{{ checking && !report ? '…' : stale }}</strong> older than {{ staleDays }} days</span>
+                <span class="summary-stat" [class.is-bad]="publicCount > 0" *ngIf="exposure"><strong>{{ publicCount }}</strong> public</span>
+                <span class="summary-stat" *ngIf="bucketsFailed"><strong>{{ bucketsFailed }}</strong> could not be checked</span>
+                <span class="summary-meta" *ngIf="report && !reportIsOld">Checked {{ report.checkedAt | date:'medium' }}</span>
+            </span>
+        </section>
+
+        <div class="maintenance-layout" [class.opacity-60]="reportIsOld">
+            <aside class="bucket-list card" aria-label="Buckets">
+                <h2 class="bucket-list-title">Buckets <span>{{ bucketItems.length }}</span></h2>
+                <div *ngIf="checking && !report" class="bucket-list-loading">
+                    <i class="pi pi-spin pi-spinner" aria-hidden="true"></i> Listing buckets…
+                </div>
+                <div role="listbox" aria-label="Buckets">
+                    <button *ngFor="let item of bucketItems; trackBy: trackBucket" type="button" role="option" class="bucket-item"
+                            [class.is-selected]="item.bucket === selectedBucket"
+                            [attr.aria-selected]="item.bucket === selectedBucket"
+                            data-testid="maintenance-bucket-row" [attr.data-bucket]="item.bucket"
+                            (click)="selectBucket(item.bucket)">
+                        <span class="bucket-dot" [ngClass]="'tone-' + item.tone" aria-hidden="true"></span>
+                        <span class="bucket-item-text">
+                            <span class="bucket-item-name font-mono">{{ item.bucket }}</span>
+                            <span class="bucket-item-detail">{{ item.detail }}</span>
+                        </span>
+                        <p-tag [severity]="item.severity" [value]="item.label" styleClass="white-space-nowrap"></p-tag>
+                    </button>
+                </div>
+                <p *ngIf="report && bucketItems.length === 0" class="bucket-list-empty" data-testid="maintenance-no-buckets">
+                    This connection has no buckets.
+                </p>
+            </aside>
+
+            <!-- [hidden], not *ngIf: the size card must outlive a moment with no bucket selected, or a
+                 count in flight is unsubscribed and its chunk thrown away (see BucketSizeComponent). -->
+            <section #detail class="bucket-detail card" [hidden]="!selectedBucket" aria-live="polite"
+                     data-testid="maintenance-detail" [attr.data-bucket]="selectedBucket">
+                <header class="bucket-detail-header">
+                    <app-entry-icon [isBucket]="true"></app-entry-icon>
+                    <h2 class="font-mono">{{ selectedBucket }}</h2>
+                    <p-tag *ngIf="selectedItem as item" [severity]="item.severity" [value]="item.label"></p-tag>
+                </header>
+
+                <app-bucket-exposure [connection]="selected" [bucket]="selectedBucket"></app-bucket-exposure>
+
+                <section class="m-section" data-testid="maintenance-uploads">
+                    <div class="m-section-label">
+                        <span class="m-section-title"><i class="pi pi-upload" aria-hidden="true"></i>Unfinished uploads</span>
+                        <span class="m-section-meta" *ngIf="report">Checked {{ report.checkedAt | date:'medium' }}</span>
+                        <span class="m-section-meta">Parts are billed until the upload is aborted.</span>
+                    </div>
+                    <div class="m-section-body">
+                        <p-message *ngIf="selectedOutcome && selectedOutcome.status !== 'checked'" severity="warn"
+                                   styleClass="w-full" [text]="bucketMessage(selectedOutcome)"
+                                   data-testid="maintenance-bucket-failure"></p-message>
+                        <app-unfinished-uploads *ngIf="selectedRows.length > 0" [rows]="selectedRows" [showBucket]="false"
+                                                (measure)="onMeasure($event)" (abortUploads)="onAbort($event)"></app-unfinished-uploads>
+                        <span class="m-ok" *ngIf="report && selectedOutcome?.status === 'checked' && selectedRows.length === 0"
+                              data-testid="maintenance-empty">
+                            <i class="pi pi-check" aria-hidden="true"></i>None. Nothing here is holding space.
+                        </span>
+                    </div>
+                </section>
+
+                <app-bucket-size [connection]="selected" [buckets]="bucketNames" [bucket]="selectedBucket"></app-bucket-size>
+
+                <app-bucket-versioning [connection]="selected" [bucket]="selectedBucket"></app-bucket-versioning>
+            </section>
+        </div>
+    </ng-container>
+
+    <p class="maintenance-mcp" *ngIf="isCloud && mcpShown" data-testid="maintenance-mcp-note">
+        <i class="pi pi-sparkles" aria-hidden="true"></i>
+        <span>Agents with an MCP token can run these checks on cloud connections:
+            <span class="font-mono">list_multipart_uploads</span>, <span class="font-mono">abort_unfinished_uploads</span>,
+            <span class="font-mono">check_bucket_exposure</span> and <span class="font-mono">measure_bucket</span>.</span>
+    </p>
+    <p-confirmDialog></p-confirmDialog>
+</div>

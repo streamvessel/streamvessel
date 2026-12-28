@@ -1,0 +1,130 @@
+<div #shell class="viewer-shell" data-testid="viewer-shell" role="document" tabindex="-1" [attr.aria-label]="name"
+     [class.viewer-immersive]="immersive">
+    <header class="viewer-header">
+        <button *ngIf="canGoBack" type="button" class="viewer-action" data-testid="viewer-back"
+                [pTooltip]="'Back to ' + backName" tooltipPosition="bottom" [attr.aria-label]="'Back to ' + backName"
+                (click)="back()">
+            <i class="pi pi-arrow-left" aria-hidden="true"></i>
+        </button>
+        <div class="viewer-title">
+            <div class="viewer-name" data-testid="viewer-name" [pTooltip]="path" tooltipPosition="bottom">{{ name }}</div>
+            <div class="viewer-meta">
+                <span class="viewer-path" data-testid="viewer-path">{{ path }}</span>
+                <span class="viewer-chip" data-testid="viewer-chip-type">{{ typeLabel }}</span>
+                <span *ngIf="size !== undefined" class="viewer-chip"
+                      data-testid="viewer-chip-size">{{ size | filesize }}</span>
+                <span *ngIf="details" class="viewer-chip viewer-chip-details" data-testid="viewer-chip-details">{{ details }}</span>
+                <span *ngIf="readOnly" class="viewer-chip" data-testid="viewer-chip-readonly"
+                      [pTooltip]="readOnlyReason" tooltipPosition="bottom">Read-only</span>
+                <span *ngIf="position" class="viewer-position" data-testid="viewer-position">{{ position }}</span>
+            </div>
+        </div>
+        <div class="viewer-actions">
+            <button *ngIf="canDownload" type="button" class="viewer-action" data-testid="viewer-download"
+                    pTooltip="Download" tooltipPosition="bottom" aria-label="Download" (click)="download()">
+                <i class="sv-icon sv-icon-download" aria-hidden="true"></i>
+            </button>
+            <button *ngIf="canShare" type="button" class="viewer-action" data-testid="viewer-copy-link"
+                    pTooltip="Share" tooltipPosition="bottom" aria-label="Share" (click)="copyLink()">
+                <i class="sv-icon sv-icon-share-2" aria-hidden="true"></i>
+            </button>
+            <button *ngIf="canOpenTab" type="button" class="viewer-action" data-testid="viewer-open-tab"
+                    [pTooltip]="openTabLabel" tooltipPosition="bottom" [attr.aria-label]="openTabLabel"
+                    (click)="openInNewTab()">
+                <i class="pi pi-external-link" aria-hidden="true"></i>
+            </button>
+            <button *ngIf="defaultAppName" type="button" class="viewer-action" data-testid="viewer-default-app"
+                    pTooltip="Open with default app" tooltipPosition="bottom" aria-label="Open with default app"
+                    (click)="openWithDefaultApp()">
+                <i class="pi pi-desktop" aria-hidden="true"></i>
+            </button>
+            <button *ngIf="compareWith" type="button" class="viewer-action" data-testid="viewer-compare"
+                    [pTooltip]="compareWith" tooltipPosition="bottom" [attr.aria-label]="compareWith"
+                    (click)="compareWithChosen()">
+                <i class="sv-icon sv-icon-git-compare" aria-hidden="true"></i>
+            </button>
+            <button *ngIf="offersSelectForCompare" type="button" class="viewer-action" data-testid="viewer-select-compare"
+                    pTooltip="Select for compare" tooltipPosition="bottom" aria-label="Select for compare"
+                    (click)="selectForCompare()">
+                <i class="sv-icon sv-icon-pin" aria-hidden="true"></i>
+            </button>
+            <button *ngIf="canShowProperties" type="button" class="viewer-action" data-testid="viewer-properties"
+                    pTooltip="Properties" tooltipPosition="bottom" aria-label="Properties" (click)="properties()">
+                <i class="sv-icon sv-icon-info" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="viewer-action viewer-maximize" data-testid="viewer-maximize"
+                    [pTooltip]="maximized ? 'Restore' : 'Maximize'" tooltipPosition="bottom"
+                    [attr.aria-label]="maximized ? 'Restore' : 'Maximize'" (click)="toggleMaximize()">
+                <i class="pi" [class.pi-window-maximize]="!maximized" [class.pi-window-minimize]="maximized"
+                   aria-hidden="true"></i>
+            </button>
+            <button type="button" class="viewer-action" data-testid="viewer-close"
+                    pTooltip="Close" tooltipPosition="bottom" aria-label="Close" (click)="close()">
+                <i class="pi pi-times" aria-hidden="true"></i>
+            </button>
+        </div>
+    </header>
+
+    <app-file-opening></app-file-opening>
+
+    <div class="viewer-body">
+        <button *ngIf="items.length > 1" type="button" class="viewer-nav viewer-nav-previous"
+                data-testid="viewer-previous" aria-label="Previous file" [disabled]="!hasPrevious"
+                (click)="previous()">
+            <i class="pi pi-chevron-left" aria-hidden="true"></i>
+        </button>
+
+        <div class="viewer-content" data-testid="viewer-content">
+            <!-- The hosted viewer. Kept in the DOM under the spinner, so a viewer that reports its
+                 own loading is already laid out when it lifts. -->
+            <ng-container #content></ng-container>
+
+            <!-- The way out while the viewer reads full screen (setImmersive): the window's, never the viewer's. -->
+            <button *ngIf="immersive" type="button" class="viewer-immersive-close" data-testid="viewer-immersive-close"
+                    aria-label="Close" (click)="close()">
+                <i class="pi pi-times" aria-hidden="true"></i>
+            </button>
+
+            <div *ngIf="blocked" class="viewer-state" data-testid="viewer-state-blocked">
+                <app-cors-remedy [failure]="blocked" place="viewer"
+                                 [offersDownload]="offersDownload" (fixed)="retry()" (retry)="retry()"
+                                 (download)="download()"></app-cors-remedy>
+            </div>
+
+            <div *ngIf="!blocked && state as current" class="viewer-state" [attr.data-testid]="'viewer-state-' + current.kind">
+                <i class="viewer-state-icon" [ngClass]="stateIcon" aria-hidden="true"></i>
+                <p class="viewer-state-title" data-testid="viewer-state-title">{{ stateTitle }}</p>
+                <p *ngIf="reason" class="viewer-state-reason" data-testid="viewer-state-reason">{{ reason }}</p>
+                <p *ngIf="current.kind === 'no-preview' && event?.lastModified" class="viewer-state-reason"
+                   data-testid="viewer-state-modified">Modified {{ event.lastModified | date: 'medium' }}</p>
+                <div class="viewer-state-actions">
+                    <button *ngIf="current.kind === 'error'" pButton type="button" class="p-button-outlined"
+                            label="Try again" (click)="retry()"></button>
+                    <!-- Only where the viewer says another player may show what it cannot, and the tab
+                         gets the bucket's own link: an object URL would hit the same browser. -->
+                    <button *ngIf="current.kind === 'error' && current.offersTab && canShare && canOpenTab"
+                            pButton type="button" [label]="openTabLabel" class="p-button-outlined"
+                            data-testid="viewer-state-open-tab" (click)="openInNewTab()"></button>
+                    <button *ngIf="offersDownload" pButton type="button" label="Download" icon="sv-icon sv-icon-download"
+                            data-testid="viewer-state-download" (click)="download()"></button>
+                    <button *ngIf="current.kind === 'no-preview'" pButton type="button" class="p-button-outlined"
+                            label="Open as text (read-only)" data-testid="viewer-state-open-as-text"
+                            (click)="openAsText()"></button>
+                </div>
+            </div>
+
+            <div *ngIf="loading" class="viewer-loading" data-testid="viewer-loading" role="status" aria-label="Loading">
+                <p-progressSpinner styleClass="viewer-spinner" strokeWidth="4"></p-progressSpinner>
+                <div *ngIf="progress?.loaded" class="viewer-progress" data-testid="viewer-progress">
+                    {{ progress.loaded | filesize }}<ng-container *ngIf="progress.total"> of {{ progress.total | filesize }} ({{ percent }}%)</ng-container>
+                </div>
+            </div>
+        </div>
+
+        <button *ngIf="items.length > 1" type="button" class="viewer-nav viewer-nav-next"
+                data-testid="viewer-next" aria-label="Next file" [disabled]="!hasNext"
+                (click)="next()">
+            <i class="pi pi-chevron-right" aria-hidden="true"></i>
+        </button>
+    </div>
+</div>

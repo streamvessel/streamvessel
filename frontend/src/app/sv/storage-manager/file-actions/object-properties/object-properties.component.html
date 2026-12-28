@@ -1,0 +1,208 @@
+<div class="properties" data-testid="properties-dialog">
+
+    <!-- The dialog's own header: closing goes through requestClose, which asks about unsaved changes. -->
+    <header class="properties-header">
+        <div class="properties-title">
+            <span class="properties-kicker">Properties</span>
+            <h2 [attr.title]="summary.name" data-testid="properties-name">{{ summary.name }}</h2>
+        </div>
+        <button pButton type="button" icon="pi pi-times" data-testid="properties-close" [disabled]="saving"
+                class="p-button-text p-button-rounded p-button-secondary"
+                aria-label="Close" pTooltip="Close" tooltipPosition="left"
+                (click)="requestClose()"></button>
+    </header>
+
+    <div class="properties-body">
+        <!-- Locked while a save is in flight: what is typed then would be lost when the
+             saved object is read back, and the write can no longer be discarded. -->
+        <fieldset class="plain" [disabled]="saving">
+        <dl class="summary" data-testid="properties-summary">
+            <div>
+                <dt>Path</dt>
+                <dd class="path" data-testid="properties-path">{{ summary.path }}</dd>
+            </div>
+            <div *ngIf="summary.size">
+                <dt>Size</dt>
+                <dd data-testid="properties-size" [attr.title]="summary.sizeTitle">{{ summary.size }}</dd>
+            </div>
+            <div *ngIf="summary.modified">
+                <dt>Modified</dt>
+                <dd data-testid="properties-modified" [attr.title]="summary.modified | fileDate:'full'">{{ summary.modified | fileDate }}</dd>
+            </div>
+            <div *ngIf="summary.type">
+                <dt>Type</dt>
+                <dd data-testid="properties-type">{{ summary.type }}</dd>
+            </div>
+            <div *ngIf="summary.storageClass">
+                <dt>Storage class</dt>
+                <dd data-testid="properties-storage-class">{{ summary.storageClass }}</dd>
+            </div>
+            <div *ngIf="showsVersion">
+                <dt>Version</dt>
+                <dd class="version" data-testid="properties-version">
+                    <code [attr.title]="summary.versionId">{{ summary.versionId }}</code>
+                    <button *ngIf="historyOffered" type="button" class="p-link version-history-link"
+                            data-testid="properties-version-history" (click)="openHistory()">Version history</button>
+                </dd>
+            </div>
+        </dl>
+
+        <div *ngIf="showSpinner" class="loading" data-testid="properties-loading">
+            <i class="pi pi-spin pi-spinner" aria-hidden="true"></i> Loading properties…
+        </div>
+
+        <div *ngIf="loadProblem" class="load-problem" role="alert" data-testid="properties-load-error">
+            <strong>{{ loadProblem.title }}</strong>
+            <p>{{ loadProblem.detail }}</p>
+            <button pButton type="button" class="p-button-outlined p-button-sm" label="Try again"
+                    icon="pi pi-refresh" data-testid="properties-retry" (click)="load()"></button>
+        </div>
+
+        <ng-container *ngIf="loaded">
+            <p *ngIf="!storageEdits || !canWrite" class="note" data-testid="properties-read-only">
+                {{ !storageEdits ? "This storage doesn't let these properties be changed."
+                    : denyReason || "You can't change these properties." }}
+            </p>
+
+            <section *ngIf="detailRows.length || editing" aria-labelledby="properties-system-heading">
+                <div class="section-heading">
+                    <h3 id="properties-system-heading">System metadata</h3>
+                    <button pButton type="button" class="p-button-text p-button-rounded help-toggle"
+                            data-testid="properties-system-help-toggle"
+                            [attr.aria-expanded]="systemHelpOpen" aria-controls="properties-system-help"
+                            aria-label="About system metadata" pTooltip="About system metadata"
+                            (click)="systemHelpOpen = !systemHelpOpen">
+                        <i class="sv-icon sv-icon-info" aria-hidden="true"></i>
+                    </button>
+                </div>
+                <p *ngIf="systemHelpOpen" id="properties-system-help" class="help" data-testid="properties-system-help">
+                    Attributes the storage provider keeps for every object. Some can never change, such as
+                    the size, the time it was last modified or its ETag. The ones with a box can be changed
+                    here; a field left empty is removed when you save.
+                </p>
+
+                <div class="rows" [class.editing]="editing">
+                    <div *ngFor="let row of detailRows" class="row"
+                         [attr.data-testid]="'properties-row-' + row.key">
+                        <span class="row-name" [id]="'properties-system-' + row.key">{{ label(row.key) }}</span>
+                        <ng-container *ngIf="isEditable(row); else readOnlyValue">
+                            @let valueError = systemValueError(row);
+                            <input pInputText type="text" class="row-value" data-testid="properties-system-value" spellcheck="false" autocomplete="off"
+                                   [(ngModel)]="row.value" [placeholder]="hint(row)"
+                                   [class.p-invalid]="!!valueError" [attr.aria-invalid]="!!valueError"
+                                   [attr.aria-labelledby]="'properties-system-' + row.key"
+                                   [attr.aria-describedby]="valueError ? 'properties-system-error-' + row.key : null">
+                            <button pButton type="button" icon="pi pi-trash" data-testid="properties-remove"
+                                    class="p-button-text p-button-rounded p-button-secondary row-action"
+                                    [attr.aria-label]="'Remove ' + label(row.key)"
+                                    [pTooltip]="'Remove ' + label(row.key)" tooltipPosition="top"
+                                    (click)="deleteMetadata(row)"></button>
+                            <small *ngIf="valueError" class="row-error p-error" role="alert"
+                                   [id]="'properties-system-error-' + row.key">{{ valueError }}</small>
+                        </ng-container>
+                        <ng-template #readOnlyValue>
+                            <span class="row-value read-only" [attr.title]="valueTitle(row)">{{ displayValue(row) }}</span>
+                        </ng-template>
+                    </div>
+                </div>
+
+                <p-select *ngIf="editing && addableFields.length" [options]="addableFields" [disabled]="saving"
+                            [(ngModel)]="fieldToAdd" (onChange)="addField($event.value)"
+                            placeholder="Add a field" ariaLabel="Add a system field" appendTo="body"
+                            styleClass="add-field" data-testid="properties-add-field"></p-select>
+            </section>
+
+            <section *ngIf="userMetadata.length || editing" aria-labelledby="properties-user-heading">
+                <div class="section-heading">
+                    <h3 id="properties-user-heading">User metadata</h3>
+                    <button pButton type="button" class="p-button-text p-button-rounded help-toggle"
+                            data-testid="properties-user-help-toggle"
+                            [attr.aria-expanded]="userHelpOpen" aria-controls="properties-user-help"
+                            aria-label="About user metadata" pTooltip="About user metadata"
+                            (click)="userHelpOpen = !userHelpOpen">
+                        <i class="sv-icon sv-icon-info" aria-hidden="true"></i>
+                    </button>
+                </div>
+                <p *ngIf="userHelpOpen" id="properties-user-help" class="help" data-testid="properties-user-help">
+                    Your own names and values, stored with the object to give it context for your
+                    applications or workflows. Read over the S3 API, each comes back as a header with the
+                    prefix <code class="code">x-amz-meta-</code> in front of its name.
+                </p>
+
+                <p *ngIf="!userMetadata.length" class="empty" data-testid="properties-user-empty">None yet.</p>
+
+                <div class="rows" [class.editing]="editing">
+                    <ng-container *ngFor="let row of userMetadata; let i = index">
+                        @let nameError = userNameError(row);
+                        <div *ngIf="editing; else readOnlyUser" class="row user"
+                             [attr.data-testid]="'properties-user-row-' + i">
+                            <input pInputText type="text" class="row-name-input" data-testid="properties-user-name" spellcheck="false" autocomplete="off"
+                                   [(ngModel)]="row.key" placeholder="Name" aria-label="Name"
+                                   [class.p-invalid]="!!nameError" [attr.aria-invalid]="!!nameError"
+                                   [attr.aria-describedby]="nameError ? 'properties-user-error-' + i : null">
+                            <input pInputText type="text" class="row-value" data-testid="properties-user-value" spellcheck="false" autocomplete="off"
+                                   [(ngModel)]="row.value" placeholder="Value"
+                                   [attr.aria-label]="row.key ? row.key + ' value' : 'Value'">
+                            <button pButton type="button" icon="pi pi-trash" data-testid="properties-remove"
+                                    class="p-button-text p-button-rounded p-button-secondary row-action"
+                                    [attr.aria-label]="'Remove ' + (row.key || 'this field')"
+                                    [pTooltip]="'Remove ' + (row.key || 'this field')" tooltipPosition="top"
+                                    (click)="deleteUserMetadata(row)"></button>
+                            <small *ngIf="nameError" class="row-error p-error" role="alert"
+                                   [id]="'properties-user-error-' + i">{{ nameError }}</small>
+                        </div>
+                        <ng-template #readOnlyUser>
+                            <div class="row" [attr.data-testid]="'properties-user-row-' + i">
+                                <span class="row-name">{{ row.key }}</span>
+                                <span class="row-value read-only">{{ row.value }}</span>
+                            </div>
+                        </ng-template>
+                    </ng-container>
+                </div>
+
+                <button *ngIf="editing" pButton type="button" icon="pi pi-plus" label="Add metadata"
+                        class="p-button-text p-button-sm add-user" data-testid="properties-add-user"
+                        (click)="addUserField()"></button>
+            </section>
+        </ng-container>
+        </fieldset>
+    </div>
+
+    <footer class="properties-footer">
+        @let dirty = hasUnsavedChanges;
+        <ng-container *ngIf="!confirmingClose; else confirmClose">
+            <span class="status" aria-live="polite" data-testid="properties-status">
+                <ng-container *ngIf="dirty">
+                    <i class="pi pi-circle-fill dirty-dot" aria-hidden="true"></i> Unsaved changes
+                </ng-container>
+            </span>
+            <div class="buttons">
+                <button pButton type="button" class="p-button-text" data-testid="properties-cancel" [disabled]="saving"
+                        [label]="dirty ? 'Cancel' : 'Close'" (click)="requestClose()"></button>
+                <!-- Greyed with its reason at a read-only level, rather than missing: a dialog with
+                     no Save reads as one that saves by itself. -->
+                <app-deny-tooltip *ngIf="loaded && storageEdits" [reason]="denyReason">
+                    <button pButton type="button" label="Save" data-testid="properties-save"
+                            [loading]="saving" [disabled]="!canSave" (click)="save()"></button>
+                </app-deny-tooltip>
+            </div>
+        </ng-container>
+        <ng-template #confirmClose>
+            <div class="confirm" role="alertdialog" aria-labelledby="properties-confirm-text"
+                 data-testid="properties-discard-prompt">
+                <span id="properties-confirm-text" class="status">
+                    <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
+                    Your changes aren't saved.
+                </span>
+                <div class="buttons">
+                    <button pButton type="button" class="p-button-text" label="Keep editing"
+                            data-testid="properties-keep-editing" (click)="keepEditing()"></button>
+                    <button pButton type="button" class="p-button-outlined p-button-danger" label="Discard"
+                            data-testid="properties-discard" [disabled]="saving" (click)="discard()"></button>
+                    <button pButton type="button" label="Save" data-testid="properties-save-close"
+                            [loading]="saving" [disabled]="!canSave" (click)="saveAndClose()"></button>
+                </div>
+            </div>
+        </ng-template>
+    </footer>
+</div>

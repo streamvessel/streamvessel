@@ -1,0 +1,51 @@
+# Betterleaks (https://github.com/betterleaks/betterleaks): secrets in the tree and in a pull
+# request's commits. The default rules all apply; the allowlists below only quiet the generic,
+# keyword-based rules where the values are fixtures or dummies. A provider-specific rule (an AWS
+# key, a GitHub token, a private key) still fires everywhere, tests included.
+# A one-off false positive takes a `gitleaks:allow` comment on its line instead of a new entry here.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = """Backend fixture and dummy credentials: the test tier, the local docker-compose
+database, the AOT training profile (boots inside the Docker build and serves nothing) and the dev
+example file"""
+targetRules = ["generic-password", "generic-api-key"]
+paths = [
+    '''^backend/src/test/''',
+    '''^backend/compose\.yaml$''',
+    '''^backend/src/main/resources/application-training\.properties$''',
+    '''^backend/src/main/resources/application-dev\.properties\.example$''',
+]
+
+[[allowlists]]
+description = "Prose: 'login (magic link + OTP, ...)' reads as login(user, password) to the generic rule"
+targetRules = ["generic-password"]
+regexTarget = "match"
+regexes = ['''^login \(magic link''']
+
+[[allowlists]]
+description = "Fixture credentials in frontend unit specs, the e2e suite (MiniStack, mod_dav) and the docs that quote them"
+targetRules = ["generic-password", "generic-api-key", "generic-credential-uri"]
+paths = [
+    '''^frontend/.*\.spec\.ts$''',
+    '''^frontend/e2e/''',
+    '''^frontend/docs/''',
+]
+
+[[allowlists]]
+description = "AuthService.login(returnUrl, source): the second argument is an analytics source label, not a password"
+targetRules = ["generic-password"]
+regexTarget = "match"
+regexes = ['''^login\(''']
+
+[[allowlists]]
+description = "A comment that shows the KEY:SECRET@host shape the redaction strips"
+targetRules = ["generic-credential-uri"]
+paths = ['''^frontend/src/app/sv/storage-manager/common/connection-report-redaction\.ts$''']
+
+[[allowlists]]
+description = "The passwords of the containers the image check starts and throws away"
+targetRules = ["generic-password"]
+paths = ['''^\.github/scripts/check-image\.sh$''']

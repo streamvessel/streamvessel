@@ -1,0 +1,35 @@
+<div class="flex flex-column align-items-center text-center gap-3" style="max-width: 26rem;"
+     data-testid="console-sign-in" [attr.data-mode]="mode">
+    @if (mode === 'none') {
+        <h1 class="text-xl font-medium m-0" data-testid="console-sign-in-title">Sign-in isn't set up here</h1>
+        <span class="text-600 line-height-3">
+            Nobody can sign in to this Stream Vessel yet. Ask {{ provider }} for help.
+        </span>
+    } @else if (didNotComplete) {
+        <h1 class="text-xl font-medium m-0" data-testid="console-sign-in-title">Sign in didn't complete</h1>
+        @if (refusalAdvice; as advice) {
+            <span class="text-600 line-height-3" data-testid="console-sign-in-refusal">{{ advice }}</span>
+        } @else {
+            <span class="text-600 line-height-3">
+                {{ providerSentenceStart }} couldn't sign you in to Stream Vessel. Try again, or open Stream Vessel
+                from {{ console }}.
+            </span>
+        }
+        <button pButton type="button" label="Try again" data-testid="console-sign-in-retry"
+                [disabled]="leaving" (click)="signIn()"></button>
+    } @else if (startUrl) {
+        <h1 class="text-xl font-medium m-0" data-testid="console-sign-in-title">Sign in with {{ provider }}</h1>
+        <span class="text-600 line-height-3">You sign in to Stream Vessel through {{ console }}.</span>
+        <button pButton type="button" [label]="leaving ? 'Signing in…' : 'Continue'" data-testid="console-sign-in-start"
+                [disabled]="leaving" (click)="signIn()"></button>
+    } @else {
+        <h1 class="text-xl font-medium m-0" data-testid="console-sign-in-title">Sign-in isn't available yet</h1>
+        <span class="text-600 line-height-3">
+            This Stream Vessel signs you in through {{ console }}, which can't sign you in here yet.
+        </span>
+    }
+    @if (consoleUrl) {
+        <a pButton [href]="consoleUrl" class="p-button-outlined" icon="pi pi-arrow-left" rel="noreferrer"
+           label="Back to console" data-testid="console-sign-in-back"></a>
+    }
+</div>

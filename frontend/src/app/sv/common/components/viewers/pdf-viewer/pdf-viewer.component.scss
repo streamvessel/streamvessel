@@ -1,0 +1,58 @@
+// Fills the viewer window's content area. The frame is positioned rather than flexed, so it
+// takes the box's height exactly, whatever the page inside it asks for.
+:host {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+}
+
+.container {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    // Measured by the frame's own width, as the frame measures itself (viewer.js, 600px).
+    container-type: inline-size;
+}
+
+// Full screen shows the frame alone, on the page's own background.
+.container:fullscreen {
+    background: var(--p-pdf-frame-ground);
+}
+
+// Lined up with the frame's 40px toolbar, in the room its right padding leaves (viewer.css).
+.fullscreen {
+    position: absolute;
+    top: 6px;
+    right: 8px;
+    width: 32px;
+    height: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--p-pdf-frame-line-color);
+    border-radius: 6px;
+    background: var(--p-pdf-frame-control-background);
+    color: var(--p-pdf-frame-color);
+    cursor: pointer;
+}
+
+// A frame under 600px has no toolbar to sit in, and reads full height instead (reading mode),
+// which also works where full screen does not, as on an iPhone.
+@container (max-width: 599.98px) {
+    .fullscreen {
+        display: none;
+    }
+}
+
+iframe {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+}
+
+.error {
+    margin: 1rem;
+    color: var(--p-danger-color);
+}

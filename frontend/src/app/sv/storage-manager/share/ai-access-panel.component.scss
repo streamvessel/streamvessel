@@ -1,0 +1,152 @@
+:host {
+    display: flex;
+    flex-direction: column;
+    flex: 1 0 auto;
+    min-width: 0;
+}
+
+:host([hidden]) { display: none; }
+
+// A column, not a grid, so the footer can take the bottom of a full-screen sheet.
+.ai-panel {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    gap: 0.85rem;
+
+    > * { min-width: 0; }
+}
+
+.sv-share-footer { margin-top: auto; }
+
+.ai-field {
+    display: grid;
+    gap: 0.35rem;
+    min-width: 0;
+
+    // A select is as wide as its longest option unless held: the existing-key picker's ran past the
+    // dialog's edge on a phone.
+    > p-select {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    ::ng-deep .p-select-label {
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+}
+
+.ai-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem;
+}
+
+.ai-label {
+    color: var(--p-heading-color);
+    font-weight: 600;
+    font-size: 0.875rem;
+}
+
+// The fact that matters before anything else: an app already reaches every connection, this place included.
+.ai-reach-all {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.4rem 0.4rem 0.4rem 0.75rem;
+    border-radius: var(--border-radius);
+    background: var(--p-caution-soft-background);
+    color: var(--p-caution-notice-color);
+    font-size: 0.875rem;
+
+    > span { flex: 1; min-width: 0; }
+    > button { flex: none; }
+}
+
+// Least to most: Full, the one that deletes, is tinted once chosen.
+.ai-access-full ::ng-deep .p-togglebutton.p-togglebutton-checked {
+    background: var(--p-danger-soft-background);
+    border-color: var(--p-danger-border-color);
+    color: var(--p-danger-notice-color);
+
+    .p-togglebutton-content {
+        background: transparent;
+        color: inherit;
+        box-shadow: none;
+    }
+}
+
+.ai-more {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.6rem;
+    color: var(--text-color-secondary);
+    font-size: 0.875rem;
+
+    b { color: var(--text-color); font-weight: 600; }
+}
+
+.ai-link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--p-link-color);
+    font: inherit;
+    cursor: pointer;
+    text-decoration: underline;
+}
+
+.ai-extend-option {
+    display: grid;
+    gap: 0.15rem;
+    white-space: normal;
+
+    small { color: var(--text-color-secondary); }
+}
+
+.ai-hint {
+    color: var(--text-color-secondary);
+    font-size: 0.8125rem;
+    line-height: 1.4;
+
+    &.ai-hint-danger { color: var(--p-danger-strong-color); }
+}
+
+.ai-ok {
+    background: var(--p-success-background);
+    color: var(--p-success-notice-color);
+}
+
+.ai-mono {
+    display: inline-grid;
+    place-items: center;
+    width: 1.4rem;
+    height: 1.4rem;
+    border-radius: 6px;
+    color: #fff;
+    font-size: 0.6rem;
+    font-weight: 700;
+}
+
+@media (max-width: 575px) {
+    .ai-row { grid-template-columns: minmax(0, 1fr); }
+
+    // Four presets do not fit one row on a phone: two by two.
+    .ai-access ::ng-deep .p-selectbutton,
+    ::ng-deep .ai-access.p-selectbutton {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+}
+
+// A preset a share can never allow: plainly off, not a faint copy of the others.
+.ai-access ::ng-deep .p-togglebutton:disabled,
+::ng-deep .ai-access .p-togglebutton:disabled {
+    opacity: 1;
+    background: var(--p-subtle-background);
+    color: var(--text-color-secondary);
+    cursor: not-allowed;
+}

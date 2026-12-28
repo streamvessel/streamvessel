@@ -1,0 +1,17 @@
+<ng-container *ngFor="let row of rows">
+    <div class="row" [attr.data-testid]="'transfer-deletion-' + row.name">
+        <app-entry-icon [isFolder]="true" [name]="row.name"></app-entry-icon>
+        <span class="txt">
+            <span class="name" [class.failed]="row.status === 'failed'" [attr.title]="row.name + '/'"><span class="head">{{ row.name }}/</span></span>
+            <span class="meta" *ngIf="row.status === 'pending'">{{ row.pendingLabel }}</span>
+            <span class="meta" *ngIf="row.doneLabel">{{ row.doneLabel }}</span>
+        </span>
+        <span class="status">
+            <i *ngIf="row.status === 'pending'" class="pi pi-spin pi-spinner working" role="img" aria-label="Deleting"></i>
+            <i *ngIf="row.status === 'done'" data-testid="transfer-deletion-done" class="pi pi-check done" role="img" aria-label="Deleted"></i>
+            <i *ngIf="row.status === 'stopped'" data-testid="transfer-deletion-stopped" class="pi pi-ban" role="img" aria-label="Stopped"></i>
+            <i *ngIf="row.status === 'failed'" class="pi pi-times failed" role="img" aria-label="Failed"></i>
+        </span>
+    </div>
+    <div class="error" *ngIf="showErrors && row.status === 'failed'">{{ row.errorMessage }}</div>
+</ng-container>

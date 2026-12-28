@@ -1,0 +1,204 @@
+.welcome-page {
+    max-width: 640px;
+    margin: 48px auto;
+    padding: 0 24px;
+}
+
+.welcome-hero {
+    text-align: center;
+    margin-bottom: 32px;
+}
+
+.welcome-logo {
+    width: 64px;
+    height: 64px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, var(--p-hero-start-color), var(--p-hero-end-color));
+    color: var(--p-hero-color);
+    font-weight: 700;
+    font-size: 24px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 16px;
+}
+
+.welcome-tagline {
+    color: var(--text-color-secondary);
+    font-size: 16px;
+    margin: 0;
+}
+
+.welcome-perm-card {
+    display: flex;
+    gap: 12px;
+    padding: 16px;
+    border-radius: 8px;
+    background: var(--surface-ground);
+    border: 1px solid var(--surface-border);
+    max-width: 560px;
+    margin: 0 auto 8px;
+    box-sizing: border-box;
+    line-height: 1.5;
+}
+
+.welcome-perm-icon {
+    color: var(--p-success-color);
+    font-size: 20px;
+    margin-top: 2px;
+    flex-shrink: 0;
+}
+
+.welcome-connect {
+    max-width: 560px;
+    margin: 0 auto 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.welcome-connect-prompt {
+    margin: 0;
+    text-align: center;
+    font-size: 17.5px;
+    font-weight: 500;
+    color: var(--p-heading-color);
+}
+
+.welcome-kinds {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 12px;
+}
+
+.welcome-kind {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 18px 20px;
+    border: 1px solid var(--surface-border);
+    border-radius: 10px;
+    background: var(--surface-card);
+    color: var(--p-heading-color);
+    font: inherit;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+
+    svg {
+        width: 26px;
+        height: 26px;
+        flex-shrink: 0;
+        fill: none;
+        stroke: var(--text-color-secondary);
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+
+    &:hover:not(.active) {
+        border-color: var(--text-color-secondary);
+    }
+
+    &.active {
+        border-color: var(--primary-color);
+        box-shadow: inset 0 0 0 1px var(--primary-color);
+        background: var(--highlight-bg);
+        color: var(--highlight-text-color);
+
+        svg {
+            stroke: var(--primary-color);
+        }
+    }
+}
+
+.welcome-panel {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 20px 24px;
+    border: 1px solid var(--surface-border);
+    border-radius: 10px;
+    background: var(--surface-card);
+
+    app-provider-tiles {
+        align-self: stretch;
+    }
+}
+
+.welcome-link {
+    background: none;
+    border: none;
+    padding: 0;
+    font: inherit;
+    font-size: 13px;
+    color: var(--primary-color);
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+        text-decoration: underline;
+    }
+}
+
+.welcome-skip {
+    text-align: center;
+    font-size: 13px;
+    color: var(--text-color-secondary);
+}
+
+.welcome-skip-btn,
+.welcome-account-link {
+    background: none;
+    border: none;
+    padding: 0;
+    font: inherit;
+    cursor: pointer;
+}
+
+.welcome-skip-btn {
+    color: var(--text-color-secondary);
+    text-decoration: underline;
+}
+
+.welcome-skip-btn:hover,
+.welcome-skip-btn:focus-visible {
+    color: var(--text-color);
+}
+
+.welcome-account {
+    max-width: 480px;
+    margin: 20px auto 0;
+}
+
+.welcome-account-divider {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+    color: var(--text-color-secondary);
+    font-size: 12px;
+
+    &::before,
+    &::after {
+        content: '';
+        flex-grow: 1;
+        height: 1px;
+        background: var(--surface-border);
+    }
+}
+
+.welcome-account-line {
+    margin: 0;
+    text-align: center;
+    font-size: 15px;
+    line-height: 1.6;
+    color: var(--text-color-secondary);
+}
+
+.welcome-account-link {
+    font-weight: 600;
+    color: var(--primary-color);
+}

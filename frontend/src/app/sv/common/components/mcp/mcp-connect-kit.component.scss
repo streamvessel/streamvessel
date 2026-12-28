@@ -1,0 +1,363 @@
+// One kit in two places: the half-width column of the "Token created" banner and the
+// full-width accordion. A container query, not an input, picks the layout, so the
+// kit follows the space it is given rather than which page placed it.
+:host {
+    display: block;
+    container-type: inline-size;
+}
+
+.kit {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.kit-pick,
+.kit-detail {
+    min-width: 0;
+}
+
+.kit-detail {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+
+    > * {
+        max-width: 100%;
+    }
+}
+
+.kit-label {
+    display: block;
+    font-weight: 600;
+    margin-bottom: 0.5rem;
+}
+
+.kit-muted {
+    color: var(--text-color-secondary);
+}
+
+.kit-note {
+    margin: 0;
+    font-size: 0.875rem;
+}
+
+.kit-option {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-width: 0;
+}
+
+.kit-option-name {
+    flex: none;
+    font-weight: 600;
+}
+
+.kit-option-caption {
+    margin-left: auto;
+    padding-left: 0.75rem;
+    font-size: 0.8rem;
+    color: var(--text-color-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+// Monograms stand in for the apps' logos.
+.kit-mono {
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    width: 1.6rem;
+    height: 1.6rem;
+    border-radius: 6px;
+    color: #fff;
+    font-size: 0.65rem;
+    font-weight: 700;
+}
+
+.kit-mono-sm {
+    width: 1.25rem;
+    height: 1.25rem;
+    border-radius: 50%;
+    font-size: 0.55rem;
+}
+
+.kit-group {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: var(--text-color-secondary);
+}
+
+.kit-oauth {
+    color: var(--p-success-strong-color);
+}
+
+.kit-recent {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    margin-top: 0.6rem;
+    font-size: 0.8rem;
+    color: var(--text-color-secondary);
+}
+
+.kit-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.2rem 0.6rem 0.2rem 0.25rem;
+    border: 1px solid var(--surface-border);
+    border-radius: 999px;
+    background: var(--p-content-background);
+    color: var(--text-color);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover {
+        border-color: var(--primary-color);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--primary-color);
+        outline-offset: 2px;
+    }
+}
+
+.kit-signin-hint {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0.75rem 0 0;
+    font-size: 0.85rem;
+    color: var(--p-success-strong-color);
+}
+
+.kit-summary {
+    display: none;
+    list-style: none;
+    margin: 1rem 0 0;
+    padding: 0;
+    font-size: 0.85rem;
+    color: var(--text-color-secondary);
+
+    li {
+        display: flex;
+        gap: 0.5rem;
+        margin-bottom: 0.5rem;
+    }
+
+    i {
+        margin-top: 0.2rem;
+    }
+}
+
+.kit-link {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-weight: 600;
+    color: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.kit-callout-warn .kit-link {
+    color: var(--primary-color);
+    text-decoration: none;
+}
+
+.kit-url-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    font-size: 0.875rem;
+}
+
+.kit-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.15rem 0.6rem;
+    border-radius: 999px;
+    background: var(--p-highlight-background);
+    color: var(--p-accent-color);
+    font-size: 0.75rem;
+    font-weight: 700;
+
+}
+
+.kit-callout {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    width: 100%;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid;
+    border-radius: var(--border-radius, 6px);
+    font-size: 0.85rem;
+
+    i {
+        margin-top: 0.15rem;
+    }
+}
+
+.kit-callout-ok {
+    border-color: var(--p-success-border-color);
+    background: var(--p-success-background);
+    color: var(--p-success-deep-color);
+}
+
+.kit-callout-warn {
+    border-color: var(--p-caution-strong-border-color);
+    background: var(--p-caution-background);
+    color: var(--p-caution-notice-color);
+}
+
+.kit-steps .kit-field {
+    margin-top: 0.4rem;
+}
+
+.kit-steps {
+    margin: 0;
+    padding-left: 1.25rem;
+    width: 100%;
+    font-size: 0.875rem;
+
+    li {
+        margin-bottom: 0.4rem;
+    }
+}
+
+.kit-step-label {
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.kit-snippet {
+    position: relative;
+    width: 100%;
+
+    // Clipped, not scrolled and not wrapped: no horizontal scrollbar, and the
+    // fade marks the cut as deliberate. Copy is how the snippet is consumed.
+    pre {
+        margin: 0;
+        padding: 0.75rem 3rem 0.75rem 1rem;
+        border-radius: var(--border-radius, 6px);
+        background: var(--p-subtle-background);
+        overflow: hidden;
+        mask-image: linear-gradient(to right, #000 calc(100% - 3.5rem), transparent);
+    }
+}
+
+.kit-snippet-copy {
+    position: absolute;
+    top: 0.375rem;
+    right: 0.375rem;
+    background: var(--p-subtle-background);
+
+    &:hover {
+        background: var(--p-subtle-strong-background);
+    }
+}
+
+.kit-field {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    padding: 0.25rem 0.25rem 0.25rem 0.75rem;
+    border-radius: var(--border-radius, 6px);
+    background: var(--p-subtle-background);
+
+    code {
+        flex: 1 1 auto;
+        overflow-wrap: anywhere;
+    }
+}
+
+.kit-field-label {
+    flex: none;
+    width: 3.5rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: var(--text-color-secondary);
+}
+
+// The token is the one value a user checks before pasting; the placeholder is the one they must replace.
+.kit-token {
+    color: var(--p-accent-color);
+}
+
+.kit-placeholder {
+    padding: 0 0.15rem;
+    border-radius: 3px;
+    background: var(--p-caution-soft-background);
+    color: var(--p-caution-notice-color);
+}
+
+:host ::ng-deep .p-select-option-group {
+    padding-top: 0.75rem;
+}
+
+// Too narrow to clip (a phone, the banner's column on a small screen): a clipped command hides
+// the token, the one part the user should check, so it wraps instead.
+@container (max-width: 560px) {
+    .kit-snippet pre {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        mask-image: none;
+    }
+
+    // Where the key is shown on its own beside the snippet, the command keeps its lines whole and
+    // scrolls: wrapped, "Bearer" and the key broke apart and the command read as wrong.
+    .kit-emphasised .kit-snippet pre {
+        white-space: pre;
+        overflow-wrap: normal;
+        overflow-x: auto;
+        padding-right: 1rem;
+    }
+}
+
+// Last, so it overrides the base rules above it.
+// Full width: the picker and the two-line summary on the left, the instructions on the right.
+@container (min-width: 960px) {
+    .kit {
+        flex-direction: row;
+        gap: 2rem;
+    }
+
+    .kit-pick {
+        flex: 0 0 24rem;
+        padding-right: 2rem;
+        border-right: 1px solid var(--surface-border);
+    }
+
+    .kit-detail {
+        flex: 1 1 auto;
+    }
+
+    .kit-signin-hint {
+        display: none;
+    }
+
+    .kit-summary {
+        display: block;
+    }
+}
+
+.kit-copy-main {
+    margin-top: 0.5rem;
+    justify-self: start;
+}

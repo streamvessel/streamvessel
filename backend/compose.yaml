@@ -1,0 +1,67 @@
+# Local dev services. Started automatically by `gradle bootRun --args='--spring.profiles.active=dev'`
+# (spring.docker.compose.* in application-dev.properties), which runs `docker compose up --wait` —
+# so the app boots only after Postgres accepts connections and MiniStack has finished seeding.
+#
+# Connect the file manager to the local S3 backend with:
+#   endpoint http://localhost:4566   access key `test`   secret key `test`   region us-east-1
+services:
+  postgres:
+    image: 'postgres:16.2'
+    environment:
+      - POSTGRES_PASSWORD=sample
+      - POSTGRES_USER=sample
+      - POSTGRES_DB=sample
+    ports:
+      - 5432:5432
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U sample -d sample" ]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 10s
+    network_mode: bridge
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  ministack:
+    image: ministackorg/ministack:1.6.2
+    ports:
+      # Override when something else already holds 4566 (e.g. the web app e2e stack).
+      - "${MINISTACK_PORT:-4566}:4566"
+    environment:
+      - MINISTACK_REGION=us-east-1
+      - AWS_ACCESS_KEY_ID=test
+      - AWS_SECRET_ACCESS_KEY=test
+      - S3_PERSIST=1
+      - S3_DATA_DIR=/data/s3
+      - LOG_LEVEL=INFO
+    volumes:
+      - ./ministack/init:/etc/localstack/init/ready.d:ro
+      - ministack-data:/data
+    healthcheck:
+      # /_ministack/ready answers 503 until every ready.d script has finished, so waiting on it
+      # is what makes the app start against an already-seeded backend.
+      test: [ "CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:4566/_ministack/ready')\"" ]
+      interval: 3s
+      timeout: 10s
+      retries: 20
+      start_period: 90s
+    network_mode: bridge
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  nginx-proxy:
+    image: nginx:1.31-alpine
+    ports:
+      - "80:80"
+    volumes:
+      - ./proxy/nginx.conf:/etc/nginx/nginx.conf:ro
+    network_mode: bridge
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  postgres-data:
+  ministack-data:

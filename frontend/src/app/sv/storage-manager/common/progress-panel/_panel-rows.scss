@@ -1,0 +1,156 @@
+// A progress row: icon, name and figures, status. The shared panel's rows and the transfer
+// panel's folder-delete rows both draw with it, so the two cannot drift apart.
+.row {
+  box-sizing: border-box;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 30px;
+  padding: 0 1.25rem;
+  color: var(--text-color);
+
+  &.queued {
+    color: var(--text-color-secondary);
+
+    app-entry-icon {
+      opacity: 0.55;
+    }
+  }
+
+  &.child {
+    padding-left: 0.75rem;
+  }
+}
+
+app-entry-icon {
+  flex: 0 0 auto;
+  font-size: 0.9rem;
+}
+
+.txt {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.name {
+  // The name is drawn whole first, up to two thirds of the row; the figures take what is left
+  // and give way first, since a name tells files apart and a figure moves on in a moment.
+  flex: 0 1 auto;
+  max-width: 65%;
+  min-width: 0;
+  display: flex;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.86rem;
+  // Room below the baseline, or overflow: hidden clips an underscore's stroke away.
+  line-height: 1.5;
+  white-space: nowrap;
+
+  // The head takes the ellipsis and the tail always shows: a cut falls in the middle.
+  .head {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .tail {
+    flex: 0 0 auto;
+  }
+
+  &.failed {
+    color: var(--p-danger-strong-color);
+  }
+}
+
+.meta {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: right;
+  font-size: 0.82rem;
+  color: var(--text-color-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.status {
+  flex: 0 0 56px;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+
+  .pi {
+    font-size: 0.85rem;
+  }
+
+  // A check that means something needs 3:1: 5.0:1 in light, 10.2:1 in dark (primeng-theme.ts).
+  .done { color: var(--p-status-success-icon-color); }
+  .failed { color: var(--p-danger-solid); }
+  .working { color: var(--primary-color); }
+}
+
+// Where a row goes, under it, when the rows go to several places.
+.dest {
+  color: var(--text-color-secondary);
+  font-size: 0.82rem;
+  line-height: 1.4;
+  padding: 0 1.25rem 0.25rem 2.85rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.send-as {
+  padding: 0 1.25rem 0.4rem 2.1rem;
+
+  &.child {
+    padding-left: 0;
+  }
+}
+
+.error {
+  color: var(--p-danger-strong-color);
+  font-size: 0.82rem;
+  line-height: 1.4;
+  padding: 0 1.25rem 0.4rem 2.85rem;
+
+  &.child {
+    padding-left: 0.75rem;
+  }
+}
+
+@media screen and (max-width: 767px) {
+  .row {
+    min-height: 44px;
+  }
+}
+
+@media screen and (max-width: 1199px) {
+  .txt {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+
+  // Under the name the figures have the line to themselves, and wrap rather than cut.
+  .name {
+    max-width: none;
+  }
+
+  .meta {
+    // A zero basis in a column is a zero height: the figures would vanish under the name.
+    flex: none;
+    text-align: left;
+    white-space: normal;
+  }
+
+  .row {
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+  }
+}
+

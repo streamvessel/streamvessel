@@ -1,0 +1,72 @@
+:host {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+}
+
+.cors-remedy {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+    max-width: 36rem;
+    padding: 1rem;
+    text-align: center;
+}
+
+.cors-remedy-icon {
+    font-size: 2rem;
+    color: var(--text-color-secondary);
+}
+
+.cors-remedy-title {
+    margin: 0;
+    font-weight: 700;
+    font-size: 1.05rem;
+    color: var(--text-color);
+}
+
+.cors-remedy-body {
+    margin: 0;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.cors-remedy-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.3rem 0.65rem;
+    border-radius: 6px;
+    background: var(--p-success-background);
+    color: var(--p-success-deep-color);
+    font-size: 0.875rem;
+}
+
+.cors-remedy-said {
+    margin: 0;
+    padding: 0.45rem 0.75rem;
+    border-radius: 6px;
+    background: var(--p-danger-background);
+    color: var(--p-danger-deep-color);
+    font-size: 0.875rem;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
+.cors-remedy-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.5rem;
+    margin-top: 0.25rem;
+}
+
+code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.9em;
+    background: var(--p-subtle-background);
+    border-radius: 4px;
+    padding: 1px 5px;
+}

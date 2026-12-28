@@ -1,0 +1,22 @@
+// What the log viewer's stylesheets share; it compiles to nothing until used.
+
+@use 'sass:list';
+
+$mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+
+$levels: (
+    error: (var(--p-danger-soft-background), var(--p-danger-deep-color)),
+    warn: (var(--p-warn-soft-background), var(--p-warn-strong-color)),
+    info: (var(--p-info-soft-background), var(--p-info-strong-color)),
+    debug: (var(--p-subtle-strong-background), var(--text-color)),
+);
+
+/// Each level's colours, on `.log-level-<level>`, optionally narrowed by `$also` (`.log-level-on`).
+@mixin level-colors($also: '') {
+    @each $level, $colors in $levels {
+        #{$also}.log-level-#{$level} {
+            background: list.nth($colors, 1);
+            color: list.nth($colors, 2);
+        }
+    }
+}

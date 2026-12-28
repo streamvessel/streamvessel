@@ -1,0 +1,41 @@
+<div class="assistant-head">
+    <div class="assistant-context" data-testid="assistant-context" [attr.data-state]="place().state" [title]="line()">
+        <i class="pi pi-database" aria-hidden="true"></i>
+        <span class="assistant-context-place">{{ line() }}</span>
+        <span *ngIf="selected() > 0" class="assistant-context-selection" data-testid="assistant-context-selection">
+            · {{ selected().toLocaleString() }} selected</span>
+    </div>
+    <div class="assistant-head-actions">
+        <p-select *ngIf="chooseService()" [options]="serviceOptions()" optionLabel="label" optionValue="value"
+                  [ngModel]="state.chosenAiServiceId()" (ngModelChange)="chooseAiService($event)" size="small"
+                  appendTo="body" ariaLabel="AI service" data-testid="assistant-ai-service"></p-select>
+        <p-button icon="pi pi-plus" [text]="true" [rounded]="true" size="small" ariaLabel="New conversation"
+                  pTooltip="New conversation" tooltipPosition="bottom" data-testid="assistant-new"
+                  (onClick)="newConversation()"></p-button>
+        <p-button icon="pi pi-cog" [text]="true" [rounded]="true" size="small" ariaLabel="Assistant settings"
+                  pTooltip="Settings" tooltipPosition="bottom" data-testid="assistant-settings-toggle"
+                  [attr.aria-pressed]="state.view() === 'settings'" (onClick)="toggleSettings()"></p-button>
+    </div>
+</div>
+
+<div *ngIf="consentHere()" class="assistant-chip" data-testid="assistant-consent-chip">
+    <i class="pi" [class.pi-history]="versioningOn(versioningHere())" [class.pi-exclamation-triangle]="!versioningOn(versioningHere())"
+       aria-hidden="true"></i>
+    <span class="assistant-chip-text">Changes here don't ask first
+        <span *ngIf="versioningHere() as versioning">· {{ versioningOn(versioning)
+            ? 'versioning is on: ' + recovery : 'no versioning: they cannot be undone' }}</span></span>
+    <p-button label="Ask first again" size="small" [text]="true" data-testid="assistant-chip-ask-first"
+              (onClick)="askFirstAgain()"></p-button>
+</div>
+<p *ngIf="chipProblem() as problem" class="assistant-chip-problem" role="alert">{{ problem }}</p>
+
+<app-assistant-settings *ngIf="state.view() === 'settings'" class="assistant-body"></app-assistant-settings>
+
+<div class="assistant-body assistant-chat-area" [class.is-hidden]="state.view() !== 'chat'">
+    <div *ngIf="blocked() as why" class="assistant-blocked" data-testid="assistant-blocked">
+        <p>{{ why }}</p>
+        <p-button *ngIf="state.needsAiService()" label="Add your AI service" size="small"
+                  data-testid="assistant-add-ai-service" (onClick)="openSettings()"></p-button>
+    </div>
+    <app-assistant-chat [class.is-hidden]="!!blocked()"></app-assistant-chat>
+</div>

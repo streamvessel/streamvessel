@@ -1,0 +1,42 @@
+<!-- Off, it is one row; the bordered card is only for the fields it opens. -->
+<div class="col-12 mb-2" data-testid="assume-role-group">
+    <div [ngClass]="{'border-1 border-round p-3': on}"
+         [ngStyle]="{'border-color': on ? 'var(--primary-color)' : null}">
+        <div class="flex align-items-center gap-2" [class.mb-2]="on">
+            <p-toggleswitch formControlName="assumeRole"
+                           (onChange)="toggled.emit()"
+                           inputId="assumeRole"></p-toggleswitch>
+            <label for="assumeRole" class="font-semibold">Assume Role</label>
+            <button *ngIf="awsTarget" type="button" class="sv-text-link text-sm ml-auto"
+                    data-testid="aws-setup-guide" #guideLink (click)="openAwsSetupGuide(guideLink)">AWS setup guide</button>
+        </div>
+        <div class="grid formgrid p-fluid" *ngIf="on">
+            <!-- Full width: a real ARN is long. -->
+            <div class="field mb-2 col-12">
+                <label for="roleArn">Role ARN{{ roleArnRequired ? '*' : '' }} <small *ngIf="!roleArnRequired">(optional)</small></label>
+                <input pInputText id="roleArn" type="text" formControlName="roleArn"
+                       [placeholder]="roleArnCopy.placeholder"
+                       [pTooltip]="roleArnCopy.tooltip"
+                       tooltipPosition="top"/>
+                <app-validation-error [control]="form.controls['roleArn']"></app-validation-error>
+            </div>
+            <div class="field mb-2 col-12 md:col-6">
+                <label for="externalId">External ID <small>(optional)</small></label>
+                <input pInputText id="externalId" type="text" formControlName="externalId"
+                       pTooltip="Only if the role's trust policy asks for one (an sts:ExternalId condition)."
+                       tooltipPosition="top"/>
+                <app-validation-error [control]="form.controls['externalId']"></app-validation-error>
+            </div>
+            <div class="field mb-2 col-12 md:col-6">
+                <label for="stsEndpoint">STS endpoint <small>(optional)</small></label>
+                <input pInputText id="stsEndpoint" type="text" formControlName="stsEndpoint"
+                       [placeholder]="awsTarget ? 'Default: sts.amazonaws.com' : 'Same as the service endpoint'"
+                       [pTooltip]="awsTarget
+                           ? 'Leave empty for AWS STS. Set it for a VPC, regional or FIPS STS endpoint.'
+                           : 'MinIO and Ceph answer STS at the service endpoint. Fill this in only if yours is elsewhere.'"
+                       tooltipPosition="top"/>
+                <app-validation-error [control]="form.controls['stsEndpoint']"></app-validation-error>
+            </div>
+        </div>
+    </div>
+</div>

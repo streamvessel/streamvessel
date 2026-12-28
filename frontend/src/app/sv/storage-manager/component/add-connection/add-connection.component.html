@@ -1,0 +1,60 @@
+<!-- p-1 keeps the focused first option's ring from being clipped. -->
+<div class="flex flex-column gap-3 p-1">
+    <ng-container *ngIf="!picked">
+        <button *ngFor="let tile of tiles" pButton type="button" class="p-button-outlined text-left"
+                [attr.data-testid]="'add-type-' + tile.id"
+                [disabled]="!tile.available"
+                (click)="pick(tile)">
+            <span class="flex align-items-center gap-3 w-full">
+                <span class="flex flex-column gap-1 flex-grow-1">
+                    <span class="font-medium text-lg">{{ tile.label }}</span>
+                    <span class="text-color-secondary">{{ tile.blurb }}</span>
+                </span>
+                <span *ngIf="!tile.available" class="text-xs text-color-secondary border-1 border-round px-2 py-1"
+                      [attr.data-testid]="'add-type-reason-' + tile.id"
+                      style="border-color: var(--surface-border); white-space: nowrap;">Coming soon</span>
+                <i *ngIf="tile.available" class="pi" [class.pi-sign-in]="tile.signIn"
+                   [class.pi-arrow-right]="!tile.signIn"></i>
+            </span>
+        </button>
+    </ng-container>
+
+    <ng-container *ngIf="picked">
+        <div class="flex align-items-center gap-2">
+            <button pButton type="button" icon="pi pi-arrow-left" class="p-button-text p-button-rounded"
+                    data-testid="add-connection-back" aria-label="Back to connection types"
+                    (click)="back()"></button>
+            <span class="font-medium text-lg">Where should it be saved?</span>
+        </div>
+
+        <button *ngIf="places.includes(kinds.local)" pButton type="button" class="p-button-outlined text-left"
+                data-testid="choose-device-connection"
+                (click)="choose(kinds.local)">
+            <span class="flex flex-column gap-1">
+                <span class="font-medium text-lg">On this device</span>
+                <span class="text-color-secondary">The keys stay on this computer and nothing leaves it. Works offline.</span>
+            </span>
+        </button>
+
+        <button *ngIf="places.includes(kinds.cloud)" pButton type="button" class="p-button-outlined text-left"
+                data-testid="choose-account-connection"
+                [disabled]="accountAccess === 'waiting'"
+                (click)="choose(kinds.cloud)">
+            <span class="flex flex-column gap-1">
+                <span class="flex align-items-center gap-2">
+                    <span class="font-medium text-lg">In your account</span>
+                    <span *ngIf="unreadyTag as tag" data-testid="choose-account-unready" aria-live="polite"
+                          class="text-xs text-color-secondary border-1 border-round px-2 py-1"
+                          style="border-color: var(--surface-border);">{{ tag }}</span>
+                </span>
+                <span class="text-color-secondary">On your Stream Vessel Cloud account, so it is there on any device you sign in from. The keys are stored on our server.</span>
+            </span>
+        </button>
+    </ng-container>
+
+    <div class="flex justify-content-end">
+        <button pButton type="button" label="Cancel" class="p-button-text"
+                data-testid="choose-connection-cancel"
+                (click)="cancel()"></button>
+    </div>
+</div>

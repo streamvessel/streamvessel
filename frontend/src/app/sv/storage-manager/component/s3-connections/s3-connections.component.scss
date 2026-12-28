@@ -1,0 +1,129 @@
+.empty-state {
+    text-align: center;
+    padding: 48px 24px;
+    border: 1px dashed var(--surface-border);
+    border-radius: 8px;
+    background: var(--p-subtle-background);
+}
+
+.empty-state-icon {
+    font-size: 32px;
+    color: var(--text-color-secondary);
+    margin-bottom: 12px;
+    display: block;
+}
+
+.empty-state h3 {
+    margin: 0 0 8px;
+    font-weight: 600;
+}
+
+.empty-state p {
+    margin: 0 0 16px;
+    color: var(--text-color-secondary);
+}
+
+.cell-label {
+    display: none;
+}
+
+// Keep in sync with NARROW_SCREEN_QUERY in app.layout.service.ts.
+@media (max-width: 767.98px) {
+    :host ::ng-deep .connections-table {
+        // [tableStyle] sets a min-width inline, so only !important reaches it.
+        table {
+            min-width: 0 !important;
+        }
+
+        .p-datatable-thead {
+            display: none;
+        }
+
+        .p-datatable-tbody > tr {
+            display: block;
+            border-bottom: 1px solid var(--surface-border);
+        }
+
+        .p-datatable-tbody > tr > td {
+            display: block;
+            width: auto;
+            border: 0;
+            padding: 0.125rem 1rem;
+            text-align: left;
+            // An endpoint is one unbroken string; without this its min-content width
+            // widens the row and the sideways scroll comes back.
+            overflow-wrap: anywhere;
+        }
+
+        // An empty cell is a stripe of padding once it is a block. Matches because
+        // Angular strips the surrounding whitespace, leaving only the *ngIf comment.
+        .p-datatable-tbody > tr > td:empty {
+            display: none;
+        }
+
+        .p-datatable-tbody > tr > td:first-child {
+            padding-top: 0.75rem;
+        }
+
+        .p-datatable-tbody > tr > td:last-child {
+            padding-bottom: 0.75rem;
+        }
+
+        .cell-label {
+            display: block;
+            font-size: 0.6875rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--text-color-secondary);
+        }
+    }
+}
+
+// The badge hangs on the wrapper, never inside the button: PrimeNG's .p-button is
+// overflow: hidden, and p-button-rounded would clip the disc along the diagonal.
+.maintenance-action { position: relative; display: inline-block; }
+.maintenance-badge {
+    position: absolute;
+    top: 0;
+    right: 0;
+    min-width: 1.1rem;
+    height: 1.1rem;
+    line-height: 1.1rem;
+    font-size: .7rem;
+    // The wrench underneath takes every click, including one on the badge itself.
+    pointer-events: none;
+}
+
+// Unlike .maintenance-badge, this chip is not an overlay: it sits beside the wrench and
+// handles its own click, so it needs a real border-box and pointer events of its own.
+.exposure-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin-left: 0.5rem;
+    padding: 0 0.5rem;
+    border: none;
+    cursor: pointer;
+    vertical-align: middle;
+}
+
+// Where Edit and Delete would be on a connection the storage provider manages: an icon, not a
+// button, the size of the buttons around it.
+.connection-locked {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 3rem;
+    height: 3rem;
+    vertical-align: middle;
+    color: var(--p-text-muted-color);
+}
+
+// On a phone the buttons wrap, and the link pushed right was indented and cut: give it its own line.
+@media (max-width: 575.98px) {
+    .connections-ai-link {
+        flex-basis: 100%;
+        margin-left: 0 !important;
+        white-space: normal;
+    }
+}

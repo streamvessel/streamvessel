@@ -1,0 +1,58 @@
+name: Transfer UX smoke test
+
+# Run by hand: the same run as `pnpm run e2e:smoke` (frontend/e2e/smoke/), with a video of every
+# scenario.
+on:
+  workflow_dispatch:
+    inputs:
+      scenarios:
+        description: 'Scenario ids to run, such as "E1 |D7 " (the id, then a space). Empty runs all.'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: transfer-ux-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: frontend
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-frontend
+      - uses: ./.github/actions/setup-playwright
+
+      # Builds the extension, starts MiniStack, runs the scenarios with a video each.
+      - name: Run the smoke test
+        env:
+          SMOKE_GREP: ${{ inputs.scenarios }}
+        run: pnpm run e2e:smoke
+
+      - name: Write the job summary
+        if: always()
+        run: |
+          if [ -f smoke-results/summary.md ]; then
+            cat smoke-results/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Stop MiniStack
+        if: always()
+        run: pnpm run e2e:down
+
+      - name: Upload the summary, results and videos
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: transfer-ux-smoke
+          path: frontend/smoke-results
+          retention-days: 14

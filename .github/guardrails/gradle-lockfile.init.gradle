@@ -1,0 +1,49 @@
+// Writes build/osv/gradle.lockfile, the resolved dependency graph in Gradle's lockfile format, for
+// OSV-Scanner to read (.github/workflows/guardrails.yml, job "osv-scanner"): the build's own
+// configurations and its plugins' classpath (not the settings plugins). The build declares no
+// lockfile of its own; turning on dependency locking would make one reviewable, at the cost of every
+// Dependabot bump rewriting it. Only metadata is resolved: no jar is downloaded.
+// Run: ./gradlew -q -I .github/guardrails/gradle-lockfile.init.gradle osvLockfile
+allprojects {
+    tasks.register('osvLockfile') {
+        def out = layout.buildDirectory.file('osv/gradle.lockfile')
+        // Taken while the task is configured, so nothing reaches for Task.project once it runs.
+        def roots = (project.configurations + project.buildscript.configurations)
+                .findAll { it.canBeResolved }
+                .collectEntries { [(it.name): it.incoming.resolutionResult.rootComponent] }
+        doLast {
+            def seen = new TreeMap<String, TreeSet<String>>()
+            // A dependency that failed to resolve (a 429 from the repository, say) is left out of
+            // the graph without an error, which would scan a graph with holes in it.
+            def unresolved = []
+            roots.each { name, root ->
+                def queue = [root.get()]
+                def visited = new HashSet()
+                while (queue) {
+                    def comp = queue.pop()
+                    if (!visited.add(comp.id)) {
+                        continue
+                    }
+                    if (comp.id instanceof ModuleComponentIdentifier && comp.moduleVersion != null) {
+                        def id = comp.moduleVersion
+                        seen.computeIfAbsent("${id.group}:${id.name}:${id.version}".toString()) { new TreeSet<String>() } << name
+                    }
+                    comp.dependencies.each { dep ->
+                        if (dep instanceof ResolvedDependencyResult) {
+                            queue << dep.selected
+                        } else if (dep instanceof UnresolvedDependencyResult) {
+                            unresolved << "${name}: ${dep.attempted.displayName}: ${dep.failure.message}"
+                        }
+                    }
+                }
+            }
+            if (unresolved) {
+                throw new GradleException("osvLockfile: unresolved dependencies:\n  " + unresolved.join('\n  '))
+            }
+            def f = out.get().asFile
+            f.parentFile.mkdirs()
+            f.text = seen.collect { k, v -> "${k}=${v.join(',')}" }.join('\n') + '\nempty=\n'
+            println "osvLockfile: ${seen.size()} modules -> ${f}"
+        }
+    }
+}

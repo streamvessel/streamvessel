@@ -1,0 +1,19 @@
+<div #stage class="container">
+    <p *ngIf="error" class="error" data-testid="pdf-viewer-error">{{ error }}</p>
+    <iframe #frame
+            [hidden]="!!error"
+            sandbox="allow-scripts"
+            [src]="page"
+            referrerpolicy="no-referrer"
+            title="PDF"
+            data-testid="pdf-viewer-frame"></iframe>
+    <!-- Ours, not the frame's: the frame may not go full screen, so nothing in a PDF can. It sits
+         over the end of the frame's toolbar, which leaves room for it. -->
+    <button *ngIf="!error && fullscreenAvailable && !immersive" type="button" class="fullscreen"
+            data-testid="pdf-viewer-fullscreen"
+            [pTooltip]="fullscreen ? 'Exit full screen' : 'Full screen'" tooltipPosition="bottom"
+            [attr.aria-label]="fullscreen ? 'Exit full screen' : 'Full screen'"
+            (click)="toggleFullscreen()">
+        <i class="pi" [class.pi-expand]="!fullscreen" [class.pi-window-minimize]="fullscreen" aria-hidden="true"></i>
+    </button>
+</div>

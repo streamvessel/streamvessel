@@ -1,0 +1,18 @@
+<section class="group" role="radiogroup" aria-labelledby="recordingsArchiveWhose">
+    <h3 id="recordingsArchiveWhose">Whose recordings</h3>
+    <div class="check">
+        <p-radioButton name="recordingsArchiveUsers" [value]="true" [(ngModel)]="scope.everyone"
+                       inputId="recordingsArchiveEveryone"></p-radioButton>
+        <label for="recordingsArchiveEveryone">Everyone in the account</label>
+    </div>
+    <div class="check">
+        <p-radioButton name="recordingsArchiveUsers" [value]="false" [(ngModel)]="scope.everyone"
+                       inputId="recordingsArchivePick"></p-radioButton>
+        <label for="recordingsArchivePick">Only these users</label>
+    </div>
+    @if (!scope.everyone) {
+        <p-multiSelect [options]="scope.users" optionLabel="email" optionValue="id"
+                       [(ngModel)]="scope.userIds" [filter]="true" appendTo="body"
+                       placeholder="Choose users" data-testid="recordings-archive-users"></p-multiSelect>
+    }
+</section>

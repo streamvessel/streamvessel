@@ -1,0 +1,157 @@
+<div [formGroup]="form" (keydown.enter)="keepEnterInField($event)">
+    @if (single) {
+        @if (credential === 'agent') {
+            <span class="block mb-1">Where its logs go</span>
+        }
+    } @else {
+        <div class="field">
+            <!-- A selectButton renders a role="group" div, which <label for> cannot address. -->
+            <span class="block mb-1" id="mcp-reach-label">Where it works</span>
+            <!-- allowEmpty defaults to true: clicking the active option would deselect it. -->
+            <p-selectButton [options]="reachOptions" formControlName="reach" [allowEmpty]="false"
+                            ariaLabelledBy="mcp-reach-label" optionLabel="label" optionValue="value"
+                            data-testid="mcp-reach"></p-selectButton>
+            @if (!isScoped) {
+                <small class="block text-500 mt-1">
+                    Every connection on your account, including ones shared with you and ones added later.
+                </small>
+            }
+        </div>
+    }
+
+    @if (isScoped) {
+        @switch (connectionsState) {
+            @case ('loading') {
+                <small class="block text-500 mb-3" data-testid="mcp-scope-loading">Loading your connections&hellip;</small>
+            }
+            @case ('failed') {
+                <div class="mb-3" data-testid="mcp-scope-connections-failed">
+                    <small class="block p-error">Couldn't load your connections.</small>
+                    <button pButton type="button" label="Retry" class="p-button-text p-button-sm"
+                            (click)="loadConnections()"></button>
+                </div>
+            }
+            @case ('ready') {
+                @if (connectionOptions.length === 0) {
+                    <small class="block p-error mb-3" data-testid="mcp-scope-no-connections">
+                        @if (credential === 'automation') {
+                            There are no S3 connections on your account to watch.
+                        } @else if (single) {
+                            There are no cloud connections of your own on your account for this {{ credential }} to write to.
+                        } @else {
+                            There are no cloud connections on your account to limit this {{ credential }} to.
+                        }
+                    </small>
+                } @else {
+                    <div formArrayName="places" class="flex flex-column gap-2 mb-2">
+                        @for (place of places.controls; track place; let i = $index) {
+                            @let buckets = bucketList(i);
+                            @let typed = typesBucket(buckets);
+                            <div [formGroupName]="i" class="border-1 surface-border border-round p-2"
+                                 data-testid="mcp-scope-row">
+                                <div class="flex gap-2 align-items-center">
+                                    <!-- appendTo the body: inside a scrolling container such as the token dialog,
+                                         the panel is clipped and grows a second scrollbar. -->
+                                    <p-select [inputId]="'mcp-scope-connection-' + i" class="flex-1"
+                                                styleClass="w-full" appendTo="body"
+                                                [options]="connectionOptions" formControlName="connectionId"
+                                                optionLabel="label" optionValue="value"
+                                                placeholder="Choose a connection" [ariaLabel]="'Connection ' + (i + 1)"
+                                                (onChange)="onPlaceConnectionChange(i)"
+                                                data-testid="mcp-scope-connection"></p-select>
+                                    @if (!single) {
+                                        <button pButton type="button" icon="pi pi-times"
+                                                class="p-button-text p-button-secondary p-button-sm"
+                                                [attr.aria-label]="'Remove place ' + (i + 1)"
+                                                [disabled]="places.length === 1" (click)="removePlace(i)"
+                                                data-testid="mcp-scope-remove"></button>
+                                    }
+                                </div>
+                                <div class="grid mt-1">
+                                    <div class="col-12 sm:col-5">
+                                        <!-- A picker, not free text, wherever the connection can list its buckets:
+                                             a typo would mint a token that silently reaches nothing. -->
+                                        <!-- (change), not (input): the folder resets once the bucket is left
+                                             changed, not on each keystroke fixing a typo in it. -->
+                                        @if (typed) {
+                                            <input pInputText class="w-full" [id]="'mcp-scope-bucket-' + i"
+                                                   formControlName="bucket" [placeholder]="single ? 'Bucket' : 'Bucket (empty for all)'"
+                                                   [attr.aria-label]="'Bucket ' + (i + 1)"
+                                                   (change)="onPlaceBucketChange(i)"
+                                                   data-testid="mcp-scope-bucket-typed">
+                                        } @else {
+                                            <p-select [inputId]="'mcp-scope-bucket-' + i" styleClass="w-full"
+                                                        appendTo="body" [options]="bucketOptions(i, buckets)"
+                                                        [showClear]="!single" [loading]="!!buckets?.loading"
+                                                        formControlName="bucket" [placeholder]="single ? 'Choose a bucket' : 'All buckets'"
+                                                        [ariaLabel]="'Bucket ' + (i + 1)"
+                                                        (onChange)="onPlaceBucketChange(i)"
+                                                        data-testid="mcp-scope-bucket"></p-select>
+                                        }
+                                    </div>
+                                    <div class="col-12 sm:col-7">
+                                        <p-autoComplete [inputId]="'mcp-scope-prefix-' + i" styleClass="w-full"
+                                                        inputStyleClass="w-full" appendTo="body"
+                                                        formControlName="keyPrefix" [suggestions]="folderSuggestions"
+                                                        (completeMethod)="suggestFolders(i, $event.query)"
+                                                        (onBlur)="onPrefixBlur(i)" [minLength]="0" [delay]="200"
+                                                        [completeOnFocus]="true" [placeholder]="credential === 'automation' ? 'Folder (empty for the whole bucket)' : single ? 'Folder (empty for the bucket root)' : 'Folder (empty for all)'"
+                                                        [ariaLabel]="'Folder ' + (i + 1)"
+                                                        data-testid="mcp-scope-prefix"></p-autoComplete>
+                                    </div>
+                                </div>
+                                @if (typed) {
+                                    <small class="block text-500 mt-1" data-testid="mcp-scope-buckets-unavailable">
+                                        @if (buckets?.failed) {
+                                            Couldn't list this connection's buckets.
+                                            <a href="javascript:void(0)" data-testid="mcp-scope-buckets-retry"
+                                               (click)="retryBuckets(i)">Try again</a>,
+                                            or type a name@if (!single) {, or leave it empty for all of them}.
+                                        } @else {
+                                            This connection didn't list any buckets. Type a name@if (!single) {, or leave it empty for all of them}.
+                                        }
+                                    </small>
+                                }
+                                @if (sharedCeilings[i]; as ceiling) {
+                                    <small class="block text-500 mt-1" data-testid="mcp-scope-shared-ceiling">
+                                        @if (ceiling.level === 'NONE') {
+                                            Nothing here is shared with you, so the {{ credential }} would reach nothing.
+                                        } @else if (!ceiling.usable) {
+                                            Shared with you as {{ levelName(ceiling.level) }}{{ ceiling.partial ? ' in part of this' : ' here' }}, which allows none of the permissions you chose, so the {{ credential }} could do nothing there.
+                                        } @else if (ceiling.partial) {
+                                            Shared with you as {{ levelName(ceiling.level) }} in part of this, so the {{ credential }} can do no more than that there.
+                                        } @else {
+                                            Shared with you as {{ levelName(ceiling.level) }} here, so the {{ credential }} can do no more than that.
+                                        }
+                                    </small>
+                                }
+                                @if (placeErrors[i]; as error) {
+                                    <small class="block p-error mt-1" data-testid="mcp-scope-error">{{ error }}</small>
+                                }
+                            </div>
+                        }
+                    </div>
+                    @if (credential === 'automation') {
+                        <small class="block text-500 mb-2" data-testid="mcp-scope-single-hint">
+                            Type to pick a folder, or leave it empty for the whole bucket.
+                        </small>
+                    } @else if (single) {
+                        <small class="block text-500 mb-3" data-testid="mcp-scope-single-hint">
+                            The {{ credential }} writes into a folder of its own inside this one, and nowhere else.
+                        </small>
+                    } @else {
+                        @if (places.length < maxPlaces) {
+                            <button pButton type="button" label="Add another place" icon="pi pi-plus"
+                                    class="p-button-text p-button-sm" (click)="addPlace()"
+                                    data-testid="mcp-scope-add"></button>
+                        }
+                        <small class="block text-500 mb-3">
+                            Leave the bucket empty for every bucket on that connection, and the folder empty
+                            for the whole bucket. Anything not listed reads to the agent as if it does not exist.
+                        </small>
+                    }
+                }
+            }
+        }
+    }
+</div>

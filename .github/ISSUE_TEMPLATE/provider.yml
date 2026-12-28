@@ -1,0 +1,43 @@
+name: Storage provider request
+description: A storage provider that does not work, or does not work well.
+labels: [provider]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please leave out access keys, secret keys, signed URLs and anything else you would not publish.
+  - type: input
+    id: provider
+    attributes:
+      label: Provider
+      placeholder: e.g. Hetzner Object Storage
+    validations:
+      required: true
+  - type: input
+    id: docs
+    attributes:
+      label: The provider's S3 documentation
+      description: A link to the page that describes its S3-compatible API or endpoints.
+    validations:
+      required: true
+  - type: input
+    id: endpoint
+    attributes:
+      label: Endpoint format
+      description: What an endpoint looks like, with placeholders for your region or account.
+      placeholder: e.g. <region>.your-objectstorage.com
+  - type: dropdown
+    id: state
+    attributes:
+      label: What happens today
+      options:
+        - It does not connect
+        - It connects, but something does not work
+        - It works, but needs manual settings it could detect
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: The app and version you tried, the error you saw, and which operations fail.

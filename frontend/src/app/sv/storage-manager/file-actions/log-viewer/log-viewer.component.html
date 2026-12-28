@@ -1,0 +1,448 @@
+<div #root class="log-viewer" [class.log-narrow]="narrow" data-testid="log-viewer">
+
+    <div *ngIf="phase === 'scanning'" class="log-centered">
+        <i class="pi pi-spin pi-spinner"></i>
+        <span>Looking for log files…</span>
+    </div>
+
+    <div *ngIf="phase === 'failed' && blocked" class="log-centered" data-testid="log-viewer-blocked">
+        <app-cors-remedy [failure]="blocked" place="log_viewer" subject="logs"
+                         [fileCount]="failed.length" [offersDownload]="false"
+                         (fixed)="retryFailed()" (retry)="retryFailed()"></app-cors-remedy>
+    </div>
+
+    <div *ngIf="phase === 'failed' && !blocked" class="log-centered" data-testid="log-viewer-failure">
+        <i class="pi pi-exclamation-triangle"></i>
+        <span>{{ failure }}</span>
+        <button *ngIf="canRetry" type="button" pButton class="p-button-outlined p-button-sm" label="Retry"
+                (click)="retryFailed()" data-testid="log-viewer-retry"></button>
+    </div>
+
+    <ng-container *ngIf="phase === 'loading' || phase === 'ready'">
+        <header class="log-header">
+            <div class="log-views" role="tablist" aria-label="View">
+                <button *ngFor="let v of views" type="button" role="tab" class="log-view" [class.log-view-on]="view === v.value"
+                        [attr.aria-selected]="view === v.value" (click)="selectView(v.value)" [pTooltip]="v.hint"
+                        [showDelay]="500" [attr.data-testid]="'log-viewer-view-' + v.value">
+                    <i [class]="v.icon"></i>{{ v.label }}
+                </button>
+            </div>
+            <span class="log-status-text" data-testid="log-viewer-status">
+                <ng-container *ngIf="phase === 'loading'">Reading {{ loadingProgress }} files…</ng-container>
+                <ng-container *ngIf="phase === 'ready'">{{ count | number }} rows · {{ filesLabel }} · {{ loadedSize }}</ng-container>
+                <span *ngIf="failed.length" class="log-warn" [pTooltip]="failed[0].name + ': ' + failed[0].error">
+                    · {{ failed.length }} failed
+                </span>
+                <button *ngIf="canRetry && phase === 'ready'" type="button" class="log-btn log-btn-link log-retry"
+                        (click)="retryFailed()" data-testid="log-viewer-retry">Retry</button>
+                <span *ngIf="skipped.length" class="log-muted"
+                      pTooltip="These files are in a different format from the first one loaded.">
+                    · {{ skipped.length }} skipped
+                </span>
+            </span>
+            <p-progressBar *ngIf="phase === 'loading'" [value]="loadingPercent" [showValue]="false" appProgressLabel="Loading logs"
+                           class="log-progress"></p-progressBar>
+            <p-button *ngIf="phase === 'loading'" label="Stop" icon="pi pi-stop" severity="secondary" size="small"
+                      [text]="true" [disabled]="stopping" (onClick)="cancelLoading()"></p-button>
+            <ng-container *ngIf="isFolder">
+                <button *ngIf="newFiles.length; else checkButton" type="button" class="log-btn log-btn-on log-btn-sm"
+                        (click)="loadNewFiles()" data-testid="log-viewer-new-files">
+                    <i class="pi pi-download"></i>{{ newFiles.length | number }} new {{ newFiles.length === 1 ? 'file' : 'files' }} · Load
+                </button>
+                <ng-template #checkButton>
+                    <button type="button" class="log-btn log-btn-ghost log-btn-sm" (click)="checkForNew()" [disabled]="checking"
+                            aria-label="Check for new files" [pTooltip]="'Listed at ' + listedAt + ' UTC'" [showDelay]="500" data-testid="log-viewer-check-new">
+                        <i class="pi" [class.pi-refresh]="!checking" [class.pi-spin]="checking" [class.pi-spinner]="checking"></i>
+                        <span class="log-btn-text">Check for new files</span>
+                    </button>
+                </ng-template>
+                <span class="log-follow" pTooltip="List the folder every minute and load the files that arrive" [showDelay]="500">
+                    <p-toggleswitch inputId="log-viewer-follow" [ngModel]="following" (onChange)="setFollow($event.checked)"
+                                   data-testid="log-viewer-follow"></p-toggleswitch>
+                    <label for="log-viewer-follow">Follow</label>
+                </span>
+            </ng-container>
+        </header>
+
+        <!-- The controls both query views share -->
+        <ng-template #searchBox>
+            <p-iconfield class="log-search">
+                <p-inputicon class="pi pi-search" />
+                <input pInputText type="search" class="log-input" placeholder="Search all fields" [(ngModel)]="filter.text"
+                       (keydown.enter)="applyFilter()" (search)="applyFilter()" aria-label="Search all fields"
+                       data-testid="log-viewer-search">
+            </p-iconfield>
+        </ng-template>
+        <ng-template #timeButton>
+            <!-- A log without times (plain text without them) has no range to pick. -->
+            <button *ngIf="dataSpan || phase === 'loading'" type="button" class="log-btn" (click)="openTime($event)"
+                    aria-haspopup="dialog" [attr.aria-label]="'Time range: ' + timeLabel" data-testid="log-viewer-time-range">
+                <i class="pi pi-clock"></i><span class="log-btn-text">{{ timeLabel }}</span>
+            </button>
+        </ng-template>
+        <ng-template #orderButton>
+            <button type="button" class="log-btn" (click)="setOrder(!newestFirst)"
+                    [attr.aria-label]="newestFirst ? 'Newest first; show oldest first' : 'Oldest first; show newest first'"
+                    [pTooltip]="newestFirst ? 'Newest first' : 'Oldest first'" [showDelay]="500">
+                <i class="pi" [class.pi-sort-amount-down]="newestFirst" [class.pi-sort-amount-up-alt]="!newestFirst"></i>
+                <span class="log-btn-text">{{ newestFirst ? 'Newest' : 'Oldest' }}</span>
+            </button>
+        </ng-template>
+        <!-- Each level with its count, as the Events sidebar and the Table bar's Level menu list them -->
+        <ng-template #levelFacets>
+            <button *ngFor="let l of levels" type="button" class="log-facet" [class.log-facet-on]="filter.levels.includes(l)"
+                    (click)="toggleLevel(l)" [attr.aria-pressed]="filter.levels.includes(l)" [attr.aria-label]="l">
+                <span class="log-dot log-dot-{{ l }}"></span>
+                <span class="log-facet-name">{{ l }}</span>
+                <span class="log-muted">{{ (levelCounts[l] ?? 0) | number }}</span>
+            </button>
+        </ng-template>
+        <ng-template #chips>
+            <span *ngFor="let f of filter.fields" class="log-chip" data-testid="log-viewer-chip">
+                <button type="button" class="log-chip-label" (click)="openFilter($event, f)" pTooltip="Edit filter"
+                        [showDelay]="500">{{ fieldName(f) }}<span class="log-chip-op"> {{ opLabel(f.op) }}</span><b
+                        *ngIf="takesValue(f.op)"> {{ f.value ?? 'null' }}</b></button>
+                <button type="button" class="log-chip-x" (click)="removeField(f)"
+                        [attr.aria-label]="'Remove filter ' + fieldLabel(f)"><i class="pi pi-times"></i></button>
+            </span>
+            <span *ngIf="appliedWhere" class="log-chip log-chip-sql" data-testid="log-viewer-chip">
+                <button type="button" class="log-chip-label" (click)="openWhere($event)" pTooltip="Edit SQL condition"
+                        [showDelay]="500"><span class="log-chip-op">SQL </span>{{ appliedWhere }}</button>
+                <button type="button" class="log-chip-x" (click)="removeWhere()"
+                        aria-label="Remove SQL condition"><i class="pi pi-times"></i></button>
+            </span>
+        </ng-template>
+
+        <div class="log-error" *ngIf="queryError && view !== 'sql'" data-testid="log-viewer-error">{{ queryError }}</div>
+        <div class="log-error" *ngIf="listError" data-testid="log-viewer-list-error">{{ listError }}</div>
+
+        <!-- Events: the Workers Logs layout -->
+        <ng-container *ngIf="view === 'events'">
+            <div class="log-toolbar">
+                <ng-container *ngTemplateOutlet="searchBox"></ng-container>
+                <ng-container *ngTemplateOutlet="timeButton"></ng-container>
+                <ng-container *ngTemplateOutlet="orderButton"></ng-container>
+            </div>
+            <div class="log-chips">
+                <!-- On a phone the sidebar takes the rows' place, behind this button. -->
+                <button *ngIf="narrow" type="button" class="log-btn log-btn-sm" [class.log-btn-on]="fieldsOpen"
+                        (click)="toggleFields()" [attr.aria-expanded]="fieldsOpen"
+                        data-testid="log-viewer-fields-toggle"><i class="pi pi-list"></i>Levels and fields</button>
+                <ng-container *ngTemplateOutlet="chips"></ng-container>
+                <button type="button" class="log-btn log-btn-dashed log-btn-sm" (click)="openFilter($event)"
+                        aria-haspopup="dialog" data-testid="log-viewer-add-filter"><i class="pi pi-plus"></i>Add filter</button>
+                <button *ngIf="hasFilters" type="button" class="log-btn log-btn-ghost log-btn-sm"
+                        (click)="clearFilters()">Clear</button>
+            </div>
+
+            <ng-container *ngTemplateOutlet="histogram; context: { compact: narrow }"></ng-container>
+
+            <!-- On a phone with the sidebar open, the rows stay laid out, out of sight: their place and pages are kept. -->
+            <div class="log-body" [class.log-body-fields]="narrow && fieldsOpen">
+                <aside *ngIf="!narrow || fieldsOpen" class="log-fields" data-testid="log-viewer-fields">
+                    <div class="log-fields-section">
+                        <div class="log-fields-title">Level</div>
+                        <ng-container *ngTemplateOutlet="levelFacets"></ng-container>
+                    </div>
+                    <div class="log-fields-section log-fields-list">
+                        <div class="log-fields-title">Fields</div>
+                        <input pInputText type="search" class="log-fields-search" placeholder="Search fields"
+                               [(ngModel)]="fieldSearch" (ngModelChange)="filterFields()" aria-label="Search fields">
+                        <div class="log-field-list">
+                            <div *ngFor="let f of sidebarFields">
+                                <div class="log-field-head">
+                                    <button type="button" class="log-field-name" (click)="toggleFieldValues(f.name)"
+                                            [attr.aria-expanded]="fieldValues?.column === f.name" data-testid="log-viewer-field">
+                                        <span class="log-kind">{{ f.kind }}</span>
+                                        <span class="log-field-label">{{ f.label }}</span>
+                                    </button>
+                                    <button type="button" class="log-icon-button" (click)="toggleColumn(f.name)"
+                                            [class.log-icon-on]="isShown(f.name)"
+                                            [pTooltip]="isShown(f.name) ? 'Shown in each row; click to hide' : 'Show in each row'"
+                                            [attr.aria-label]="(isShown(f.name) ? 'Hide ' : 'Show ') + f.name">
+                                        <i class="pi" [class.pi-eye]="isShown(f.name)" [class.pi-eye-slash]="!isShown(f.name)"></i>
+                                    </button>
+                                </div>
+                                <div *ngIf="fieldValues?.column === f.name && f.nested" class="log-values log-muted">
+                                    Holds objects. Unfold a row and filter on a key inside it.
+                                </div>
+                                <div *ngIf="fieldValues?.column === f.name && !f.nested" class="log-values"
+                                     data-testid="log-viewer-values">
+                                    <div *ngIf="fieldValues.loading" class="log-muted"><i class="pi pi-spin pi-spinner"></i></div>
+                                    <div *ngFor="let v of fieldValues.values" class="log-value">
+                                        <span class="log-value-bar" [style.width.%]="share(v.n)"></span>
+                                        <span class="log-value-text" [class.log-muted]="v.value === null">{{ v.value ?? 'null' }}</span>
+                                        <span class="log-muted">{{ share(v.n) }}%</span>
+                                        <span class="log-value-actions">
+                                            <button type="button" (click)="addField({ column: f.name, value: v.value, op: 'eq' })"
+                                                    pTooltip="Filter for this value" data-testid="log-viewer-value-include"
+                                                    [attr.aria-label]="'Filter for ' + (v.value ?? 'null')"><i class="pi pi-filter"></i></button>
+                                            <button type="button" (click)="addField({ column: f.name, value: v.value, op: 'neq' })"
+                                                    pTooltip="Filter out this value"
+                                                    [attr.aria-label]="'Filter out ' + (v.value ?? 'null')"><i class="pi pi-filter-slash"></i></button>
+                                        </span>
+                                    </div>
+                                    <div *ngIf="!fieldValues.loading && !fieldValues.values.length" class="log-muted">No values.</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </aside>
+
+                <ng-container *ngTemplateOutlet="rowsTable; context: { events: true }"></ng-container>
+            </div>
+        </ng-container>
+
+        <!-- Table: the Log Explorer layout, its query in one bar or, on a wide screen, a side panel -->
+        <div *ngIf="view === 'table'" class="log-table-view" [class.log-table-view-side]="sidePanel">
+            <aside *ngIf="sidePanel" class="log-side" aria-label="Query" data-testid="log-viewer-side-panel">
+                <div class="log-side-body">
+                    <div class="log-side-head">
+                        <span class="log-side-title">Conditions</span>
+                        <button type="button" class="log-btn log-btn-ghost log-btn-icon" (click)="setTableLayout('bar')"
+                                pTooltip="Show the query in one bar" aria-label="Show the query in one bar">
+                            <i class="pi pi-angle-double-left"></i>
+                        </button>
+                    </div>
+                    <div *ngFor="let f of builder; let i = index" class="log-side-card" data-testid="log-viewer-condition">
+                        <div class="log-side-line">
+                            <span *ngIf="f.path" class="log-builder-path">{{ fieldName(f) }}</span>
+                            <p-select *ngIf="!f.path" [options]="fieldOptions" optionLabel="label" optionValue="value"
+                                        [(ngModel)]="f.column" [filter]="true" filterBy="label" placeholder="Field"
+                                        appendTo="body" styleClass="log-ctl" ariaLabel="Field"></p-select>
+                            <button type="button" class="log-btn log-btn-ghost log-btn-icon" (click)="removeBuilderRow(i)"
+                                    aria-label="Remove condition"><i class="pi pi-times"></i></button>
+                        </div>
+                        <div class="log-side-pair">
+                            <p-select [options]="ops" optionLabel="label" optionValue="value" [(ngModel)]="f.op"
+                                        appendTo="body" styleClass="log-ctl" ariaLabel="Operator"></p-select>
+                            <input *ngIf="takesValue(f.op)" pInputText class="log-input log-builder-value" placeholder="Value"
+                                   [(ngModel)]="f.value" (input)="markTyped(f, $event)" (keydown.enter)="runBuilder()"
+                                   aria-label="Value">
+                        </div>
+                    </div>
+                    <button type="button" class="log-btn log-btn-link" (click)="addBuilderRow()"
+                            data-testid="log-viewer-add-condition"><i class="pi pi-plus"></i>Add condition</button>
+                    <label class="log-side-section">
+                        <span class="log-side-title">SQL condition</span>
+                        <input pInputText class="log-input log-mono" placeholder="EdgeResponseStatus >= 500"
+                               [(ngModel)]="filter.where" (keydown.enter)="runBuilder()" data-testid="log-viewer-where">
+                    </label>
+                    <div class="log-side-section">
+                        <span class="log-side-title">Level</span>
+                        <span class="log-levels">
+                            <button *ngFor="let l of levels" type="button" class="log-level log-level-{{ l }}"
+                                    [class.log-level-on]="filter.levels.includes(l)" (click)="toggleLevel(l)"
+                                    [attr.aria-pressed]="filter.levels.includes(l)">{{ l }}</button>
+                        </span>
+                    </div>
+                    <div class="log-side-grid">
+                        <label *ngIf="format === 'json'" class="log-side-section">
+                            <span class="log-side-title">Columns</span>
+                            <p-multiSelect [options]="columns" [(ngModel)]="shownColumns" (ngModelChange)="pickColumns()" [filter]="true" [maxSelectedLabels]="0"
+                                           selectedItemsLabel="{0} shown" placeholder="None" appendTo="body"
+                                           styleClass="log-ctl"></p-multiSelect>
+                        </label>
+                        <label class="log-side-section">
+                            <span class="log-side-title">Order</span>
+                            <p-select [options]="orders" optionLabel="label" optionValue="value" [ngModel]="newestFirst"
+                                        (ngModelChange)="setOrder($event)" appendTo="body" styleClass="log-ctl"></p-select>
+                        </label>
+                    </div>
+                    <div class="log-side-section">
+                        <button type="button" class="log-btn log-btn-link" (click)="showBuilderSql = !showBuilderSql"
+                                [attr.aria-expanded]="showBuilderSql">
+                            <i class="pi pi-code"></i>{{ showBuilderSql ? 'Hide SQL' : 'Show SQL' }}
+                        </button>
+                        <pre *ngIf="showBuilderSql" class="log-builder-sql" data-testid="log-viewer-builder-sql">{{ builderSqlText }}</pre>
+                    </div>
+                </div>
+                <div class="log-side-foot">
+                    <button type="button" class="log-btn log-btn-primary log-btn-grow" (click)="runBuilder()"
+                            data-testid="log-viewer-run-builder"><i class="pi pi-play"></i>Run query</button>
+                    <button type="button" class="log-btn" (click)="openInSql()" data-testid="log-viewer-open-sql">Edit as SQL</button>
+                    <button *ngIf="hasFilters" type="button" class="log-btn log-btn-ghost" (click)="clearFilters()">Clear</button>
+                </div>
+            </aside>
+
+            <div class="log-table-main">
+                <div class="log-qbar" data-testid="log-viewer-builder">
+                    <ng-container *ngTemplateOutlet="searchBox"></ng-container>
+                    <ng-container *ngIf="!sidePanel">
+                        <div class="log-qbar-chips">
+                            <ng-container *ngTemplateOutlet="chips"></ng-container>
+                            <button type="button" class="log-btn log-btn-dashed log-btn-sm" (click)="openFilter($event)"
+                                    aria-haspopup="dialog" data-testid="log-viewer-add-filter"><i class="pi pi-plus"></i>Filter</button>
+                        </div>
+                        <button type="button" class="log-btn" (click)="levelPanel.toggle($event)" aria-haspopup="dialog"
+                                data-testid="log-viewer-levels">
+                            <span class="log-btn-key">Level</span>{{ levelLabel }}<i class="pi pi-chevron-down log-btn-caret"></i>
+                        </button>
+                        <p-multiSelect *ngIf="format === 'json'" [options]="columns" [(ngModel)]="shownColumns" (ngModelChange)="pickColumns()" [filter]="true"
+                                       [maxSelectedLabels]="0" [selectedItemsLabel]="narrow ? '{0} cols' : 'Columns {0}'" placeholder="Columns"
+                                       appendTo="body" styleClass="log-ctl log-qbar-columns" ariaLabel="Columns"></p-multiSelect>
+                        <ng-container *ngTemplateOutlet="orderButton"></ng-container>
+                    </ng-container>
+                    <span *ngIf="sidePanel" class="log-spacer"></span>
+                    <ng-container *ngTemplateOutlet="timeButton"></ng-container>
+                    <ng-container *ngIf="!sidePanel">
+                        <span class="log-qbar-sep"></span>
+                        <button type="button" class="log-btn log-btn-ghost" [class.log-btn-on]="showBuilderSql"
+                                (click)="showBuilderSql = !showBuilderSql" [attr.aria-pressed]="showBuilderSql"
+                                data-testid="log-viewer-show-sql"><i class="pi pi-code"></i><span class="log-btn-text">SQL</span></button>
+                        <button type="button" class="log-btn log-btn-primary" (click)="applyFilter()"
+                                data-testid="log-viewer-run-query">Run</button>
+                        <button *ngIf="wide" type="button" class="log-btn log-btn-ghost log-btn-icon" (click)="setTableLayout('side')"
+                                pTooltip="Show the query in a side panel" aria-label="Show the query in a side panel"
+                                data-testid="log-viewer-side-layout"><i class="pi pi-sliders-v"></i></button>
+                    </ng-container>
+                </div>
+                <div *ngIf="showBuilderSql && !sidePanel" class="log-sql-line" data-testid="log-viewer-builder-sql">
+                    @let sql = builderSqlText;
+                    <code [title]="sql">{{ oneLine(sql) }}</code>
+                    <button type="button" class="log-btn log-btn-ghost log-btn-sm" (click)="copySql()">{{ copied ? 'Copied' : 'Copy' }}</button>
+                    <button type="button" class="log-btn log-btn-ghost log-btn-sm log-btn-accent" (click)="openInSql()"
+                            data-testid="log-viewer-open-sql">Edit as SQL</button>
+                </div>
+
+                <ng-container *ngTemplateOutlet="histogram; context: { compact: true }"></ng-container>
+                <ng-container *ngTemplateOutlet="rowsTable; context: { events: false }"></ng-container>
+            </div>
+        </div>
+
+        <!-- SQL -->
+        <app-log-sql-console *ngIf="sqlOpened" [hidden]="view !== 'sql'" [schema]="schema" [format]="format" [examples]="examples" [(sql)]="sql"
+                             [execute]="execute" [compact]="narrow"></app-log-sql-console>
+
+        <!-- The rows, as both views scroll and unfold them: Events sums each up, Table gives each field a column. -->
+        <ng-template #rowsTable let-events="events">
+            <app-log-rows [source]="rowSource" [events]="events" [stacked]="narrow && events" [columns]="events ? [] : shownColumns" [ts]="ts"
+                          [level]="level" [line]="line" [label]="columnLabel" [summary]="summary" [cell]="cellText"
+                          [detail]="detail"
+                          [emptyText]="phase === 'loading' ? 'Loading…' : events ? 'No events match.' : 'No rows match.'"></app-log-rows>
+        </ng-template>
+
+        <ng-template #histogram let-compact="compact">
+            <div class="log-timeline" [class.log-histogram-compact]="compact" *ngIf="bars.length > 1 || unloaded">
+                <!-- The folder's files not loaded, older than the loaded ones as a rule: a click loads them. -->
+                <button *ngIf="unloaded" type="button" class="log-unloaded" [style.flex-basis.%]="unloaded.width"
+                        (click)="loadUnloaded()" data-testid="log-viewer-unloaded">
+                    <span>Not loaded · {{ unloaded.files | number }} {{ unloaded.files === 1 ? 'file' : 'files' }}<ng-container
+                        *ngIf="!compact && unloaded.from"> from {{ unloaded.from }}</ng-container> · <b>Load</b></span>
+                </button>
+                <div class="log-histogram-box" *ngIf="bars.length > 1">
+                    <div class="log-histogram" data-testid="log-viewer-histogram">
+                        <button *ngFor="let bar of bars" type="button" class="log-bar" (click)="zoomTo(bar)"
+                                [pTooltip]="barLabel(bar)" tooltipPosition="top" [attr.aria-label]="barLabel(bar)">
+                            <span class="log-bar-total" [class.log-bar-empty]="!bar.total" [style.height.%]="barHeight(bar.total)">
+                                <span class="log-bar-warn" [style.height.%]="barPart(bar, bar.warnings)"></span>
+                                <span class="log-bar-error" [style.height.%]="barPart(bar, bar.errors)"></span>
+                            </span>
+                        </button>
+                    </div>
+                    <div class="log-axis">
+                        <span>{{ axisStart }}</span>
+                        <span *ngIf="!compact" class="log-legend">
+                            <span><span class="log-dot log-dot-info"></span>events</span>
+                            <span><span class="log-dot log-dot-warn"></span>warnings</span>
+                            <span><span class="log-dot log-dot-error"></span>errors</span>
+                            <span class="log-muted">max {{ barMax | number }} per bar</span>
+                        </span>
+                        <span>{{ axisEnd }} UTC</span>
+                    </div>
+                </div>
+            </div>
+        </ng-template>
+
+        <ng-template #detail let-row>
+            <div class="log-detail" data-testid="log-viewer-detail">
+                <app-log-json-tree [value]="rowTree(row)" [openDepth]="2" (pick)="onPick($event)"></app-log-json-tree>
+            </div>
+        </ng-template>
+
+        <p-popover #filterPanel appendTo="body">
+            <form class="log-filter-form" (ngSubmit)="saveDraft()" data-testid="log-viewer-filter-form">
+                <ng-container *ngIf="draftSql === undefined; else sqlDraft">
+                    <label>Field
+                        <span *ngIf="draft.path" class="log-builder-path">{{ fieldName(draft) }}</span>
+                        <p-select *ngIf="!draft.path" [options]="fieldOptions" optionLabel="label" optionValue="value"
+                                    [ngModel]="draft.column" (ngModelChange)="onDraftColumn($event)" name="column"
+                                    [filter]="true" filterBy="label" placeholder="Select a field" styleClass="log-ctl"
+                                    ariaLabel="Field" data-testid="log-viewer-filter-field"></p-select>
+                    </label>
+                    <label>Operator
+                        <p-select [options]="ops" optionLabel="label" optionValue="value" [(ngModel)]="draft.op" name="op"
+                                    styleClass="log-ctl" ariaLabel="Operator" data-testid="log-viewer-filter-op"></p-select>
+                    </label>
+                    <label *ngIf="takesValue(draft.op)">Value
+                        <input pInputText class="log-input" [(ngModel)]="draft.value" name="value" list="log-viewer-suggestions"
+                               autocomplete="off" (input)="markTyped(draft, $event, draftSuggestions)"
+                               data-testid="log-viewer-filter-value">
+                        <datalist id="log-viewer-suggestions">
+                            <option *ngFor="let s of draftSuggestions" [value]="s"></option>
+                        </datalist>
+                    </label>
+                </ng-container>
+                <ng-template #sqlDraft>
+                    <label>SQL condition
+                        <input pInputText class="log-input log-mono" [(ngModel)]="draftSql" name="where" autocomplete="off"
+                               placeholder="EdgeResponseStatus >= 500" data-testid="log-viewer-filter-sql">
+                    </label>
+                </ng-template>
+                <div class="log-filter-actions">
+                    <button *ngIf="canSwitchDraft" type="button" class="log-btn log-btn-link" (click)="switchDraft()"
+                            data-testid="log-viewer-filter-switch">
+                        {{ draftSql === undefined ? 'Write a SQL condition instead' : 'Pick a field instead' }}
+                    </button>
+                    <span class="log-spacer"></span>
+                    <button type="button" class="log-btn log-btn-ghost" (click)="filterPanel.hide()">Cancel</button>
+                    <button type="submit" class="log-btn log-btn-primary" [disabled]="!draftValid"
+                            data-testid="log-viewer-filter-apply">Apply</button>
+                </div>
+            </form>
+        </p-popover>
+
+        <p-popover #levelPanel appendTo="body">
+            <div class="log-level-menu" role="group" aria-label="Levels" data-testid="log-viewer-level-menu">
+                <ng-container *ngTemplateOutlet="levelFacets"></ng-container>
+                <button *ngIf="filter.levels.length" type="button" class="log-btn log-btn-link" (click)="allLevels()">
+                    All levels
+                </button>
+            </div>
+        </p-popover>
+
+        <p-popover #timePanel appendTo="body">
+            <div class="log-time" [class.log-time-stacked]="narrow" data-testid="log-viewer-time-panel">
+                <div class="log-time-presets">
+                    <div class="log-muted log-time-anchor" *ngIf="isFolder && coverage['all']">Counted back from the newest file</div>
+                    <div class="log-muted log-time-untimed" *ngIf="untimed" data-testid="log-viewer-untimed">
+                        {{ untimed | number }} {{ untimed === 1 ? 'file has' : 'files have' }} no time until loaded. Ranges read up to
+                        {{ untimedCap }} such files in all; Everything here reads the rest.
+                    </div>
+                    <button *ngFor="let p of presets" type="button" class="log-time-preset"
+                            [class.log-time-on]="timePreset === p.label" [disabled]="!dataSpan"
+                            (click)="applyPreset(p)">
+                        <span>{{ p.label }}</span>
+                        <ng-container *ngTemplateOutlet="cover; context: { $implicit: coverage[p.label] }"></ng-container>
+                    </button>
+                    <button type="button" class="log-time-preset" [class.log-time-on]="timePreset === 'all'"
+                            (click)="applyPreset(null)">
+                        <span>{{ isFolder ? 'Everything here' : 'All time' }}</span>
+                        <ng-container *ngTemplateOutlet="cover; context: { $implicit: coverage['all'] }"></ng-container>
+                    </button>
+                    <!-- How much of the folder a range covers: loaded already, or how many files it reads. -->
+                    <ng-template #cover let-c>
+                        <span *ngIf="c && c.needs" class="log-cover log-cover-needs">loads {{ c.needs | number }}</span>
+                        <span *ngIf="c && !c.needs && c.files" class="log-cover">loaded</span>
+                    </ng-template>
+                </div>
+                <div class="log-time-custom">
+                    <div class="log-muted" *ngIf="anchorLabel">Counted back from the newest event, {{ anchorLabel }}.</div>
+                    <label>From (UTC) <input pInputText type="datetime-local" class="log-input" [(ngModel)]="customFrom"></label>
+                    <label>To (UTC) <input pInputText type="datetime-local" class="log-input" [(ngModel)]="customTo"></label>
+                    <button type="button" class="log-btn log-btn-primary" (click)="applyCustomTime()">Apply</button>
+                </div>
+            </div>
+        </p-popover>
+    </ng-container>
+</div>

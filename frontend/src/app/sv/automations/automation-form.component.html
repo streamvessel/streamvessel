@@ -1,0 +1,206 @@
+<form [formGroup]="form" (ngSubmit)="submit()" class="automation-form" data-testid="automation-form">
+    @if (!editing) {
+        <p class="text-600 mt-0">StreamVessel will check a folder for new files and send each one to your app.</p>
+    }
+    <div class="field">
+        <label for="automation-name">Name</label>
+        <input id="automation-name" pInputText class="w-full" formControlName="name"
+               placeholder="For example, Invoice OCR">
+        @if (form.controls.name.touched && form.controls.name.invalid) {
+            <small class="block p-error">
+                {{ form.controls.name.hasError('maxlength') ? 'Keep the name under 100 characters.' : 'A name is required.' }}
+            </small>
+        }
+    </div>
+
+    <div class="section-label">Which folder to watch</div>
+    <app-mcp-places credential="automation" [single]="true" [initialPlace]="initialPlace"></app-mcp-places>
+    @if (placesField.initialPlaceUnavailable) {
+        <small class="block p-error -mt-1 mb-3" data-testid="automation-place-unavailable">
+            This automation's connection isn't available to you any more. Choose the folder to watch again.
+        </small>
+    }
+    @if (fromFolder) {
+        <small class="block text-500 -mt-1 mb-3" data-testid="automation-from-folder">
+            Filled in from the folder you opened this from.
+        </small>
+    }
+
+    <div class="flex align-items-center gap-2 mb-3">
+        <p-toggleswitch inputId="automation-recursive" formControlName="recursive"></p-toggleswitch>
+        <label for="automation-recursive">Include subfolders</label>
+    </div>
+
+    @if (startsOver) {
+        <div class="automation-notice mb-3" role="status" data-testid="automation-starts-over">
+            <b>Watching starts over when you save.</b>
+            You changed the folder, so the files already in <code>{{ watchedPath }}</code> won't be sent.
+            Only files added after you save will be.
+        </div>
+    }
+
+    <div class="field">
+        <label for="automation-glob">Only files matching</label>
+        <input id="automation-glob" pInputText class="w-full" formControlName="glob" placeholder="*.pdf">
+        <small class="block text-500">
+            Optional. Only matching files are sent. For example <code>*.pdf</code> for PDFs, or
+            <code>invoice-*</code> for names starting with "invoice-".
+        </small>
+    </div>
+
+    <div class="field">
+        <span class="block mb-1" id="automation-interval-label">Check for new files every</span>
+        <p-selectButton [options]="intervals" formControlName="interval" [allowEmpty]="false"
+                        ariaLabelledBy="automation-interval-label" optionLabel="label" optionValue="value"
+                        data-testid="automation-interval"></p-selectButton>
+        <small class="block text-500 mt-1">
+            New files reach your app within this time. Each check reads the whole folder, one request to your
+            storage provider for every 1,000 files, and your provider may charge for them.
+        </small>
+    </div>
+
+    @if (!editing) {
+        <div class="automation-notice mb-3">
+            If your app saves files back into this folder, those count as new files and start it again.
+            Have it save somewhere else, or set a file pattern.
+        </div>
+    }
+
+    <div class="section-label">Where to send them</div>
+    <div class="field">
+        <label for="automation-url">Your app's address</label>
+        <input id="automation-url" pInputText class="w-full" formControlName="targetUrl" placeholder="https://"
+               inputmode="url" autocomplete="off">
+        @if (form.controls.targetUrl.touched && form.controls.targetUrl.invalid) {
+            <small class="block p-error" data-testid="automation-url-error">
+                {{ form.controls.targetUrl.hasError('required') ? "Enter your app's address."
+                    : 'Enter an https address, with no user name, password or # part.' }}
+            </small>
+        }
+        <small class="block text-500">
+            @if (editing) {
+                If you change it, saving adds the new address to your approved addresses.
+            } @else {
+                A public https address that receives the files, such as an n8n Webhook node's URL. Creating the
+                automation or sending a test adds it to your approved addresses.
+            }
+        </small>
+        @if (hostChanged) {
+            <small class="block text-500" data-testid="automation-host-changed">
+                Files go to a new address after you save.
+            </small>
+        }
+    </div>
+
+    <div class="field">
+        <label for="automation-link">Download link</label>
+        <p-select inputId="automation-link" styleClass="w-full" appendTo="body" [options]="linkOptions"
+                    formControlName="linkMinutes" optionLabel="label" optionValue="value"></p-select>
+        @if (!editing) {
+            <small class="block text-500">
+                We send each file's name, size and type, plus a link your app can download it from. Choose Off to
+                send no link.
+            </small>
+        }
+    </div>
+
+    <div class="field">
+        <span class="block mb-2">How your app knows the files come from StreamVessel</span>
+        <div class="flex align-items-center gap-2">
+            <p-checkbox inputId="automation-signature" formControlName="signatureEnabled" [binary]="true"></p-checkbox>
+            <label for="automation-signature">Signature @if (!editing) {<span class="text-500">(recommended)</span>}</label>
+        </div>
+        @if (signature) {
+            <div class="automation-subfield">
+                @if (editing) {
+                    <small class="block text-500" data-testid="automation-secret-hint">
+                        Show, rotate or replace the secret from the automation's page. Rotate gives you a new secret and
+                        keeps the old one working for 24 hours. Use my own replaces it at once.
+                    </small>
+                } @else {
+                    <p-selectButton [options]="secretSources" formControlName="secretSource" [allowEmpty]="false"
+                                    aria-label="Signing secret" optionLabel="label" optionValue="value"></p-selectButton>
+                    @if (ownSecret) {
+                        <input pInputText class="w-full mt-2" formControlName="secret" aria-label="Your secret"
+                               placeholder="whsec_…" autocomplete="off" data-testid="automation-own-secret">
+                        @if (form.controls.secret.invalid) {
+                            <small class="block p-error">
+                                Use the whsec_ form: whsec_ followed by the base64 of 24 to 64 random bytes.
+                            </small>
+                        }
+                    }
+                    <small class="block text-500 mt-1">
+                        We sign each request with a secret. Your app uses the same secret to check the signature.
+                        @if (ownSecret) {
+                            Your secret is used as you typed it.
+                        } @else {
+                            You'll see the secret after you create the automation, and can show it again anytime.
+                        }
+                    </small>
+                }
+            </div>
+        }
+        <div class="flex align-items-center gap-2 mt-2">
+            <p-checkbox inputId="automation-header" formControlName="headerEnabled" [binary]="true"></p-checkbox>
+            <label for="automation-header">Extra header</label>
+        </div>
+        <div class="automation-subfield">
+            @if (header) {
+                <div class="grid">
+                    <div class="col-12 sm:col-5">
+                        <label for="automation-header-name" class="block text-sm mb-1">Name</label>
+                        <input id="automation-header-name" pInputText class="w-full" formControlName="headerName"
+                               placeholder="X-Api-Key" autocomplete="off">
+                    </div>
+                    <div class="col-12 sm:col-7">
+                        <label for="automation-header-value" class="block text-sm mb-1">Value</label>
+                        <input id="automation-header-value" pInputText class="w-full" type="password"
+                               formControlName="headerValue" autocomplete="new-password"
+                               [placeholder]="editing?.headerName ? 'Unchanged' : ''">
+                    </div>
+                </div>
+                @if (form.controls.headerName.touched && form.controls.headerName.invalid) {
+                    <small class="block p-error">Enter a header name of letters, digits and dashes, like X-Api-Key.</small>
+                }
+                @if (form.controls.headerValue.touched && form.controls.headerValue.invalid) {
+                    <small class="block p-error" data-testid="automation-header-value-error">
+                        @if (form.controls.headerValue.hasError('required')) {
+                            {{ editing?.headerName ? 'Type the value again: a renamed header needs its value.' : "Enter the header's value." }}
+                        } @else {
+                            Enter a value of plain characters, with no line breaks.
+                        }
+                    </small>
+                }
+            }
+            <small class="block text-500">
+                We add a header you choose, like an API key, to each request. Use this when your app can't check
+                signatures, such as n8n's Webhook node with Header Auth.
+            </small>
+        </div>
+        @if (noReceiverAuth) {
+            <small class="block p-error mt-1" data-testid="automation-no-auth">
+                Keep the signature or add an extra header, so your app can tell the files come from StreamVessel.
+            </small>
+        }
+    </div>
+
+    @if (testResult) {
+        <div class="automation-notice mb-3" [class.success]="testResult.ok" role="status"
+             data-testid="automation-test-result">{{ testResult.text }}</div>
+    }
+    @if (error) {
+        <small class="block p-error mb-2" data-testid="automation-form-error">{{ error }}</small>
+    }
+
+    <div class="flex justify-content-end flex-wrap gap-2 mt-3">
+        <button pButton type="button" label="Cancel" class="p-button-text" [disabled]="submitting"
+                (click)="cancel()"></button>
+        @if (!editing) {
+            <button pButton type="button" label="Send a test file" class="p-button-outlined"
+                    [loading]="testing" [disabled]="submitting || testing" (click)="sendTest()"
+                    data-testid="automation-send-test"></button>
+        }
+        <button pButton type="submit" [label]="editing ? 'Save' : 'Create automation'"
+                [loading]="submitting" [disabled]="submitting" data-testid="automation-submit"></button>
+    </div>
+</form>

@@ -1,0 +1,100 @@
+<div class="assistant-transcript-frame">
+<div #transcript class="assistant-transcript" role="log" aria-live="off" aria-label="Conversation" tabindex="0"
+     data-testid="assistant-transcript" (scroll)="onScroll()" (click)="onTranscriptClick($event)">
+    <ng-container *ngFor="let row of chat.rows(); trackBy: trackRow">
+        <ng-container [ngSwitch]="row.kind">
+            <div *ngSwitchCase="'user'" class="assistant-user" [class.is-pending]="row.kind === 'user' && row.pending"
+                 data-testid="assistant-user-message">
+                <span class="assistant-user-text">{{ row.kind === 'user' ? row.text : '' }}</span>
+                <span *ngIf="row.kind === 'user' && row.pending" class="assistant-user-pending"
+                      data-testid="assistant-user-pending">Queued: the assistant will read this before its next step.</span>
+            </div>
+
+            <div *ngSwitchCase="'assistant'" class="assistant-answer" data-testid="assistant-answer"
+                 [attr.data-streaming]="row.kind === 'assistant' && row.streaming">
+                <app-assistant-markdown [content]="row.kind === 'assistant' ? row.text : ''"
+                                        [isStreaming]="row.kind === 'assistant' && row.streaming"></app-assistant-markdown>
+                <p-button *ngIf="row.kind === 'assistant' && !row.streaming" icon="pi pi-copy" [text]="true" [rounded]="true"
+                          size="small" ariaLabel="Copy the answer" pTooltip="Copy" tooltipPosition="bottom"
+                          styleClass="assistant-answer-copy" (onClick)="copy(row.text)"></p-button>
+            </div>
+
+            <app-assistant-reasoning *ngSwitchCase="'reasoning'" [text]="row.kind === 'reasoning' ? row.text : ''"
+                                     [isRunning]="row.kind === 'reasoning' && row.streaming"></app-assistant-reasoning>
+
+            <ng-container *ngSwitchCase="'tool'">
+                <ng-container *ngIf="row.kind === 'tool'">
+                    <app-confirm-change-card *ngIf="row.call.name === confirmChange; else toolRow" [toolCall]="row.call"
+                                             (respond)="answer(row.call.id, $event)"></app-confirm-change-card>
+                    <ng-template #toolRow><app-assistant-tool-row [toolCall]="row.call"></app-assistant-tool-row></ng-template>
+                </ng-container>
+            </ng-container>
+
+            <p *ngSwitchCase="'stopped'" class="assistant-stopped" data-testid="assistant-stopped">
+                <i class="pi pi-stop-circle" aria-hidden="true"></i> Stopped after the current step.</p>
+        </ng-container>
+    </ng-container>
+
+    <div *ngIf="chat.leftRun() as left" class="assistant-interrupted" data-testid="assistant-interrupted">
+        <p><i class="pi pi-info-circle" aria-hidden="true"></i>
+            {{ left === 'still-going' ? 'An answer was still going when the page reloaded. It shows here once it is done, or send the question again.'
+                : 'Stopped when the page reloaded.' }}</p>
+        <p-button label="Send again" size="small" severity="secondary" data-testid="assistant-send-again"
+                  (onClick)="chat.sendAgain()"></p-button>
+    </div>
+
+    <div *ngIf="state.failure() as failure" class="assistant-failure" role="alert" data-testid="assistant-failure"
+         [attr.data-code]="failure.code">
+        <p>{{ failure.message }}</p>
+        <p *ngIf="failure.aiService as said" class="assistant-failure-said" data-testid="assistant-failure-said">
+            Your AI service said ({{ said.status }}): {{ said.message }}</p>
+        <div class="assistant-failure-actions">
+            <p-button *ngIf="failure.remedy === 'retry'" label="Try again" size="small" severity="secondary"
+                      data-testid="assistant-retry" (onClick)="chat.retry()"></p-button>
+            <p-button *ngIf="failure.remedy === 'new-conversation'" label="Start a new conversation" size="small"
+                      severity="secondary" data-testid="assistant-restart" (onClick)="chat.newConversation()"></p-button>
+            <p-button *ngIf="failure.remedy === 'continue'" label="Continue" size="small" severity="secondary"
+                      data-testid="assistant-continue" (onClick)="chat.send(goOn)"></p-button>
+            <p-button *ngIf="failure.remedy === 'sign-in'" label="Sign in" size="small" severity="secondary"
+                      data-testid="assistant-sign-in" (onClick)="chat.signIn()"></p-button>
+            <p-button *ngIf="failure.remedy === 'ai-services'" label="AI services" size="small" severity="secondary"
+                      data-testid="assistant-open-settings" (onClick)="state.view.set('settings')"></p-button>
+            <p-button label="Dismiss" size="small" [text]="true" (onClick)="state.failure.set(null)"></p-button>
+        </div>
+    </div>
+
+    <div *ngIf="chat.running() && !chat.stopping()" class="assistant-working" data-testid="assistant-working">
+        <i class="pi pi-spin pi-spinner" aria-hidden="true"></i> Working…</div>
+    <div *ngIf="chat.stopping()" class="assistant-working" data-testid="assistant-stopping">
+        <i class="pi pi-spin pi-spinner" aria-hidden="true"></i> Stopping after the current step…</div>
+</div>
+
+<div class="assistant-jump" *ngIf="!atEnd()">
+    <p-button label="Jump to latest" icon="pi pi-arrow-down" size="small" severity="secondary" [rounded]="true"
+              data-testid="assistant-jump" (onClick)="jumpToLatest()"></p-button>
+</div>
+</div>
+
+<div class="assistant-compose">
+    <p *ngIf="chat.notice() as notice" class="assistant-notice" role="alert" data-testid="assistant-notice">{{ notice }}</p>
+    <div class="assistant-input-row">
+        <div class="assistant-input-edge" [appResizeEdge]="'top'" [target]="input" label="Resize the message box"
+             [min]="minInputHeight" [max]="maxInputHeight" (resizeStarted)="fixInputHeight()"
+             (resized)="keepInputHeight($event)" (resetSize)="resetInputHeight()" data-testid="assistant-input-edge"></div>
+        <textarea #input class="assistant-input" rows="1" cdkTextareaAutosize cdkAutosizeMinRows="1" [cdkAutosizeMaxRows]="inputMaxRows"
+                  [ngModel]="draft()" (ngModelChange)="draft.set($event)" (keydown)="onKeydown($event)"
+                  [placeholder]="placeholder()"
+                  aria-label="Message to the assistant" data-testid="assistant-input"></textarea>
+        <p-button *ngIf="chat.running() && draft().trim()" icon="pi pi-send" [rounded]="true" size="small"
+                  severity="secondary" ariaLabel="Add to the answer" pTooltip="Add to the answer" tooltipPosition="top"
+                  data-testid="assistant-queue" (onClick)="send()"></p-button>
+        <p-button *ngIf="chat.running(); else sendButton" icon="pi pi-stop" [rounded]="true" size="small"
+                  ariaLabel="Stop" pTooltip="Stop after the current step" tooltipPosition="top"
+                  [disabled]="chat.stopping()" data-testid="assistant-stop" (onClick)="stop()"></p-button>
+        <ng-template #sendButton>
+            <p-button icon="pi pi-arrow-up" [rounded]="true" size="small" ariaLabel="Send" [disabled]="!draft().trim()"
+                      data-testid="assistant-send" (onClick)="send()"></p-button>
+        </ng-template>
+    </div>
+    <p class="assistant-disclaimer">Answers come from your AI service and can be wrong.</p>
+</div>

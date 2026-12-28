@@ -1,0 +1,91 @@
+<h5>Saved in your account</h5>
+<form [formGroup]="settingsForm" (ngSubmit)="onSubmit()">
+    <app-s3-connection-fields [form]="this">
+        <div ngProjectAs="[secretKeyExtra]" *ngIf="settingsForm.value['connectionId']">
+            <small>
+                <p-checkbox [binary]="true" inputId="newSecretKey" class="small-checkbox"
+                            (onChange)="onNewSecretKeyChange($event)"
+                            formControlName="newSecretKey"></p-checkbox>
+                <label for="newSecretKey">New secret key</label>
+            </small>
+        </div>
+        <div class="field mb-2 col-12 md:col-6">
+            <div class="flex">
+                <p-checkbox [binary]="true" inputId="corsAllowed" formControlName="corsAllowed">
+                </p-checkbox>
+                <label for="corsAllowed" class="ml-2">
+                    Automatically apply <a href="faq#cors" target="_blank">CORS rules</a> to the connection's buckets on save
+                </label>
+            </div>
+            <app-validation-error [control]="settingsForm.controls['corsAllowed']"></app-validation-error>
+        </div>
+    </app-s3-connection-fields>
+    <div *ngIf="lastFailure" class="w-full mt-2" data-testid="connection-last-failure">
+        <p-message severity="error" [text]="'Connection test failed: ' + lastFailure"></p-message>
+    </div>
+    <app-connection-test-hint [hint]="failureHint" (enterBucket)="focusBucketPath()"></app-connection-test-hint>
+    <div class="flex flex-wrap justify-content-center mt-4 mb-4 gap-2 ">
+        <button pButton type="button" data-testid="connection-test-button" (click)="testConnection()">
+            Test Connection
+            <i *ngIf="testedPositive && !testInProgress" class="pi pi-check"
+               style="font-size: 1.2rem; margin-left:0.5rem; color: #cafbca"></i>
+            <i *ngIf="testInProgress" class="pi pi-spin pi-spinner"
+               style="font-size: 1.2rem; margin-left:0.5rem"></i>
+            <i *ngIf="testedNegative && !testInProgress" class="pi pi-times-circle"
+               style="font-size: 1.2rem; margin-left:0.5rem; color: red"></i>
+        </button>
+        <button pButton [label]="applyCorsLabel" *ngIf="settingsForm.value['connectionId']"
+                [loading]="corsInProgress" [disabled]="corsInProgress || saveInProgress"
+                data-testid="connection-apply-cors-button"
+                type="button" (click)="applyCORSRules()"></button>
+        <button pButton label="Cancel" type="button" (click)="cancel()"></button>
+        <button pButton label="Save" data-testid="connection-save-button"
+                [loading]="saveInProgress" [disabled]="saveInProgress || corsInProgress"
+                type="submit"></button>
+    </div>
+
+    <app-bucket-scope-mismatch-banner
+        *ngIf="bucketOffer.confirmed"
+        [detection]="bucketOffer.confirmed"
+        [existingBucketPath]="settingsForm.value.bucketPath"
+        (accept)="applyEndpointBucketSplit(bucketOffer.confirmed, 'banner')">
+    </app-bucket-scope-mismatch-banner>
+
+    <p-table *ngIf="buckets.length"
+             [value]="buckets"
+             [tableStyle]="{ 'min-width': '20rem' }">
+        <ng-template pTemplate="header">
+            <tr>
+                <th>Bucket name</th>
+                <th>Creation date</th>
+                <th>CORS status</th>
+            </tr>
+        </ng-template>
+        <ng-template pTemplate="body" let-bucket>
+            <tr>
+                <td>{{ bucket.name }}</td>
+                <td>{{ bucket.creationDate | date : "short"}}</td>
+                <td>
+                    <ng-container *ngIf="corsDisplay(bucket) as cors">
+                        <p-tag [severity]="cors.severity" [value]="cors.label"
+                               [pTooltip]="cors.tooltip" tooltipPosition="top"
+                               data-testid="bucket-cors-status"></p-tag>
+                    </ng-container>
+                </td>
+            </tr>
+        </ng-template>
+    </p-table>
+
+    <div *ngIf="testResult && testResult.mode === 'scoped'"
+         class="scoped-result-line mt-3" data-testid="scoped-test-result">
+        <i class="pi pi-check-circle"></i>
+        <span>Scope verified —</span>
+        <code>s3://{{ testResult.bucket }}{{ testResult.prefix ? '/' + testResult.prefix : '' }}</code>
+        <ng-container *ngIf="scopedCors as cors">
+            <span class="ml-2">CORS</span>
+            <p-tag [severity]="cors.severity" [value]="cors.label"
+                   [pTooltip]="cors.tooltip" tooltipPosition="top"
+                   data-testid="scoped-cors-status"></p-tag>
+        </ng-container>
+    </div>
+</form>

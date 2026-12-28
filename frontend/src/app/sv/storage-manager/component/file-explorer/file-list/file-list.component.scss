@@ -1,0 +1,109 @@
+// Must out-specify the theme's own (0,3,2) rule — a plain
+// `:host ::ng-deep .p-datatable-tbody > tr > td` is (0,2,2) and loses silently.
+:host ::ng-deep .p-datatable.p-datatable-sm .p-datatable-tbody > tr > td {
+    padding: 0 0.5rem;
+    height: 28px;
+}
+
+:host ::ng-deep .p-datatable.p-datatable-sm .p-datatable-thead > tr > th.row-actions-cell,
+:host ::ng-deep .p-datatable.p-datatable-sm .p-datatable-tbody > tr > td.row-actions-cell {
+    width: 3rem;
+    min-width: 3rem;
+    max-width: 3rem;
+    padding: 0;
+    text-align: center;
+}
+
+.row-kebab {
+    width: 2rem;
+    height: 2rem;
+}
+
+tr.is-cut {
+    opacity: 0.55;
+}
+
+tr.is-deleting {
+    opacity: 0.4;
+    pointer-events: none;
+}
+
+.parent-folder-row {
+    cursor: pointer;
+}
+
+// Restates what the theme's .p-highlight gives the tree-table, which this view
+// never gets — both declarations are needed for the two to look identical.
+tr.is-selected > td {
+    background: var(--highlight-bg);
+    color: var(--highlight-text-color);
+}
+
+tr.is-selected > td:first-child {
+    box-shadow: inset 2px 0 0 var(--primary-color);
+}
+
+// Flex-sized, so p-table's autoSize re-measure (which clears the inline height) keeps the scroll.
+:host ::ng-deep .p-datatable-flex-scrollable > .p-datatable-table-container > p-scroller {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+
+    > .p-virtualscroller {
+        flex: 1;
+        min-height: 0;
+    }
+}
+
+// Reserved at all times so colouring it on drag-over shifts nothing. A border rather
+// than an inset outline because the header is an opaque child and painted over one.
+:host ::ng-deep p-table {
+    border: 2px solid transparent;
+    border-radius: 6px;
+}
+
+// The shared drag-over class paints a grey block, which over a whole pane reads as a
+// glitch rather than a target.
+:host ::ng-deep p-table.drag-over {
+    background-color: transparent !important;
+    border-color: var(--primary-color);
+}
+
+// Figures line up down the column, and a size reads against the one above it.
+:host ::ng-deep .p-datatable.p-datatable-sm .p-datatable-thead > tr > th.size-cell,
+:host ::ng-deep .p-datatable.p-datatable-sm .p-datatable-tbody > tr > td.size-cell {
+    text-align: right;
+}
+
+// The fixed 28px row holds one line; the phone row holds two.
+:host(.two-line) ::ng-deep .p-datatable.p-datatable-sm .p-datatable-tbody > tr > td {
+    height: auto;
+    padding-top: 0.375rem;
+    padding-bottom: 0.375rem;
+}
+
+// The summary holds only the more-rows bar, and PrimeNG draws its frame even when empty.
+:host ::ng-deep .p-datatable .p-datatable-footer {
+    padding: 0.25rem 0.75rem;
+}
+
+:host ::ng-deep .p-datatable .p-datatable-footer:not(:has(.more-rows)) {
+    display: none;
+}
+
+.more-rows {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.875rem;
+    color: var(--text-color-secondary);
+}
+
+// Show deleted: a deleted file or folder is there to be brought back, so it reads as faded.
+tr.is-deleted app-entry-icon,
+tr.is-deleted .name-cell-label,
+tr.is-deleted .size-cell,
+tr.is-deleted .date-cell {
+    opacity: 0.55;
+}

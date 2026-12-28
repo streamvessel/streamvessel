@@ -1,0 +1,20 @@
+<div class="surface-ground flex align-items-center justify-content-center min-h-screen overflow-hidden">
+    <div class="flex flex-column align-items-center justify-content-center">
+        <div style="border-radius:56px; padding:0.3rem; background: linear-gradient(180deg, var(--primary-color) 10%, rgba(33, 150, 243, 0) 30%);">
+            <div class="w-full surface-card py-8 px-5 sm:px-8 text-center" style="border-radius:53px">
+                @if (verifying) {
+                    <p-progressSpinner styleClass="w-4rem h-4rem"
+                                       data-testid="login-verify-spinner"></p-progressSpinner>
+                    <div class="text-600 mt-3">Signing you in…</div>
+                } @else if (failed) {
+                    <div class="text-900 text-xl font-medium mb-2" data-testid="login-verify-error">
+                        This sign-in link is no longer valid.
+                    </div>
+                    <p class="text-600 mb-4">Request a new one from the sign-in page.</p>
+                    <button pButton pRipple label="Back to sign in" class="p-3"
+                            routerLink="/login" data-testid="login-verify-back"></button>
+                }
+            </div>
+        </div>
+    </div>
+</div>

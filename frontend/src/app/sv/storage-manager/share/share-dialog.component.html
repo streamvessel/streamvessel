@@ -1,0 +1,80 @@
+<div class="share-dialog" data-testid="share-dialog">
+    @if (loading) {
+        <div class="loading"><p-progressSpinner styleClass="w-2rem h-2rem" strokeWidth="4"></p-progressSpinner></div>
+    } @else {
+        <!-- A created key is a step of its own: only the place stays above it while it waits to be copied. -->
+        @if (!(showingResult && target && !target.bucketPath)) {
+        <div class="head" [class.head-result]="showingResult">
+                @if (!(target && !target.bucketPath)) {
+                    <div class="where" data-testid="share-where">
+                        @if (target) { <span class="where-label">Where</span> }{{ where }}
+                    </div>
+                }
+                @if (states.length > 1 && !showingResult) {
+                    <div class="methods" role="tablist" aria-label="How to share">
+                        @for (s of states; track s.method) {
+                            <button type="button" role="tab" class="method" [class.off]="!s.available"
+                                    [attr.aria-selected]="s.method === method" [attr.data-testid]="'share-method-' + s.method"
+                                    [attr.title]="s.available ? null : s.reason" (click)="choose(s.method)">
+                                <i [class]="text[s.method].icon" aria-hidden="true"></i>
+                                <span class="method-name">{{ text[s.method].name }}</span>
+                                @if (countOf(s.method); as count) {
+                                    <span class="method-count" [attr.data-testid]="'share-summary-' + s.method"
+                                          [attr.aria-label]="countLabel(s.method)" [attr.title]="countLabel(s.method)">{{ count }}</span>
+                                }
+                                @if (!s.available) { <i class="sv-icon sv-icon-lock lock" aria-label="Not available here"></i> }
+                            </button>
+                        }
+                    </div>
+                }
+                @if (!showingResult) {
+                    <p class="method-description" data-testid="share-method-description">{{ description }}</p>
+                }
+        </div>
+        }
+
+        <div class="panel" role="tabpanel">
+            <!-- Inviting people has its own scope control (What they get), so Where is the AI apps way's alone. -->
+            @if (target && !target.bucketPath && method === 'ai' && !showingResult) {
+                <div class="where-pick">
+                    <label for="share-where-select">Where</label>
+                    <p-select inputId="share-where-select" [options]="whereOptions" optionLabel="label" optionValue="value"
+                              styleClass="w-full" [(ngModel)]="whereSelected" (onChange)="chooseWhere($event.value)"
+                              appendTo="body" ariaLabel="Where to share" data-testid="share-where-select"></p-select>
+                </div>
+            }
+            @if (state && !state.available) {
+                <div class="unavailable" data-testid="share-unavailable">
+                    <div class="sv-note"><i class="sv-icon sv-icon-info" aria-hidden="true"></i><span>{{ state.reason }}</span></div>
+                    @if (state.fix) {
+                        <button pButton type="button" class="p-button-outlined" [label]="state.fix.label"
+                                (click)="applyFix(state.fix)" data-testid="share-fix"></button>
+                    }
+                </div>
+            }
+            <!-- Keyed by the place: a new Where starts both panels over on it. -->
+            @for (key of [placeKey]; track key) {
+                @if (opened.has('people') && usable('people')) {
+                    <app-manage-access [hidden]="method !== 'people'" [data]="manageAccessData" [embedded]="!target" [inShareDialog]="true"
+                                       (invitedChange)="countChanged('people', $event)"></app-manage-access>
+                }
+                @if (opened.has('ai') && usable('ai') && aiPlace) {
+                    <app-ai-access-panel [hidden]="method !== 'ai'" [place]="aiPlace" [connection]="connection"></app-ai-access-panel>
+                }
+            }
+            @if (opened.has('public') && usable('public') && single) {
+                <app-public-link-panel [hidden]="method !== 'public'" [storageDescriptor]="storageDescriptor"
+                                       [item]="single" (countChange)="countChanged('publicLinks', $event)"></app-public-link-panel>
+            }
+            @if (opened.has('presigned') && usable('presigned')) {
+                @if (single && !single.isFolder) {
+                    <app-presigned-link-panel [hidden]="method !== 'presigned'" [storageDescriptor]="storageDescriptor"
+                                              [item]="single" [publicAlternative]="usable('public')"></app-presigned-link-panel>
+                } @else {
+                    <app-presigned-links-panel [hidden]="method !== 'presigned'" [storageDescriptor]="storageDescriptor"
+                                               [items]="items" [publicFolderName]="publicFolderName"></app-presigned-links-panel>
+                }
+            }
+        </div>
+    }
+</div>

@@ -1,0 +1,74 @@
+<div class="console" [class.console-compact]="compact">
+    <aside *ngIf="!compact || schemaOpen" class="console-schema" data-testid="log-viewer-sql-schema">
+        <div class="console-schema-head">
+            <i class="pi pi-table"></i>
+            <button type="button" class="console-name" (click)="insert(view)" pTooltip="Insert into the query">{{ view }}</button>
+        </div>
+        <input pInputText type="search" class="console-schema-filter" placeholder="Filter columns"
+               [(ngModel)]="columnFilter" aria-label="Filter columns">
+        <ul class="console-columns" data-testid="log-viewer-sql-columns">
+            <li *ngFor="let d of derived">
+                <button type="button" class="console-name" (click)="insertColumn(d.name)">{{ d.name }}</button>
+                <span class="console-type">{{ d.note }}</span>
+            </li>
+            <li *ngFor="let c of columns">
+                <button type="button" class="console-name" (click)="insertColumn(c.name)"
+                        [pTooltip]="c.name" [showDelay]="600">{{ c.name }}</button>
+                <span class="console-type" [title]="c.type">{{ c.type }}</span>
+            </li>
+        </ul>
+    </aside>
+
+    <section class="console-main">
+        <div class="console-bar">
+            <p-button label="Run" icon="pi pi-play" size="small" [loading]="running" (onClick)="run()"
+                      data-testid="log-viewer-run"></p-button>
+            <span *ngIf="!compact" class="console-hint">Ctrl+Enter</span>
+            <button *ngIf="compact" type="button" pButton class="p-button-sm p-button-outlined"
+                    [class.p-button-secondary]="!schemaOpen" icon="pi pi-table" label="Columns"
+                    (click)="schemaOpen = !schemaOpen" [attr.aria-expanded]="schemaOpen"
+                    data-testid="log-viewer-sql-schema-toggle"></button>
+            <p-select [options]="examples" optionLabel="label" optionValue="sql" placeholder="Examples"
+                        [ngModel]="null" (ngModelChange)="useQuery($event)" appendTo="body" [styleClass]="selectClass"
+                        data-testid="log-viewer-examples"></p-select>
+            <p-select *ngIf="history.length" [options]="history" placeholder="Recent" [ngModel]="null"
+                        (ngModelChange)="useQuery($event)" appendTo="body" [styleClass]="selectClass">
+                <ng-template let-q pTemplate="item"><code>{{ historyLabel(q) }}</code></ng-template>
+            </p-select>
+            <span class="console-status" *ngIf="result && !error" data-testid="log-viewer-sql-status">
+                {{ result.rows.length | number }}{{ limitReached ? '+' : '' }} {{ result.rows.length === 1 ? 'row' : 'rows' }} · {{ elapsedMs | number }} ms
+            </span>
+            <p-button *ngIf="result?.rows.length" label="CSV" icon="pi pi-download" size="small" severity="secondary"
+                      [text]="true" (onClick)="download()" pTooltip="Download the result"></p-button>
+        </div>
+        <div class="console-editor" data-testid="log-viewer-sql">
+            <ngx-monaco-editor [options]="editorOptions" [ngModel]="sql" (ngModelChange)="onSqlChange($event)"
+                               (onInit)="onEditorInit($event)"></ngx-monaco-editor>
+        </div>
+        <div *ngIf="!compact" class="console-help">
+            DuckDB SQL over <code>{{ view }}</code>. Inside a field holding an object:
+            <code>to_json(Field) -&gt;&gt; '$.key'</code>.
+        </div>
+        <div class="console-error" *ngIf="error" data-testid="log-viewer-sql-error">{{ error }}</div>
+        <div class="console-note" *ngIf="limitReached && !error">Showing the first {{ result.rows.length | number }} rows.</div>
+        <div class="console-result">
+            <p-table *ngIf="result && !error" [value]="result.rows" [scrollable]="true" scrollHeight="flex"
+                     [paginator]="result.rows.length > 100" [rows]="100" [rowsPerPageOptions]="[100, 500, 1000]"
+                     styleClass="p-datatable-sm p-datatable-gridlines console-table" data-testid="log-viewer-sql-result">
+                <ng-template pTemplate="header">
+                    <tr><th *ngFor="let c of result.columns">{{ c }}</th></tr>
+                </ng-template>
+                <ng-template pTemplate="body" let-row>
+                    <tr><td *ngFor="let c of result.columns" class="console-cell" [class.console-null]="row[c] === null"
+                            [title]="row[c] ?? 'null'">{{ row[c] ?? 'null' }}</td></tr>
+                </ng-template>
+                <ng-template pTemplate="emptymessage">
+                    <tr><td [attr.colspan]="result.columns.length || 1" class="console-null">No rows.</td></tr>
+                </ng-template>
+            </p-table>
+            <div *ngIf="!result && !error" class="console-empty">
+                Write a query, or start from an example, and press Run.
+            </div>
+        </div>
+    </section>
+</div>

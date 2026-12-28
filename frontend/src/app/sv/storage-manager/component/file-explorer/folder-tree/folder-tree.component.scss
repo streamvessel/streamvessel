@@ -1,0 +1,103 @@
+// Border on the host, not on .p-tree: .p-tree sizes to its content, so its own
+// border stops under the last folder — and stretching it to fill feeds a resize
+// loop that destabilises the file table's column widths. The host fills the splitter
+// panel it sits in: the splitter sizes the panel, and an inline host would collapse.
+:host {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    flex: 1;
+    min-height: 0;
+    // The tree's virtual scroller scrolls, not the host.
+    overflow: hidden;
+    border: 1px solid var(--surface-border);
+    border-radius: 6px;
+    background: var(--surface-card);
+}
+
+:host ::ng-deep .p-tree {
+    border: 0;
+
+    &.p-tree-flex-scrollable {
+        min-height: 0;
+    }
+}
+
+// The flex chain down to the scroller: scrollHeight="flex" sizes it to what the tree element
+// is given, and <p-tree> itself is an inline element.
+:host ::ng-deep p-tree {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+}
+
+// The scroller's content is absolutely placed with only a min-width, so a long name widened
+// it and the tree scrolled sideways, its kebabs off the edge. Held to the box, names ellipsise
+// as they did before the tree was virtual.
+:host ::ng-deep .p-tree .p-virtualscroller {
+    overflow-x: hidden;
+}
+
+:host ::ng-deep .p-tree .p-virtualscroller-content {
+    width: 100%;
+}
+
+.is-cut {
+    opacity: 0.55;
+}
+
+.is-deleting {
+    opacity: 0.4;
+    pointer-events: none;
+}
+
+// The theme's defaults (0.5rem content padding, 1.25rem container padding, 2rem
+// toggler) make tree rows ~40px tall against the file list's 28px rows. The full
+// selector paths are needed to out-specify the theme's own rules. Exactly 28px, not at
+// least: the virtual scroller places rows by FolderTreeComponent.rowHeight.
+:host ::ng-deep .p-tree {
+    padding: 0.25rem;
+}
+
+:host ::ng-deep .p-tree .p-tree-root-children .p-tree-node {
+    padding: 0;
+}
+
+:host ::ng-deep .p-tree .p-tree-root-children .p-tree-node .p-tree-node-content {
+    height: 28px;
+    padding: 0 0.5rem;
+}
+
+:host ::ng-deep .p-tree .p-tree-root-children .p-tree-node .p-tree-node-content .p-tree-node-toggle-button {
+    width: 1.5rem;
+    height: 1.5rem;
+}
+
+:host ::ng-deep .p-tree-node-label {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.folder-node-row {
+    width: 100%;
+    min-width: 0;
+}
+
+.folder-node-label {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.folder-node-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.row-kebab {
+    flex: 0 0 2rem;
+    width: 2rem;
+    // Inside the 28px row, or it overhangs the next one and takes its clicks.
+    height: 1.5rem;
+}

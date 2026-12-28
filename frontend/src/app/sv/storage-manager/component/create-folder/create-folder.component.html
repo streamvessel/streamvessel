@@ -1,0 +1,29 @@
+<div class="grid formgrid p-fluid">
+    <div class="field col-12">
+        <p *ngIf="location" class="create-folder-location" data-testid="create-folder-location">
+            In: <span class="create-folder-path" [title]="location">{{ location }}</span>
+        </p>
+        <label for="folder-name">Folder name</label>
+        <input #nameInput pInputText id="folder-name" autocomplete="off" spellcheck="false"
+               [value]="name"
+               (input)="onInput(nameInput.value)"
+               (keydown.enter)="onEnter($event)"
+               [attr.aria-invalid]="message ? true : null"
+               [attr.aria-describedby]="message ? 'create-folder-error' : null">
+        <!-- The line is kept while empty, so a message does not move Create under the pointer. -->
+        <div class="create-folder-message">
+            <small *ngIf="message" id="create-folder-error" class="p-error" data-testid="create-folder-error">
+                {{ message }}
+                <button *ngIf="!serverError && check.existing" type="button" class="p-link create-folder-open"
+                        data-testid="create-folder-open" (click)="openExisting()">Open it</button>
+            </small>
+        </div>
+    </div>
+    <div class="flex justify-content-end gap-2 col-12">
+        <p-button label="Cancel" type="button" severity="secondary" [text]="true" data-testid="create-folder-cancel"
+                  [disabled]="busy" (onClick)="cancel()"></p-button>
+        <p-button label="Create" type="button" data-testid="create-folder-submit"
+                  [disabled]="busy || !check.ok" [loading]="busy"
+                  (onClick)="submit()"></p-button>
+    </div>
+</div>

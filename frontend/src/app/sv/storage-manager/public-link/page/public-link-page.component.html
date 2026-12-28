@@ -1,0 +1,182 @@
+<div class="public-link" data-testid="public-link-page">
+    <div class="card">
+        @switch (state.kind) {
+            @case ('loading') {
+                <div class="flex align-items-center justify-content-center p-5">
+                    <p-progressSpinner styleClass="w-3rem h-3rem" strokeWidth="4"></p-progressSpinner>
+                </div>
+            }
+            @case ('failed') {
+                @if (state.kind === 'failed') {
+                    <div class="text-center p-4" data-testid="public-link-failed">
+                        <i class="pi pi-link text-4xl text-500 mb-3"></i>
+                        <h2 class="mt-0">{{ state.title }}</h2>
+                        <p class="text-600 mb-0">{{ state.detail }}</p>
+                    </div>
+                }
+            }
+            @case ('password') {
+                @if (state.kind === 'password') {
+                    <form class="password-form" (ngSubmit)="unlock()" data-testid="public-link-password">
+                        <i class="pi pi-lock text-4xl text-500 mb-3"></i>
+                        <h2 class="mt-0">This link is protected</h2>
+                        <p class="text-600">Enter the password you were given to see what is shared.</p>
+                        <label for="publicLinkPassword" class="block text-left font-semibold mb-1">Password</label>
+                        <input pInputText id="publicLinkPassword" name="password" type="password" autocomplete="off"
+                               class="w-full mb-2" [(ngModel)]="password" [disabled]="!!state.busy">
+                        @if (state.error) {
+                            <small class="p-error block mb-2" data-testid="public-link-password-error">{{ state.error }}</small>
+                        }
+                        <button pButton type="submit" label="Open" icon="pi pi-unlock" class="w-full"
+                                [loading]="!!state.busy" [disabled]="!password" data-testid="public-link-unlock"></button>
+                    </form>
+                }
+            }
+            @case ('file') {
+                <div class="file-card" data-testid="public-link-file">
+                    <i [class]="fileIcon + ' file-icon'"></i>
+                    <h2 class="mt-0 mb-1 file-name">{{ name }}</h2>
+                    <p class="text-600 mt-0">
+                        {{ size($safeNavigationMigration(info?.size)) }}
+                        @if (info?.lastModified) { · {{ $safeNavigationMigration(info?.lastModified) | date: dateFormat }} }
+                    </p>
+                    <div class="flex gap-2 justify-content-center flex-wrap">
+                        <button pButton type="button" label="View" icon="sv-icon sv-icon-eye" (click)="viewFile()"
+                                data-testid="public-link-view"></button>
+                        <button pButton type="button" label="Download" icon="sv-icon sv-icon-download"
+                                class="p-button-outlined" (click)="downloadFile()" data-testid="public-link-download"></button>
+                    </div>
+                </div>
+            }
+            @case ('folder') {
+                <div data-testid="public-link-folder">
+                    <h2 class="title" data-testid="public-link-title">{{ name }}</h2>
+                    @if (showLocked) {
+                        <ng-container *ngTemplateOutlet="locked"></ng-container>
+                    } @else if (canAdd) {
+                        <ng-container *ngTemplateOutlet="addPanel"></ng-container>
+                    }
+                    <ul class="tree" role="tree" aria-label="Shared files" data-testid="public-link-tree">
+                        @for (line of lines; track trackLine($index, line)) {
+                            @if (line.kind === 'node') {
+                                <li role="treeitem" class="tree-row" data-testid="public-link-row"
+                                    [style.padding-left.rem]="line.node.depth * 1.25 + 0.25"
+                                    [attr.aria-expanded]="line.node.item.isFolder ? line.node.expanded : null"
+                                    [attr.data-path]="line.node.item.id">
+                                    <button type="button" class="tree-main" (click)="activate(line.node)"
+                                            [attr.aria-label]="line.node.item.isFolder ? (line.node.expanded ? 'Close ' : 'Open ') + line.node.item.name : line.node.item.name">
+                                        <span class="twist" aria-hidden="true">
+                                            @if (line.node.item.isFolder) {
+                                                <i [class]="line.node.expanded ? 'pi pi-angle-down' : 'pi pi-angle-right'"></i>
+                                            }
+                                        </span>
+                                        <app-entry-icon [isFolder]="line.node.item.isFolder" [name]="line.node.item.name"></app-entry-icon>
+                                        <span class="tree-text">
+                                            <span class="tree-name">{{ line.node.item.name }}</span>
+                                            @if (!line.node.item.isFolder) {
+                                                <small>{{ size(line.node.item.size) }}@if (line.node.item.lastModified) { · {{ line.node.item.lastModified | date: dateFormat }} }</small>
+                                            }
+                                        </span>
+                                    </button>
+                                    @if (!line.node.item.isFolder) {
+                                        <button pButton type="button" icon="sv-icon sv-icon-eye"
+                                                class="p-button-text p-button-sm" pTooltip="View"
+                                                [attr.aria-label]="'View ' + line.node.item.name"
+                                                (click)="activate(line.node)" data-testid="public-link-row-view"></button>
+                                        <button pButton type="button" icon="sv-icon sv-icon-download"
+                                                class="p-button-text p-button-sm" pTooltip="Download"
+                                                [attr.aria-label]="'Download ' + line.node.item.name"
+                                                (click)="download(line.node.item)"></button>
+                                    }
+                                </li>
+                            } @else {
+                                <li class="tree-status" [style.padding-left.rem]="(line.node.depth + 1) * 1.25 + 1.75">
+                                    @switch (line.kind) {
+                                        @case ('loading') { <span class="text-500">Loading…</span> }
+                                        @case ('empty') { <span class="text-500">This folder is empty</span> }
+                                        @case ('more') {
+                                            <button pButton type="button" label="Load more" class="p-button-text p-button-sm"
+                                                    (click)="continueListing(line.node)"></button>
+                                        }
+                                        @case ('error') {
+                                            <span class="p-error">{{ line.node.error }}</span>
+                                            <button pButton type="button" label="Try again" class="p-button-text p-button-sm"
+                                                    (click)="continueListing(line.node)"></button>
+                                        }
+                                    }
+                                </li>
+                            }
+                        }
+                    </ul>
+                </div>
+            }
+        }
+        @if (info?.expiresAt) {
+            <p class="text-500 text-sm text-center mt-3 mb-0">This link expires {{ $safeNavigationMigration(info?.expiresAt) | date: dateFormat }}.</p>
+        }
+    </div>
+
+    @for (panel of panels; track panel) {
+        <ng-container [ngComponentOutlet]="panel"></ng-container>
+    }
+    <app-file-downloader></app-file-downloader>
+</div>
+
+<ng-template #locked>
+    <div class="locked" data-testid="public-link-locked">
+        <div class="locked-actions">
+            @for (action of lockedActions; track action.id) {
+                <button type="button" class="locked-action" (click)="showLockedHint(action)"
+                        [class.active]="lockedHint?.id === action.id"
+                        [attr.aria-expanded]="lockedHint?.id === action.id"
+                        [attr.data-testid]="'public-link-locked-' + action.id">
+                    <i class="pi pi-lock" aria-hidden="true"></i>{{ action.label }}
+                </button>
+            }
+        </div>
+        @if (lockedHint) {
+            <div class="locked-hint" role="status" data-testid="public-link-locked-hint">
+                <span>{{ lockedHint.hint }}</span>
+                <button pButton type="button" label="Sign in" class="p-button-sm" (click)="signIn()"
+                        data-testid="public-link-sign-in"></button>
+            </div>
+        }
+    </div>
+</ng-template>
+
+<ng-template #addPanel>
+    <div class="add-panel" data-testid="public-link-add">
+        @switch (add.kind) {
+            @case ('added') {
+                <span><b>Added to your StreamVessel.</b> It is under Shared with me, read-only. Search it, copy it
+                    to your storage, or use it with MCP.</span>
+                <span class="add-actions">
+                    <button pButton type="button" label="Open in StreamVessel" class="p-button-sm"
+                            (click)="openInExplorer()" data-testid="public-link-open"></button>
+                    @if (mcpShown) {
+                        <a pButton routerLink="/mcp" label="AI apps" class="p-button-text p-button-sm"></a>
+                    }
+                </span>
+            }
+            @case ('owned') {
+                <span>This is your own folder.</span>
+                <button pButton type="button" label="Open in StreamVessel" class="p-button-sm"
+                        (click)="openInExplorer()" data-testid="public-link-open"></button>
+            }
+            @case ('already_shared') {
+                <span>This folder is already shared with you.</span>
+                <a pButton routerLink="/s3-connections" label="Go to Shared with me" class="p-button-sm"></a>
+            }
+            @default {
+                <span>Add this folder to your StreamVessel to search it, copy it to your storage, or use it with MCP.
+                    <small class="block text-500">The person who shared it will see your email address.</small></span>
+                <button pButton type="button" label="Add to StreamVessel" icon="pi pi-plus" class="p-button-sm"
+                        [loading]="add.kind === 'adding'" (click)="addToAccount()"
+                        data-testid="public-link-add-button"></button>
+                @if (add.kind === 'failed') {
+                    <small class="p-error w-full">{{ add.reason }}</small>
+                }
+            }
+        }
+    </div>
+</ng-template>

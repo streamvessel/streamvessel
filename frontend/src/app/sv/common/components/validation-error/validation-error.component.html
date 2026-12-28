@@ -1,0 +1,5 @@
+<div *ngIf="control.invalid && control.errors && control.dirty || control.touched">
+    <small class="p-error" *ngFor="let error of getErrors()">
+        {{ messageFor(error) }}
+    </small>
+</div>

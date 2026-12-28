@@ -1,0 +1,154 @@
+// The dialog is a column: the head (where, the ways' tabs, one line about the way) stays put, and
+// only the panel under it scrolls. A panel's main action sticks to the panel's bottom edge
+// (`.sv-share-footer`), so it is on screen however long the form is.
+:host,
+.share-dialog {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.head {
+    display: grid;
+    gap: 0.6rem;
+    flex: none;
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid var(--surface-border);
+}
+
+.head-result { padding-bottom: 0.5rem; }
+
+.where {
+    color: var(--text-color-secondary);
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+}
+
+.where-label {
+    font-weight: 600;
+    margin-right: 0.5rem;
+}
+
+.where-pick {
+    display: grid;
+    gap: 0.35rem;
+    margin-bottom: 0.85rem;
+
+    label {
+        color: var(--p-heading-color);
+        font-weight: 600;
+        font-size: 0.875rem;
+    }
+}
+
+.loading {
+    display: flex;
+    justify-content: center;
+    padding: 2rem 0;
+}
+
+.methods {
+    display: flex;
+    gap: 0.25rem;
+    padding: 0.25rem;
+    border-radius: 10px;
+    background: var(--p-subtle-background);
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.method {
+    position: relative;
+    display: inline-flex;
+    flex: 1 0 auto;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-width: 0;
+    padding: 0.45rem 0.7rem;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text-color-secondary);
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 0.15s, color 0.15s;
+
+    .sv-icon { font-size: 1rem; }
+
+    &:hover { color: var(--text-color); }
+
+    &:focus-visible {
+        outline: none;
+        box-shadow: var(--focus-ring);
+    }
+
+    &[aria-selected="true"] {
+        background: var(--p-dialog-background, var(--surface-card));
+        color: var(--highlight-text-color);
+        box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+    }
+
+    &.off:not([aria-selected="true"]) { opacity: 0.6; }
+
+    .lock {
+        font-size: 0.8rem;
+        color: var(--text-color-secondary);
+    }
+}
+
+.method-count {
+    min-width: 1.25rem;
+    padding: 0 0.35rem;
+    border-radius: 999px;
+    background: var(--p-highlight-background);
+    color: var(--highlight-text-color);
+    font-size: 0.75rem;
+    line-height: 1.25rem;
+    text-align: center;
+}
+
+.method-description {
+    margin: 0;
+    color: var(--text-color-secondary);
+    font-size: 0.857rem;
+    line-height: 1.4;
+}
+
+// The one scroll area. Its bottom shadow shows while there is more below: the cover moves with the
+// content (local) and hides the shadow (scroll) once the end is reached.
+.panel {
+    // A column, so a way's footer can sit at the bottom of a phone's full-screen sheet.
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 1rem 0.15rem 1rem;
+    background:
+        linear-gradient(var(--p-dialog-background, var(--surface-card)) 25%, transparent) 0 0 / 100% 2.5rem no-repeat local,
+        linear-gradient(transparent, var(--p-dialog-background, var(--surface-card)) 75%) 0 100% / 100% 2.5rem no-repeat local,
+        radial-gradient(farthest-side at 50% 0, rgb(0 0 0 / 0.14), transparent) 0 0 / 100% 0.8rem no-repeat scroll,
+        radial-gradient(farthest-side at 50% 100%, rgb(0 0 0 / 0.14), transparent) 0 100% / 100% 0.8rem no-repeat scroll;
+}
+
+.unavailable {
+    display: grid;
+    gap: 0.75rem;
+    justify-items: start;
+}
+
+// A phone has no room for an icon beside every name.
+@media (max-width: 575px) {
+    .method {
+        padding: 0.45rem 0.55rem;
+
+        > .sv-icon:first-child { display: none; }
+    }
+}

@@ -1,0 +1,20 @@
+package com.streamvessel.be.util;
+
+import java.util.Base64;
+
+/** URL-safe base64 without padding — the one variant used for values that travel in URLs or token strings. */
+public final class Base64Url {
+
+    private static final Base64.Encoder ENCODER = Base64.getUrlEncoder().withoutPadding();
+    private static final Base64.Decoder DECODER = Base64.getUrlDecoder();
+
+    private Base64Url() {}
+
+    public static String encode(byte[] bytes) {
+        return ENCODER.encodeToString(bytes);
+    }
+
+    public static byte[] decode(String value) {
+        return DECODER.decode(value);
+    }
+}

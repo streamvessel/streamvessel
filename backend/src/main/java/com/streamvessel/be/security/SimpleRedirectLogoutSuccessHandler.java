@@ -1,0 +1,25 @@
+package com.streamvessel.be.security;
+
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.web.authentication.logout.LogoutSuccessHandler;
+
+public class SimpleRedirectLogoutSuccessHandler implements LogoutSuccessHandler {
+
+    private final String logoutUrl;
+
+    public SimpleRedirectLogoutSuccessHandler(String logoutUrl) {
+        this.logoutUrl = logoutUrl;
+    }
+
+    @Override
+    public void onLogoutSuccess(HttpServletRequest request, HttpServletResponse response, Authentication authentication)
+            throws IOException, ServletException {
+        /*response.getWriter().write("");
+        response.getWriter().flush();
+        response.sendRedirect(logoutUrl);*/
+    }
+}

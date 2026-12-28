@@ -1,0 +1,293 @@
+// Unencapsulated (the window is PrimeNG's element, outside this component), so every rule is
+// scoped under the window's class or the shell's own.
+
+// ── the window ──────────────────────────────────────────────────────────────────
+// Sized here and nowhere else: the content is laid out by flex inside it, never by viewport
+// units, which is what let a viewer push the window past the screen.
+.p-dialog.sv-viewer-window {
+    width: min(90vw, 1600px);
+    height: 88vh;
+    height: min(88dvh, 1200px);
+    max-height: none;
+
+    .p-dialog-content {
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 auto;
+        min-height: 0;
+        border-radius: inherit;
+    }
+
+    &.p-dialog-maximized {
+        border-radius: 0;
+    }
+}
+
+// A phone gets a sheet: the whole screen (`sv-sheet-window`, styles.scss), with the header fixed
+// above the content.
+@media screen and (max-width: 767.98px) {
+    .p-dialog.sv-viewer-window {
+        .viewer-maximize {
+            display: none;
+        }
+
+        // The first to go when the header is short of room: the name, type and size come first.
+        .viewer-chip-details {
+            display: none;
+        }
+    }
+}
+
+// ── the shell ───────────────────────────────────────────────────────────────────
+app-file-viewer-shell {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.viewer-shell {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+
+    // The window itself holds the focus until something in it is used, and shows it to whoever
+    // opened it by keyboard.
+    border-radius: inherit;
+
+    &:focus-visible {
+        outline: 2px solid var(--p-primary-color);
+        outline-offset: -2px;
+    }
+}
+
+.viewer-header {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-shrink: 0;
+    padding: 0.25rem 0.25rem 0.25rem 1rem;
+    border-bottom: 1px solid var(--surface-border);
+}
+
+.viewer-title {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.viewer-name {
+    font-weight: 600;
+    font-size: 1.1rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.viewer-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    // Clipped, never drawn under the actions beside it.
+    overflow: hidden;
+    font-size: 0.85rem;
+    color: var(--text-color-secondary);
+}
+
+.viewer-path {
+    flex: 0 1 auto;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.viewer-chip {
+    flex-shrink: 0;
+    padding: 0 0.5rem;
+    border-radius: 1rem;
+    background: var(--p-subtle-background);
+    line-height: 1.5rem;
+}
+
+.viewer-position {
+    flex-shrink: 0;
+}
+
+.viewer-actions {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+// 44 px: a touch target, on every screen.
+.viewer-action,
+.viewer-nav {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    background: transparent;
+    color: var(--text-color-secondary);
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+        background: var(--surface-hover);
+        color: var(--text-color);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--primary-color);
+        outline-offset: -2px;
+    }
+
+    &:disabled {
+        opacity: 0.35;
+        cursor: default;
+    }
+}
+
+.viewer-action {
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 50%;
+    font-size: 1.1rem;
+}
+
+.viewer-body {
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.viewer-nav {
+    flex: 0 0 2.75rem;
+    font-size: 1.25rem;
+}
+
+.viewer-content {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    padding: 0.75rem;
+}
+
+// The hosted viewer fills the content area; it sizes itself from that, never from the viewport.
+.viewer-hosted {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+}
+
+.viewer-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    flex: 1 1 auto;
+    gap: 0.5rem;
+    text-align: center;
+    overflow: auto;
+
+    p {
+        margin: 0;
+    }
+}
+
+.viewer-state-icon {
+    font-size: 2rem;
+    color: var(--text-color-secondary);
+}
+
+.viewer-state-title {
+    font-weight: 600;
+}
+
+.viewer-state-reason {
+    max-width: 40rem;
+    color: var(--text-color-secondary);
+    overflow-wrap: anywhere;
+}
+
+.viewer-state-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+}
+
+.viewer-loading {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    align-items: center;
+    justify-content: center;
+    background: color-mix(in srgb, var(--surface-overlay) 70%, transparent);
+}
+
+// Reading mode: the content takes the window's height until the viewer asks for the header back.
+.viewer-immersive {
+    .viewer-header {
+        display: none;
+    }
+
+    // Kept in place, only unseen: the width they took coming and going would re-fit the content.
+    .viewer-nav {
+        visibility: hidden;
+    }
+}
+
+// The window's own way out while its header is away. The hosted content asked for the header to
+// go, and may not be trusted (a PDF frame): nothing it does can hide or cover this.
+.viewer-immersive-close {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    z-index: 3;
+    width: 2.75rem;
+    height: 2.75rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(15, 23, 42, 0.6);
+    color: #ffffff;
+    font-size: 1.1rem;
+    cursor: pointer;
+
+    &:focus-visible {
+        outline: 2px solid var(--primary-color);
+        outline-offset: 2px;
+    }
+}
+
+@media screen and (max-width: 767.98px) {
+    .viewer-header {
+        padding-left: 0.75rem;
+    }
+
+    .viewer-nav {
+        flex-basis: 2rem;
+    }
+
+    .viewer-content {
+        padding: 0.5rem 0;
+    }
+}
+
+.viewer-progress {
+    color: var(--text-color-secondary);
+}

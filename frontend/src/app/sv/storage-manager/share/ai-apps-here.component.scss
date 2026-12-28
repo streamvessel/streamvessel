@@ -1,0 +1,96 @@
+// A column, as in the panel, so the lone hint is laid out as a block.
+:host {
+    display: flex;
+    flex-direction: column;
+}
+
+.ai-hint {
+    color: var(--text-color-secondary);
+    font-size: 0.8125rem;
+    line-height: 1.4;
+
+    &.ai-hint-danger { color: var(--p-danger-strong-color); }
+}
+
+.ai-confirm-actions {
+    display: flex;
+    gap: 0.4rem;
+    margin-left: auto;
+}
+
+.ai-here-toggle {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.25rem 0;
+    border: 0;
+    background: none;
+    color: var(--p-heading-color);
+    font: inherit;
+    font-weight: 600;
+    font-size: 0.875rem;
+    text-align: left;
+    cursor: pointer;
+
+    i { font-size: 0.75rem; }
+}
+
+.ai-confirm {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    padding: 0.55rem 0.75rem;
+    border-radius: var(--border-radius);
+    background: var(--p-warn-background);
+    color: var(--p-warn-notice-color);
+    font-size: 0.875rem;
+    grid-column: 1 / -1;
+}
+
+.ai-section {
+    display: grid;
+    gap: 0.5rem;
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--surface-border);
+}
+
+.ai-key-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.4rem 0.75rem;
+    padding: 0.6rem 0;
+    border-top: 1px solid var(--surface-border);
+
+    b { font-weight: 600; }
+}
+
+.ai-key-text {
+    min-width: 0;
+
+    small {
+        display: block;
+        color: var(--text-color-secondary);
+    }
+}
+
+.ai-row-error {
+    grid-column: 1 / -1;
+}
+
+.ai-badge {
+    margin-left: 0.4rem;
+    padding: 0.05rem 0.45rem;
+    border-radius: 999px;
+    background: var(--p-highlight-background);
+    font-size: 0.75rem;
+}
+
+.ai-badge-key {
+    background: var(--p-subtle-background);
+}
+
+@media (max-width: 575px) {
+    .ai-confirm-actions { width: 100%; justify-content: flex-end; }
+}

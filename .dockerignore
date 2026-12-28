@@ -1,0 +1,24 @@
+# The image builds from frontend/ and backend/ sources and the license files only.
+.git/
+.github/
+**/.worktrees/
+**/.claude/
+**/.idea/
+**/.vscode/
+**/.DS_Store
+**/.env
+**/.env.*
+
+frontend/node_modules/
+frontend/dist/
+frontend/release/
+frontend/electron/dist-main/
+frontend/test-results/
+frontend/playwright-report/
+
+backend/.gradle/
+backend/build/
+backend/bin/
+backend/out/
+backend/volume/
+backend/src/main/resources/application-dev.properties

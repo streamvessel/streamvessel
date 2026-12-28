@@ -1,0 +1,87 @@
+<div class="recordings-connect">
+
+    <p *ngIf="existingId && state() !== 'companyOff'" class="muted" data-testid="recordings-connect-reauth">
+        Signing <b>{{ existingName || 'this connection' }}</b> in to {{ provider.label }} again. Its name and its archive stay as they are.
+    </p>
+
+    <p *ngIf="state() === 'loading'" class="muted" data-testid="recordings-connect-loading">Checking what this server offers…</p>
+
+    <ng-container *ngIf="state() === 'unreachable'">
+        <p class="failure" data-testid="recordings-connect-unreachable">Could not ask the server about {{ provider.label }}.</p>
+        <div class="actions">
+            <button pButton type="button" label="Cancel" class="p-button-text"
+                    data-testid="recordings-connect-cancel" (click)="cancel()"></button>
+            <button pButton type="button" label="Try again"
+                    data-testid="recordings-connect-retry" (click)="loadAvailability()"></button>
+        </div>
+    </ng-container>
+
+    <ng-container *ngIf="state() === 'unconfigured'">
+        <p data-testid="recordings-connect-unconfigured">{{ provider.label }} is not configured on this server.</p>
+        <p class="muted">Whoever runs it has to register a {{ provider.label }} app and give the server its
+            client id and secret before recordings can be connected.</p>
+        <div class="actions">
+            <button pButton type="button" label="Close" class="p-button-text"
+                    data-testid="recordings-connect-cancel" (click)="cancel()"></button>
+        </div>
+    </ng-container>
+
+    <ng-container *ngIf="state() === 'companyOff'">
+        <p data-testid="recordings-connect-company-off">Company-wide {{ provider.label }} connections are not turned on
+            here.</p>
+        <p class="muted">They are an Enterprise feature that whoever runs the server can turn on. This connection
+            and its archive settings are kept until then.</p>
+        <div class="actions">
+            <button pButton type="button" label="Close" class="p-button-text"
+                    data-testid="recordings-connect-cancel" (click)="cancel()"></button>
+        </div>
+    </ng-container>
+
+    <ng-container *ngIf="state() === 'form'">
+        <p *ngIf="!existingId" data-testid="recordings-connect-blurb">{{ provider.connectBlurb }}</p>
+
+        <div class="kinds" *ngIf="kinds().length > 1; else oneKind" role="radiogroup" aria-labelledby="recordingsKindHeading">
+            <span id="recordingsKindHeading" class="heading">Which recordings</span>
+            <div class="kind" *ngFor="let option of kinds()">
+                <p-radioButton name="recordingsKind" [value]="option.kind" [(ngModel)]="kind" (ngModelChange)="prepare()"
+                               [inputId]="'recordings-kind-' + option.kind"
+                               [attr.data-testid]="'recordings-connect-kind-' + option.kind"></p-radioButton>
+                <label [for]="'recordings-kind-' + option.kind">
+                    <span>{{ option.label }}</span>
+                    <span class="muted">{{ option.detail }}</span>
+                </label>
+            </div>
+        </div>
+        <ng-template #oneKind>
+            <p class="muted" data-testid="recordings-connect-one-kind">{{ kinds()[0].detail }}</p>
+        </ng-template>
+
+        <div class="field" *ngIf="!existingId">
+            <label for="recordingsConnectionName">Connection name</label>
+            <input pInputText id="recordingsConnectionName" name="recordingsConnectionName" [(ngModel)]="connectionName">
+        </div>
+
+        <p *ngIf="error()" class="failure" data-testid="recordings-connect-error">{{ error() }}</p>
+        <div class="actions">
+            <button pButton type="button" label="Cancel" class="p-button-text"
+                    data-testid="recordings-connect-cancel" [disabled]="busy()" (click)="cancel()"></button>
+            <button pButton type="button" [label]="existingId ? 'Sign in again' : 'Connect'"
+                    data-testid="recordings-connect-submit" [loading]="busy()"
+                    [disabled]="!existingId && !connectionName.trim()" (click)="connect()"></button>
+        </div>
+    </ng-container>
+
+    <ng-container *ngIf="state() === 'connected'">
+        <p-message severity="success" styleClass="w-full" data-testid="recordings-connect-done"
+                   [text]="saved()?.account ? 'Connected as ' + saved().account + '.' : 'Connected.'"></p-message>
+        <p class="muted">Recordings can also be copied to your own bucket on a schedule, and moved to
+            {{ provider.trashName }} once the copy is confirmed.</p>
+        <div class="actions">
+            <button pButton type="button" label="Not now" class="p-button-text"
+                    data-testid="recordings-connect-finish" (click)="finish(false)"></button>
+            <button pButton type="button" label="Set up automatic archive"
+                    data-testid="recordings-connect-archive" (click)="finish(true)"></button>
+        </div>
+    </ng-container>
+
+</div>

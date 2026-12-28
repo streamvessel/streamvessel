@@ -1,0 +1,40 @@
+// One line, never two. In the shell's toolbar row the host is a flex item that takes the
+// width the row has left (flex: 1 1 auto, min-width: 0), and that width is the budget the
+// component folds its controls to — see ExplorerActionsComponent.layout(). In the views'
+// own narrow-screen rows the parent sets flex: 0 0 auto, so the host is as wide as its
+// content and the row scrolls instead.
+:host {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+// Every control keeps its own width: the row folds rather than squeezing a button.
+:host > * {
+    flex: 0 0 auto;
+}
+
+.explorer-actions-divider {
+    width: 1px;
+    height: 1.5rem;
+    margin: 0 0.25rem;
+    background-color: var(--surface-border);
+}
+
+// PrimeNG 21 marks only the <button> inside <p-button> as disabled, and the theme fades it to
+// 0.6 opacity through .p-component:disabled — which on a borderless glyph leaves it barely on
+// the screen. Full opacity and a muted colour instead, so a greyed control still reads as a
+// control. Upload is the one filled control here, and keeps the fade that makes it read as
+// disabled.
+:host ::ng-deep p-button .p-button.p-button-text:disabled {
+    opacity: 1;
+    color: var(--p-text-muted-color);
+}
+
+// A toggle that is on (Show deleted): tinted like a selected row, so it reads as a mode, not a command.
+:host ::ng-deep .explorer-action-pressed .p-button {
+    background: var(--p-highlight-background);
+    color: var(--p-highlight-color);
+}

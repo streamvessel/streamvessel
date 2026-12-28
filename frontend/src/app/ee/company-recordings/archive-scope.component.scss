@@ -1,0 +1,20 @@
+.group {
+    display: flex;
+    flex-direction: column;
+    gap: .7rem;
+}
+
+h3 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--p-heading-color);
+}
+
+.check {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .5rem;
+}

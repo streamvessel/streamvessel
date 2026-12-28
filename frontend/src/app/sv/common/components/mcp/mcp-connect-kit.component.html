@@ -1,0 +1,225 @@
+<div class="kit" [class.kit-emphasised]="emphasise">
+    @if (!fixedApp) {
+    <div class="kit-pick">
+        <label class="kit-label" for="mcp-client-picker">Your app</label>
+        <p-select inputId="mcp-client-picker" data-testid="mcp-client-picker" styleClass="w-full"
+                    [options]="groups" [group]="true" optionGroupLabel="label" optionGroupChildren="items"
+                    optionLabel="name" optionValue="id" [filter]="true" filterBy="name,keywords" [resetFilterOnHide]="true" scrollHeight="420px"
+                    filterPlaceholder="Search apps" emptyFilterMessage="No match: try Other apps"
+                    [ngModel]="selectedId" (ngModelChange)="pick($event)">
+            <ng-template pTemplate="selectedItem">
+                <div class="kit-option">
+                    <span class="kit-mono" [style.background]="selected.color">{{ selected.monogram }}</span>
+                    <span class="kit-option-name">{{ selected.name }}</span>
+                    <span class="kit-option-caption" [class.kit-oauth]="selected.method === 'oauth'">{{ method.caption }}</span>
+                </div>
+            </ng-template>
+            <ng-template let-group pTemplate="group">
+                <div class="kit-group" [class.kit-oauth]="group.method === 'oauth'">
+                    <i [class]="group.icon"></i>{{ group.label }}
+                </div>
+            </ng-template>
+            <ng-template let-client pTemplate="item">
+                <div class="kit-option" [attr.data-testid]="'mcp-client-option-' + client.id">
+                    <span class="kit-mono" [style.background]="client.color">{{ client.monogram }}</span>
+                    <span class="kit-option-name">{{ client.name }}</span>
+                    @if (client.id === 'other') {
+                        <span class="kit-option-caption">LM Studio, Cline, Zed, DeepSeek…</span>
+                    }
+                </div>
+            </ng-template>
+        </p-select>
+
+        @if (recentApps.length) {
+            <div class="kit-recent" data-testid="mcp-recent-apps">
+                <span>Recent</span>
+                @for (app of recentApps; track app.id) {
+                    <button type="button" class="kit-chip" [attr.data-testid]="'mcp-recent-' + app.id" (click)="pick(app.id)">
+                        <span class="kit-mono kit-mono-sm" [style.background]="app.color">{{ app.monogram }}</span>{{ app.name }}
+                    </button>
+                }
+            </div>
+        }
+
+        @if (selected.method !== 'oauth') {
+            <p class="kit-signin-hint" data-testid="mcp-signin-hint">
+                <i class="pi pi-user"></i>
+                <span>ChatGPT or Claude? They sign in,
+                    <button type="button" class="kit-link" (click)="pick('chatgpt')">no key needed</button>.</span>
+            </p>
+        }
+        <ul class="kit-summary">
+            <li><i class="pi pi-user"></i><span><b>ChatGPT, Claude and Qwen Code</b> sign in to Stream Vessel. No key needed.</span></li>
+            <li><i class="pi pi-key"></i><span><b>Everything else</b> uses a key: one click, a terminal command or a config file.</span></li>
+        </ul>
+    </div>
+    }
+
+    <div class="kit-detail" [attr.data-testid]="'mcp-detail-' + selected.id">
+        <!-- A fixed app's snippet already holds the URL: the row only repeated it. -->
+        @if (!fixedApp && selected.method !== 'oauth' && selected.method !== 'other') {
+            <div class="kit-url-row">
+                <span class="kit-muted">Server URL</span>
+                <code data-testid="mcp-server-url">{{ serverUrl }}</code>
+                <button pButton type="button" icon="pi pi-copy" aria-label="Copy server URL"
+                        class="p-button-text p-button-sm p-button-rounded" (click)="copy(serverUrl)"></button>
+            </div>
+        }
+
+        <!-- A sign-in app says so in its green callout below; a badge there only repeated it. -->
+        @if (!fixedApp && selected.method !== 'oauth' && !selected.signsIn) {
+            <span class="kit-badge" data-testid="mcp-token-badge">
+                <i class="pi pi-key"></i>Uses a key · {{ method.caption.toLowerCase() }}
+            </span>
+        }
+
+        @switch (selected.method) {
+            @case ('oauth') {
+                @if (!fixedApp) {
+                    <!-- Inside the Share dialog the AI apps way says this itself, with the place. -->
+                    <div class="kit-callout kit-callout-ok" data-testid="mcp-oauth-callout">
+                        <i class="pi pi-shield"></i>
+                        <span><b>{{ selected.name }} signs in to Stream Vessel. You don't need a key.</b>
+                            @if (token) { The key you just created is for other apps. }</span>
+                    </div>
+                }
+                <ol class="kit-steps" data-testid="mcp-oauth-steps">
+                    @if (selectedId === 'chatgpt') {
+                        <li>In ChatGPT's settings, turn on Developer mode and create a connector.</li>
+                    } @else {
+                        <li>In {{ selected.name }}, open Settings, then Connectors, and add a custom connector.</li>
+                    }
+                    <li>@if (selectedId === 'chatgpt') { Paste the server URL and choose OAuth. } @else { Name it Stream Vessel and paste the server URL. }
+                        <ng-container *ngTemplateOutlet="field; context: { label: 'URL', value: serverUrl, testid: 'mcp-oauth-url' }"></ng-container></li>
+                    <li>Approve it on Stream Vessel's sign-in screen and pick the connections it may use.
+                        It then shows on the AI apps page, where you can disconnect it.</li>
+                </ol>
+            }
+
+            @case ('link') {
+                <p class="kit-muted kit-note">{{ selected.name }} installs the server from a link that carries your key.</p>
+                @if (deepLink) {
+                    <a pButton class="p-button-sm kit-deeplink" [attr.data-testid]="'mcp-add-to-' + selectedId"
+                       [href]="deepLink" [label]="'Add to ' + selected.name" icon="pi pi-external-link"
+                       (click)="tokenHandedOff.emit()"></a>
+                    <small class="block kit-muted mt-2">{{ selected.name }} opens and asks you to confirm. The link carries your key, so don't share it.</small>
+                } @else {
+                    <button pButton type="button" class="p-button-sm kit-deeplink" [disabled]="true"
+                            [attr.data-testid]="'mcp-add-to-' + selectedId + '-disabled'"
+                            [label]="'Add to ' + selected.name" icon="pi pi-external-link"></button>
+                    <div class="kit-callout kit-callout-warn" data-testid="mcp-deeplink-needs-token">
+                        <i class="pi pi-info-circle"></i>
+                        <span>The button works right after you
+                            <button type="button" class="kit-link" (click)="createToken.emit()">create a key</button>:
+                            a key is shown only once, so the link is made then.</span>
+                    </div>
+                }
+            }
+
+            @case ('other') {
+                <p class="kit-muted kit-note">Any app that connects to a remote MCP server over HTTP takes these two values.</p>
+                <ng-container *ngTemplateOutlet="field; context: { label: 'URL', value: serverUrl, testid: 'mcp-server-url' }"></ng-container>
+                <ng-container *ngTemplateOutlet="field; context: { label: 'Header', value: authorizationHeader, testid: 'mcp-other-header' }"></ng-container>
+                <small class="block kit-muted mt-2" data-testid="mcp-other-note">
+                    For example LM Studio, Cline, Cherry Studio, Zed or Goose. To work with DeepSeek, Qwen or a local
+                    model, pick that model in one of those apps.
+                </small>
+                <ng-container *ngTemplateOutlet="placeholderNote"></ng-container>
+            }
+
+            @default {
+                @if (selected.signsIn) {
+                    <div class="kit-callout kit-callout-ok" data-testid="mcp-cli-signin-callout">
+                        <i class="pi pi-shield"></i>
+                        <span><b>{{ selected.name }} can sign in to StreamVessel. You don't need a key.</b></span>
+                    </div>
+                    <ol class="kit-steps" data-testid="mcp-cli-signin-steps">
+                        <li>Add the server in your terminal:
+                            <ng-container *ngTemplateOutlet="block; context: { text: qwenCodeSignIn, label: 'Copy command', testid: 'mcp-snippet-' + selectedId + '-signin' }"></ng-container></li>
+                        <li>Start <code>qwen</code>, run <code>/mcp</code>, pick <b>streamvessel</b> and choose <b>Authenticate</b>.</li>
+                        <li>Approve it on StreamVessel's sign-in screen and pick the connections it may use.
+                            It then shows under Connected apps, where you can disconnect it.</li>
+                    </ol>
+                    <small class="block kit-muted mt-2" data-testid="mcp-cli-signin-note">
+                        The sign-in returns to <code>localhost</code>, so it needs a browser on the same machine.
+                        Over SSH, in a container or in CI, use a key instead.
+                    </small>
+                    <span class="block kit-step-label mt-3" data-testid="mcp-cli-token-heading">Or use a token</span>
+                }
+                @if (selectedId === 'mcp-json') {
+                    <span class="kit-step-label">1. Save as <code>.mcp.json</code> in the project root</span>
+                    <ng-container *ngTemplateOutlet="block; context: { text: mcpJson, label: 'Copy JSON', testid: 'mcp-snippet-mcp-json' }"></ng-container>
+                    <span class="kit-step-label">2. Set the key in your environment</span>
+                    <ng-container *ngTemplateOutlet="block; context: { text: tokenEnvExport, label: 'Copy command', testid: 'mcp-snippet-mcp-json-env' }"></ng-container>
+                    <small class="block kit-muted mt-2" data-testid="mcp-json-commit-note">
+                        <i class="pi pi-check-circle"></i> Safe to commit: the file names
+                        <code>&#36;&#123;STREAMVESSEL_MCP_TOKEN&#125;</code>, never the key.
+                    </small>
+                } @else {
+                    <p class="kit-muted kit-note">
+                        @switch (selectedId) {
+                            @case ('windsurf') { Paste into <code>~/.codeium/windsurf/mcp_config.json</code>, then refresh MCP servers in Cascade. }
+                            @case ('opencode') { Add to <code>~/.config/opencode/opencode.json</code>, or to <code>opencode.json</code> in a project you do not commit. }
+                            @default { Run in your terminal. }
+                        }
+                    </p>
+                    <ng-container *ngTemplateOutlet="block; context: { text: snippet, label: selected.method === 'file' ? 'Copy JSON' : 'Copy command', testid: 'mcp-snippet-' + selectedId }"></ng-container>
+                    @if (selectedId === 'codex') {
+                        <small class="block kit-muted mt-2" data-testid="mcp-codex-note">
+                            Codex reads the key from <code>STREAMVESSEL_MCP_TOKEN</code> each time it starts, so set it in
+                            your shell profile too. The CLI, the IDE extension and the Codex app share this setup.
+                        </small>
+                    }
+                    @if (selectedId === 'gemini') {
+                        <small class="block kit-muted mt-2">
+                            User scope keeps the key in <code>~/.gemini/settings.json</code>, not in a project file that gets committed.
+                        </small>
+                    }
+                    @if (selectedId === 'qwen-code') {
+                        <small class="block kit-muted mt-2" data-testid="mcp-qwen-code-note">
+                            User scope keeps the key in <code>~/.qwen/settings.json</code>, not in a project file that gets committed.
+                        </small>
+                    }
+                }
+                <ng-container *ngTemplateOutlet="placeholderNote"></ng-container>
+            }
+        }
+    </div>
+</div>
+
+<ng-template #block let-text="text" let-label="label" let-testid="testid">
+    <div class="kit-snippet">
+        <pre [attr.data-testid]="testid"><ng-container *ngTemplateOutlet="marked; context: { text }"></ng-container></pre>
+        @if (!emphasise) {
+            <button pButton type="button" icon="pi pi-copy" [attr.aria-label]="label"
+                    class="p-button-text p-button-sm p-button-rounded kit-snippet-copy" (click)="copy(text)"></button>
+        }
+    </div>
+    @if (emphasise) {
+        <button pButton type="button" icon="pi pi-copy" [label]="label" class="p-button-sm kit-copy-main"
+                [attr.data-testid]="testid + '-copy'" (click)="copy(text)"></button>
+    }
+</ng-template>
+
+<ng-template #field let-label="label" let-value="value" let-testid="testid">
+    <div class="kit-field">
+        <span class="kit-field-label">{{ label }}</span>
+        <code [attr.data-testid]="testid"><ng-container *ngTemplateOutlet="marked; context: { text: value }"></ng-container></code>
+        <button pButton type="button" icon="pi pi-copy" [attr.aria-label]="'Copy ' + label"
+                class="p-button-text p-button-sm p-button-rounded" (click)="copy(value)"></button>
+    </div>
+</ng-template>
+
+<!-- The text with the token, or the placeholder for it, marked. Kept on one line: it sits in a <pre>. -->
+<ng-template #marked let-text="text">@for (part of parts(text); track $index) {<span [class]="part.mark ? 'kit-' + part.mark : ''">{{ part.text }}</span>}</ng-template>
+
+<ng-template #placeholderNote>
+    @if (!token) {
+        <div class="kit-callout kit-callout-warn" data-testid="mcp-placeholder-note">
+            <i class="pi pi-info-circle"></i>
+            <span><code>&lt;YOUR_KEY&gt;</code> is a placeholder.
+                <button type="button" class="kit-link" (click)="createToken.emit()">Create a key</button>
+                and the snippet comes filled in.</span>
+        </div>
+    }
+</ng-template>

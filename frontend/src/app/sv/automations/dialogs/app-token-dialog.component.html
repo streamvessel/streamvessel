@@ -1,0 +1,46 @@
+<form [formGroup]="form" (ngSubmit)="submit()" data-testid="app-token-dialog">
+    <p class="text-600 mt-0 line-height-3">
+        Create a token to paste into an app like n8n. With it, the app can set up automations on your folders and
+        download the new files.
+    </p>
+    <div class="field">
+        <label for="app-token-name">Name</label>
+        <input id="app-token-name" pInputText class="w-full" formControlName="name" placeholder="For example, n8n home server">
+        @if (form.controls.name.touched && form.controls.name.invalid) {
+            <small class="block p-error">
+                {{ form.controls.name.hasError('maxlength') ? 'Keep the name under 100 characters.' : 'A name is required.' }}
+            </small>
+        }
+        <small class="block text-500">Only for you, to tell your tokens apart. For example, the app and where it runs.</small>
+    </div>
+    <app-mcp-file-permissions [control]="form.controls.filePermissions" credential="app" idPrefix="app-token-permission">
+        <small class="block text-500 mt-2">Read only is enough to receive new files and download them.</small>
+        @if (form.controls.filePermissions.value.length && form.controls.filePermissions.hasError('watchesFolders')) {
+            <small class="block p-error mt-1" data-testid="app-token-needs-list-and-open">
+                Automations need List files and Open files: the app lists the folder and downloads each new file.
+            </small>
+        }
+    </app-mcp-file-permissions>
+    <div class="field">
+        <span class="block mb-1" id="app-token-automations">What it can do with automations</span>
+        <p-selectButton [options]="automationOptions" formControlName="automations" [allowEmpty]="false"
+                        ariaLabelledBy="app-token-automations" optionLabel="label" optionValue="value"
+                        data-testid="app-token-automations"></p-selectButton>
+        <small class="block text-500 mt-1">Manage means it can set up, change and delete automations. n8n needs this.</small>
+    </div>
+    <app-mcp-places credential="app" [filePermissions]="form.controls.filePermissions.value"></app-mcp-places>
+    <div class="field">
+        <label for="app-token-expiry">Expires</label>
+        <p-select inputId="app-token-expiry" styleClass="w-full" appendTo="body" [options]="expiryPresets"
+                    formControlName="expiryPreset" optionLabel="label" optionValue="value"></p-select>
+        <small class="block text-500">
+            Up to 1 year. When the token expires or you revoke it, the automations the app set up with it are deleted.
+        </small>
+    </div>
+    @if (error) { <small class="block p-error mb-2">{{ error }}</small> }
+    <div class="flex justify-content-end gap-2 mt-3">
+        <button pButton type="button" label="Cancel" class="p-button-text" [disabled]="submitting" (click)="cancel()"></button>
+        <button pButton type="submit" label="Create token" [loading]="submitting" [disabled]="submitting"
+                data-testid="app-token-submit"></button>
+    </div>
+</form>

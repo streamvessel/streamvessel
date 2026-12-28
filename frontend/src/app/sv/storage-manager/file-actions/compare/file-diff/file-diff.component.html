@@ -1,0 +1,111 @@
+<div class="file-diff" data-testid="file-diff" role="document" aria-label="Compare files">
+    <header class="file-diff-header">
+        <div class="file-diff-title">
+            <div class="file-diff-side-title">
+                <span class="file-diff-name" data-testid="compare-left-name" [pTooltip]="leftPath"
+                      tooltipPosition="bottom">{{ pair.left.item.name }}</span>
+                <span *ngIf="pair.left.label" class="file-diff-label" data-testid="compare-left-label">{{ pair.left.label }}</span>
+                <!-- Only where it says more than the name: a file at the root is its own path. -->
+                <span *ngIf="leftPath !== pair.left.item.name" class="file-diff-path"
+                      data-testid="compare-left-path">{{ leftPath }}</span>
+            </div>
+            <i class="pi pi-arrow-right file-diff-arrow" role="img" aria-label="compared with"></i>
+            <div class="file-diff-side-title">
+                <span class="file-diff-name" data-testid="compare-right-name" [pTooltip]="rightPath"
+                      tooltipPosition="bottom">{{ pair.right.item.name }}</span>
+                <span *ngIf="pair.right.label" class="file-diff-label" data-testid="compare-right-label">{{ pair.right.label }}</span>
+                <span *ngIf="rightPath !== pair.right.item.name" class="file-diff-path"
+                      data-testid="compare-right-path">{{ rightPath }}</span>
+            </div>
+        </div>
+        <div class="file-diff-actions">
+            <button type="button" class="file-diff-action" data-testid="compare-swap"
+                    pTooltip="Swap sides" tooltipPosition="bottom" aria-label="Swap sides"
+                    [disabled]="loading" (click)="swap()">
+                <i class="pi pi-arrow-right-arrow-left" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="file-diff-action" data-testid="compare-close"
+                    pTooltip="Close" tooltipPosition="bottom" aria-label="Close" (click)="close()">
+                <i class="pi pi-times" aria-hidden="true"></i>
+            </button>
+        </div>
+    </header>
+
+    <div *ngIf="view?.kind === 'diff'" class="file-diff-toolbar" role="toolbar" aria-label="Differences"
+         data-testid="compare-toolbar">
+        <div class="file-diff-steps">
+            <!-- Polite: each step is announced, never over what the reader is hearing. -->
+            <span class="file-diff-position" data-testid="compare-position" role="status" aria-live="polite">{{ position }}</span>
+            <button type="button" class="file-diff-action" data-testid="compare-previous"
+                    pTooltip="Previous difference (Shift+Alt+F5)" tooltipPosition="bottom" aria-label="Previous difference"
+                    [disabled]="!changes.length" (click)="previous()">
+                <i class="pi pi-arrow-up" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="file-diff-action" data-testid="compare-next"
+                    pTooltip="Next difference (Alt+F5)" tooltipPosition="bottom" aria-label="Next difference"
+                    [disabled]="!changes.length" (click)="next()">
+                <i class="pi pi-arrow-down" aria-hidden="true"></i>
+            </button>
+            <!-- Focusable, so a keyboard reaches the reason; the label says it to a screen reader. -->
+            <span *ngIf="approximate" class="file-diff-approximate" data-testid="compare-approximate" tabindex="0"
+                  [pTooltip]="approximateReason" tooltipPosition="bottom"
+                  [attr.aria-label]="'Diff is approximate. ' + approximateReason">Diff is approximate</span>
+        </div>
+        <div class="file-diff-options">
+            <label class="file-diff-check">
+                <p-checkbox inputId="compare-ignore-whitespace" [binary]="true" [ngModel]="ignoreWhitespace"
+                            (ngModelChange)="setIgnoreWhitespace($event)"></p-checkbox>
+                Ignore whitespace
+            </label>
+            <label class="file-diff-check">
+                <p-checkbox inputId="compare-collapse-unchanged" [binary]="true" [ngModel]="collapseUnchanged"
+                            (ngModelChange)="setCollapseUnchanged($event)"></p-checkbox>
+                Collapse unchanged
+            </label>
+            <p-selectButton class="file-diff-layout" data-testid="compare-layout" [options]="layouts"
+                            optionLabel="label" optionValue="value" [allowEmpty]="false"
+                            [ngModel]="layout" (ngModelChange)="setLayout($event)"
+                            ariaLabelledBy="compare-layout-label"></p-selectButton>
+            <span id="compare-layout-label" class="p-sr-only">Layout</span>
+        </div>
+    </div>
+
+    <div class="file-diff-body">
+        <ngx-monaco-diff-editor *ngIf="view?.kind === 'diff'" class="file-diff-editor"
+                                data-testid="compare-editor"
+                                [options]="options" [originalModel]="placeholder" [modifiedModel]="placeholder"
+                                (onInit)="onDiffEditorInit($event)"></ngx-monaco-diff-editor>
+
+        <div *ngIf="view?.kind === 'blocked'" class="file-diff-sides-state" data-testid="compare-blocked">
+            <section *ngFor="let side of [{ side: pair.left, content: left, at: 'left' }, { side: pair.right, content: right, at: 'right' }]"
+                     class="file-diff-side-state" [attr.data-testid]="'compare-side-' + side.at">
+                <p class="file-diff-side-name">{{ side.side.item.name }}</p>
+                <app-cors-remedy *ngIf="blockedOf(side.content) as blocked" [failure]="blocked.failure" place="compare"
+                                 [offersDownload]="false" (fixed)="retry()" (retry)="retry()"></app-cors-remedy>
+                <p *ngIf="!blockedOf(side.content)" class="file-diff-side-note"
+                   data-testid="compare-side-note">{{ noteOf(side.content) }}</p>
+            </section>
+        </div>
+
+        <div *ngIf="view?.kind === 'card'" class="file-diff-card" data-testid="compare-card">
+            <p class="file-diff-verdict" data-testid="compare-verdict">{{ verdict }}</p>
+            <div class="file-diff-card-sides">
+                <dl *ngFor="let side of [{ side: pair.left, content: left, path: leftPath, at: 'left' }, { side: pair.right, content: right, path: rightPath, at: 'right' }]"
+                    class="file-diff-card-side" [attr.data-testid]="'compare-card-' + side.at">
+                    <dt class="file-diff-card-name">{{ side.side.item.name }}</dt>
+                    <dd *ngIf="side.side.label" class="file-diff-card-path">{{ side.side.label }}</dd>
+                    <dd *ngIf="side.path !== side.side.item.name" class="file-diff-card-path">{{ side.path }}</dd>
+                    <dd *ngIf="sizeOf(side.side)" data-testid="compare-card-size">{{ sizeOf(side.side) }}</dd>
+                    <dd *ngIf="side.side.item.lastModified" data-testid="compare-card-modified">Modified {{ side.side.item.lastModified | date: 'medium' }}</dd>
+                    <dd class="file-diff-card-note" data-testid="compare-card-note">{{ noteOf(side.content) }}</dd>
+                </dl>
+            </div>
+        </div>
+
+        <div *ngIf="loading" class="file-diff-loading" data-testid="compare-loading">
+            <p-progressSpinner styleClass="file-diff-spinner" strokeWidth="4" aria-hidden="true"></p-progressSpinner>
+        </div>
+        <!-- Always in the page, so the change of its text is what a screen reader hears. -->
+        <span class="p-sr-only" role="status">{{ loading ? 'Reading both files…' : '' }}</span>
+    </div>
+</div>

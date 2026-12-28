@@ -1,0 +1,433 @@
+package com.streamvessel.be.integration;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.streamvessel.be.assistant.aiservice.FakeAiService;
+import io.restassured.http.ContentType;
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.test.context.TestPropertySource;
+import software.amazon.awssdk.core.sync.RequestBody;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * The assistant over a real socket: AG-UI events over server-sent events, a fake AI service on
+ * loopback (named in app.assistant.private-hosts, as a dedicated install would name its own), and
+ * real storage. A change waits for the user, consent skips the next one on the bucket on screen
+ * but never a write beyond it, the stream stays alive while the model thinks, and a client that
+ * leaves stops the run.
+ */
+@TestPropertySource(properties = "app.assistant.private-hosts=localhost")
+class AssistantAgentE2ETest extends AbstractS3E2ETest {
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final String EMAIL = "assistant-owner@test.com";
+    private static final String BUCKET = "assistant-e2e";
+    private static final String OTHER_BUCKET = "assistant-e2e-other";
+
+    @LocalServerPort
+    private int port;
+
+    /** Runs that hang on purpose: never on the common pool, which has one thread on a small CI runner. */
+    private static final java.util.concurrent.ExecutorService BACKGROUND =
+            java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
+
+    private FakeAiService fake;
+    private UUID connectionId;
+    private Session session;
+
+    @BeforeEach
+    void seed() throws Exception {
+        freshBucket(BUCKET);
+        freshBucket(OTHER_BUCKET);
+        adminS3().putObject(b -> b.bucket(BUCKET).key("a.txt"), RequestBody.fromString("first"));
+        adminS3().putObject(b -> b.bucket(BUCKET).key("b.txt"), RequestBody.fromString("second"));
+        adminS3().putObject(b -> b.bucket(OTHER_BUCKET).key("c.txt"), RequestBody.fromString("third"));
+        Long userId = seedUser(EMAIL);
+        connectionId = seedConnection(userId, "store");
+        session = login(EMAIL);
+        fake = new FakeAiService();
+        as(session)
+                .contentType(ContentType.JSON)
+                .body(JSON.createObjectNode()
+                        .put("kind", "OPENAI_COMPATIBLE")
+                        .put("name", "fake")
+                        .put("baseUrl", fake.url("/v1").toString())
+                        .put("model", "m")
+                        .put("apiKey", "k")
+                        .toString())
+                .when()
+                .post("/api/assistant/ai-services")
+                .then()
+                .statusCode(201);
+    }
+
+    @AfterEach
+    void stopFake() {
+        fake.close();
+    }
+
+    // --- scripted answers, in OpenAI Chat Completions form ---------------------------------------
+
+    private void says(String text) {
+        saysAfter(0, text);
+    }
+
+    private void saysAfter(long delayMillis, String text) {
+        fake.answeringAfter(
+                delayMillis,
+                200,
+                JSON.createObjectNode()
+                        .put("model", "m")
+                        .set(
+                                "choices",
+                                JSON.createArrayNode()
+                                        .add(JSON.createObjectNode()
+                                                .put("finish_reason", "stop")
+                                                .set(
+                                                        "message",
+                                                        JSON.createObjectNode()
+                                                                .put("role", "assistant")
+                                                                .put("content", text))))
+                        .toString());
+    }
+
+    private void calls(String id, String tool, ObjectNode arguments) {
+        callsAfter(0, id, tool, arguments);
+    }
+
+    private void callsAfter(long delayMillis, String id, String tool, ObjectNode arguments) {
+        arguments.put("connectionId", connectionId.toString());
+        ObjectNode call = JSON.createObjectNode().put("id", id).put("type", "function");
+        call.putObject("function").put("name", tool).put("arguments", arguments.toString());
+        ObjectNode message = JSON.createObjectNode().put("role", "assistant");
+        message.putNull("content");
+        message.putArray("tool_calls").add(call);
+        fake.answeringAfter(
+                delayMillis,
+                200,
+                JSON.createObjectNode()
+                        .put("model", "m")
+                        .set(
+                                "choices",
+                                JSON.createArrayNode()
+                                        .add(JSON.createObjectNode()
+                                                .put("finish_reason", "tool_calls")
+                                                .set("message", message)))
+                        .toString());
+    }
+
+    private static ObjectNode args() {
+        return JSON.createObjectNode();
+    }
+
+    // --- runs --------------------------------------------------------------------------------------
+
+    private String input(String threadId, String bucket, ObjectNode lastMessage) {
+        ObjectNode input = JSON.createObjectNode()
+                .put("threadId", threadId)
+                .put("runId", UUID.randomUUID().toString());
+        input.putArray("messages").add(lastMessage);
+        input.putObject("forwardedProps")
+                .put("__copilotkitRequestId", "ignored")
+                .putObject("explorer")
+                .put("connectionId", connectionId.toString())
+                .put("bucket", bucket)
+                .put("prefix", "");
+        return input.toString();
+    }
+
+    private String run(String threadId, String bucket, ObjectNode lastMessage) {
+        return as(session)
+                .contentType(ContentType.JSON)
+                .accept("text/event-stream")
+                .body(input(threadId, bucket, lastMessage))
+                .when()
+                .post("/api/assistant/agent")
+                .then()
+                .statusCode(200)
+                .header("X-Accel-Buffering", "no")
+                .contentType(org.hamcrest.Matchers.startsWith("text/event-stream"))
+                .extract()
+                .asString();
+    }
+
+    private String say(String threadId, String bucket, String text) {
+        return run(
+                threadId,
+                bucket,
+                JSON.createObjectNode().put("id", "u").put("role", "user").put("content", text));
+    }
+
+    private String answer(String threadId, String bucket, JsonNode card, String decision) {
+        return run(
+                threadId,
+                bucket,
+                JSON.createObjectNode()
+                        .put("id", "t")
+                        .put("role", "tool")
+                        .put(
+                                "toolCallId",
+                                "confirm-" + card.path("confirmationId").asString())
+                        .put(
+                                "content",
+                                JSON.createObjectNode()
+                                        .put(
+                                                "confirmationId",
+                                                card.path("confirmationId").asString())
+                                        .put("decision", decision)
+                                        .toString()));
+    }
+
+    private static List<JsonNode> events(String stream) {
+        List<JsonNode> events = new ArrayList<>();
+        for (String line : stream.split("\n")) {
+            if (line.startsWith("data:")) {
+                events.add(JSON.readTree(line.substring("data:".length()).strip()));
+            }
+        }
+        return events;
+    }
+
+    private static List<String> types(String stream) {
+        return events(stream).stream()
+                .map(event -> event.path("type").asString())
+                .toList();
+    }
+
+    /** The confirm_change card the stream ended on, or null when it asked nothing. */
+    private static JsonNode card(String stream) {
+        List<JsonNode> events = events(stream);
+        String id = events.stream()
+                .filter(event -> event.path("type").asString().equals("TOOL_CALL_START")
+                        && event.path("toolCallName").asString().equals("confirm_change"))
+                .map(event -> event.path("toolCallId").asString())
+                .findFirst()
+                .orElse(null);
+        if (id == null) {
+            return null;
+        }
+        JsonNode finished = events.getLast();
+        assertThat(finished.path("type").asString()).isEqualTo("RUN_FINISHED");
+        assertThat(finished.path("outcome").path("pendingToolCallIds").get(0).asString())
+                .isEqualTo(id);
+        return events.stream()
+                .filter(event -> event.path("type").asString().equals("TOOL_CALL_ARGS")
+                        && event.path("toolCallId").asString().equals(id))
+                .map(event -> JSON.readTree(event.path("delta").asString()))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    // --- tests -------------------------------------------------------------------------------------
+
+    @Test
+    void aReadRunsAtOnceAndTheAnswerStreams() {
+        calls("c1", "list_objects", args().put("bucket", BUCKET));
+        says("Two files.");
+
+        String stream = say("t-read", BUCKET, "What is here?");
+
+        assertThat(types(stream))
+                .containsSubsequence(
+                        "RUN_STARTED", "TOOL_CALL_START", "TOOL_CALL_RESULT", "TEXT_MESSAGE_CONTENT", "RUN_FINISHED");
+        assertThat(stream).contains("Two files.");
+        // The listing went back to the model, and the chat saw only a summary of it.
+        assertThat(fake.last().body()).contains("a.txt");
+        assertThat(events(stream).stream()
+                        .filter(event -> event.path("type").asString().equals("TOOL_CALL_RESULT"))
+                        .map(event -> event.path("content").asString()))
+                .containsExactly("Done.");
+    }
+
+    @Test
+    void aDeleteWaitsForTheUserAndRunsOnceAllowed() {
+        calls("c1", "delete_object", args().put("bucket", BUCKET).put("key", "a.txt"));
+
+        JsonNode card = card(say("t-delete", BUCKET, "Delete a.txt"));
+
+        assertThat(card.path("action").asString()).isEqualTo("DELETE");
+        assertThat(card.path("canStoreConsent").asBoolean()).isTrue();
+        assertThat(objectExists(BUCKET, "a.txt")).isTrue();
+
+        says("Deleted.");
+        String stream = answer("t-delete", BUCKET, card, "ALLOW");
+
+        assertThat(objectExists(BUCKET, "a.txt")).isFalse();
+        assertThat(stream).contains("Deleted.");
+        assertThat(fake.received.stream().map(FakeAiService.Received::body).collect(Collectors.joining()))
+                .doesNotContain("confirm_change");
+    }
+
+    @Test
+    void consentSkipsTheNextChangeOnTheBucketOnScreen() {
+        calls("c1", "delete_object", args().put("bucket", BUCKET).put("key", "a.txt"));
+        JsonNode card = card(say("t-consent", BUCKET, "Delete a.txt"));
+        as(session)
+                .contentType(ContentType.JSON)
+                .body(JSON.createObjectNode()
+                        .put("confirmationId", card.path("confirmationId").asString())
+                        .put("connectionId", connectionId.toString())
+                        .put("bucket", BUCKET)
+                        .toString())
+                .when()
+                .post("/api/assistant/consents")
+                .then()
+                .statusCode(200);
+        says("Deleted.");
+        answer("t-consent", BUCKET, card, "ALLOW");
+
+        calls("c2", "delete_object", args().put("bucket", BUCKET).put("key", "b.txt"));
+        says("Deleted too.");
+        String stream = say("t-consent", BUCKET, "And b.txt");
+
+        assertThat(card(stream)).isNull();
+        assertThat(objectExists(BUCKET, "b.txt")).isFalse();
+    }
+
+    @Test
+    void aSlowAnswerKeepsTheStreamAliveWithComments() {
+        fake.answeringAfter(
+                5_000,
+                200,
+                "{\"model\":\"m\",\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"Slow.\"}}]}");
+
+        String stream = say("t-slow", BUCKET, "Take your time");
+
+        assertThat(stream).contains(":keep-alive").contains("Slow.");
+    }
+
+    private int queue(String threadId, String messageId, String content) {
+        return as(session)
+                .contentType(ContentType.JSON)
+                .body(JSON.createObjectNode()
+                        .put("messageId", messageId)
+                        .put("content", content)
+                        .toString())
+                .when()
+                .post("/api/assistant/threads/" + threadId + "/messages")
+                .then()
+                .extract()
+                .statusCode();
+    }
+
+    private void awaitRequests(int count) throws InterruptedException {
+        long until = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+        while (fake.requests() < count && System.nanoTime() < until) {
+            Thread.sleep(20);
+        }
+        assertThat(fake.requests()).isGreaterThanOrEqualTo(count);
+    }
+
+    @Test
+    void stopEndsTheRunWithoutAnErrorAndAbortsTheCall() throws Exception {
+        saysAfter(30_000, "Never shown.");
+        CompletableFuture<String> stream =
+                CompletableFuture.supplyAsync(() -> say("t-stop", BUCKET, "Think"), BACKGROUND);
+        awaitRequests(1);
+        long stopped = System.nanoTime();
+
+        as(session).when().post("/api/assistant/threads/t-stop/stop").then().statusCode(202);
+        String events = stream.get(10, TimeUnit.SECONDS);
+
+        assertThat(Duration.ofNanos(System.nanoTime() - stopped)).isLessThan(Duration.ofSeconds(5));
+        assertThat(types(events)).endsWith("CUSTOM", "RUN_FINISHED");
+        assertThat(events)
+                .contains("\"sv.stopped\"")
+                .doesNotContain("Never shown.")
+                .doesNotContain("RUN_ERROR");
+    }
+
+    /** A reload, or a second tab on the same conversation, takes the run over instead of waiting for it. */
+    @Test
+    void aNewRunOnTheSameThreadTakesOverTheRunInProgress() throws Exception {
+        saysAfter(30_000, "Never shown.");
+        says("Here.");
+        CompletableFuture<String> first =
+                CompletableFuture.supplyAsync(() -> say("t-take", BUCKET, "Think"), BACKGROUND);
+        awaitRequests(1);
+
+        String second = say("t-take", BUCKET, "Hello again after a reload");
+
+        assertThat(second).contains("Here.");
+        JsonNode last = events(first.get(10, TimeUnit.SECONDS)).getLast();
+        assertThat(last.path("type").asString()).isEqualTo("RUN_ERROR");
+        assertThat(last.path("code").asString()).isEqualTo("AssistantSuperseded");
+    }
+
+    /** Starts a run over a plain socket, waits for RUN_STARTED, then closes the connection. */
+    private void startAndLeave(String threadId) throws Exception {
+        String cookies = session.cookies().getCookieStore().getCookies().stream()
+                .map(cookie -> cookie.getName() + "=" + cookie.getValue())
+                .collect(Collectors.joining("; "));
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            HttpResponse<InputStream> response = client.send(
+                    HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/be/api/assistant/agent"))
+                            .header("Content-Type", "application/json")
+                            .header("Accept", "text/event-stream")
+                            .header("Cookie", cookies)
+                            .header("X-XSRF-TOKEN", session.csrf())
+                            .POST(HttpRequest.BodyPublishers.ofString(input(
+                                    threadId,
+                                    BUCKET,
+                                    JSON.createObjectNode()
+                                            .put("id", "u")
+                                            .put("role", "user")
+                                            .put("content", "List"))))
+                            .build(),
+                    HttpResponse.BodyHandlers.ofInputStream());
+            assertThat(response.statusCode()).isEqualTo(200);
+            try (BufferedReader reader =
+                    new BufferedReader(new InputStreamReader(response.body(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null && !line.contains("RUN_STARTED")) {
+                    // Wait for the run to start, then leave.
+                }
+            }
+        }
+    }
+
+    /** A user who reloads while the AI service is still thinking gets their place back within seconds. */
+    @Test
+    void aClientThatLeavesEndsItsRunWhileTheAiServiceThinks() throws Exception {
+        callsAfter(30_000, "c1", "list_objects", args().put("bucket", BUCKET));
+        startAndLeave("t-reload");
+        long left = System.nanoTime();
+
+        // While the run goes on, a message for its thread is queued (202, or 429 once ten wait); once it ended, 409.
+        int status;
+        int attempt = 0;
+        do {
+            Thread.sleep(250);
+            status = queue("t-reload", "probe-" + attempt++, "still there?");
+        } while (status != 409 && Duration.ofNanos(System.nanoTime() - left).compareTo(Duration.ofSeconds(15)) < 0);
+
+        assertThat(status).as("the run ended").isEqualTo(409);
+        assertThat(Duration.ofNanos(System.nanoTime() - left)).isLessThan(Duration.ofSeconds(15));
+        assertThat(fake.requests())
+                .as("the model is not asked again after the client left")
+                .isEqualTo(1);
+        // The run's place was given back: the user can start another.
+        says("Back.");
+        assertThat(say("t-back", BUCKET, "Hello again")).contains("Back.");
+    }
+}

@@ -1,0 +1,61 @@
+<div class="layout-topbar">
+
+    <a class="layout-topbar-logo" routerLink="">
+        <!-- A logo that fails to load is reported and left out, so the name shows instead. -->
+        <img *ngIf="branding?.logoUrl as logoUrl" [src]="logoUrl" [alt]="branding.name ?? 'Home'"
+             class="sv-brand-logo" referrerpolicy="no-referrer" data-testid="topbar-brand-logo"
+             (error)="logoFailed(logoUrl)">
+        <span *ngIf="branding?.name && !branding?.logoUrl" class="layout-topbar-brand-name" [title]="branding.name"
+              data-testid="topbar-brand-name">{{ branding.name }}</span>
+        <img *ngIf="!branding?.logoUrl && !branding?.name" [src]="logoSrc(scheme.dark)" alt="logo">
+    </a>
+    <!-- Hidden, not removed: the layout's outside-click listener reads this element. A provider's
+         install signed out has nothing behind the menu: its users come from the provider's console. -->
+    <button #menubutton class="p-link layout-menu-button layout-topbar-button" aria-label="Menu"
+            [class.hidden]="dedicated && (signedIn$ | async) === false" data-testid="topbar-menu-toggle"
+            (click)="layoutService.onMenuToggle()">
+        <i class="pi pi-bars" aria-hidden="true"></i>
+    </button>
+
+    <!-- Takes the bar's free space, so everything after it sits at the right end, whoever contributed it. -->
+    <span class="layout-topbar-spacer" aria-hidden="true"></span>
+
+    <ng-container *ngFor="let item of topbarItems" [ngComponentOutlet]="item"></ng-container>
+
+    <a *ngIf="consoleLink as consoleUrl" class="p-link layout-topbar-console" [href]="consoleUrl"
+       rel="noreferrer" aria-label="Back to console" data-testid="topbar-back-to-console">
+        <i class="pi pi-arrow-left" aria-hidden="true"></i>
+        <span>Back to console</span>
+    </a>
+
+    <ng-container *ngIf="loginAvailable && (signedIn$ | async)">
+        <button #topbarmenubutton data-testid="topbar-account-toggle" class="p-link layout-topbar-menu-button layout-topbar-button" (click)="layoutService.showProfileSidebar()">
+            <i class="pi pi-ellipsis-v"></i>
+        </button>
+
+        <div #topbarmenu data-testid="topbar-account" class="layout-topbar-menu" [ngClass]="{'layout-topbar-menu-mobile-active': layoutService.state.profileSidebarVisible}">
+            <span *ngIf="email$ | async as email" class="block px-3 pt-2 pb-1 text-sm text-color-secondary"
+                  data-testid="topbar-email">{{ email }}</span>
+            <button class="p-link layout-topbar-button" data-testid="topbar-sign-out" (click)="signOut()">
+                <i class="pi pi-sign-out" pTooltip="Sign out" tooltipPosition="left"></i>
+                <span>Sign out</span>
+            </button>
+        </div>
+    </ng-container>
+
+    <button class="p-link layout-topbar-button layout-topbar-scheme-button" data-testid="topbar-color-scheme"
+            [attr.aria-label]="'Theme: ' + (labels[scheme.setting])" pTooltip="Theme" tooltipPosition="bottom"
+            aria-haspopup="menu" (click)="schemeMenu.toggle($event)">
+        <i [class]="'pi ' + icons[scheme.setting]" aria-hidden="true"></i>
+    </button>
+    <p-menu #schemeMenu [popup]="true" [model]="schemeItems" appendTo="body" data-testid="color-scheme-menu">
+        <ng-template #item let-item>
+            <a class="p-menu-item-link sv-scheme-option" [attr.data-testid]="'color-scheme-' + item.id"
+               role="menuitemradio" [attr.aria-checked]="item.id === scheme.setting">
+                <i [class]="item.icon" aria-hidden="true"></i>
+                <span class="flex-grow-1">{{ item.label }}</span>
+                <i *ngIf="item.id === scheme.setting" class="pi pi-check" aria-hidden="true"></i>
+            </a>
+        </ng-template>
+    </p-menu>
+</div>

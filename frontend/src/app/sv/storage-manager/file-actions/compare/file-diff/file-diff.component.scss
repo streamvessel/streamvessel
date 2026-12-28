@@ -1,0 +1,332 @@
+// Unencapsulated: the window is PrimeNG's element, and Monaco's lines are Monaco's. Every rule is
+// scoped under the window's class or the component's own.
+
+.p-dialog.sv-compare-window {
+    width: min(94vw, 1800px);
+    height: 88vh;
+    height: min(88dvh, 1200px);
+    max-height: none;
+
+    .p-dialog-content {
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 auto;
+        min-height: 0;
+        border-radius: inherit;
+    }
+}
+
+app-file-diff {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.file-diff {
+    // The editor is the window's width, so the window is what decides when Monaco goes unified.
+    container-type: inline-size;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+}
+
+.file-diff-header {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-shrink: 0;
+    padding: 0.25rem 0.25rem 0.25rem 1rem;
+    border-bottom: 1px solid var(--p-content-border-color);
+}
+
+.file-diff-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0.75rem;
+}
+
+// Each side's name with its path under it, so the two stay over each other at any width.
+.file-diff-side-title {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.file-diff-path,
+.file-diff-label {
+    font-size: 0.85rem;
+    color: var(--p-text-muted-color);
+}
+
+.file-diff-label { white-space: nowrap; }
+
+.file-diff-name {
+    font-weight: 600;
+    font-size: 1.05rem;
+    color: var(--p-heading-color);
+}
+
+.file-diff-name,
+.file-diff-path {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.file-diff-arrow {
+    color: var(--p-text-muted-color);
+}
+
+.file-diff-actions,
+.file-diff-steps,
+.file-diff-options {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    flex-shrink: 0;
+}
+
+.file-diff-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    flex-shrink: 0;
+    padding: 0.25rem 1rem;
+    border-bottom: 1px solid var(--p-content-border-color);
+    background: var(--p-faint-background);
+}
+
+.file-diff-options {
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
+
+.file-diff-position {
+    min-width: 9.5rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.file-diff-approximate {
+    margin-left: 0.5rem;
+    padding: 0 0.5rem;
+    border-radius: 1rem;
+    line-height: 1.5rem;
+    font-size: 0.85rem;
+    background: var(--p-caution-background);
+    color: var(--p-caution-notice-color);
+}
+
+.file-diff-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    cursor: pointer;
+}
+
+.file-diff-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--p-text-muted-color);
+    font-size: 1.05rem;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+        background: var(--p-content-hover-background);
+        color: var(--p-text-color);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--p-primary-color);
+        outline-offset: -2px;
+    }
+
+    &:disabled {
+        opacity: 0.35;
+        cursor: default;
+    }
+}
+
+.file-diff-body {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.file-diff-editor {
+    display: block;
+    flex: 1 1 auto;
+    min-height: 0;
+    height: auto;
+
+    .editor-container {
+        height: 100%;
+    }
+
+    // IntelliJ's changed hunk, side by side: the whole line blue on both sides and its changed words
+    // a deeper blue, in place of Monaco's removed-and-added tints on those lines. Unified keeps
+    // Monaco's own colours, where the old lines of a hunk sit above the new ones.
+    .monaco-diff-editor.side-by-side {
+        .sv-diff-changed-line {
+            background: var(--p-diff-changed-background);
+        }
+
+        .view-overlays > div:has(> .sv-diff-changed-line) > :is(.line-insert, .line-delete),
+        .margin-view-overlays > div:has(> .sv-diff-changed-line) > :is(.gutter-insert, .gutter-delete) {
+            background: transparent;
+        }
+
+        .view-overlays > div:has(> .sv-diff-changed-line) > :is(.char-insert, .char-delete) {
+            background: var(--p-diff-changed-text-background);
+        }
+    }
+
+    // A line only added or removed carries Monaco's word tint over its whole length as well as its
+    // line tint; both translucent, they stacked into a darker line than a changed one. The line
+    // tint alone says it, as IntelliJ draws it. A changed line keeps its words marked.
+    .view-overlays > div:not(:has(> .sv-diff-changed-line)) > :is(.char-insert, .char-delete) {
+        background: transparent;
+    }
+
+    // A solid bar beside every line of a change, in its colour. Unified shows a changed hunk's new
+    // lines as added, so their bar is green there.
+    .sv-diff-bar-changed {
+        box-shadow: inset 3px 0 0 var(--p-diff-changed-bar);
+    }
+
+    .monaco-diff-editor:not(.side-by-side) .sv-diff-bar-changed,
+    .sv-diff-bar-added {
+        box-shadow: inset 3px 0 0 var(--p-diff-inserted-bar);
+    }
+
+    .sv-diff-bar-removed {
+        box-shadow: inset 3px 0 0 var(--p-diff-removed-bar);
+    }
+
+    // The difference stepped to: a wider bar in the primary colour, over its lines' own.
+    .sv-diff-current {
+        box-shadow: inset 6px 0 0 var(--p-primary-color);
+    }
+}
+
+.file-diff-loading {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--p-content-background);
+}
+
+.file-diff-card,
+.file-diff-sides-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    flex: 1 1 auto;
+    gap: 1.5rem;
+    padding: 1.5rem;
+    overflow: auto;
+}
+
+.file-diff-sides-state {
+    flex-direction: row;
+    align-items: stretch;
+    flex-wrap: wrap;
+}
+
+.file-diff-side-state {
+    flex: 1 1 20rem;
+    max-width: 36rem;
+    min-width: 0;
+}
+
+.file-diff-side-name {
+    margin: 0 0 0.5rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.file-diff-side-note {
+    margin: 0;
+    color: var(--p-text-muted-color);
+}
+
+.file-diff-verdict {
+    margin: 0;
+    font-size: 1.35rem;
+    font-weight: 600;
+    color: var(--p-heading-color);
+}
+
+.file-diff-card-sides {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 1rem;
+    width: 100%;
+}
+
+.file-diff-card-side {
+    flex: 1 1 16rem;
+    max-width: 28rem;
+    min-width: 0;
+    margin: 0;
+    padding: 1rem;
+    border: 1px solid var(--p-content-border-color);
+    border-radius: var(--p-content-border-radius);
+    background: var(--p-faint-background);
+
+    dd {
+        margin: 0.25rem 0 0;
+        color: var(--p-text-muted-color);
+        overflow-wrap: anywhere;
+    }
+}
+
+.file-diff-card-name {
+    font-weight: 600;
+    color: var(--p-text-color);
+    overflow-wrap: anywhere;
+}
+
+.file-diff-card-note {
+    font-style: italic;
+}
+
+// Below the width at which Monaco turns unified by itself (SIDE_BY_SIDE_MIN_WIDTH), the switch
+// would say Side by side over a unified diff; it goes, and so does its clipping on a phone.
+@container (max-width: 900px) {
+    .file-diff-layout {
+        display: none;
+    }
+}
+
+@media screen and (max-width: 767.98px) {
+    .file-diff-path {
+        display: none;
+    }
+
+    .file-diff-toolbar {
+        padding: 0.25rem 0.5rem;
+    }
+}

@@ -1,0 +1,239 @@
+<!-- Rendered here (mobile, own row) and via ExplorerToolbarSlotService in the
+     shell's single toolbar row (desktop) — see S3ExplorerComponent.ngAfterViewInit. -->
+<ng-template #toolbarActions>
+    <ng-container *ngIf="storageDescriptor && storageDescriptor.rootId">
+        <app-deny-tooltip *ngIf="writableHere" [reason]="canWriteHere ? '' : locationDenyReason">
+            <app-upload-button [disabled]="!canWriteHere" [outlined]="writeOnlyHere"
+                               (filesSelected)="uploadFiles($event, selectedNodes[0])"></app-upload-button>
+        </app-deny-tooltip>
+        <app-explorer-actions
+            [caps]="toolbarCaps"
+            [foldable]="!isMobileLayout"
+            [writableHere]="writableHere"
+            [folderKeys]="false"
+            (createFolder)="onCreateFolder()"
+            [pasteAvailable]="pasteAvailable"
+            [canWriteHere]="canWriteHere" [canDeleteSelection]="canDeleteSelection"
+            [locationDenyReason]="locationDenyReason"
+            [selectionDenyReason]="selectionDenyReason"
+            [selectionCount]="selectedNodes.length"
+            [selectionHasFile]="selectionHasFile" [canManageAccess]="!!storageDescriptor?.canManageAccess"
+            [accountConnection]="!!storageDescriptor?.accountConnection"
+            (copySelected)="copyItems(selectedItems)"
+            (cutSelected)="cutItems(selectedItems)"
+            [renameDenyReason]="renameDenyReason"
+            (renameSelected)="rename(selectedItems)"
+            (pasteSelected)="onPasteSelected()"
+            (refresh)="loadFiles()"
+            [driveAvailable]="driveAvailable"
+            (importFromDrive)="onImportFromDrive()"
+            (searchRequested)="onOpenSearch()"
+            [searchDisabled]="!storageDescriptor?.rootId" [searchRefusal]="searchRefusal" [uploadOnly]="writeOnlyHere"
+            [searchOpen]="searchDialogVisible"
+            (shareSelected)="onShareSelected()"
+            [compareOffer]="compareOffer"
+            (compareSelected)="compareSelected()"
+            (useWithAi)="onUseWithAi()"
+            [showDeletedOffered]="showDeletedOffered" [showDeleted]="showDeleted"
+            (showDeletedChange)="setShowDeleted($event)"
+            (deleteSelected)="deleteItems(selectedItems)"></app-explorer-actions>
+    </ng-container>
+</ng-template>
+
+<p-toolbar *ngIf="isMobileLayout">
+    <div class="p-toolbar-end flex explorer-mobile-actions">
+        <ng-container *ngTemplateOutlet="toolbarActions"></ng-container>
+    </div>
+</p-toolbar>
+
+<p-treeTable [value]="writeOnlyHere ? [] : s3ObjectsTreeNodes" data-testid="explorer-tree"
+             [appCurrentRow]="keyboardHost"
+             listRole="treegrid"
+             [resizableColumns]="true" appResizeWithoutSort
+             columnResizeMode="expand"
+             [styleClass]="'p-treetable-sm'"
+             [tableStyle]="{'min-width':'20rem', 'table-layout':'fixed'}"
+             [columns]="columns"
+             [customSort]="true"
+             (sortFunction)="onSort($event)"
+             (onNodeExpand)="onNodeExpand($event)"
+             (onNodeCollapse)="onNodeCollapse($event)"
+             [loading]="showSpinner"
+             [rowHover]="true"
+             [rowTrackBy]="rowTrackBy"
+             [scrollable]="true"
+             [virtualScroll]="true"
+             [virtualScrollItemSize]="virtualScrollItemSize"
+             scrollHeight="flex"
+             class="explorer">
+    <ng-template pTemplate="colgroup" let-columns>
+        <colgroup>
+            <col [style.width]="utilityColumnWidth">
+            <col *ngFor="let col of columns">
+        </colgroup>
+    </ng-template>
+    <ng-template pTemplate="header" let-columns>
+        <!-- An Upload only place shows no rows, so it has nothing to sort or select. -->
+        <tr *ngIf="!writeOnlyHere">
+            <th [style.width]="utilityColumnWidth">
+                <p-checkbox [binary]="true"
+                            [ngModel]="allRootSelected"
+                            (ngModelChange)="toggleSelectAll($event)"
+                            ariaLabel="Select all rows"
+                            data-testid="explorer-select-all"></p-checkbox>
+            </th>
+            <ng-container *ngFor="let col of columns">
+                <th *ngIf="col.resizable !== false" [ttSortableColumn]="col.field" ttResizableColumn
+                    [class.size-cell]="col.field === 'size'"
+                    [ttSortableColumnDisabled]="col.notSortable"
+                    [style.width]="col.size" (click)="onSortClick(col)"
+                    [attr.data-testid]="'explorer-col-' + col.field"
+                    [pTooltip]="col.tooltip" tooltipPosition="top">
+                    {{ col.header }}
+                    <p-treeTableSortIcon *ngIf="!col.notSortable" [field]="col.field"></p-treeTableSortIcon>
+                </th>
+                <th *ngIf="col.resizable === false" class="row-actions-cell"
+                    [style.width]="col.size" [attr.data-testid]="'explorer-col-' + col.field"></th>
+            </ng-container>
+        </tr>
+    </ng-template>
+    <ng-template pTemplate="body" let-rowNode let-rowData="rowData">
+        @if (rowData.more) {
+        <!-- Closes a folder with more entries than one page holds. -->
+        <tr role="row" class="load-more-row" data-testid="explorer-load-more"
+            [attr.id]="cursor?.domIdOf(rowNode.node)"
+            [attr.aria-level]="rowNode.level + 1"
+            [class.is-current]="cursor?.isCurrent(rowNode.node)">
+            <td [style.width]="utilityColumnWidth"></td>
+            <td [attr.colspan]="columns.length">
+                <div class="content">
+                    <app-tree-row-toggler [rowNode]="rowNode" name=""></app-tree-row-toggler>
+                    <button pButton type="button" class="p-button-text p-button-sm"
+                            label="Load more" (click)="loadMore(rowNode.node)"></button>
+                    <span class="load-more-hint">Sorting applies to the loaded items.</span>
+                </div>
+            </td>
+        </tr>
+        } @else {
+        <tr role="row" appFileDropArea
+            [appRowActionReveal]="rowMenuButton"
+            [attr.data-testid]="'explorer-row-' + displayPathOf(rowNode.node)"
+            [attr.data-row-id]="rowNode.node.data.id"
+            [attr.id]="cursor?.domIdOf(rowNode.node)"
+            [attr.aria-level]="rowNode.level + 1"
+            [attr.aria-expanded]="isBranch(rowData) ? !!rowNode.node.expanded : null"
+            [attr.aria-selected]="isRowSelected(rowNode.node)"
+            [class.is-current]="cursor?.isCurrent(rowNode.node)"
+            [class.p-treetable-row-selected]="isRowSelected(rowNode.node)"
+            [class.is-cut]="cutPaths.covers(cutPathOf(rowNode.node))"
+            [class.is-deleting]="deletingPaths.covers(cutPathOf(rowNode.node))"
+            [class.is-deleted]="!!rowData.deleted"
+            (uploadingFileDrop)="uploadDropped($event, rowNode.node)"
+            (existingFileDrop)="copyMoveFiles($event, rowNode.node)"
+            [storageDescriptor]="storageDescriptor"
+            [item]="toItem(rowNode.node)"
+            [dropTargetPath]="dropTargetPathOf(rowNode.node)"
+            [draggedItems]="selectedItems"
+            [destinationPermission]="containingPermissionOf(rowNode.node)"
+            [connectionPermission]="$safeNavigationMigration(storageDescriptor?.permission)"
+            (dblclick)="onRowDblClick($event, rowNode.node)"
+            draggable="true">
+            <!-- data-no-row-drag: a drag started here must toggle the checkbox,
+                 not drag the row. See FileDropAreaDirective.onRowMouseDown. -->
+            <td [style.width]="utilityColumnWidth" data-no-row-drag data-no-row-action>
+                <p-checkbox [binary]="true"
+                            [ngModel]="isRowSelected(rowNode.node)"
+                            [disabled]="isCoveredByAncestor(rowNode.node)"
+                            [tabindex]="-1"
+                            (ngModelChange)="toggleNode(rowNode.node, $event)"
+                            [ariaLabel]="'Select ' + displayPathOf(rowNode.node)"></p-checkbox>
+            </td>
+            <td [style.width]="getColumnWidth('name')">
+                <div class="content">
+                    <app-tree-row-toggler [rowNode]="rowNode" [name]="rowData.name"></app-tree-row-toggler>
+                    <app-entry-icon [isFolder]="rowData.folder" [name]="rowData.name"
+                                    style="font-size: 1.5rem; margin-right: 1rem"></app-entry-icon>
+                    <div class="entry-name" [class.two-line]="isMobileLayout">
+                        <div style="overflow: hidden; text-overflow: ellipsis"
+                             data-testid="name-cell"
+                             [appExpandNameOnHover]="rowData.name">{{rowData.name}}</div>
+                        <!-- On a phone Size and the date have no columns, so they ride under the name. -->
+                        <div *ngIf="isMobileLayout && !rowData.folder" class="entry-meta"
+                             [attr.title]="rowData.lastModified | fileDate:'full'"
+                             [attr.data-testid]="'explorer-cell-meta-' + displayPathOf(rowNode.node)">{{ metaLine(rowData) }}</div>
+                    </div>
+                    <p-tag *ngIf="rowData.deleted" value="Deleted" severity="secondary" styleClass="deleted-chip"
+                           data-testid="deleted-chip"></p-tag>
+                    <app-automation-marker *ngIf="rowData.folder" [storage]="storageDescriptor" [folderId]="rowData.id"></app-automation-marker>
+                    <!-- An opened archive's contents are a view of that one file. -->
+                    <span *ngIf="rowData.contentsId && rowNode.node.expanded" class="archive-chip"
+                          [attr.data-testid]="'archive-readonly-' + displayPathOf(rowNode.node)"
+                          [pTooltip]="archiveReadOnly"
+                          tooltipPosition="top">Read-only</span>
+                </div>
+            </td>
+            <td [style.width]="getColumnWidth('extension')"  *ngIf="!isMobileLayout">{{rowData.extension }}</td>
+            <td [style.width]="getColumnWidth('size')" *ngIf="!isMobileLayout" class="size-cell"
+                [attr.title]="sizeTitle(rowData)">{{ sizeText(rowData) }}</td>
+            <td [style.width]="getColumnWidth('lastModified')" *ngIf="!isMobileLayout" class="date-cell"
+                [attr.title]="rowData.lastModified | fileDate:'full'"
+                [attr.data-testid]="'explorer-cell-date-' + displayPathOf(rowNode.node)">{{ rowData.lastModified | fileDate }}</td>
+            <td class="row-actions-cell" [style.width]="getColumnWidth('actions')" data-no-row-drag data-no-row-action>
+                <button #rowMenuButton pButton pRipple type="button" class="p-button-text p-0 row-kebab"
+                        tabindex="-1"
+                        pTooltip="Actions"
+                        tooltipPosition="top" (click)="onItemMenu($event, rowNode.node)"
+                        [attr.aria-label]="'Actions for ' + rowData.name"
+                        [attr.data-testid]="'explorer-row-menu-' + displayPathOf(rowNode.node)">
+                    <i class="pi pi-ellipsis-v" aria-hidden="true"></i>
+                </button>
+            </td>
+        </tr>
+        }
+    </ng-template>
+    <ng-template pTemplate="emptymessage">
+        <tr appFileDropArea
+            [storageDescriptor]="storageDescriptor"
+            [dropTargetPath]="[scopeRootId]"
+            [destinationPermission]="rootPermission"
+            [connectionPermission]="$safeNavigationMigration(storageDescriptor?.permission)"
+            (uploadingFileDrop)="uploadDropped($event, null)"
+            (existingFileDrop)="copyMoveFiles($event, null)"
+            data-testid="explorer-empty-row">
+            <td [attr.colspan]="columns.length + 1">
+                <app-listing-status testIdPrefix="explorer"
+                                    [loading]="showSpinner"
+                                    [problem]="loadError ?? rootFailure?.problem"
+                                    [hasRoot]="!!storageDescriptor?.rootId"
+                                    [openByName]="$safeNavigationMigration(rootFailure?.openByName)"
+                                    [editConnection]="editConnection"
+                                    [suggestedName]="$safeNavigationMigration(rootFailure?.suggestedName)"
+                                    [createFirstBucket]="createFirstBucket"
+                                    [writeOnly]="writeOnlyHere"
+                                    [sent]="sentHere"
+                                    [placeName]="rootPlaceName"
+                                    [ownerEmail]="storageDescriptor?.ownerEmail"
+                                    [canUpload]="canWriteHere"
+                                    [neverWritten]="neverWrittenHere"
+                                    [readOnlyReason]="locationDenyReason"
+                                    [dropHint]="!isMobileLayout"
+                                    (retry)="onRetry()"
+                                    (upload)="showUploadDialog()"></app-listing-status>
+            </td>
+        </tr>
+    </ng-template>
+</p-treeTable>
+
+<p-dialog [header]="uploadDialogHeader" [(visible)]="uploadDialogVisible">
+    <div data-testid="upload-dialog">
+        <app-file-uploader (filesSelectEventEmitter)="uploadFilesTo($event, uploadTargetPrefix)" />
+    </div>
+</p-dialog>
+
+<app-item-menu [itemMenu]="itemMenuRequests" />
+
+<app-bucket-search-dialog
+    [(visible)]="searchDialogVisible"
+    [scope]="searchScope"
+    (locate)="onSearchLocate($event)"
+    (deletionsCommitted)="loadFiles()"></app-bucket-search-dialog>

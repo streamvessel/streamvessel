@@ -1,0 +1,61 @@
+services:
+  ministack:
+    # Pinned off the mutable :latest to a fixed version, so a new MiniStack
+    # release can't change e2e behaviour with no code change on our side.
+    # A version tag (not an @digest pin) is deliberate: CI caches this image via
+    # `docker save`/`load`, and a digest-pinned ref can't be satisfied from a
+    # loaded image (load drops the registry digest), which would force a re-pull
+    # every run. 1.6.2 == sha256:4c4a2538c44e7c15e1547f21ab3f3d42c744ca7756f06d7e7ebd01942e0e0ef7
+    # (slim, not the -full variant) at pin time. CI keys its image cache on this
+    # file, so bumping the version here auto-rotates the cache.
+    image: ministackorg/ministack:1.6.2
+    ports:
+      # 4566 default keeps scripts/ and .claude/skills/ manual tooling (no -p, no var) working.
+      - "${MINISTACK_PORT:-4566}:4566"
+    environment:
+      # MiniStack accepts any access key for service calls; bootstrap uses these.
+      AWS_DEFAULT_REGION: us-east-1
+    tmpfs:
+      - /tmp
+      - /var/lib/ministack
+    healthcheck:
+      # MiniStack image ships without curl; use python (already present) to probe
+      # the LocalStack-compatible health endpoint. Explicit try/except so a
+      # connection failure and a non-200 response both map cleanly to exit 1.
+      # Docker timeout 3s gives python startup headroom around the 2s urllib timeout.
+      test: ["CMD", "python", "-c", "import urllib.request, urllib.error, sys\ntry:\n    r = urllib.request.urlopen('http://localhost:4566/_localstack/health', timeout=2)\n    sys.exit(0 if r.status == 200 else 1)\nexcept Exception:\n    sys.exit(1)"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  # Apache mod_dav, for the WebDAV suite. A REAL server rather than the route
+  # interception the stub does, because the write verbs are where a hand-written fake
+  # agrees with its author instead of with RFC 4918: MKCOL's 409 on a missing parent,
+  # DELETE's recursion over a collection, COPY/MOVE's Destination and Overwrite, and the
+  # 403 a server must answer when both ends name the same resource.
+  #
+  # Basic, not the image's HTTP default of Digest: the connector sends Basic and only
+  # Basic (AuthType.Password), so Digest would 401 every correct credential. Plain HTTP is
+  # fine here and nowhere else — assertSecureUrl admits http to a loopback LITERAL, which
+  # 127.0.0.1 is, and refuses every public host.
+  #
+  # Pinned for the same reason MiniStack is, and CI keys its image cache on this file.
+  webdav:
+    image: bytemark/webdav:2.4
+    ports:
+      - "${WEBDAV_PORT:-4568}:80"
+    environment:
+      AUTH_TYPE: Basic
+      USERNAME: alice
+      PASSWORD: e2e-app-password
+      REALM: e2e
+    # No tmpfs and no healthcheck here, both on purpose.
+    #
+    # tmpfs: mounting one over the image's data directory would shadow whatever the image
+    # creates there at build time, and the container is already thrown away every run
+    # (`down -v` before and after), so it bought nothing and risked an empty DocumentRoot.
+    #
+    # healthcheck: a Compose healthcheck can only run binaries this image happens to ship,
+    # and "Debian with Apache" is no guarantee of curl or wget. `waitForWebDav` in
+    # e2e/helpers/webdav-server.ts polls from Node instead — our code, on our side of the
+    # port publish, which is the thing the suite actually needs to be true.

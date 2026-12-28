@@ -1,0 +1,49 @@
+import { userFacing } from '../../../../service/user-facing-error';
+
+/** The built-in connection's one fixed id. It is never stored: `listConnections` appends it. */
+export const THIS_PC_ID = 'this-pc';
+
+/** What the connection is called on screen. */
+export const THIS_PC_NAME = 'This PC';
+
+/** `.`, `..`, and either written with `%2e`. */
+const DOTS = /^(\.|%2e){1,2}$/i;
+
+/**
+ * Whether `id` is a disk id: forward-slash segments under the root, a folder with its trailing
+ * slash, `''` the root itself. A leading separator, `\`, `:` (a drive letter, an alternate data
+ * stream), NUL, an empty segment and a `.` or `..` are refused, so one file has one id and none
+ * climbs out of its root. Main applies the same rule (`electron/main/disk/disk-paths.ts`), and its
+ * check is the one that holds; this one fails the call before it crosses.
+ */
+export function isDiskId(id: unknown): id is string {
+    if (typeof id !== 'string') { return false; }
+    if (id === '') { return true; }
+    if (/[\\:\0]/.test(id) || id.startsWith('/')) { return false; }
+    const segments = (id.endsWith('/') ? id.slice(0, -1) : id).split('/');
+    return segments.every(segment => segment !== '' && !DOTS.test(segment));
+}
+
+export class NotADiskId extends Error {
+    constructor() {
+        super('That is not a path on this computer.');
+        this.name = 'NotADiskId';
+        userFacing(this);
+    }
+}
+
+/** The id, or a refusal. */
+export function diskId(id: string): string {
+    if (!isDiskId(id)) { throw new NotADiskId(); }
+    return id;
+}
+
+/**
+ * Names Windows writes into folders on its own, hidden in the views as Explorer hides them. Never
+ * in a walk: a moved folder that skipped them would be left behind non-empty.
+ */
+const VIEW_HIDDEN = new Set(['desktop.ini', 'thumbs.db']);
+
+export function hiddenInViews(name: string): boolean {
+    return VIEW_HIDDEN.has(name.toLowerCase());
+}

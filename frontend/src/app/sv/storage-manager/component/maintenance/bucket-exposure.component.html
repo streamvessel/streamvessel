@@ -1,0 +1,71 @@
+<section class="m-section" data-testid="maintenance-exposure" *ngIf="connection">
+    <div class="m-section-label">
+        <span class="m-section-title"><i class="pi pi-shield" aria-hidden="true"></i>Exposure</span>
+        <span class="m-section-meta" *ngIf="report && !reportIsOld" data-testid="maintenance-exposure-checked">
+            Checked {{ report.checkedAt | date:'medium' }}
+        </span>
+        <span class="m-section-meta" *ngIf="!report && loaded && summary" data-testid="maintenance-exposure-stored-age">
+            Last checked {{ summary.checkedAt | date:'medium' }}
+        </span>
+        <span class="m-section-meta">What a request without your keys can do.</span>
+        <button pButton type="button" class="p-button-outlined p-button-sm m-section-action" icon="pi pi-shield"
+                label="Check exposure" [disabled]="!connection || checking" [loading]="checking"
+                pTooltip="Checks every bucket of this connection" tooltipPosition="bottom"
+                data-testid="maintenance-exposure-check" (click)="check()"></button>
+    </div>
+
+    <div class="m-section-body">
+        <p-message *ngIf="failure" severity="error" styleClass="w-full" [text]="failureMessage()"
+                   data-testid="maintenance-exposure-failure"></p-message>
+
+        <ng-container *ngIf="report">
+            <div *ngFor="let reading of visibleBuckets" class="exposure-reading" [class.opacity-60]="reportIsOld"
+                 data-testid="maintenance-exposure-row" [attr.data-bucket]="reading.bucket">
+                <span class="font-mono exposure-bucket" *ngIf="!bucket">{{ reading.bucket }}</span>
+                <div class="m-reading">
+                    <span class="m-reading-label">Listing</span>
+                    <p-tag [severity]="verdictSeverity(reading.listing)" [value]="verdictLabel(reading.listing)"
+                           data-testid="maintenance-exposure-listing"></p-tag>
+                </div>
+                <div class="m-reading">
+                    <span class="m-reading-label">Objects</span>
+                    <p-tag [severity]="verdictSeverity(reading.objects)" [value]="verdictLabel(reading.objects)"
+                           data-testid="maintenance-exposure-objects"></p-tag>
+                </div>
+                <span class="m-small" data-testid="maintenance-exposure-note">{{ noteFor(reading) }}</span>
+                <span class="m-small exposure-key"
+                      data-testid="maintenance-exposure-key">{{ reading.probedKey }}</span>
+            </div>
+            <p class="m-muted" *ngIf="bucket && visibleBuckets.length === 0" data-testid="maintenance-exposure-missing">
+                The last check did not reach this bucket. Press Check exposure to include it.
+            </p>
+        </ng-container>
+
+        <div class="m-reading" *ngIf="!report && !failure && loaded && storedVerdict as verdict" data-testid="maintenance-exposure-stored">
+            <span class="m-reading-label">Last result</span>
+            <p-tag [severity]="verdictSeverity(verdict)" [value]="verdictLabel(verdict)"></p-tag>
+        </div>
+
+        <!-- One bucket's panel never shows the connection-wide sentence: it would read as this bucket's result. -->
+        <p class="m-muted" *ngIf="!report && !failure && loaded && summary && !storedVerdict && bucket" data-testid="maintenance-exposure-not-reached">
+            Not checked yet: the last check did not include this bucket. Press Check exposure to include it.
+        </p>
+
+        <p class="m-muted" *ngIf="!report && !failure && loaded && summary && !storedVerdict && !bucket" data-testid="maintenance-exposure-summary">
+            <!-- `cappedNote` is last in both branches, after the bucket-name list's full stop: a cap
+                 disclosure inside the sentence the colon attaches to makes the names read as what was
+                 checked rather than what is public. See `common/exposure-wording.ts`. -->
+            <ng-container *ngIf="summary.publicBuckets.length > 0">
+                {{ publicMessage(summary) }}:
+                {{ summary.publicBuckets.join(', ') }}. {{ cappedNote(summary) }}
+            </ng-container>
+            <ng-container *ngIf="summary.publicBuckets.length === 0">
+                {{ noPublicMessage(summary) }} {{ cappedNote(summary) }}
+            </ng-container>
+        </p>
+
+        <p class="m-muted" *ngIf="!report && !failure && loaded && !summary" data-testid="maintenance-exposure-empty">
+            Not checked yet. Press Check exposure to see what each bucket answers to a stranger.
+        </p>
+    </div>
+</section>

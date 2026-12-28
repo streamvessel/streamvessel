@@ -1,0 +1,22 @@
+<section *ngIf="requests.length" class="versioning-requests" data-testid="versioning-requests"
+         aria-labelledby="versioning-requests-title">
+    <h3 id="versioning-requests-title" class="mt-0 mb-2 text-base">Asked to turn on versioning</h3>
+    <p class="text-color-secondary mt-0 mb-2 text-sm">People you share with asked for it, so that the assistant's changes in these
+        buckets keep earlier versions. {{ warning }}</p>
+    <p class="mt-0 mb-2 text-sm" data-testid="versioning-request-days"><app-old-version-days [(days)]="days"></app-old-version-days></p>
+    <ul class="list-none p-0 m-0">
+        <li *ngFor="let request of requests" class="flex flex-wrap align-items-center gap-2 py-2"
+            data-testid="versioning-request" [attr.data-bucket]="request.bucket">
+            <span class="flex-1">
+                <strong>{{ nameOf(request) }} › {{ request.bucket }}</strong>
+                <span class="text-color-secondary text-sm"> · {{ request.requesterEmail || 'Someone you share with' }},
+                    {{ request.sentAt | date: 'mediumDate' }}</span>
+            </span>
+            <p-button label="Turn on versioning" size="small" data-testid="versioning-request-turn-on"
+                      [loading]="busy === request.id" [disabled]="!!busy" (onClick)="turnOn(request)"></p-button>
+            <p-button label="Dismiss" size="small" [text]="true" data-testid="versioning-request-dismiss"
+                      [disabled]="!!busy" (onClick)="dismiss(request)"></p-button>
+        </li>
+    </ul>
+    <p *ngIf="problem" class="p-error text-sm" role="alert" data-testid="versioning-request-problem">{{ problem }}</p>
+</section>

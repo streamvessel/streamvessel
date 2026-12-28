@@ -1,0 +1,237 @@
+<div data-testid="automations-page">
+    @if (loading && !automations.length) {
+        <div class="card"><p-progressSpinner styleClass="w-2rem h-2rem" strokeWidth="4"></p-progressSpinner></div>
+    } @else if (loadError) {
+        <div class="card" data-testid="automations-load-failed">
+            <h2 class="mt-0">Automations</h2>
+            <p class="p-error">Your automations couldn't be loaded.</p>
+            <button pButton type="button" label="Try again" class="p-button-text" (click)="load()"></button>
+        </div>
+    } @else if (counts.all === 0) {
+        <h2 class="mt-0 edge">Automations</h2>
+        <div class="card empty" data-testid="automations-empty">
+            <div class="empty-icon" aria-hidden="true"><i class="sv-icon sv-icon-zap"></i></div>
+            <h3>No automations yet</h3>
+            <p class="text-600 line-height-3 empty-lead">
+                An automation watches a folder. When a new file appears, StreamVessel sends it to your app, like n8n, so
+                the app can start working on it.
+            </p>
+            <div class="steps">
+                <div class="step">
+                    <span class="step-n">With n8n</span>
+                    <b>Add the StreamVessel Trigger node</b>
+                    <span class="text-600 text-sm">In n8n, add the node, sign in and pick a folder. The automation
+                        appears here when you turn the workflow on.</span>
+                </div>
+                <div class="step">
+                    <span class="step-n">From a folder</span>
+                    <b>Choose Automate in Explorer</b>
+                    <span class="text-600 text-sm">Open a folder's menu in <a routerLink="/s3-explorer">Explorer</a> and
+                        choose Automate. Then enter your app's address.</span>
+                </div>
+                @if (appAccessShown) {
+                <div class="step">
+                    <span class="step-n">With an AI agent</span>
+                    <b>Ask your agent</b>
+                    <span class="text-600 text-sm">On the <a routerLink="/mcp">AI apps</a> page, give its key the
+                        Manage automations permission, then ask it to set one up.</span>
+                </div>
+                }
+            </div>
+            <div class="flex flex-wrap justify-content-center gap-2">
+                <button pButton type="button" label="New automation" (click)="create()"
+                        data-testid="automations-new"></button>
+                <button pButton type="button" label="New token for an app" class="p-button-outlined"
+                        (click)="newAppToken()" data-testid="automations-new-app-token"></button>
+            </div>
+        </div>
+    } @else {
+        <div class="page-head">
+            <div>
+                <h2 class="mt-0 mb-1">Automations</h2>
+                <p class="text-600 mt-0">An automation watches a folder and sends each new file to an app, like n8n, so
+                    the app can start working on it.</p>
+            </div>
+            <button pButton type="button" label="New automation" icon="pi pi-plus" (click)="create()"
+                    data-testid="automations-new"></button>
+        </div>
+
+        @if (pending.length) {
+            <div class="automation-notice approval mb-3 edge" role="status" data-testid="automations-approval-banner">
+                <div>
+                    <b>{{ pending.length === 1 ? '1 automation needs' : pending.length + ' automations need' }} your approval</b>
+                    @if (pending.length === 1) {
+                        “{{ pending[0].name }}”, set up by {{ setUpBy(pending[0]) }}, sends new files to
+                        {{ pending[0].targetHost }}, an address that isn't approved.
+                    } @else {
+                        They send new files to addresses that aren't approved.
+                    }
+                    Nothing is sent until you approve it.
+                </div>
+                <button pButton type="button" label="Review" class="p-button-sm" (click)="review(pending[0])"
+                        data-testid="automations-review"></button>
+            </div>
+        }
+
+        <section class="card" aria-labelledby="automations-list-title">
+            <div class="card-head">
+                <h5 id="automations-list-title" class="m-0">Your automations</h5>
+                <div class="flex flex-wrap align-items-center gap-2">
+                    <p-selectButton [options]="filterOptions" [(ngModel)]="filter" [allowEmpty]="false"
+                                    optionLabel="label" optionValue="value" aria-label="Show"
+                                    (onChange)="applyFilter()" data-testid="automations-filter"></p-selectButton>
+                    <input pInputText class="p-inputtext-sm" [(ngModel)]="query" (ngModelChange)="applyFilter()"
+                           placeholder="Find by name or folder" aria-label="Find an automation"
+                           data-testid="automations-find">
+                </div>
+            </div>
+            <div class="table-box">
+                <p-table [value]="rows" dataKey="a.id" [paginator]="rows.length > 10" [rows]="25"
+                         [rowsPerPageOptions]="[10, 25, 50]" [showCurrentPageReport]="true"
+                         currentPageReportTemplate="Showing {first}–{last} of {totalRecords}. Ones that need attention come first."
+                         styleClass="p-datatable-sm" [tableStyle]="{ 'min-width': '60rem' }" data-testid="automations-table">
+                    <ng-template pTemplate="header">
+                        <tr>
+                            <th pSortableColumn="a.name">Name <p-sortIcon field="a.name"></p-sortIcon></th>
+                            <th>Watches</th>
+                            <th>Sends to</th>
+                            <th>Checks</th>
+                            <th pSortableColumn="rank">Status <p-sortIcon field="rank"></p-sortIcon></th>
+                            <th pSortableColumn="lastChecked">Last check <p-sortIcon field="lastChecked"></p-sortIcon></th>
+                            <th>Last sent</th>
+                            <th><span class="p-sr-only">Actions</span></th>
+                        </tr>
+                    </ng-template>
+                    <ng-template pTemplate="body" let-row>
+                        @let r = asRow(row);
+                        <tr data-testid="automation-row">
+                            <td>
+                                <a [routerLink]="['/automations', r.a.id]" class="font-semibold no-underline"
+                                   data-testid="automation-name">{{ r.a.name }}</a>
+                                <span class="cell-sub"><span class="kind-badge" [class]="r.origin.style">{{ r.origin.badge }}</span>{{ r.origin.line }}</span>
+                            </td>
+                            <td>
+                                {{ r.a.connectionName ?? 'Connection' }}
+                                <span class="cell-sub"><code>{{ r.a.bucket }}/{{ r.a.prefix }}</code>@if (r.a.glob) { · {{ r.a.glob }}}</span>
+                            </td>
+                            <td class="break-all">{{ r.a.targetHost }}</td>
+                            <td class="white-space-nowrap">{{ intervalText(r.a.interval) }}</td>
+                            <td>
+                                <p-tag [value]="statusLabel(r.a.status)" [severity]="statusSeverity(r.a.status)"
+                                       data-testid="automation-status"></p-tag>
+                                @if (statusDetail(r.a); as d) { <span class="cell-sub">{{ d }}</span> }
+                            </td>
+                            <td class="white-space-nowrap">
+                                {{ ago(r.a.lastCheckedAt) ?? (r.a.status === 'pending_approval' ? 'Not started' : 'Not yet') }}
+                            </td>
+                            <td class="white-space-nowrap">{{ ago(r.a.lastSentAt) ?? 'Nothing sent' }}</td>
+                            <td class="white-space-nowrap text-right">
+                                @if (r.a.status === 'pending_approval') {
+                                    <button pButton type="button" label="Review" class="p-button-text p-button-sm"
+                                            (click)="review(r.a)" data-testid="automation-review"></button>
+                                } @else if (isRunning(r.a.status)) {
+                                    <button pButton type="button" icon="pi pi-pause" class="p-button-text p-button-sm"
+                                            [attr.aria-label]="'Pause ' + r.a.name" pTooltip="Pause"
+                                            (click)="pause(r.a)" data-testid="automation-pause"></button>
+                                } @else {
+                                    <button pButton type="button" label="Turn on" class="p-button-text p-button-sm"
+                                            (click)="resume(r.a)" data-testid="automation-resume"></button>
+                                }
+                                @if (r.a.managedRef?.editorUrl; as editorUrl) {
+                                    <a pButton icon="pi pi-external-link" class="p-button-text p-button-sm" [href]="editorUrl"
+                                       target="_blank" rel="noopener" pTooltip="Open in n8n"
+                                       [attr.aria-label]="'Open ' + r.a.name + ' in n8n'"></a>
+                                }
+                            </td>
+                        </tr>
+                    </ng-template>
+                    <ng-template pTemplate="emptymessage">
+                        <tr><td colspan="8" class="text-600" data-testid="automations-none-match">No automations match.</td></tr>
+                    </ng-template>
+                </p-table>
+            </div>
+        </section>
+    }
+
+    @if (!loadError && (!loading || automations.length)) {
+        <div class="cols main-side">
+            @if (appAccessShown) {
+            <div>
+                <section class="card" aria-labelledby="app-access-title" data-testid="app-access">
+                    <div class="card-head">
+                        <div>
+                            <h5 id="app-access-title" class="m-0">App access</h5>
+                            <p class="text-600 text-sm mt-1 mb-0">Apps allowed to set up automations for you. Revoking
+                                one deletes the automations it set up.</p>
+                        </div>
+                        <button pButton type="button" label="New token for an app" class="p-button-outlined p-button-sm"
+                                (click)="newAppToken()" data-testid="app-access-new"></button>
+                    </div>
+                    @if (tokensFailed) {
+                        <p class="p-error">Your app tokens couldn't be loaded.</p>
+                    } @else if (!appTokens.length) {
+                        <p class="text-600" data-testid="app-access-empty">No app can set up automations yet.</p>
+                    } @else {
+                        <div class="table-box">
+                            <p-table [value]="appTokens" dataKey="id" styleClass="p-datatable-sm" [tableStyle]="{ 'min-width': '32rem' }">
+                                <ng-template pTemplate="header">
+                                    <tr><th>App</th><th>Can</th><th>Expires</th><th><span class="p-sr-only">Actions</span></th></tr>
+                                </ng-template>
+                                <ng-template pTemplate="body" let-token>
+                                    @let t = asToken(token);
+                                    @let made = automationCount(t);
+                                    <tr data-testid="app-access-row">
+                                        <td><span class="font-semibold">{{ t.name }}</span><span class="cell-sub">{{ tokenLine(t) }}</span></td>
+                                        <td>{{ canText(t) }}
+                                            @if (made) { <span class="cell-sub">{{ plural(made, 'automation') }}</span> }</td>
+                                        <td class="white-space-nowrap">{{ t.expiresAt ? expiresIn(t) : 'never' }}</td>
+                                        <td class="text-right">
+                                            <button pButton type="button" label="Revoke" class="p-button-text p-button-danger p-button-sm"
+                                                    (click)="revoke(t)" [attr.data-testid]="'app-access-revoke-' + t.id"></button>
+                                        </td>
+                                    </tr>
+                                </ng-template>
+                            </p-table>
+                        </div>
+                    }
+                    <p class="text-600 text-sm mb-0">AI agents allowed to manage automations are listed here and on
+                        <a routerLink="/mcp">AI apps</a>. Other AI app keys are only on AI apps.</p>
+                </section>
+            </div>
+            }
+            <div>
+                <section class="card" aria-labelledby="addresses-title" data-testid="approved-addresses">
+                    <h5 id="addresses-title" class="mt-0 mb-1">Approved addresses</h5>
+                    <p class="text-600 text-sm mt-0">Automations send files only to addresses on this list.</p>
+                    @if (addressesFailed) {
+                        <p class="p-error">Your approved addresses couldn't be loaded.</p>
+                    } @else if (!addresses.length) {
+                        <p class="text-600" data-testid="addresses-empty">None yet. An address is added when you create
+                            an automation, send a test, or approve one an app set up.</p>
+                    } @else {
+                        <div class="table-box">
+                            <p-table [value]="addresses" dataKey="id" styleClass="p-datatable-sm">
+                                <ng-template pTemplate="header">
+                                    <tr><th>Address</th><th>Used by</th><th><span class="p-sr-only">Actions</span></th></tr>
+                                </ng-template>
+                                <ng-template pTemplate="body" let-address>
+                                    @let ad = asAddress(address);
+                                    <tr data-testid="address-row">
+                                        <td class="break-all"><span class="font-semibold">{{ ad.host }}</span>
+                                            <span class="cell-sub">Approved {{ ad.approvedAt | date: 'd MMM' }}</span></td>
+                                        <td>{{ usedBy(ad) }}</td>
+                                        <td class="text-right">
+                                            <button pButton type="button" label="Remove" class="p-button-text p-button-danger p-button-sm"
+                                                    (click)="removeAddress(ad)" [attr.data-testid]="'address-remove-' + ad.host"></button>
+                                        </td>
+                                    </tr>
+                                </ng-template>
+                            </p-table>
+                        </div>
+                        <p class="text-600 text-sm mb-0">If you remove an address, the automations that send there wait until you approve it again.</p>
+                    }
+                </section>
+            </div>
+        </div>
+    }
+</div>

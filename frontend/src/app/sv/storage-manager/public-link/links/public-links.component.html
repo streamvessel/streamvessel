@@ -1,0 +1,59 @@
+<div class="card" data-testid="public-links-page">
+    <h2 class="mt-0">Public links</h2>
+    <p class="text-600 mt-0">
+        Files and folders anyone with the link can view and download. Make one from a file's or folder's
+        menu with <span class="font-semibold">Share publicly…</span>; revoking a link stops it working at once<!--
+        -->@if (sharingShown) {, also for everyone who added it to their account. Who they are is on
+        <a routerLink="/sharing">Shared access</a>}.
+    </p>
+    @if (loading) {
+        <p-progressSpinner styleClass="w-2rem h-2rem" strokeWidth="4"></p-progressSpinner>
+    } @else if (error) {
+        <p class="p-error">{{ error }}</p>
+    } @else if (!links.length) {
+        <p class="text-600" data-testid="public-links-empty">You have not shared anything publicly.</p>
+    } @else {
+        <p-table [value]="links" dataKey="id" styleClass="p-datatable-sm" [tableStyle]="{ 'min-width': '40rem' }">
+            <ng-template pTemplate="header">
+                <tr>
+                    <th>Shared</th>
+                    <th>Created</th>
+                    <th>Expires</th>
+                    <th>Added by</th>
+                    <th></th>
+                </tr>
+            </ng-template>
+            <ng-template pTemplate="body" let-link>
+                @let l = asLink(link);
+                <tr data-testid="public-links-row">
+                    <td class="break-all">
+                        @if (l.folder) { <app-entry-icon [isFolder]="true" class="mr-2"></app-entry-icon> } @else { <i class="sv-icon sv-icon-file-text mr-2"></i> }
+                        {{ location(l) }}
+                        @if (l.passwordProtected) { <i class="pi pi-lock ml-2 text-500" pTooltip="Password protected"></i> }
+                    </td>
+                    <td class="white-space-nowrap">{{ l.createdAt | date: dateFormat }}</td>
+                    <td class="white-space-nowrap">
+                        @if (expired(l)) {
+                            <p-tag severity="warn" value="Expired"></p-tag>
+                        } @else {
+                            {{ l.expiresAt ? (l.expiresAt | date: dateFormat) : 'Never' }}
+                        }
+                    </td>
+                    <td class="white-space-nowrap" data-testid="public-links-added">
+                        {{ l.folder ? addedLabel(l) : '' }}
+                    </td>
+                    <td class="white-space-nowrap text-right">
+                        <a pButton icon="pi pi-external-link" class="p-button-text p-button-sm" routerLink="/p/{{ l.token }}"
+                           [target]="opensInApp ? undefined : '_blank'" rel="noopener" pTooltip="Open" aria-label="Open link"
+                           data-testid="public-links-open"></a>
+                        <button pButton type="button" icon="sv-icon sv-icon-copy" class="p-button-text p-button-sm"
+                                pTooltip="Copy link" aria-label="Copy link" (click)="copy(l)"></button>
+                        <button pButton type="button" icon="sv-icon sv-icon-trash-2"
+                                class="p-button-text p-button-danger p-button-sm" pTooltip="Revoke"
+                                aria-label="Revoke link" (click)="revoke(l)" data-testid="public-links-revoke"></button>
+                    </td>
+                </tr>
+            </ng-template>
+        </p-table>
+    }
+</div>

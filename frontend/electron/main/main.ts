@@ -1,0 +1,165 @@
+import { app, BrowserWindow, ipcMain, Menu, net, protocol, shell, utilityProcess, webContents } from 'electron';
+import { autoUpdater } from 'electron-updater';
+import path from 'path';
+import { SafeKv } from './storage/safe-kv';
+import { safeStorageEncryptor } from './storage/safe-storage-encryptor';
+import { plaintextEncryptor } from './storage/encryptor';
+import { registerUpdaterHandlers } from './ipc/updater';
+import { registerProbeHandlers } from './ipc/probe';
+import { clearOpenedCopies, registerDefaultAppHandlers } from './ipc/default-app';
+import { registerDownloadsHandlers } from './ipc/downloads';
+import { registerMenuHandlers } from './menu';
+import { openWindowBeforeStore } from './open-window';
+import { guardIpcMain, rendererCaller } from './ipc/caller';
+import { shouldCreateWindowOnActivate } from './activate';
+import { configureSession, createMainWindow, rendererIndex, rendererRoot } from './window';
+import type { RuntimeFacts } from './web-preferences';
+import { handleViewerScheme, registerViewerScheme } from './viewer-protocol';
+import { startLogging } from './logging';
+import { startupSteps } from './startup-log';
+import { appUserModelId, displayName } from './app-identity';
+import { startedByAppImageUpdate, waitForInstanceLock } from './instance-lock';
+import { diskSwitchOn } from './disk/disk-switch';
+import { startDisk } from './disk/start-disk';
+import { SVFILE_PRIVILEGED } from './disk/svfile-protocol';
+
+// This PC: off in every release (disk/disk-switch.ts). Read once, before app.ready,
+// since the scheme it brings must join the one registration below.
+const diskOn = diskSwitchOn({ platform: process.platform, isPackaged: app.isPackaged, env: process.env });
+
+// Electron takes a privileged scheme only before app.ready, which start() can come after: an
+// AppImage update's copy waits for the instance lock below.
+registerViewerScheme(protocol, diskOn ? [SVFILE_PRIVILEGED] : []);
+
+// A second instance would open its own SafeKv over the same storage.json; the
+// write queue is per-process, so the two would clobber each other's snapshots
+// and silently drop connections. Hand the launch to the running window instead.
+//
+// Everything else is in start(): app.quit() is asynchronous and module
+// evaluation does NOT stop at it, so a bare `if (…) app.quit()` would let the
+// losing instance go on to register handlers and run its whenReady callback —
+// opening the very second SafeKv this lock exists to prevent.
+//
+// The one launch that waits is the copy an AppImage update starts, which
+// electron-updater runs before this app has quit: handed off, the update
+// would close the app and open nothing.
+if (app.requestSingleInstanceLock()) {
+    start();
+} else if (startedByAppImageUpdate(process.env)) {
+    void waitForInstanceLock(() => app.requestSingleInstanceLock()).then(held => {
+        if (held) return start();
+        // The only trace of an update that closed the app and opened nothing.
+        startLogging(app.getPath('userData')).warn('[app] the updated copy gave up waiting for the old one to quit');
+        app.quit();
+    });
+} else {
+    app.quit();
+}
+
+function start(): void {
+    const log = startLogging(app.getPath('userData'));
+    const step = startupSteps(line => log.info(line));
+    autoUpdater.logger = log;
+    log.info(`[app] ${app.getVersion()} started`);
+    step('updater loaded');
+
+    const modelId = process.platform === 'win32' ? appUserModelId(app.getAppPath()) : undefined;
+    if (modelId) app.setAppUserModelId(modelId);
+
+    // The GPU and utility processes; the window's renderer is window.ts's to recover.
+    app.on('child-process-gone', (_event, details) => {
+        log.warn(`[app] ${details.type} process gone: ${details.reason} (exit code ${details.exitCode})`);
+    });
+
+    // Set once the whenReady callback has opened its window; see shouldCreateWindowOnActivate.
+    let ready = false;
+    // What every window's preload hands the page; fixed once the store is open.
+    let facts: RuntimeFacts;
+
+    app.on('second-instance', () => {
+        const [win] = BrowserWindow.getAllWindows();
+        if (win) {
+            if (win.isMinimized()) win.restore();
+            win.focus();
+        }
+    });
+
+    // Every handler is registered through this, never on ipcMain itself: it answers the app's own
+    // window and no one else (ipc/caller.ts), which matters most for downloads:save, where main
+    // fetches a link and writes a file.
+    const ipc = guardIpcMain(ipcMain, rendererCaller(rendererIndex(), process.platform), message => log.warn(message));
+
+    // Fire-and-forget: a rejection here is written to main.log (logging.ts);
+    // Electron itself only warns on stderr.
+    void app.whenReady().then(async () => {
+        step('app ready');
+        // Help › About on Windows and Linux; Linux shows only what is set here.
+        const name = displayName(app.getAppPath());
+        app.setAboutPanelOptions({ applicationName: name, applicationVersion: app.getVersion() });
+        registerMenuHandlers({
+            ipc,
+            Menu,
+            BrowserWindow,
+            focusedWebContents: () => webContents.getFocusedWebContents(),
+            platform: process.platform,
+            isPackaged: app.isPackaged,
+            appName: name,
+        });
+
+        const usingSafeStorage = safeStorageEncryptor.isAvailable();
+        if (!usingSafeStorage) {
+            console.warn('[SafeKv] safeStorage unavailable — falling back to plaintext on-disk store');
+        }
+        const encryptor = usingSafeStorage ? safeStorageEncryptor : plaintextEncryptor;
+        const kv = new SafeKv(path.join(app.getPath('userData'), 'storage.json'), encryptor);
+        step('store opened');
+
+        await openWindowBeforeStore({
+            kv,
+            version: app.getVersion(),
+            ipc,
+            BrowserWindow,
+            openWindow: () => {
+                registerUpdaterHandlers(autoUpdater, ipc, BrowserWindow);
+                registerProbeHandlers(ipc, net.fetch);
+                registerDownloadsHandlers(ipc, () => app.getPath('downloads'), (url) => net.fetch(url));
+                const openedCopies = path.join(app.getPath('userData'), 'opened');
+                // Not waited for: the window need not wait on a delete. A copy made meanwhile does.
+                const cleared = clearOpenedCopies(openedCopies).catch(err => log.warn('[default-app] could not remove old copies', err));
+                registerDefaultAppHandlers(ipc, openedCopies, (url, init) => net.fetch(url, init), (file) => shell.openPath(file), cleared);
+                if (diskOn) {
+                    startDisk({
+                        ipc,
+                        protocol,
+                        fork: () => utilityProcess.fork(path.join(__dirname, 'disk', 'disk-process.js'), [], {
+                            serviceName: 'Stream Vessel disk',
+                            // A dead network drive holds a libuv thread; more of them keep the rest moving.
+                            env: { ...process.env, UV_THREADPOOL_SIZE: '16' },
+                            stdio: 'ignore',
+                        }),
+                        getPath: name => app.getPath(name as Parameters<typeof app.getPath>[0]),
+                        platform: process.platform,
+                    });
+                    log.info('[disk] This PC is served');
+                }
+                step('handlers registered');
+
+                configureSession();
+                handleViewerScheme(protocol, rendererRoot());
+                facts = { version: app.getVersion(), storageEncrypted: usingSafeStorage };
+                createMainWindow(facts);
+                step('window created');
+                ready = true;
+            },
+        });
+        step('store reconciled');
+    });
+
+    app.on('window-all-closed', () => {
+        if (process.platform !== 'darwin') app.quit();
+    });
+
+    app.on('activate', () => {
+        if (shouldCreateWindowOnActivate(ready, BrowserWindow.getAllWindows().length)) createMainWindow(facts);
+    });
+}

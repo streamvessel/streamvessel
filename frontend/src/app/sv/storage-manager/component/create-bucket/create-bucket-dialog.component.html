@@ -1,0 +1,65 @@
+<p class="mt-0 mb-3" data-testid="create-bucket-connection">In <strong>{{ data.connectionName }}</strong></p>
+<div class="grid formgrid p-fluid">
+    <div class="field col-12">
+        <label for="bucket-name">Bucket name</label>
+        <!-- No form control here, so PrimeNG's red border is asked for by class. -->
+        <input #nameInput pInputText id="bucket-name" autocomplete="off" spellcheck="false"
+               placeholder="e.g. team-reports" maxlength="63"
+               [value]="name"
+               [class.ng-invalid]="!!nameMessage" [class.ng-dirty]="!!nameMessage"
+               (input)="onName(nameInput.value)"
+               (keydown.enter)="onEnter($event)"
+               [attr.aria-invalid]="nameMessage ? true : null"
+               [attr.aria-describedby]="nameMessage ? 'bucket-name-error' : 'bucket-name-help'">
+        <small *ngIf="nameMessage; else nameHelpText" id="bucket-name-error" class="p-error"
+               data-testid="create-bucket-name-error">{{ nameMessage }}</small>
+        <ng-template #nameHelpText>
+            <small id="bucket-name-help" class="text-color-secondary">{{ nameHelp }}</small>
+        </ng-template>
+    </div>
+    <div class="field col-12" *ngIf="offer.field !== 'none'">
+        <label for="bucket-region">{{ regionFieldName }}</label>
+        @switch (offer.field) {
+            @case ('choose') {
+                <!-- AWS takes a typed code too, for a region newer than the list; R2 only its hints. -->
+                <p-select inputId="bucket-region" data-testid="create-bucket-region"
+                            [options]="regionOptions" optionLabel="label" optionValue="value"
+                            [editable]="!!offer.aws" [placeholder]="offer.aws ? 'e.g. eu-west-1' : regionText"
+                            [ngModel]="region" (ngModelChange)="onRegion($event)"
+                            [class.ng-invalid]="!!regionMessage" [class.ng-dirty]="!!regionMessage"
+                            [ariaLabel]="regionFieldName" appendTo="body" scrollHeight="16rem"
+                            (onShow)="regionListOpen = true" (onHide)="regionListOpen = false"></p-select>
+            }
+            @case ('fixed') {
+                <input pInputText id="bucket-region" data-testid="create-bucket-region" readonly class="surface-100"
+                       [value]="regionText" aria-describedby="bucket-region-help">
+            }
+            @case ('free') {
+                <input #regionInput pInputText id="bucket-region" data-testid="create-bucket-region"
+                       autocomplete="off" spellcheck="false" maxlength="63" placeholder="Server default"
+                       [value]="region"
+                       [class.ng-invalid]="!!regionMessage" [class.ng-dirty]="!!regionMessage"
+                       (input)="onRegion(regionInput.value)"
+                       (keydown.enter)="onEnter($event)"
+                       [attr.aria-invalid]="regionMessage ? true : null"
+                       [attr.aria-describedby]="regionMessage ? 'bucket-region-error' : 'bucket-region-help'">
+            }
+        }
+        <small *ngIf="regionMessage; else regionHelp" id="bucket-region-error" class="p-error"
+               data-testid="create-bucket-region-error">{{ regionMessage }}</small>
+        <ng-template #regionHelp>
+            <small id="bucket-region-help" class="text-color-secondary"
+                   data-testid="create-bucket-region-help">{{ offer.help }}</small>
+        </ng-template>
+    </div>
+    <div class="col-12 mb-3" *ngIf="serverError">
+        <small class="p-error" data-testid="create-bucket-error" role="alert">{{ serverError }}</small>
+    </div>
+    <div class="flex justify-content-end align-items-center gap-2 col-12">
+        <p-button label="Cancel" type="button" styleClass="p-button-text" data-testid="create-bucket-cancel"
+                  [disabled]="busy" (onClick)="cancel()"></p-button>
+        <p-button label="Create" type="button" data-testid="create-bucket-submit"
+                  [disabled]="!canSubmit" [loading]="busy"
+                  (onClick)="submit()"></p-button>
+    </div>
+</div>

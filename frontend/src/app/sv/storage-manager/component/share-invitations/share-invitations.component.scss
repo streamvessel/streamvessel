@@ -1,0 +1,46 @@
+.muted { color: var(--text-color-secondary); }
+
+.share-invitations {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.share-invitation-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 1rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--surface-border);
+    border-radius: 8px;
+    background: var(--surface-card);
+}
+
+.share-invitation-body {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    min-width: 0;
+}
+
+// Sharer-chosen free text: the backend accepts up to 255 (name) and 1024 (bucket/prefix)
+// characters, and nothing else on this screen carries a text-overflow rule.
+.share-invitation-name, .share-invitation-scope {
+    max-width: 16rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.share-invitation-name {
+    font-weight: 600;
+}
+
+.share-invitation-actions {
+    display: flex;
+    gap: 0.5rem;
+    flex-shrink: 0;
+}

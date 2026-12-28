@@ -1,0 +1,213 @@
+package com.streamvessel.be.assistant.run;
+
+import com.streamvessel.be.assistant.aiservice.ChatTurn;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentLinkedDeque;
+
+/**
+ * One conversation, held in memory: the turns sent to the AI service, the calls waiting for the
+ * user, and every connection read in it. A connection read stays read for the thread's life: what
+ * was read stays in the history, so a later write could still carry it out. The tool-call and
+ * consent counts cover the current exchange, from the user's message through every answer to its
+ * cards. Guarded by its owner's single run.
+ */
+final class AssistantThread {
+
+    private final Long userId;
+    private final String threadId;
+    private final List<ChatTurn> turns = new ArrayList<>();
+    /** Each turn's length, measured once: a tool call's arguments can be a megabyte to serialise. */
+    private final List<Integer> lengths = new ArrayList<>();
+
+    private final Set<ChatTurn> explorerViews = Collections.newSetFromMap(new IdentityHashMap<>());
+    /** What the chat showed for each call's result, by call id: the transcript shows the same. */
+    private final Map<String, String> chatResults = new HashMap<>();
+    /** Turns dropped from the front so far, so a turn's id survives trimming. */
+    private long trimmed;
+
+    private final Deque<KeptCall> kept = new ConcurrentLinkedDeque<>();
+    private final Set<UUID> readConnections = new HashSet<>();
+    private volatile Instant lastUsed = Instant.now();
+    /** Kept up to date by {@link #add} and {@link #trimTo}, so the sweep reads it without the turns. */
+    private volatile int size;
+    /** Where the current exchange starts in {@link #turns}: trimming never reaches it. */
+    private int exchangeStart;
+
+    private int toolCalls;
+    private long consentedObjects;
+
+    AssistantThread(Long userId, String threadId) {
+        this.userId = userId;
+        this.threadId = threadId;
+    }
+
+    Long userId() {
+        return userId;
+    }
+
+    String threadId() {
+        return threadId;
+    }
+
+    synchronized List<ChatTurn> turns() {
+        return List.copyOf(turns);
+    }
+
+    synchronized void add(ChatTurn turn) {
+        turns.add(turn);
+        int length = length(turn);
+        lengths.add(length);
+        size += length;
+    }
+
+    /** What the explorer shows: sent to the model, never shown back in the transcript. */
+    synchronized void addExplorerView(ChatTurn.UserText view) {
+        add(view);
+        explorerViews.add(view);
+    }
+
+    /** The turns as the user sees them, each with an id that stays the same as older turns are trimmed. */
+    synchronized List<IdentifiedTurn> transcriptTurns() {
+        List<IdentifiedTurn> shown = new ArrayList<>();
+        for (int i = 0; i < turns.size(); i++) {
+            if (!explorerViews.contains(turns.get(i))) {
+                shown.add(new IdentifiedTurn("turn-" + (trimmed + i), turns.get(i)));
+            }
+        }
+        return shown;
+    }
+
+    record IdentifiedTurn(String id, ChatTurn turn) {}
+
+    /** A new message from the user starts an exchange: its counts start again. */
+    synchronized void startExchange() {
+        exchangeStart = turns.size();
+        toolCalls = 0;
+        consentedObjects = 0;
+    }
+
+    int toolCalls() {
+        return toolCalls;
+    }
+
+    void countToolCall() {
+        toolCalls++;
+    }
+
+    long consentedObjects() {
+        return consentedObjects;
+    }
+
+    void countConsented(long objects) {
+        consentedObjects += objects;
+    }
+
+    /**
+     * True from a run's start until it finishes, so a run that ended any other way (the client
+     * left, an error) shows as interrupted in the transcript.
+     */
+    private volatile boolean interrupted;
+
+    boolean interrupted() {
+        return interrupted;
+    }
+
+    void runStarted() {
+        interrupted = true;
+    }
+
+    void runFinished() {
+        interrupted = false;
+    }
+
+    /** The confirm_change call whose card the web app shows, until it is answered or dropped. */
+    private volatile String shownCard;
+
+    String shownCard() {
+        return shownCard;
+    }
+
+    void showCard(String toolCallId) {
+        shownCard = toolCallId;
+    }
+
+    Deque<KeptCall> kept() {
+        return kept;
+    }
+
+    Set<UUID> readConnections() {
+        return readConnections;
+    }
+
+    void touch() {
+        lastUsed = Instant.now();
+    }
+
+    Instant lastUsed() {
+        return lastUsed;
+    }
+
+    /**
+     * Drops the oldest exchanges, whole, until the rest fit in {@code maxChars}, so the history
+     * still starts at a user's message and never holds a tool call without its result. Never drops
+     * the current exchange: false when even that alone does not fit.
+     */
+    synchronized boolean trimTo(int maxChars) {
+        while (size > maxChars && exchangeStart > 0) {
+            dropFirst();
+            while (exchangeStart > 0 && !(turns.getFirst() instanceof ChatTurn.UserText)) {
+                dropFirst();
+            }
+        }
+        return size <= maxChars;
+    }
+
+    synchronized void recordChatResult(String toolCallId, String text) {
+        chatResults.put(toolCallId, text);
+    }
+
+    synchronized Optional<String> chatResult(String toolCallId) {
+        return Optional.ofNullable(chatResults.get(toolCallId));
+    }
+
+    private void dropFirst() {
+        ChatTurn dropped = turns.removeFirst();
+        int length = lengths.removeFirst();
+        if (dropped instanceof ChatTurn.ToolOutcome outcome) {
+            chatResults.remove(outcome.toolCallId());
+        }
+        explorerViews.remove(dropped);
+        size -= length;
+        exchangeStart--;
+        trimmed++;
+    }
+
+    /** The thread's length in characters. Safe to read from any thread. */
+    int size() {
+        return size;
+    }
+
+    private static int length(ChatTurn turn) {
+        return switch (turn) {
+            case ChatTurn.UserText text -> text.text().length();
+            case ChatTurn.ModelReply reply ->
+                (reply.text() == null ? 0 : reply.text().length())
+                        + reply.toolCalls().stream()
+                                .mapToInt(call -> call.arguments().toString().length()
+                                        + call.name().length())
+                                .sum();
+            case ChatTurn.ToolOutcome outcome -> outcome.content().length();
+        };
+    }
+}

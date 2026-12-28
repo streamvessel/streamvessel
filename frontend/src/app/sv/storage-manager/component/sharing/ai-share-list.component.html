@@ -1,0 +1,50 @@
+<p-table [value]="rows" dataKey="rowId" styleClass="sv-card-table" data-testid="sharing-ai-table">
+    <ng-template pTemplate="header">
+        <tr>
+            <th>Connection</th>
+            <th>AI app</th>
+            <th>Access</th>
+            <th>Last used</th>
+            <th>Revoke</th>
+        </tr>
+    </ng-template>
+    <ng-template pTemplate="body" let-item>
+        @let row = asRow(item);
+        <tr data-testid="sharing-ai-row" [class.share-row-busy]="isBusy(row)">
+            <td data-testid="sharing-ai-row-connection" [class.share-connection-dim]="row.dimConnection">{{ row.connectionName }}</td>
+            <td class="cell-main">
+                <span class="ai-who">
+                    <i class="pi pi-sparkles ai-icon" aria-hidden="true"></i>
+                    <span data-testid="sharing-ai-row-name">{{ row.name }}</span>
+                    <p-tag [value]="row.kind === 'OAUTH' ? 'Signs in' : 'Key'"
+                           [severity]="row.kind === 'OAUTH' ? 'info' : 'secondary'" data-testid="sharing-ai-row-kind"></p-tag>
+                </span>
+                <div><small class="muted">{{ scopeLabel(row) }}</small></div>
+                @if (!row.own) {
+                    <div data-testid="sharing-ai-row-holder">
+                        <small class="muted">{{ row.holderEmail ? row.holderEmail + "'s" : "Someone else's" }}
+                            {{ row.kind === 'OAUTH' ? 'app' : 'key' }} &middot; revoke their share to cut access</small>
+                    </div>
+                }
+            </td>
+            <td><app-mcp-file-permission-chips [token]="permissionsOf(row)"></app-mcp-file-permission-chips></td>
+            <td><small class="muted"><span class="cell-label">Last used </span>{{ row.lastUsedAt ? (row.lastUsedAt | date:'mediumDate') : 'never' }}</small></td>
+            <td class="cell-end" style="width: 11rem">
+                @if (row.own) {
+                    <!-- Words, not a bin. Where the key or app reaches more, only this place comes off. -->
+                    @if (removesPlace(row)) {
+                        <button pButton type="button" class="p-button-outlined p-button-sm p-button-danger"
+                                label="Remove this place" data-testid="sharing-ai-row-remove"
+                                [attr.aria-label]="'Remove this place from ' + row.name"
+                                [disabled]="isBusy(row)" (click)="removePlace.emit(row)"></button>
+                    } @else {
+                        <button pButton type="button" class="p-button-outlined p-button-sm p-button-danger"
+                                [label]="row.kind === 'OAUTH' ? 'Disconnect' : 'Revoke'" data-testid="sharing-ai-row-revoke"
+                                [attr.aria-label]="(row.kind === 'OAUTH' ? 'Disconnect ' : 'Revoke ') + row.name"
+                                [disabled]="isBusy(row)" (click)="revoke.emit(row)"></button>
+                    }
+                }
+            </td>
+        </tr>
+    </ng-template>
+</p-table>

@@ -1,0 +1,125 @@
+<!-- On body: inside the viewer window its own dialog rules would restyle this one. -->
+<p-confirmDialog styleClass="discard-prompt" appendTo="body">
+    <ng-template pTemplate="footer">
+        <!-- Keep editing carries the accept class: that is the button the dialog focuses. -->
+        <button type="button" pButton class="p-confirm-dialog-accept" data-testid="discard-keep-editing"
+                label="Keep editing" (click)="answer('keep')"></button>
+        <button type="button" pButton class="p-button-outlined p-button-danger" data-testid="discard-discard"
+                label="Discard" (click)="answer('discard')"></button>
+        <button type="button" pButton class="p-button-outlined" data-testid="discard-save"
+                label="Save" (click)="answer('save')"></button>
+    </ng-template>
+</p-confirmDialog>
+<div *ngIf="awaitingSizeChoice; else editorView" data-testid="text-size-guard" class="size-guard">
+    <p class="mt-0">{{ fileName }} is {{ fileSize }}, too large to open here in full.</p>
+    <div class="flex flex-wrap gap-2">
+        <button type="button" pButton data-testid="text-open-partial"
+                label="Open the first {{ partialSize }} read-only" (click)="openPartial()"></button>
+        <button type="button" pButton class="p-button-outlined" data-testid="text-download-instead"
+                label="Download instead" (click)="downloadInstead()"></button>
+    </div>
+</div>
+<ng-template #editorView>
+    <div *ngIf="loadFailed; else readOnlyBanner" data-testid="editor-load-failed" role="alert"
+         class="readonly-banner p-2 mb-2 border-round editor-alert">{{ loadFailed }}</div>
+    <ng-template #readOnlyBanner>
+        <div *ngIf="isEditorReadOnly && denyReason && showsDenyBanner"
+             data-testid="editor-readonly-banner"
+             class="readonly-banner p-2 mb-2 surface-100 border-round text-color-secondary">{{ denyReason }}</div>
+    </ng-template>
+    <div *ngIf="previewFailure && !previewing" data-testid="editor-preview-failed" role="status"
+         class="readonly-banner p-2 mb-2 surface-100 border-round text-color-secondary">{{ previewFailure }}</div>
+    <div *ngIf="formatFailure && !formatting" data-testid="editor-format-failed" role="status"
+         class="readonly-banner flex flex-wrap align-items-center gap-2 p-2 mb-2 surface-100 border-round text-color-secondary">
+        <span class="flex-1">{{ formatFailure.reason }}</span>
+        <button *ngIf="formatFailure.line !== undefined" type="button" pButton class="p-button-sm p-button-outlined"
+                data-testid="editor-format-failed-line" label="Go to line {{ formatFailure.line }}"
+                (click)="goToBrokenLine()"></button>
+    </div>
+    <div *ngIf="conflict" data-testid="editor-conflict" role="alert"
+         class="readonly-banner flex flex-wrap align-items-center gap-2 p-2 mb-2 border-round editor-alert">
+        <span class="flex-1">This file was changed since you opened it. Reload shows the changed file and drops
+            your changes here; Overwrite replaces it with yours.</span>
+        <button type="button" pButton class="p-button-sm p-button-outlined" label="Reload"
+                data-testid="editor-conflict-reload" (click)="reloadTheirs()"></button>
+        <button type="button" pButton class="p-button-sm p-button-danger" label="Overwrite"
+                data-testid="editor-conflict-overwrite" (click)="overwrite()"></button>
+    </div>
+    <div class="editor-toolbar" data-testid="editor-toolbar">
+        <div class="editor-tools">
+            <div *ngIf="isMarkdown" class="mode-switch" role="group" aria-label="Show the file as">
+                <button type="button" pButton class="p-button-outlined p-button-sm" data-testid="editor-mode-preview"
+                        icon="pi pi-eye" label="Preview" [class.mode-on]="previewing" [attr.aria-pressed]="previewing"
+                        (click)="showPreview()"></button>
+                <button type="button" pButton class="p-button-outlined p-button-sm" data-testid="editor-mode-source"
+                        icon="pi pi-code" label="Source" [class.mode-on]="!previewing" [attr.aria-pressed]="!previewing"
+                        (click)="showSource()"></button>
+            </div>
+            <div *ngIf="isXml" class="mode-switch" role="group" aria-label="Show the file as">
+                <button type="button" pButton class="p-button-outlined p-button-sm" data-testid="editor-mode-formatted"
+                        icon="pi pi-sitemap" label="Formatted" [class.mode-on]="formatting" [attr.aria-pressed]="formatting"
+                        [disabled]="formatBlocked" (click)="showFormatted()"></button>
+                <button type="button" pButton class="p-button-outlined p-button-sm" data-testid="editor-mode-raw"
+                        icon="pi pi-code" label="Raw" [class.mode-on]="!formatting" [attr.aria-pressed]="!formatting"
+                        (click)="showSource()"></button>
+            </div>
+            <div *ngIf="tableFormat" class="mode-switch" role="group" aria-label="Show the file as">
+                <button type="button" pButton class="p-button-outlined p-button-sm" data-testid="editor-mode-table"
+                        icon="pi pi-table" label="Table" [class.mode-on]="tableShown" [attr.aria-pressed]="tableShown"
+                        (click)="showTable()"></button>
+                <button type="button" pButton class="p-button-outlined p-button-sm" data-testid="editor-mode-text"
+                        icon="pi pi-align-left" label="Text" [class.mode-on]="!tableShown" [attr.aria-pressed]="!tableShown"
+                        (click)="showSource()"></button>
+            </div>
+            <button *ngIf="canFormat && sourceShown" type="button" pButton class="p-button-outlined p-button-sm" data-testid="editor-format"
+                    icon="pi pi-align-left" label="Format" aria-label="Format" [disabled]="isContentSavingNow || formatBlocked" (click)="beautify()"></button>
+            <button *ngIf="!previewing && !tableShown" type="button" pButton class="p-button-outlined p-button-sm" data-testid="editor-wrap"
+                    icon="pi pi-arrow-right-arrow-left" label="Wrap" aria-label="Wrap" [class.wrap-on]="wrap" [attr.aria-pressed]="wrap" (click)="toggleWrap()"></button>
+            <button type="button" pButton class="p-button-outlined p-button-sm" data-testid="editor-copy"
+                    icon="pi pi-copy" label="Copy" aria-label="Copy" (click)="copy()"></button>
+            <button type="button" pButton class="p-button-outlined p-button-sm" data-testid="editor-download"
+                    icon="pi pi-download" label="Download" aria-label="Download" (click)="download()"></button>
+            <button type="button" pButton class="p-button-outlined p-button-sm" data-testid="editor-reload"
+                    icon="pi pi-refresh" label="Reload" aria-label="Reload" [disabled]="isContentSavingNow" (click)="reload()"></button>
+        </div>
+        <div class="editor-primary">
+            <span *ngIf="encodingName" class="unsaved" data-testid="editor-encoding">{{ encodingName }}</span>
+            <span *ngIf="saved && !hasUnsavedChanges" class="unsaved" data-testid="editor-saved">Saved</span>
+            <span *ngIf="hasUnsavedChanges" class="unsaved" data-testid="editor-unsaved">&#9679; unsaved</span>
+            <button *ngIf="isEditorReadOnly && canAllowEdit" type="button" pButton class="p-button-sm"
+                    data-testid="editor-allow-edit" label="Allow edit" (click)="allowEdit()"></button>
+            <button *ngIf="!isEditorReadOnly" type="button" pButton class="p-button-sm" data-testid="editor-save"
+                    label="Save" pTooltip="Ctrl+S" tooltipPosition="bottom"
+                    [disabled]="isContentSavingNow || !hasUnsavedChanges" (click)="save()"></button>
+        </div>
+    </div>
+    <div class="editor-area">
+        <!-- Hidden, not removed, in Source: it keeps what it drew, its images and its scroll. -->
+        <app-markdown-preview *ngIf="isMarkdown" class="markdown-preview" [class.hidden-preview]="!previewing"
+                              [text]="previewText"
+                              [scope]="fileViewEvent.storageDescriptor" [fileId]="fileViewEvent.key"
+                              [initialScroll]="previewScroll"
+                              (openLink)="openLinked($event)" (failed)="previewFailed($event)"></app-markdown-preview>
+        <app-csv-table *ngIf="tableFormat" [class.hidden-table]="!tableShown"
+                       [text]="tableText" [format]="tableFormat"></app-csv-table>
+        <!-- Hidden, not removed, in Preview: the edits and their undo history live in Monaco. -->
+        <ngx-monaco-editor
+            class="code-editor"
+            [class.hidden-editor]="!sourceShown"
+            [options]="editorOptions"
+            (onInit)="onEditorInit($event)"
+            [(ngModel)]="content">
+        </ngx-monaco-editor>
+        <!-- Hidden, not removed, in Raw: it keeps its scroll. -->
+        <ngx-monaco-editor
+            *ngIf="isXml && formattedText !== undefined"
+            class="code-editor"
+            data-testid="editor-formatted"
+            [class.hidden-editor]="!formatting"
+            [options]="formattedOptions"
+            (onInit)="onFormattedEditorInit($event)"
+            [ngModel]="formattedText">
+        </ngx-monaco-editor>
+        <p *ngIf="isEmpty" class="empty-file" data-testid="editor-empty">This file is empty</p>
+    </div>
+</ng-template>

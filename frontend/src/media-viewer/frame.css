@@ -1,0 +1,81 @@
+/* The page is the element and nothing else; the app draws every control around it. */
+html,
+body {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: transparent;
+    /* Set from the app's scheme (frame.js), so the frame paints no light backdrop under a dark page. */
+    color-scheme: light;
+}
+
+html.dark {
+    color-scheme: dark;
+}
+
+body[data-kind='media'] {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* A video fits the frame, as it fitted the content area; audio and a picture-less video fill the card's strip. */
+/* The app's button takes it full screen; the frame may not, so Chromium's own would show greyed out. */
+video::-webkit-media-controls-fullscreen-button {
+    display: none;
+}
+
+video {
+    display: block;
+    max-width: 100vw;
+    max-height: 100vh;
+    object-fit: contain;
+}
+
+body.fill video {
+    width: 100%;
+    height: 100%;
+}
+
+/* Placed by the app: centred, sized and turned. Hidden until then, so it never flashes at its natural size. */
+img {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    max-width: none;
+    visibility: hidden;
+    transform-origin: center;
+    -webkit-user-drag: none;
+}
+
+img.placed {
+    visibility: visible;
+}
+
+img.pixelated {
+    image-rendering: pixelated;
+}
+
+/* Behind the image's own box, so only its clear pixels show it. */
+img.checkerboard {
+    background-color: #fff;
+    background-image: conic-gradient(#d4d4d4 25%, #fff 0 50%, #d4d4d4 0 75%, #fff 0);
+    background-size: 16px 16px;
+}
+
+/* The AVI/WMV player (legacy.js) fills the frame. Its own full-screen button is hidden: the
+   frame may not go full screen, and the app's button does it. */
+body[data-kind='legacy'] {
+    display: flex;
+    background: #000;
+}
+
+avbridge-player {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+avbridge-player::part(fullscreen-button) {
+    display: none;
+}

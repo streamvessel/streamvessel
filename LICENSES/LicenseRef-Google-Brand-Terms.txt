@@ -1,0 +1,15 @@
+Google brand terms
+
+The Google Drive logo is a trademark of Google LLC. It is not licensed under the
+AGPL or any other license in this repository.
+
+Stream Vessel shows it only to identify connections to Google Drive, as Google's
+branding guidelines allow:
+
+- Google Drive API branding guidelines:
+  https://developers.google.com/workspace/drive/api/guides/branding
+- Google brand permissions:
+  https://partnermarketinghub.withgoogle.com/brands/google/overview/
+
+Anyone who copies or modifies Stream Vessel needs their own permission from Google
+to use the mark, under the same guidelines, and must remove it otherwise.

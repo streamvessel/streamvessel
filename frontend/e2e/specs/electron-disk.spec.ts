@@ -1,0 +1,102 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { ElectronApplication, Page } from '@playwright/test';
+import { test, expect, resetUserData } from '../fixtures/electron-app';
+import { sel, rowByName } from '../helpers/selectors';
+import { VIEWS } from '../helpers/explorer-views';
+
+/**
+ * This PC, read-only: the disk process lists a folder and `svfile:` serves one file per
+ * token. Home is a temporary folder (`app.setPath('home', …)`), so nothing reads the runner's own.
+ *
+ * The main-process switch is off in this build; an unpackaged app also turns it on for
+ * `SV_DISK_FOR_TESTS=1` (electron/main/disk/disk-switch.ts), which a packaged one never reads.
+ */
+
+const FIXTURES = path.join(__dirname, '..', 'fixtures', 'viewer');
+
+let home: string;
+
+test.use({ appEnv: { SV_DISK_FOR_TESTS: '1' } });
+
+test.beforeAll(() => {
+    resetUserData();
+    home = fs.mkdtempSync(path.join(os.tmpdir(), 'sv-disk-home-'));
+    fs.copyFileSync(path.join(FIXTURES, 'landscape-16x9.webm'), path.join(home, 'clip.webm'));
+    fs.mkdirSync(path.join(home, 'docs'));
+    fs.writeFileSync(path.join(home, 'docs', 'notes.txt'), 'hello from this computer');
+    // Windows writes these into folders on its own; the views hide them as Explorer does.
+    fs.writeFileSync(path.join(home, 'desktop.ini'), '[.ShellClassInfo]');
+});
+
+test.afterAll(() => {
+    fs.rmSync(home, { recursive: true, force: true });
+    resetUserData();
+});
+
+async function useTempHome(electronApp: ElectronApplication): Promise<void> {
+    await electronApp.evaluate(({ app }, dir) => app.setPath('home', dir), home);
+}
+
+/** What one Range fetch of a viewer token for `relPath` under Home answers, read from the page. */
+function rangeFetch(page: Page, relPath: string, range: string) {
+    return page.evaluate(async ({ relPath, range }) => {
+        const api = (window as unknown as { electronAPI: { disk: {
+            token(rootId: string, relPath: string, lifetime: 'fetch' | 'viewer'): Promise<string>;
+        } } }).electronAPI;
+        const url = await api.disk.token('home', relPath, 'viewer');
+        const response = await fetch(url, { headers: { Range: range } });
+        return {
+            url,
+            status: response.status,
+            contentRange: response.headers.get('Content-Range'),
+            contentLength: response.headers.get('Content-Length'),
+            acceptRanges: response.headers.get('Accept-Ranges'),
+            bytes: (await response.arrayBuffer()).byteLength,
+        };
+    }, { relPath, range });
+}
+
+test('a video\'s Range request through svfile: is answered 206 with the range it asked for',
+    async ({ electronApp, appPage }) => {
+        await useTempHome(electronApp);
+        const size = fs.statSync(path.join(home, 'clip.webm')).size;
+
+        const answer = await rangeFetch(appPage, 'clip.webm', 'bytes=100-199');
+        expect(answer.url, 'a token, never a path').toMatch(/^svfile:\/\/r\/[A-Za-z0-9_-]{22,}$/);
+        expect(answer.status).toBe(206);
+        // Read across origins from the file:// page: the handler exposes these three.
+        expect.soft(answer.contentRange).toBe(`bytes 100-199/${size}`);
+        expect.soft(answer.contentLength).toBe('100');
+        expect.soft(answer.acceptRanges).toBe('bytes');
+        expect.soft(answer.bytes).toBe(100);
+
+        const tail = await rangeFetch(appPage, 'clip.webm', `bytes=${size - 10}-`);
+        expect.soft(tail.status).toBe(206);
+        expect.soft(tail.contentRange).toBe(`bytes ${size - 10}-${size - 1}/${size}`);
+        expect.soft(tail.bytes).toBe(10);
+    });
+
+test('This PC lists Home read only, with the LOCAL_DISK flag on', async ({ electronApp, appPage }) => {
+    await useTempHome(electronApp);
+    // The flag is off in every build; the session override is how a page turns it on.
+    await appPage.evaluate(() => sessionStorage.setItem('sv.feature-overrides', JSON.stringify({ LOCAL_DISK: 'on' })));
+    await appPage.reload();
+
+    await expect(appPage.locator(rowByName('This PC'))).toBeVisible({ timeout: 20_000 });
+    await appPage.locator(`${rowByName('This PC')} ${sel.connectionRowOpen}`).click();
+    // Home is the first place, and a connection opens on its first root.
+
+    const view = VIEWS[1];
+    await view.activate(appPage);
+    await expect(appPage.locator(view.nameCell('clip.webm'))).toBeVisible({ timeout: 20_000 });
+    await expect(appPage.locator(view.nameCell('docs'))).toBeVisible();
+    await expect.soft(appPage.locator(view.nameCell('desktop.ini'))).toHaveCount(0);
+    // Read only: the rows are stamped READ, as GitHub's are, so write controls are greyed.
+    await expect.soft(appPage.locator(`${sel.feActionCreateFolder} button`)).toBeDisabled();
+
+    // A folder opens with a listing from the disk process.
+    await appPage.locator(view.nameCell('docs')).dblclick();
+    await expect(appPage.locator(view.nameCell('notes.txt'))).toBeVisible({ timeout: 20_000 });
+});

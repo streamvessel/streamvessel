@@ -1,0 +1,155 @@
+// Sized by the viewer window's content area, which it fills. A minimum width keeps the toolbar
+// whole when the window is narrow.
+:host {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-width: min(360px, 100%);
+}
+
+.image-stage {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+    // The surface owns every gesture: no page scroll, no browser pinch-zoom, no text selection.
+    touch-action: none;
+    user-select: none;
+
+    &.pannable {
+        cursor: grab;
+    }
+
+    &.panning {
+        cursor: grabbing;
+    }
+}
+
+// Placed by the component: centred, sized and turned. Hidden until then, so it never flashes at
+// its natural size.
+img {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    max-width: none;
+    visibility: hidden;
+    transform-origin: center;
+    -webkit-user-drag: none;
+
+    &.placed {
+        visibility: visible;
+    }
+
+    &.pixelated {
+        image-rendering: pixelated;
+    }
+
+    // Behind the image's own box, so only its clear pixels show it.
+    &.checkerboard {
+        background-color: #fff;
+        background-image: conic-gradient(#d4d4d4 25%, #fff 0 50%, #d4d4d4 0 75%, #fff 0);
+        background-size: 16px 16px;
+    }
+}
+
+// Under the toolbar and the note, as large as the stage, so the frame's coordinates are the stage's.
+.image-frame {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    pointer-events: none;
+}
+
+.image-note {
+    position: absolute;
+    top: 0.75rem;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 0.25rem 0.625rem;
+    border-radius: 1rem;
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+    font-size: 0.8125rem;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.image-toolbar {
+    position: absolute;
+    bottom: 0.75rem;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    // A narrow area (a small phone with Next and Previous beside it) wraps the buttons onto a
+    // second row rather than clipping the outer ones out of reach.
+    flex-wrap: wrap;
+    justify-content: center;
+    width: max-content;
+    max-width: calc(100% - 1rem);
+    align-items: center;
+    gap: 0.125rem;
+    padding: 0.25rem;
+    border-radius: 0.5rem;
+    background: rgba(0, 0, 0, 0.65);
+    color: #fff;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+.image-tool {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.25rem;
+    height: 2.25rem;
+    padding: 0 0.375rem;
+    border: none;
+    border-radius: 0.375rem;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    font: inherit;
+
+    &:hover:not(:disabled),
+    &[aria-pressed="true"] {
+        background: rgba(255, 255, 255, 0.18);
+    }
+
+    &:focus-visible {
+        outline: 2px solid #fff;
+        outline-offset: -2px;
+    }
+
+    &:disabled {
+        opacity: 0.4;
+        cursor: default;
+    }
+}
+
+.image-tool-text {
+    font-size: 0.8125rem;
+    font-weight: 600;
+}
+
+.image-zoom {
+    min-width: 3.25rem;
+    text-align: center;
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.image-divider {
+    width: 1px;
+    height: 1.25rem;
+    margin: 0 0.25rem;
+    background: rgba(255, 255, 255, 0.3);
+}
+
+// A finger needs a larger target than a pointer.
+@media (pointer: coarse) {
+    .image-tool {
+        min-width: 2.75rem;
+        height: 2.75rem;
+    }
+}

@@ -1,0 +1,62 @@
+<form [formGroup]="form" (ngSubmit)="submit()">
+    <div class="field">
+        <label for="mcp-token-name">Name</label>
+        <input id="mcp-token-name" type="text" pInputText class="w-full"
+               formControlName="name" placeholder="e.g. laptop, ci-readonly">
+        @if (form.controls.name.touched && form.controls.name.hasError('required')) {
+            <small class="block p-error" data-testid="mcp-name-required">A name is required.</small>
+        }
+        @if (form.controls.name.touched && form.controls.name.hasError('maxlength')) {
+            <small class="block p-error" data-testid="mcp-name-too-long">Keep the name under 100 characters.</small>
+        }
+    </div>
+
+    <app-mcp-file-permissions [control]="form.controls.filePermissions" credential="token"></app-mcp-file-permissions>
+
+    <div class="field">
+        <label for="mcp-token-expiry">Expires</label>
+        <!-- Taller than the 200px default so every preset fits without the panel
+             growing its own scrollbar. -->
+        <p-select inputId="mcp-token-expiry" styleClass="w-full" appendTo="body"
+                    scrollHeight="260px"
+                    [options]="expiryPresets" formControlName="expiryPreset"
+                    optionLabel="label" optionValue="value"></p-select>
+        <small class="block text-500">Tokens always expire, after at most a year.</small>
+    </div>
+
+    @if (isCustom) {
+        <div class="field">
+            <label for="mcp-token-custom-expiry">Custom expiry date</label>
+            <p-datepicker inputId="mcp-token-custom-expiry" styleClass="w-full" appendTo="body"
+                        formControlName="customExpiry" [minDate]="minDate" [maxDate]="maxDate"
+                        [showIcon]="true" dateFormat="M d, yy"></p-datepicker>
+            <small class="block text-500" data-testid="mcp-expiry-hint">Any day from tomorrow to {{ maxDate | date:'mediumDate' }}.</small>
+            @if (form.controls.customExpiry.hasError('required')) {
+                <small class="block p-error" data-testid="mcp-expiry-required">Pick a date.</small>
+            }
+            @if (form.controls.customExpiry.hasError('past')) {
+                <small class="block p-error" data-testid="mcp-expiry-past">Pick a date further in the future.</small>
+            }
+            @if (form.controls.customExpiry.hasError('tooFar')) {
+                <small class="block p-error" data-testid="mcp-expiry-too-far">A token can last at most a year.</small>
+            }
+        </div>
+    }
+
+    <app-mcp-places credential="token" [filePermissions]="form.controls.filePermissions.value"></app-mcp-places>
+
+    @if (automationsOn) {
+        <app-mcp-automations-choice [control]="form.controls.automations" credential="token"></app-mcp-automations-choice>
+    }
+
+    @if (submitFailed) {
+        <small class="block p-error" data-testid="mcp-create-error">Something went wrong...</small>
+    }
+
+    <div class="flex justify-content-end gap-2 mt-3">
+        <button pButton type="button" label="Cancel" class="p-button-text"
+                [disabled]="submitting" (click)="cancel()"></button>
+        <button pButton type="submit" label="Create token" data-testid="mcp-create-submit"
+                [disabled]="submitting" [loading]="submitting"></button>
+    </div>
+</form>

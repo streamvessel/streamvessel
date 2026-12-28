@@ -1,0 +1,145 @@
+.assistant-panel {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    height: 100%;
+}
+
+.assistant-head {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.25rem 0.5rem 0.25rem 0.75rem;
+    border-bottom: 1px solid var(--p-content-border-color);
+}
+
+.assistant-context {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    flex: 1;
+    // The place and the AI service picker share the row, so each keeps a few letters in a narrow dock.
+    min-width: 5.5rem;
+    color: var(--p-text-muted-color);
+    font-size: 0.875rem;
+
+    .assistant-context-place {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .assistant-context-selection {
+        white-space: nowrap;
+    }
+}
+
+.assistant-head-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.125rem;
+    min-width: 0;
+
+    // The picker gives up width before the place is cut to its first letter; PrimeNG ends its name in an ellipsis.
+    .p-select {
+        min-width: 0;
+    }
+}
+
+.assistant-chip {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+    margin: 0.5rem 0.75rem;
+    padding: 0.25rem 0.5rem;
+    border-radius: var(--p-content-border-radius);
+    background: var(--p-subtle-background);
+    color: var(--p-text-color);
+    font-size: 0.8125rem;
+}
+
+.assistant-chip-text {
+    flex: 1;
+}
+
+.assistant-chip-problem {
+    margin: 0 0.75rem 0.5rem;
+    color: var(--p-danger-color);
+    font-size: 0.8125rem;
+}
+
+.assistant-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+}
+
+.assistant-chat-area.is-hidden,
+.assistant-chat.is-hidden {
+    display: none;
+}
+
+.assistant-blocked {
+    padding: 1.5rem 1rem;
+    color: var(--p-text-muted-color);
+
+    p {
+        margin: 0 0 0.75rem;
+    }
+}
+
+// A place in the user's storage, in a tool row, a card or an answer: opens it in the explorer.
+.assistant-place-link {
+    text-decoration-style: dotted;
+    text-underline-offset: 2px;
+    overflow-wrap: anywhere;
+
+    &:hover {
+        text-decoration-style: solid;
+    }
+}
+
+// A link and its eye: the link wraps as text, but never apart from the eye after it. The word
+// joiner between them does the work; nowrap alone does not, as Chrome may break before a button.
+.assistant-place-pair {
+    white-space: nowrap;
+
+    > .assistant-place-link {
+        white-space: normal;
+    }
+}
+
+// The eye after a link to a file: opens it to read. The app's own eye (the item menu's View) on a
+// grey ground, so it reads as a small button beside the link rather than as part of the text, and
+// a full button for the keyboard with a hit area a finger can find.
+.assistant-place-view {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    vertical-align: baseline;
+    margin: 0 0.1rem 0 0.2rem;
+    padding: 0.1rem 0.25rem;
+    border: 0;
+    border-radius: 4px;
+    background: var(--p-subtle-background);
+    color: var(--p-text-muted-color);
+    font: inherit;
+    line-height: 1;
+    cursor: pointer;
+
+    .sv-icon {
+        font-size: 0.9em;
+    }
+
+    &:hover {
+        color: var(--p-accent-color);
+        background: var(--p-highlight-background);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--p-focus-ring-color, var(--p-primary-color));
+        outline-offset: 1px;
+    }
+}

@@ -1,0 +1,173 @@
+<!-- The surface, not only the rows: the space under the last row is most of the pane.
+     A row drop still wins, because the directive stops propagation. -->
+<p-table data-testid="file-list"
+         appFileDropArea
+         [appCurrentRow]="keyboardHost"
+         [storageDescriptor]="storageDescriptor"
+         [dropTargetPath]="currentAncestorIds"
+         [destinationPermission]="folderPermission"
+         [connectionPermission]="connectionPermission"
+         (uploadingFileDrop)="uploadDrop.emit({ files: $event, targetKey: currentFolderId })"
+         (existingFileDrop)="copyMoveDrop.emit({ drop: $event, targetKey: currentFolderId })"
+         [value]="writeOnlyHere ? [] : rows"
+         [frozenValue]="parentRows"
+         [scrollable]="true"
+         [scrollHeight]="scrollHeight"
+         [virtualScroll]="true"
+         [virtualScrollItemSize]="virtualScrollItemSize"
+         [virtualScrollOptions]="scrollerOptions"
+         [loading]="loading"
+         selectionMode="multiple"
+         [rowSelectable]="rowSelectable"
+         dataKey="id"
+         [(selection)]="selection"
+         (selectionChange)="onSelectionChange($event)"
+         sortMode="single"
+         [customSort]="true"
+         (sortFunction)="onSort($event)"
+         [tableStyle]="tableStyle"
+         [resizableColumns]="true" appResizeWithoutSort
+         columnResizeMode="expand"
+         (onColResize)="onColumnDrag($event)"
+         styleClass="p-datatable-sm">
+    <ng-template pTemplate="header">
+        <!-- An Upload only folder shows no rows, so it has nothing to sort or select. -->
+        <tr *ngIf="!writeOnlyHere">
+            <th [style.width]="utilityColumnWidth"><app-all-rows-checkbox label="Select all files"></app-all-rows-checkbox></th>
+            <th pResizableColumn pSortableColumn="name" data-testid="file-list-sort-name" [style.width]="columnWidths?.name" (click)="onSortClick('name')">Name <p-sortIcon field="name"></p-sortIcon></th>
+            <!-- On a phone Size and Modified ride under the name instead (`twoLine`). -->
+            <ng-container *ngIf="!twoLine">
+                <th pResizableColumn pSortableColumn="size" class="size-cell" data-testid="file-list-sort-size" [style.width]="columnWidths?.size" (click)="onSortClick('size')">Size <p-sortIcon field="size"></p-sortIcon></th>
+                <th pResizableColumn pSortableColumn="lastModified" data-testid="file-list-sort-lastModified" [style.width]="columnWidths?.lastModified" (click)="onSortClick('lastModified')">Modified <p-sortIcon field="lastModified"></p-sortIcon></th>
+            </ng-container>
+            <!-- Always reserves the action gutter. The button sits quiet at rest and
+                 brightens on hover, keyboard focus, or appRowActionReveal on touch/pen. -->
+            <th class="row-actions-cell" data-testid="file-list-actions" [style.width]="utilityColumnWidth"></th>
+        </tr>
+    </ng-template>
+    <ng-template pTemplate="frozenbody" let-parent>
+        <!-- No destinationPermission: ancestors() resolves no level for the folder above,
+             so this falls back to the connection maximum as an unresolved row does. -->
+        <tr class="parent-folder-row" data-testid="file-list-parent"
+            [attr.id]="cursor?.domIdOf(parent)"
+            [attr.data-row-id]="parent.id"
+            [class.is-current]="cursor?.isCurrent(parent)"
+            (dblclick)="openParent.emit(parent.id)"
+            appFileDropArea
+            [storageDescriptor]="storageDescriptor"
+            [dropTargetPath]="parentAncestorIds"
+            [connectionPermission]="connectionPermission"
+            (uploadingFileDrop)="uploadDrop.emit({ files: $event, targetKey: parent.id })"
+            (existingFileDrop)="copyMoveDrop.emit({ drop: $event, targetKey: parent.id })">
+            <td></td>
+            <!-- "..." is the convention people look for; a screen reader would read "dot dot dot". -->
+            <td title="Parent folder"><span aria-hidden="true">...</span><span class="p-sr-only">Parent folder</span></td>
+            <ng-container *ngIf="!twoLine">
+                <td></td>
+                <td></td>
+            </ng-container>
+            <td class="row-actions-cell"></td>
+        </tr>
+    </ng-template>
+    <ng-template pTemplate="body" let-row>
+        <!-- PrimeTemplate types `row` as any; `r` restores template type-checking. -->
+        @let r = asRow(row);
+        <tr [attr.data-testid]="'file-row-' + r.name" (dblclick)="onRowDblClick(r)"
+            [attr.id]="cursor?.domIdOf(r)"
+            [attr.data-row-id]="r.id"
+            [attr.aria-selected]="isSelected(r)"
+            [class.is-current]="cursor?.isCurrent(r)"
+            [appRowActionReveal]="rowMenuButton"
+            [class.is-cut]="cutPaths.coversItem(r)"
+              [class.is-deleting]="deletingPaths.coversItem(r)"
+            [class.is-selected]="isSelected(r)"
+            [class.is-deleted]="!!r.deleted"
+            appFileDropArea
+            draggable="true"
+            [storageDescriptor]="storageDescriptor"
+            [item]="r"
+            [draggedItems]="selection"
+            [acceptsDrop]="r.isFolder && !r.deleted"
+            [dropTargetPath]="dropTargetPathFor(r)"
+            [destinationPermission]="dropPermissionFor(r)"
+            [connectionPermission]="connectionPermission"
+            (uploadingFileDrop)="uploadDrop.emit({ files: $event, targetKey: dropTargetFor(r) })"
+            (existingFileDrop)="copyMoveDrop.emit({ drop: $event, targetKey: dropTargetFor(r) })">
+            <!-- data-no-row-drag: a drag started here must toggle the checkbox,
+                 not drag the row. See FileDropAreaDirective.onRowMouseDown. -->
+            <td data-no-row-drag data-no-row-action><app-row-checkbox appSkipTab [value]="r" [label]="'Select ' + r.name"></app-row-checkbox></td>
+            <td>
+                <!-- Flex on a wrapper, not the <td>: a flex table cell drops out of the
+                     table layout algorithm and the measured column widths go with it.
+                     The overflow, the ellipsis and the expanded name all belong on the same
+                     element — the directive measures its own host — so they sit on the
+                     span here, as they do on the tree-table's name div. -->
+                <!-- name-cell-content / name-cell-label are read by the column
+                     measurement; the ellipsised cell cannot report its own content. -->
+                <div class="flex align-items-center name-cell-content">
+                    <app-entry-icon [isFolder]="r.isFolder" [name]="r.name"
+                                    class="mr-2 icon-lg flex-shrink-0"></app-entry-icon>
+                    <div class="entry-name" [class.two-line]="twoLine">
+                        <span class="overflow-hidden text-overflow-ellipsis name-cell-label"
+                              data-testid="name-cell"
+                              [appExpandNameOnHover]="r.name">{{ r.name }}</span>
+                        <span *ngIf="twoLine && !r.isFolder" class="entry-meta" data-testid="name-cell-meta"
+                              [attr.title]="modifiedTitle(r)">{{ metaLine(r) }}</span>
+                    </div>
+                    <p-tag *ngIf="r.deleted" value="Deleted" severity="secondary" styleClass="deleted-chip"
+                           data-testid="deleted-chip"></p-tag>
+                    <app-automation-marker *ngIf="r.isFolder" [storage]="storageDescriptor" [folderId]="r.id"></app-automation-marker>
+                </div>
+            </td>
+            <ng-container *ngIf="!twoLine">
+                <td class="size-cell" data-testid="size-cell" [attr.title]="sizeTitle(r)">{{ sizeText(r) }}</td>
+                <td class="date-cell" data-testid="modified-cell" [attr.title]="modifiedTitle(r)">{{ modified(r) }}</td>
+            </ng-container>
+            <td class="row-actions-cell" data-no-row-drag data-no-row-action>
+                <button #rowMenuButton pButton pRipple type="button" tabindex="-1"
+                        class="p-button-text p-0 row-kebab"
+                        pTooltip="Actions" tooltipPosition="top"
+                        [attr.aria-label]="'Actions for ' + r.name"
+                        [attr.data-testid]="'file-row-menu-' + r.name"
+                        (click)="onKebab($event, r)">
+                    <i class="pi pi-ellipsis-v" aria-hidden="true"></i>
+                </button>
+            </td>
+        </tr>
+    </ng-template>
+    <ng-template pTemplate="summary">
+        <!-- Only while the folder has more: a folder can hold millions of objects, and the list
+             shows them a page at a time. A sort orders the rows loaded so far. -->
+        <div *ngIf="moreRows" class="more-rows" data-testid="file-list-more">
+            <span>{{ rows.length }} loaded; this folder has more. Sorting applies to the loaded items.</span>
+            <button pButton type="button" class="p-button-text p-button-sm" label="Load more"
+                    data-testid="file-list-load-more" (click)="onLoadMore()"></button>
+        </div>
+    </ng-template>
+    <ng-template pTemplate="emptymessage" let-frozen="frozen">
+        <!-- PrimeNG instantiates emptymessage for both the scrolling and frozen
+             tbody. Only the scrolling body owns the folder's empty state. -->
+        <tr *ngIf="!frozen">
+            <td [attr.colspan]="twoLine ? 3 : 5">
+                <app-listing-status testIdPrefix="file-list"
+                                    [loading]="loading"
+                                    [problem]="loadError ?? rootFailure?.problem"
+                                    [hasRoot]="!!storageDescriptor?.rootId"
+                                    [openByName]="$safeNavigationMigration(rootFailure?.openByName)"
+                                    [editConnection]="editAction"
+                                    [suggestedName]="$safeNavigationMigration(rootFailure?.suggestedName)"
+                                    [createFirstBucket]="createFirstBucket"
+                                    [writeOnly]="writeOnlyHere"
+                                    [sent]="writeOnlyHere ? rows : []"
+                                    [placeName]="placeName"
+                                    [ownerEmail]="storageDescriptor?.ownerEmail"
+                                    [canUpload]="canWriteHere"
+                                    [neverWritten]="neverWritten"
+                                    [readOnlyReason]="denyReason"
+                                    [dropHint]="!twoLine"
+                                    (retry)="onRetry()"
+                                    (upload)="uploadHere.emit()"></app-listing-status>
+            </td>
+        </tr>
+    </ng-template>
+</p-table>

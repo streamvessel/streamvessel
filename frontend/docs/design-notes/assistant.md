@@ -1,0 +1,102 @@
+# The assistant's chat
+
+The assistant's panel: loaded lazily, on web only.
+
+The assistant (`backend/docs/design-notes/assistant.md`; flag `ASSISTANT`, `ServerFeatures.shown('assistant')`,
+hidden on every packaged app) is a chat beside the explorer's panes: `AssistantDockComponent`
+(`sv/assistant/`, in `SvModule`, small) loads `panel/` through `loadAssistantPanel()` when it first
+opens. `panel/` is our own chat (`chat/`: `AssistantChat`, the conversation, and `AssistantChatComponent`,
+the transcript and input) over `@ag-ui/client`'s `HttpAgent` on the server's `POST /be/api/assistant/agent`
+(`AssistantAgent`), with no chat library. Rules that are load-bearing:
+
+- **The panel is a chunk of its own and stays out of every other build.** Nothing outside `panel/`
+  imports it statically; the extension and electron configurations replace `load-assistant-panel.ts`
+  with `load-assistant-panel.none.ts`, so `@ag-ui/client` is not in them at all.
+- **The agent's `fetch` passes no interceptor.** `AssistantAgent` sets `X-XSRF-TOKEN` per run from
+  `HttpXsrfTokenExtractor` (on web the token is Angular's own cookie reader's, never `CookieAccessor`,
+  which answers null there) and sends a 401 to sign in inside the zone.
+- **Every run carries what the explorer shows** (`forwardedProps.explorer`, which the server requires, and
+  `aiServiceId`), sampled from the focused pane by `AssistantContextService` as the run starts and, for its
+  context line, on each `ngDoCheck` of the dock (`sampleExplorer`): the panel is OnPush and made
+  dynamically, so its own check never runs when the explorer changes. That check reads no rows: the
+  selected keys are read once, as the run starts (`runView`). Its ids are the explorer's
+  own, which already hold a scoped connection's root. Only an S3 connection with a bucket open is
+  `ready`; elsewhere the chat is replaced by why not, and the agent refuses a run (`NoBucketOnScreen`).
+- **A run applies events to its own copy of the messages**, so nothing is added beside a running
+  one with `addMessage`. A message sent while a run goes is queued at the server
+  (`POST /threads/{id}/messages`) and shown as pending; when the run takes it (CUSTOM
+  `sv.queued_message_taken`) the agent puts it into the stream as a user text message
+  (`AssistantAgent.queued`). One the run ended without goes back to the input; a 409 `RunNotActive`
+  sends it as the next run.
+- **Stop asks the server** (`POST /threads/{id}/stop`), which finishes the step it is on and ends with
+  CUSTOM `sv.stopped` and RUN_FINISHED, never RUN_ERROR; if that has not come within
+  `STOP_GRACE_MS` the panel drops the stream. Stop sits where Send was.
+- **`confirm_change` is the one tool the panel answers.** The server declares it (a run's `tools`,
+  `context` and `state` are ignored, so the panel sends none), its card answers through the chat (`AssistantChat.answer`: the tool
+  message, then the run that carries it), and the server answers a card the user moved on from itself,
+  with `decision: 'NO_ANSWER'`. The card parses its arguments against `CONFIRM_CHANGE_ARGS` before
+  drawing them, since a call is shown while they stream. A card names the write it asks about
+  (`toolCallId`), which the server sends only once the card is settled; a write whose result starts
+  `Refused: ` or `Nothing to do: ` did not run, lists nothing again, and its row says why
+  (`chat-rows.ts`). Read those markers, never the wording after them; only the line after a
+  marker is the user's (`notRunResult`), the rest is for the model. A card whose write was refused after
+  Allow says so ("Allowed, but not done: …"). Every other tool call is a row, which
+  `AssistantChanges` (`storage-manager/file-actions/`) turns into explorer changes once a write
+  tool's TOOL_CALL_RESULT lands.
+- **A reloaded tab takes its conversation back** from the server (`GET /threads/{id}`), whose thread id
+  the tab keeps in `sessionStorage` (`assistant_thread_id`) once the thread has run, so a fresh tab
+  asks for nothing; a card still waiting comes back answerable, a run the server reports `interrupted`
+  (the page left mid-answer, or an error) gets Send again, and a thread the server keeps nothing of
+  (idle for an hour, or a deploy) answers with no messages, which starts afresh. A 429 says when to
+  try again from its `Retry-After`, which `AssistantAgent` reads off the response.
+- **`@ag-ui/client` strips fields AG-UI does not define** before any subscriber sees an event, so
+  the server sends what the AI service said in `RUN_ERROR.metadata.aiService`, AG-UI's open field, and
+  its own signals as CUSTOM events.
+- **A stream enters the zone at most every 250 ms** (`pacedIntoZone`, folding text and tool-argument
+  deltas), and an answer still streaming is parsed again only after its last finished block
+  (`stablePrefixLength`); the whole answer is parsed once when it ends.
+- **The transcript follows the answer only while the reader is at its end**; scrolled up, it stays
+  put and offers Jump to latest. It is `role="log"` with `aria-live="off"`: screen readers hear
+  `LiveAnnouncer` say once that an answer ended, stopped or needs a confirmation, never each delta.
+  A card that comes up asking takes the focus.
+- **The chat loads nothing by itself.** `SafeMarkdownComponent` draws every answer: an image is a
+  link, HTML is text, and a last pass drops anything that loads; `e2e/specs/web/assistant.spec.ts`
+  asserts every request stays on the page's origin.
+- **A place the assistant names only shows.** Tool rows and cards link the places in their
+  arguments, and an answer links one written as `[label](sv:place?c=<connectionId>&b=<bucket>&p=<path>)`
+  (the server's prompt asks for it; `places/place.ts`). The sanitizer keeps that scheme alone beside http(s)
+  and mailto, redrawn from what it parsed (only `c`, `b`, `p`, percent-decoded, no `+` for space), and
+  the chat catches the click: it never navigates. `AssistantPlaces` opens it through `FolderOpener`
+  (`pane: 'focused'`, Shift for `'new'`) with a reveal: the focused pane on that storage keeps its
+  element and moves in place (`ExplorerPanesService.reveal$`, `FileExplorerComponent`, `reveal-target.ts`),
+  another storage draws the pane afresh, and a tree-table shell turns to the Explorer view; a
+  connection the user lacks gets a toast. The pane asks `Connector.item` what the path names: a folder
+  opens, a file is selected and scrolled to (its row spliced in when its page is not loaded, with no
+  further page shown until the user acts), and something the connector says is gone opens the
+  nearest folder still there, with a toast; a lookup refused or missing is no proof, and says nothing.
+  A file link has an eye after it (drawn by us from the parsed place, `PLACE_VIEW`, held to the link by
+  a word joiner) that also opens the file where it can be viewed, never a download. A tool's prefix
+  argument is a place with `prefix` set (`prefixLink`), which shows the folder it is in and has no eye.
+  Never add a parameter that acts: a link a prompt injection plants can at worst show the wrong folder
+  or file.
+- **No eval.** `zod-jitless.ts`, imported first by the module, turns off Zod 4's compiling (which
+  `@ag-ui/core` brings), before any schema is made; the e2e spec runs the chat under the extension's CSP.
+- **Styles** are the panel's and the chat's own SCSS on the preset's `--p-*` tokens, so the dark scheme
+  follows; PrimeNG only for what the panel already used (`p-button`, `pTooltip`, `p-select`), and the
+  input grows with `cdkTextareaAutosize`.
+- **The AI services form picks the model from `settings/model-catalog.ts`**, a list per provider with a
+  blurb each, through a `p-autoComplete` whose value is always the id (typed text is kept as typed). Re-check
+  the catalog when a provider releases or retires a model. The "Suggested | My account" switch swaps it for the
+  AI service's own list (the server's `POST /ai-services/models`), asked for without a click once a whole key is there
+  (pasted, or its field left), never per keystroke. Qwen and OpenRouter are Service choices saved as
+  OpenAI-compatible at a known address; open models are recognised by family (`openModelMaker`), never by a
+  listed id. `docs/assistant-model-picker.md` has the rules.
+- **A saved key is shown, never put in an input.** Changing a saved AI service shows `•••• a1b2`
+  (the server's `keyHint`, the last four of a long key) and when it was saved, or "Saved key" for one the server
+  kept nothing of; Replace key brings an empty input and Keep the saved key takes it away (`KeyState`).
+  No placeholder value ever fills the field, so none can be sent as the key or kept by a password
+  manager; the key input carries the password managers' ignore attributes (`markKeyInput`). A new
+  service or address asks for a key with the way back to the saved one.
+- **One rxjs.** `@ag-ui/client` pins rxjs 7.8.1 exactly; an override keeps one copy. The specs'
+  bundler takes `uuid`'s Node build, so `vitest-base.config.ts` aliases it to the browser one, as the
+  app's build resolves it.

@@ -1,0 +1,129 @@
+<div class="github-connect">
+
+    <p *ngIf="existingName" class="muted" data-testid="github-connect-reauth">
+        Signing <b>{{ existingName }}</b> in again. Its name and everything it opens stay
+        as they are.
+    </p>
+
+    <ng-container *ngIf="state === 'explain' || state === 'refused'">
+        <p *ngIf="state === 'refused'" class="failure" data-testid="github-connect-refused">
+            Chrome did not grant access to github.com, so signing in cannot start.
+        </p>
+        <p>Stream Vessel needs permission to reach github.com so it can sign you in and read
+            the repositories you choose.</p>
+        <p class="muted">Nothing is sent anywhere else, and you pick which repositories it can
+            see on GitHub's own screen.</p>
+        <div class="actions">
+            <button pButton type="button" label="Cancel" class="p-button-text"
+                    data-testid="github-connect-cancel" [disabled]="busy"
+                    (click)="cancel()"></button>
+            <button pButton type="button" [label]="state === 'refused' ? 'Try again' : 'Continue'"
+                    data-testid="github-connect-continue" [loading]="busy"
+                    (click)="grantAccess()"></button>
+        </div>
+    </ng-container>
+
+    <ng-container *ngIf="state === 'code'">
+        <ng-container *ngIf="deviceCode; else fetchingCode">
+            <p>Enter this code on GitHub to finish signing in.</p>
+            <div class="code-slab">
+                <span class="user-code" data-testid="github-connect-user-code">{{ deviceCode.userCode }}</span>
+                <button pButton type="button" [label]="copied ? 'Copied' : 'Copy'"
+                        class="p-button-outlined p-button-sm"
+                        data-testid="github-connect-copy-code" (click)="copyCode()"></button>
+            </div>
+            <div class="actions start">
+                <button pButton type="button" label="Open GitHub"
+                        data-testid="github-connect-open-github" (click)="openGitHub()"></button>
+            </div>
+            <p class="muted waiting" data-testid="github-connect-waiting">
+                Waiting for you to confirm on GitHub — expires in {{ countdown }}
+            </p>
+        </ng-container>
+        <ng-template #fetchingCode>
+            <p class="muted" data-testid="github-connect-fetching">Asking GitHub for a code…</p>
+        </ng-template>
+    </ng-container>
+
+    <ng-container *ngIf="state === 'checking'">
+        <p *ngIf="!error" class="muted" data-testid="github-connect-checking">
+            Reading your GitHub account…
+        </p>
+        <ng-container *ngIf="error">
+            <p class="failure" data-testid="github-connect-check-error">{{ error }}</p>
+            <div class="actions">
+                <button pButton type="button" label="Cancel" class="p-button-text"
+                        data-testid="github-connect-cancel" [disabled]="busy"
+                        (click)="cancel()"></button>
+                <button pButton type="button" label="Try again"
+                        data-testid="github-connect-retry" [loading]="busy"
+                        (click)="check()"></button>
+            </div>
+        </ng-container>
+    </ng-container>
+
+    <ng-container *ngIf="state === 'empty'">
+        <p>Signed in as <b>{{ login }}</b>. No repositories yet.</p>
+        <p class="muted">Choose which repositories Stream Vessel can see. You can change this
+            on GitHub at any time.</p>
+        <p class="pending" data-testid="github-connect-org-note">
+            If you asked for an organization's repositories, an owner has to approve it first.
+            They stay hidden until then.
+        </p>
+        <div class="actions start">
+            <button pButton type="button" label="Choose repositories on GitHub"
+                    data-testid="github-connect-choose-repos" (click)="chooseRepositories()"></button>
+            <button pButton type="button" label="Refresh" class="p-button-outlined"
+                    data-testid="github-connect-refresh" [loading]="busy"
+                    (click)="check()"></button>
+        </div>
+    </ng-container>
+
+    <ng-container *ngIf="state === 'name'">
+        <p>Signed in as <b>{{ login }}</b>.
+            {{ repositories.length }} {{ repositories.length === 1 ? 'repository' : 'repositories' }} available.</p>
+        <ul class="repositories" data-testid="github-connect-repositories">
+            <li *ngFor="let repository of repositories.slice(0, 3)">{{ repository }}</li>
+            <li *ngIf="repositories.length > 3" class="muted">
+                and {{ repositories.length - 3 }} more
+            </li>
+        </ul>
+        <div class="field">
+            <label for="githubConnectionName">Connection name</label>
+            <input pInputText id="githubConnectionName" name="githubConnectionName"
+                   [(ngModel)]="connectionName">
+        </div>
+        <p *ngIf="error" class="failure" data-testid="github-connect-save-error">{{ error }}</p>
+        <div class="actions">
+            <button pButton type="button" label="Cancel" class="p-button-text"
+                    data-testid="github-connect-cancel" [disabled]="busy"
+                    (click)="cancel()"></button>
+            <button pButton type="button" label="Save" data-testid="github-connect-save"
+                    [loading]="busy" [disabled]="!connectionName.trim()"
+                    (click)="save()"></button>
+        </div>
+    </ng-container>
+
+    <ng-container *ngIf="state === 'declined' || state === 'expired' || state === 'failed'">
+        <p class="failure" data-testid="github-connect-stopped">
+            <ng-container *ngIf="state === 'declined'">The sign-in was declined on GitHub.</ng-container>
+            <ng-container *ngIf="state === 'expired'">That code expired before it was confirmed.</ng-container>
+            <ng-container *ngIf="state === 'failed'">Signing in to GitHub did not finish.</ng-container>
+        </p>
+        <p class="muted">
+            <ng-container *ngIf="state === 'declined'">Nothing was saved. Starting again gets you a fresh code.</ng-container>
+            <ng-container *ngIf="state === 'expired'">Codes last fifteen minutes. The next one starts a fresh countdown.</ng-container>
+            <ng-container *ngIf="state === 'failed'">Nothing was saved. You can try again now.</ng-container>
+        </p>
+        <div class="actions">
+            <button pButton type="button" label="Cancel" class="p-button-text"
+                    data-testid="github-connect-cancel" [disabled]="busy"
+                    (click)="cancel()"></button>
+            <button pButton type="button"
+                    [label]="state === 'expired' ? 'Get a new code' : 'Start again'"
+                    data-testid="github-connect-restart" [loading]="busy"
+                    (click)="restart()"></button>
+        </div>
+    </ng-container>
+
+</div>

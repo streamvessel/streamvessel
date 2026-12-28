@@ -1,0 +1,21 @@
+<!-- Kept mounted at zero: inserting a live region together with its first message
+     does not reliably announce the 0 -> 1 selection transition. -->
+<span class="visually-hidden" aria-live="polite" aria-atomic="true"
+      data-testid="explorer-selection-announcement">{{ selectionCount > 0 ? selectionCount + ' selected' : '' }}</span>
+
+<div class="explorer-status-strip" data-testid="explorer-status-strip"
+     *ngIf="selectionCount > 0 || contents">
+    <div class="selection-status" *ngIf="selectionCount > 0">
+        <i class="sv-icon sv-icon-square-check" aria-hidden="true"></i>
+        <span data-testid="explorer-selection-count">{{ selectionCount }} selected</span>
+    </div>
+
+    <span class="status-divider" *ngIf="selectionCount > 0 && contents" aria-hidden="true"></span>
+
+    <div class="clipboard-status" data-testid="clipboard-strip" *ngIf="contents as held">
+        <i [class]="held.action === 'move' ? 'sv-icon sv-icon-scissors' : 'sv-icon sv-icon-copy'" aria-hidden="true"></i>
+        <span class="clipboard-status-text">{{ verbFor(held) }} {{ labelFor(held) }}</span>
+        <button pButton type="button" label="Clear" class="p-button-text p-button-sm"
+                data-testid="clipboard-strip-clear" (click)="clear()"></button>
+    </div>
+</div>

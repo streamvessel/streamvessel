@@ -1,0 +1,106 @@
+<div class="webdav-form">
+
+    <div class="field">
+        <label for="webdav-url">Server address</label>
+        <input id="webdav-url" type="text" pInputText class="w-full"
+               [ngModel]="baseUrl" (ngModelChange)="urlChanged($event)"
+               [placeholder]="template.urlExample || 'https://example.com/dav/'">
+    </div>
+
+    <div class="field">
+        <label for="webdav-provider-input">Server type</label>
+        <p-select inputId="webdav-provider-input" data-testid="webdav-provider"
+                    styleClass="w-full" optionLabel="label" optionValue="id"
+                    [options]="providers" [ngModel]="provider"
+                    (ngModelChange)="providerChosenByUser($event)"></p-select>
+    </div>
+
+    <div class="field">
+        <label for="webdav-username">User name</label>
+        <input id="webdav-username" type="text" pInputText class="w-full"
+               [ngModel]="username" (ngModelChange)="credentialChanged('username', $event)">
+    </div>
+
+    <!-- Login Flow v2 replaces the password field for a server detection reads as
+         Nextcloud: the user signs in on their own server and an app password is minted
+         for this connection, instead of being created by hand and pasted. -->
+    <div class="field" *ngIf="offersSignIn" data-testid="webdav-sign-in-field">
+        <div *ngIf="!signingIn" class="webdav-sign-in">
+            <button type="button" pButton label="Sign in at your server" icon="pi pi-external-link"
+                    data-testid="webdav-sign-in" [disabled]="busy || !baseUrl.trim()"
+                    (click)="signIn()"></button>
+            <!-- A button, not an <a href="#">: the extension and desktop route by hash, so a
+                 bare "#" link would navigate the app. -->
+            <button type="button" pButton class="p-button-link p-button-sm"
+                    label="Enter an app password instead" data-testid="webdav-type-password"
+                    (click)="typePasswordInstead()"></button>
+        </div>
+        <div *ngIf="signingIn" class="webdav-waiting" data-testid="webdav-sign-in-waiting" role="status">
+            <span><i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
+                Waiting for you to approve on your server.</span>
+            <a [href]="loginUrl" target="_blank" rel="noopener noreferrer"
+               data-testid="webdav-sign-in-link">Sign-in page did not open? Open it again.</a>
+            <button type="button" pButton class="p-button-link p-button-sm" label="Cancel"
+                    data-testid="webdav-sign-in-cancel" (click)="cancelSignIn()"></button>
+        </div>
+    </div>
+
+    <div class="field" *ngIf="!offersSignIn">
+        <label for="webdav-password">{{ template.secretLabel }}</label>
+        <p-password inputId="webdav-password" styleClass="w-full" inputStyleClass="w-full"
+                    [ngModel]="password" (ngModelChange)="credentialChanged('password', $event)"
+                    [feedback]="false" [toggleMask]="true"></p-password>
+        <!-- A stored secret is never shown back, so an empty box has to say what it
+             means: leaving it alone, not clearing it. -->
+        <small class="webdav-kept" data-testid="webdav-password-kept"
+               *ngIf="keepsStoredPassword && !password">
+            Leave blank to keep the {{ template.secretLabel.toLowerCase() }} already saved.
+        </small>
+        <!-- The saved password belongs to the old address and is deliberately not sent to
+             the new one, so this asks rather than letting Test fail as a puzzling 401. -->
+        <small class="webdav-kept" data-testid="webdav-password-needed"
+               *ngIf="editing && !keepsStoredPassword && !password">
+            That is a different server, so enter its {{ template.secretLabel.toLowerCase() }}.
+        </small>
+    </div>
+
+    <small class="webdav-kept" data-testid="webdav-sign-in-note" *ngIf="signInNote">{{ signInNote }}</small>
+
+    <!-- `template &&` rather than `template?.`: strictTemplates will not narrow through an
+         optional chain while strictNullChecks is off. -->
+    <div class="webdav-hint" data-testid="webdav-hint"
+         *ngIf="template && template.appPasswordHint && !offersSignIn">
+        {{ template.appPasswordHint.steps }}
+        <a *ngIf="serverRoot" [href]="serverRoot" target="_blank" rel="noopener noreferrer">
+            Open {{ serverRoot }}
+        </a>
+    </div>
+
+    <p-message severity="warn" data-testid="webdav-account-warning"
+               *ngIf="template && template.secretIsAccountPassword"
+               text="This server has no app passwords, so your account password is stored on
+                     this device. Consider a dedicated account if the server allows one."></p-message>
+
+    <div class="field">
+        <label for="webdav-name">Display name</label>
+        <input id="webdav-name" type="text" pInputText class="w-full"
+               [(ngModel)]="connectionName">
+    </div>
+
+    <p-message severity="error" data-testid="webdav-error" *ngIf="error" [text]="error"></p-message>
+    <p-message severity="success" data-testid="webdav-tested" *ngIf="tested && !error"
+               text="Connected. The server answered."></p-message>
+
+    <div class="webdav-actions">
+        <button type="button" pButton label="Cancel" class="p-button-text"
+                data-testid="webdav-cancel" (click)="cancel()"></button>
+        <button type="button" pButton label="Test" class="p-button-outlined"
+                data-testid="webdav-test" [disabled]="busy || signingIn || !complete()"
+                (click)="test()"></button>
+        <!-- `tested`, not just `complete()`, on an edit as much as on a new connection:
+             a wrong password is the usual reason to be here, so saving one that has not
+             answered would be saving the problem again. -->
+        <button type="button" pButton label="Save" data-testid="webdav-save"
+                [disabled]="busy || signingIn || !tested || !complete()" (click)="save()"></button>
+    </div>
+</div>

@@ -1,0 +1,539 @@
+{
+  "openapi" : "3.1.0",
+  "info" : {
+    "description" : "Signed out, every call answers 401: DefaultErrorResponse on a session, no body on a client token. On a session, every write answers 403 DefaultErrorResponse for a refused CSRF token. Rules for each call: docs/design-notes/connection-sharing.md",
+    "title" : "StreamVessel connection sharing API",
+    "version" : "1"
+  },
+  "servers" : [ {
+    "url" : "/be"
+  } ],
+  "paths" : {
+    "/api/s3/shares" : {
+      "get" : {
+        "operationId" : "granted",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/ConnectionShareDto"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DefaultErrorResponse"
+                }
+              }
+            },
+            "description" : "An id in the path or query is not a UUID"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ShareErrorResponse"
+                }
+              }
+            },
+            "description" : "S3 connection not found: connectionId names none of yours"
+          }
+        },
+        "tags" : [ "connection-share-controller" ]
+      },
+      "post" : {
+        "operationId" : "share",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ShareRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConnectionShareDto"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "anyOf" : [ {
+                    "$ref" : "#/components/schemas/ShareErrorResponse"
+                  }, {
+                    "$ref" : "#/components/schemas/DefaultErrorResponse"
+                  } ]
+                }
+              }
+            },
+            "description" : "The grant is refused (ShareErrorResponse: sharing with yourself, a blank bucket, a key prefix without a bucket or past the length limit, a scope outside the connection's bucketPath, a connection with no buckets), or the body is malformed or fails validation (DefaultErrorResponse)"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ShareErrorResponse"
+                }
+              }
+            },
+            "description" : "S3 connection not found, or not yours"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ShareErrorResponse"
+                }
+              }
+            },
+            "description" : "Too many new recipients in the last hour, or too many connections already shared with this recipient"
+          }
+        },
+        "tags" : [ "connection-share-controller" ]
+      }
+    },
+    "/api/s3/shares/received/pending" : {
+      "get" : {
+        "operationId" : "pending",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/PendingShareDto"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "connection-share-controller" ]
+      }
+    },
+    "/api/s3/shares/received/{connectionId}" : {
+      "delete" : {
+        "operationId" : "decline",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DefaultErrorResponse"
+                }
+              }
+            },
+            "description" : "An id in the path or query is not a UUID"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ShareErrorResponse"
+                }
+              }
+            },
+            "description" : "Share not found: no invitation for this connection"
+          }
+        },
+        "tags" : [ "connection-share-controller" ]
+      }
+    },
+    "/api/s3/shares/received/{connectionId}/accept" : {
+      "post" : {
+        "operationId" : "accept",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DefaultErrorResponse"
+                }
+              }
+            },
+            "description" : "An id in the path or query is not a UUID"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ShareErrorResponse"
+                }
+              }
+            },
+            "description" : "Share not found: no invitation for this connection"
+          }
+        },
+        "tags" : [ "connection-share-controller" ]
+      }
+    },
+    "/api/s3/shares/{shareId}" : {
+      "delete" : {
+        "operationId" : "revoke",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "shareId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DefaultErrorResponse"
+                }
+              }
+            },
+            "description" : "An id in the path or query is not a UUID"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ShareErrorResponse"
+                }
+              }
+            },
+            "description" : "Share not found, or not yours; the two read the same"
+          }
+        },
+        "tags" : [ "connection-share-controller" ]
+      },
+      "put" : {
+        "operationId" : "updatePermission",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "shareId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PermissionUpdate"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConnectionShareDto"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DefaultErrorResponse"
+                }
+              }
+            },
+            "description" : "shareId is not a UUID, or the body is malformed or names no permission"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ShareErrorResponse"
+                }
+              }
+            },
+            "description" : "Share not found, or not yours; the two read the same"
+          }
+        },
+        "tags" : [ "connection-share-controller" ]
+      }
+    },
+    "/api/s3/shares/{shareId}/notify" : {
+      "post" : {
+        "operationId" : "notifyRecipient",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "shareId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "202" : {
+            "description" : "Accepted"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DefaultErrorResponse"
+                }
+              }
+            },
+            "description" : "An id in the path or query is not a UUID"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ShareErrorResponse"
+                }
+              }
+            },
+            "description" : "Share not found, or not yours; the two read the same"
+          }
+        },
+        "tags" : [ "connection-share-controller" ]
+      }
+    }
+  },
+  "components" : {
+    "schemas" : {
+      "ConnectionShareDto" : {
+        "type" : "object",
+        "properties" : {
+          "acceptedAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "bucket" : {
+            "type" : "string"
+          },
+          "connectionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "description" : "The server's local date and time with no UTC offset, e.g. 2026-11-08T12:00:00.123456"
+          },
+          "invitationEmailWithheld" : {
+            "type" : "boolean"
+          },
+          "invitationResendAvailableAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "keyPrefix" : {
+            "type" : "string"
+          },
+          "notifiedAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "notifyStatus" : {
+            "type" : "string",
+            "enum" : [ "PENDING", "SENT", "FAILED", "SKIPPED" ]
+          },
+          "permission" : {
+            "type" : "string",
+            "enum" : [ "READ", "WRITE", "FULL", "WRITE_ONLY" ]
+          },
+          "publicLinkId" : {
+            "type" : [ "string", "null" ],
+            "format" : "uuid"
+          },
+          "recipientEmail" : {
+            "type" : "string"
+          },
+          "shareId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "acceptedAt", "bucket", "connectionId", "createdAt", "invitationEmailWithheld", "invitationResendAvailableAt", "keyPrefix", "notifiedAt", "notifyStatus", "permission", "publicLinkId", "recipientEmail", "shareId" ]
+      },
+      "DefaultErrorResponse" : {
+        "type" : "object",
+        "description" : "Boot's error page: the status, its reason phrase and the path, with no message",
+        "properties" : {
+          "error" : {
+            "type" : "string",
+            "description" : "The status's reason phrase"
+          },
+          "path" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "PendingShareDto" : {
+        "type" : "object",
+        "properties" : {
+          "connectionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "connectionName" : {
+            "type" : [ "string", "null" ]
+          },
+          "ownerEmail" : {
+            "type" : "string"
+          },
+          "scopes" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SharedScopeDto"
+            }
+          }
+        },
+        "required" : [ "connectionId", "connectionName", "ownerEmail", "scopes" ]
+      },
+      "PermissionUpdate" : {
+        "type" : "object",
+        "properties" : {
+          "permission" : {
+            "type" : "string",
+            "enum" : [ "READ", "WRITE", "FULL", "WRITE_ONLY" ]
+          }
+        },
+        "required" : [ "permission" ]
+      },
+      "ShareErrorResponse" : {
+        "type" : "object",
+        "properties" : {
+          "error" : {
+            "type" : "string"
+          },
+          "message" : {
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "error", "message", "status" ]
+      },
+      "ShareRequest" : {
+        "type" : "object",
+        "properties" : {
+          "bucket" : {
+            "type" : "string",
+            "description" : "Omit to share the whole connection; present but blank is a 400",
+            "maxLength" : 255
+          },
+          "connectionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "keyPrefix" : {
+            "type" : "string",
+            "description" : "Omit to share the whole bucket; needs a bucket",
+            "maxLength" : 1024
+          },
+          "permission" : {
+            "type" : "string",
+            "enum" : [ "READ", "WRITE", "FULL", "WRITE_ONLY" ]
+          },
+          "recipientEmail" : {
+            "type" : "string",
+            "format" : "email",
+            "maxLength" : 255,
+            "minLength" : 1
+          }
+        },
+        "required" : [ "connectionId", "permission", "recipientEmail" ]
+      },
+      "SharedScopeDto" : {
+        "type" : "object",
+        "properties" : {
+          "bucket" : {
+            "type" : "string"
+          },
+          "keyPrefix" : {
+            "type" : "string"
+          },
+          "permission" : {
+            "type" : "string",
+            "enum" : [ "READ", "WRITE", "FULL", "WRITE_ONLY" ]
+          },
+          "shareId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "viaPublicLink" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "bucket", "keyPrefix", "permission", "shareId", "viaPublicLink" ]
+      }
+    }
+  }
+}
