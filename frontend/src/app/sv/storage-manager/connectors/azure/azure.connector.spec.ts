@@ -145,4 +145,31 @@ describe('AzureConnector', () => {
         expect(await firstValueFrom(connector.sameBucket(DEVICE, ACCOUNT))).toBe(false);
         expect(await firstValueFrom(connector.sameBucket(DEVICE, DEVICE))).toBe(true);
     });
+
+    describe('sameBucket on the account', () => {
+        const other: ConnectionScope = { ...ACCOUNT, connectionId: 'account-2' };
+        const same = (one?: string, two?: string, b = other) => {
+            account.sameBucket!.mockReturnValue(of(true));
+            connections.getConnection.mockImplementation(id => of(
+                { serviceEndpoint: id === other.connectionId ? two : one } as S3Connection));
+            return firstValueFrom(connector.sameBucket(ACCOUNT, b));
+        };
+
+        it('goes by the storage account, not by the container\'s name', async () => {
+            expect(await same('https://one.blob.core.windows.net', 'https://one.blob.core.windows.net/')).toBe(true);
+            expect(await same('https://one.blob.core.windows.net', 'https://two.blob.core.windows.net')).toBe(false);
+            expect(await same('https://one.blob.core.windows.net', 'https://one.blob.core.windows.net',
+                { ...other, rootId: 'archive' })).toBe(false);
+        });
+
+        it('does not take two shared connections, whose endpoints are withheld, for one account', async () => {
+            expect(await same()).toBe(false);
+            expect(await same(undefined, undefined, ACCOUNT)).toBe(true);
+        });
+
+        it('says no when a row cannot be read', async () => {
+            connections.getConnection.mockReturnValue(throwError(() => new Error('gone')));
+            expect(await firstValueFrom(connector.sameBucket(ACCOUNT, other))).toBe(false);
+        });
+    });
 });

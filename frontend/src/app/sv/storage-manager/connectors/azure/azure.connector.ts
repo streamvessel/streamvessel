@@ -103,7 +103,10 @@ export class AzureConnector implements Connector {
     }
 
     sameBucket(a: ConnectionScope, b: ConnectionScope): Observable<boolean> {
-        return this.ends(a, b).pipe(switchMap(({ from, to }) => from === to ? from.sameBucket(a, b) : of(false)));
+        return this.ends(a, b).pipe(switchMap(({ from, to }) => {
+            if (from !== to) { return of(false); }
+            return from === this.device ? this.device.sameBucket(a, b) : this.sameAccountContainer(a, b);
+        }));
     }
 
     /** Within one place its connector copies; between the device and the account the bytes come through here. */
@@ -256,6 +259,18 @@ export class AzureConnector implements Connector {
             this.rowsAsked.set(connectionId, row);
         }
         return row;
+    }
+
+    /** Not S3's rule, where two blank endpoints are both AWS: here a blank one is a shared connection's, withheld. */
+    private sameAccountContainer(a: ConnectionScope, b: ConnectionScope): Observable<boolean> {
+        if (a.rootId !== b.rootId) { return of(false); }
+        if (a.connectionId === b.connectionId) { return of(true); }
+        return forkJoin([this.accountRow(a.connectionId), this.accountRow(b.connectionId)]).pipe(
+            map(([one, other]) => {
+                const endpoint = normaliseEndpoint(one.serviceEndpoint);
+                return !!endpoint && endpoint === normaliseEndpoint(other.serviceEndpoint);
+            }),
+            catchError(() => of(false)));
     }
 
     private at<T>(scope: ConnectionScope, call: (connector: AzureBlobConnector | S3Connector) => Observable<T>): Observable<T> {
