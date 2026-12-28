@@ -66,9 +66,7 @@ public record ConnectionShareDto(
                 share.getBucket(),
                 share.getKeyPrefix(),
                 share.getPermission(),
-                share.getPublicLinkId() != null
-                        ? HistoryAccess.NONE
-                        : share.getHistoryAccess().within(share.getPermission()),
+                share.heldHistory(),
                 share.getCreatedAt(),
                 recipient == null ? null : recipient.getNotifiedAt(),
                 notifyStatusOf(recipient),

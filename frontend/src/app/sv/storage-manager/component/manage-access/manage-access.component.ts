@@ -21,7 +21,7 @@ import { DynamicS3ConnectionService } from '../../service/dynamic-s3-connection.
 import { AccountService } from '../../../common/service/account.service';
 import { AccessLevel, buildShareRequest, ConnectionShare, isInvitationResendLimit, MAX_KEY_PREFIX_LENGTH, normalizedPrefixLength, revokeSucceeded, scopeKey, scopeKeyOf } from '../../service/dto/connection-share';
 import { S3Connection } from '../../service/dto/S3Connection';
-import { carriesHistory, clampHistory, HISTORY_PURGE_CONSEQUENCE, HISTORY_UPLOAD_ONLY_REASON, historyLabel, historyOptions, LEVEL_OPTIONS, levelLabel, strongerLevel } from '../../common/access-level';
+import { carriesHistory, clampHistory, historyAtLevel, HISTORY_PURGE_CONSEQUENCE, HISTORY_UPLOAD_ONLY_REASON, historyLabel, historyOptions, LEVEL_OPTIONS, levelLabel, strongerLevel } from '../../common/access-level';
 import { HistoryAccess } from '../../common/history-access';
 import { addTrailingSlashIfStringIsNotEmpty } from '../../common/key-path';
 import { isInvite, shareReaches, shareScopeLabel } from '../../common/share-scope';
@@ -171,8 +171,8 @@ export class ManageAccessComponent implements OnInit {
      * is sent at all.
      */
     get historyShown(): boolean {
-        return !!this.serverFeatures.servesShareHistory?.()
-            || carriesHistory(this._shares) || !!this.shareService.servesHistory?.();
+        return !!this.serverFeatures.servesShareHistory()
+            || carriesHistory(this._shares) || !!this.shareService.servesHistory();
     }
 
     /** The history a grant sends: none at all for a backend that does not know it. */
@@ -531,9 +531,8 @@ export class ManageAccessComponent implements OnInit {
 
     /** A row that names its history sends it lowered to the new level, so the PUT says what the row will hold. */
     changePermission(share: ConnectionShare, permission: AccessLevel): void {
-        this.rowAction(share, share.history === undefined
-            ? this.shareService.updatePermission(share.shareId, permission)
-            : this.shareService.updatePermission(share.shareId, permission, clampHistory(permission, share.history)));
+        this.rowAction(share, this.shareService.updatePermission(
+            share.shareId, permission, historyAtLevel(permission, share.history)));
     }
 
     changeHistory(share: ConnectionShare, history: HistoryAccess): void {

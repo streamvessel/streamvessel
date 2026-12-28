@@ -31,11 +31,18 @@ export interface ActivityRow {
     detail: string;
     detailTitle: string;
     outcome: ReturnType<typeof outcomeTag>;
+    time: string;
+    fullTime: string;
+    /** How long ago, as of the last tick: the one part that moves with the clock. */
+    ago: string;
 }
 
-export function activityRow(entry: ConnectionActivityEntry): ActivityRow {
+export function activityRow(entry: ConnectionActivityEntry, now = new Date()): ActivityRow {
     return {
         entry,
+        time: timeOfDay(entry.at, 'local'),
+        fullTime: absoluteTime(entry.at, 'local'),
+        ago: relativeTime(entry.at, now),
         actor: actorLabel(entry),
         actorGone: entry.actorKind === 'RECIPIENT' && !entry.actorName && !entry.actorEmail,
         actorDetail: actorDetail(entry),
@@ -88,6 +95,9 @@ export class ConnectionActivityComponent implements OnInit, OnDestroy {
         this.zone.runOutsideAngular(() => {
             this.timer = setInterval(() => this.zone.run(() => {
                 this.now = new Date();
+                for (const row of this.rows) {
+                    row.ago = relativeTime(row.entry.at, this.now);
+                }
                 this.indexDays();
                 this.cdr.markForCheck();
             }), 60_000);
@@ -110,7 +120,7 @@ export class ConnectionActivityComponent implements OnInit, OnDestroy {
         this.now = new Date();
         this.pageSub = this.api.page(this.connectionId).subscribe({
             next: page => {
-                this.rows = page.entries.map(activityRow);
+                this.rows = page.entries.map(entry => activityRow(entry, this.now));
                 this.nextBefore = page.nextBefore;
                 this.state = 'ready';
                 this.indexDays();
@@ -134,7 +144,7 @@ export class ConnectionActivityComponent implements OnInit, OnDestroy {
         this.loadMoreFailed = false;
         this.moreSub = this.api.page(this.connectionId, this.nextBefore).subscribe({
             next: page => {
-                this.rows = [...this.rows, ...page.entries.map(activityRow)];
+                this.rows = [...this.rows, ...page.entries.map(entry => activityRow(entry, this.now))];
                 this.nextBefore = page.nextBefore;
                 this.loadingMore = false;
                 this.indexDays();
@@ -150,18 +160,6 @@ export class ConnectionActivityComponent implements OnInit, OnDestroy {
 
     dayStart(row: ActivityRow): string | undefined {
         return this.headings.get(row);
-    }
-
-    time(row: ActivityRow): string {
-        return timeOfDay(row.entry.at, 'local');
-    }
-
-    fullTime(row: ActivityRow): string {
-        return absoluteTime(row.entry.at, 'local');
-    }
-
-    ago(row: ActivityRow): string {
-        return relativeTime(row.entry.at, this.now);
     }
 
     asRow(row: ActivityRow): ActivityRow {

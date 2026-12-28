@@ -323,8 +323,6 @@ body.has-ext-update-banner.has-engagement-banner {
     }
 }
 
-// A connection's Activity (connection-activity-dialog.service.ts): the dialog stays within the
-// window and its list scrolls inside it, the header and the close button staying in view.
 // A share's History choice with what it means under it (the open list is appended to the body).
 .history-option {
     display: flex;
@@ -338,7 +336,9 @@ body.has-ext-update-banner.has-engagement-banner {
     }
 }
 
-// Above the phone breakpoint only: on a phone it is a sheet, the whole screen high.
+// A connection's Activity (connection-activity-dialog.service.ts): the dialog stays within the
+// window and its list scrolls inside it, the header and the close button staying in view. The
+// height cap is above the phone breakpoint only: on a phone it is a sheet, the whole screen high.
 @media screen and (min-width: 768px) {
     .p-dialog.sv-activity-dialog {
         max-height: min(90vh, 60rem);

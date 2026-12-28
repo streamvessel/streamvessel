@@ -1,3 +1,4 @@
+import { baseName } from '../../common/file-types';
 import { ConnectionActivityEntry } from '../../service/dto/connection-activity';
 import { NULL_VERSION_ID } from '../../service/dto/object-version';
 import { shortVersionId, versionMoment } from '../../file-actions/version-history/version-history-model';
@@ -55,17 +56,20 @@ export function activitySentence(entry: ConnectionActivityEntry): string {
 
 /** The file's full place and, under a dated version, its short id: the line under the sentence. */
 export function activityDetail(entry: ConnectionActivityEntry): string {
-    if (entry.action === 'SHARE_HISTORY_CHANGED' || !entry.key) return '';
-    const place = entry.bucket ? `${entry.bucket}/${entry.key}` : entry.key;
-    const id = namedVersionId(entry);
-    return id && entry.versionLastModified ? `${place} · version ${shortVersionId(id)}` : place;
+    return detailLine(entry, shortVersionId);
 }
 
 /** The line's hover text: the same, with the version's whole id. */
 export function activityDetailTitle(entry: ConnectionActivityEntry): string {
-    const detail = activityDetail(entry);
+    return detailLine(entry, id => id);
+}
+
+/** The place, then the version's id as `showId` writes it; the id only where the sentence names a date. */
+function detailLine(entry: ConnectionActivityEntry, showId: (id: string) => string): string {
+    if (entry.action === 'SHARE_HISTORY_CHANGED' || !entry.key) return '';
+    const place = entry.bucket ? `${entry.bucket}/${entry.key}` : entry.key;
     const id = namedVersionId(entry);
-    return id && detail.includes(' · version ') ? `${detail.slice(0, detail.indexOf(' · version '))} · version ${id}` : detail;
+    return id && entry.versionLastModified ? `${place} · version ${showId(id)}` : place;
 }
 
 /** The outcome, when it is not plain success, with what it means and what the owner can check. */
@@ -106,9 +110,7 @@ function namedVersionId(entry: ConnectionActivityEntry): string {
 
 /** The last part of a key: "notes.txt" for "docs/notes.txt", "photos" for "photos/". */
 function fileName(key: string | undefined): string {
-    if (!key) return 'a file';
-    const parts = key.split('/').filter(part => part);
-    return parts[parts.length - 1] ?? key;
+    return key ? baseName(key) : 'a file';
 }
 
 /** "in bucket/folder/", "in bucket", or "on the whole connection" when the share has no bucket. */

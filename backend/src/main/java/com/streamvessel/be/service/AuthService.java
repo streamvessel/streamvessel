@@ -64,12 +64,7 @@ public class AuthService {
     /** The owner's own gateway, or — for a connection shared with the caller — one narrowed to the
      *  scopes they were granted. 404 when they have no access at all. */
     public StorageGateway getS3Client(UUID connectionId, String bucket) {
-        if (bucket == null || bucket.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A bucket is required");
-        }
-        var access = connectionShareService.resolveAccess(getUser(), connectionId);
-        // UNRESTRICTED: a session caller carries no second restriction, where an MCP token does.
-        return s3ClientProvider.getStorageGateway(access, Grant.UNRESTRICTED, bucket);
+        return getActingS3Client(connectionId, bucket).gateway();
     }
 
     /** As {@link #getS3Client}, with who is calling, for the changes the connection's activity records. */
@@ -79,6 +74,7 @@ public class AuthService {
         }
         User user = getUser();
         var access = connectionShareService.resolveAccess(user, connectionId);
+        // UNRESTRICTED: a session caller carries no second restriction, where an MCP token does.
         StorageGateway gateway = s3ClientProvider.getStorageGateway(access, Grant.UNRESTRICTED, bucket);
         McpTokenAuthentication key =
                 SecurityContextHolder.getContext().getAuthentication() instanceof McpTokenAuthentication mcp

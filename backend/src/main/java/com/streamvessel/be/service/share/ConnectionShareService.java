@@ -801,10 +801,8 @@ public class ConnectionShareService {
                 .within(BucketPath.parse(connection.getBucketPath()));
     }
 
-    /** A share added from a public link reads as no history whatever its row says. */
     private static ShareScope toScope(ConnectionShareEntity share) {
-        HistoryAccess history = share.getPublicLinkId() != null ? HistoryAccess.NONE : share.getHistoryAccess();
-        return new ShareScope(share.getBucket(), share.getKeyPrefix(), share.getPermission(), history);
+        return new ShareScope(share.getBucket(), share.getKeyPrefix(), share.getPermission(), share.heldHistory());
     }
 
     private static ResponseStatusException shareNotFound() {

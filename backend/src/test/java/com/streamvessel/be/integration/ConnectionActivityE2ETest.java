@@ -47,21 +47,7 @@ class ConnectionActivityE2ETest extends AbstractS3E2ETest {
         for (String text : new String[] {"one", "two"}) {
             adminS3().putObject(b -> b.bucket(bucket).key(KEY), RequestBody.fromString(text));
         }
-        as(ownerSession)
-                .contentType(ContentType.JSON)
-                .body("""
-                      {"connectionId":"%s","recipientEmail":"%s","bucket":"%s","permission":"FULL","history":"PURGE"}
-                      """.formatted(connectionId, RECIPIENT, bucket))
-                .when()
-                .post("/api/s3/shares")
-                .then()
-                .statusCode(200)
-                .body("history", equalTo("PURGE"));
-        as(recipientSession)
-                .when()
-                .post("/api/s3/shares/received/" + connectionId + "/accept")
-                .then()
-                .statusCode(204);
+        shareAndAccept(ownerSession, connectionId, bucket, RECIPIENT, recipientSession, "FULL", "PURGE");
     }
 
     private JsonPath activity(Session session, String query) {

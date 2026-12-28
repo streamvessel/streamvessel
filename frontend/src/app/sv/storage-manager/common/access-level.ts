@@ -199,6 +199,11 @@ export function clampHistory(level: AccessLevel, history: HistoryAccess | null |
     return HISTORY_ORDER.slice(from).find(step => allowed.includes(step)) ?? 'NONE';
 }
 
+/** A row's history lowered to a new level, or undefined for a row that names none (an older server). */
+export function historyAtLevel(level: AccessLevel, history: HistoryAccess | undefined): HistoryAccess | undefined {
+    return history === undefined ? undefined : clampHistory(level, history);
+}
+
 export interface HistoryBadge {
     label: string;
     severity: TagSeverity;

@@ -34,7 +34,7 @@ const buildDialog = async (over: {
     assistant?: boolean;
 } = {}) => {
     TestBed.resetTestingModule();
-    const shareService = spyObj<ConnectionShareService>('ConnectionShareService', ['list', 'grant', 'updatePermission', 'revoke', 'notify']);
+    const shareService = spyObj<ConnectionShareService>('ConnectionShareService', ['list', 'grant', 'updatePermission', 'revoke', 'notify', 'servesHistory']);
     shareService.list.mockReturnValue(over.list ?? of([]));
     shareService.grant.mockReturnValue(of(share()));
     shareService.updatePermission.mockReturnValue(of(share({ permission: 'FULL' })));
@@ -66,7 +66,7 @@ const buildDialog = async (over: {
             { provide: AccountService, useValue: {
                     getAccountData: () => over.account ?? of({ email: 'me@acme.io' }),
                 } },
-            { provide: ServerFeatures, useValue: { shown: (feature: string) => feature === 'assistant' && !!over.assistant } },
+            { provide: ServerFeatures, useValue: { shown: (feature: string) => feature === 'assistant' && !!over.assistant, servesShareHistory: () => false } },
         ],
         schemas: [NO_ERRORS_SCHEMA],
     })
@@ -136,7 +136,7 @@ describe('ManageAccessComponent', () => {
 
         fixture.debugElement.query(By.css('[data-testid="share-row-permission"]'))
             .triggerEventHandler('onChange', { value: 'FULL' });
-        expect(shares.updatePermission).toHaveBeenCalledWith('s1', 'FULL');
+        expect(shares.updatePermission).toHaveBeenCalledWith('s1', 'FULL', undefined);
 
         component.shares = [share({ notifyStatus: 'FAILED' })];
         fixture.detectChanges();
@@ -1135,7 +1135,7 @@ describe('ManageAccessComponent opened without a connection', () => {
 
             fixture.debugElement.query(By.css('[data-testid="share-row-permission"]'))
                 .triggerEventHandler('onChange', { value: 'FULL' });
-            expect(vi.mocked(shareService.updatePermission).mock.lastCall).toEqual(['s1', 'FULL']);
+            expect(vi.mocked(shareService.updatePermission).mock.lastCall).toEqual(['s1', 'FULL', undefined]);
         });
 
         it('shows the select once the backend names history, and sends the choice', async () => {

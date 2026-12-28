@@ -52,9 +52,9 @@
                         <td colspan="3">{{ heading }}</td>
                     </tr>
                     <tr class="connection-activity-row" data-testid="connection-activity-row">
-                        <td class="audit-col-time" data-label="Time" [title]="fullTime(row)">
-                            <span class="audit-log-clock">{{ time(row) }}</span>
-                            <span class="audit-log-ago">{{ ago(row) }}</span>
+                        <td class="audit-col-time" data-label="Time" [title]="row.fullTime">
+                            <span class="audit-log-clock">{{ row.time }}</span>
+                            <span class="audit-log-ago">{{ row.ago }}</span>
                         </td>
                         <td class="activity-col-who" data-label="Who" data-testid="connection-activity-who">
                             <span class="font-medium" [class.activity-gone]="row.actorGone">{{ row.actor }}</span>

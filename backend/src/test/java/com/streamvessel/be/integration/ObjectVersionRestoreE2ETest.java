@@ -151,22 +151,7 @@ class ObjectVersionRestoreE2ETest extends AbstractS3E2ETest {
     private Session recipientWith(String permission, String history) {
         seedUser(RECIPIENT);
         Session recipient = login(RECIPIENT);
-        String historyField = history == null ? "" : ",\"history\":\"" + history + "\"";
-        as(ownerSession)
-                .contentType(ContentType.JSON)
-                .body("""
-                      {"connectionId":"%s","recipientEmail":"%s","bucket":"%s","keyPrefix":"","permission":"%s"%s}
-                      """.formatted(connectionId, RECIPIENT, bucket, permission, historyField))
-                .when()
-                .post("/api/s3/shares")
-                .then()
-                .statusCode(200)
-                .body("history", equalTo(history == null ? "NONE" : history));
-        as(recipient)
-                .when()
-                .post("/api/s3/shares/received/" + connectionId + "/accept")
-                .then()
-                .statusCode(204);
+        shareAndAccept(ownerSession, connectionId, bucket, RECIPIENT, recipient, permission, history);
         return recipient;
     }
 

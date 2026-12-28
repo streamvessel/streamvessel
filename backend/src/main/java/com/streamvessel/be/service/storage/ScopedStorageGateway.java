@@ -538,8 +538,7 @@ public class ScopedStorageGateway implements StorageGateway {
                 () -> delegate.listVersionsPage(bucket, listable, delimiter, maxKeys, keyMarker, versionIdMarker));
         return new ObjectVersionPage(
                 page.versions().stream()
-                        .filter(entry -> allowsAt(bucket, entry.key(), FileOperation.LIST)
-                                && allowsAt(bucket, entry.key(), FileOperation.HISTORY))
+                        .filter(entry -> operationsAt(bucket, entry.key()).containsAll(LISTS_HISTORY))
                         .toList(),
                 page.commonPrefixes().stream()
                         .filter(folder ->
@@ -734,6 +733,9 @@ public class ScopedStorageGateway implements StorageGateway {
             throw new FileOperationDeniedException(scoping, operation);
         }
     }
+
+    /** What a version listing needs at each entry it shows. */
+    private static final Set<FileOperation> LISTS_HISTORY = EnumSet.of(FileOperation.LIST, FileOperation.HISTORY);
 
     private boolean allowsAt(String bucket, String key, FileOperation operation) {
         return operations.contains(operation) && grant.operationsAt(bucket, key).contains(operation);

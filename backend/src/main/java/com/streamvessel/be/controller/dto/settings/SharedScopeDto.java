@@ -27,6 +27,6 @@ public record SharedScopeDto(
                 share.getKeyPrefix(),
                 share.getPermission(),
                 viaPublicLink,
-                viaPublicLink ? HistoryAccess.NONE : share.getHistoryAccess().within(share.getPermission()));
+                share.heldHistory());
     }
 }
