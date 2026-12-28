@@ -6,6 +6,7 @@ import com.streamvessel.be.repository.PendingShareRow;
 import com.streamvessel.be.repository.S3ConnectionRepository;
 import com.streamvessel.be.repository.UserRepository;
 import com.streamvessel.be.repository.entity.ConnectionShareEntity;
+import com.streamvessel.be.repository.entity.Connector;
 import com.streamvessel.be.repository.entity.InvitationStatus;
 import com.streamvessel.be.repository.entity.S3ConnectionEntity;
 import com.streamvessel.be.repository.entity.ShareInvitationEntity;
@@ -171,6 +172,7 @@ public class ConnectionShareService {
                 .within(BucketPath.parse(connection.getBucketPath()));
         return new PendingShare(
                 connection.getId(),
+                Connector.orDefault(connection.getConnector()),
                 ownerEmails.get(connection.getUserId()),
                 connection.getConnectionName(),
                 grant,
@@ -299,7 +301,7 @@ public class ConnectionShareService {
             SharePermission permission) {
         S3ConnectionEntity connection = requireOwnedConnection(owner, connectionId);
         // A share is a grant over a bucket and a prefix; a connector with no buckets has none.
-        ConnectorGuard.requireS3(connection);
+        ConnectorGuard.requireObjectStorage(connection);
         // Recipients know the owner only by email.
         String ownerEmail = Emails.normalized(owner.getEmail())
                 .orElseThrow(() -> new ResponseStatusException(
@@ -457,7 +459,7 @@ public class ConnectionShareService {
                 share.getRecipientEmail(),
                 owner.getEmail(),
                 connection.getConnectionName(),
-                scopeOf(share),
+                scopeOf(connection, share),
                 share.getPermission());
     }
 
@@ -523,7 +525,7 @@ public class ConnectionShareService {
                 share.getRecipientEmail(),
                 owner.getEmail(),
                 connection.getConnectionName(),
-                scopeOf(share),
+                scopeOf(connection, share),
                 afterAtScope,
                 narrowerScopeSurvives(after, touched, afterAtScope)));
     }
@@ -593,12 +595,12 @@ public class ConnectionShareService {
                 .orElse(Grant.NONE);
     }
 
-    /** The s3://bucket/prefix/ form the UI uses. */
-    private static String scopeOf(ConnectionShareEntity share) {
+    /** As the UI writes it: {@code s3://bucket/prefix/}, or {@code container/prefix/} on Azure. */
+    private static String scopeOf(S3ConnectionEntity connection, ConnectionShareEntity share) {
         if (share.getBucket().isEmpty()) {
             return "the whole connection";
         }
-        return "s3://" + share.getBucket() + "/" + share.getKeyPrefix();
+        return (ConnectorGuard.isS3(connection) ? "s3://" : "") + share.getBucket() + "/" + share.getKeyPrefix();
     }
 
     /**

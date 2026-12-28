@@ -62,6 +62,8 @@
                         optionLabel="name"
                         optionValue="name"
                         (onChange)="onBucketSelect($event)"
+                        (click)="keepBucket($event)"
+                        (keydown.enter)="keepBucket($event, !bucketDropdown.overlayVisible)"
                         [loading]="bucketsLoading"
                         [placeholder]="bucketPlaceholder"
                         [pTooltip]="rootNoun" tooltipPosition="top"

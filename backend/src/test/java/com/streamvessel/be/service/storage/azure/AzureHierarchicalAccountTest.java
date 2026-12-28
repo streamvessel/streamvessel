@@ -1,0 +1,228 @@
+package com.streamvessel.be.service.storage.azure;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.streamvessel.be.controller.dto.S3ObjectBrief;
+import com.streamvessel.be.service.storage.ObjectPage;
+import com.streamvessel.be.service.storage.StorageException;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import software.amazon.awssdk.http.AbortableInputStream;
+import software.amazon.awssdk.http.ExecutableHttpRequest;
+import software.amazon.awssdk.http.HttpExecuteRequest;
+import software.amazon.awssdk.http.HttpExecuteResponse;
+import software.amazon.awssdk.http.SdkHttpClient;
+import software.amazon.awssdk.http.SdkHttpFullResponse;
+
+/**
+ * An account with a hierarchical namespace keeps real directories, each listed as an empty blob
+ * marked {@code hdi_isfolder}. Azurite has no such account, so its answers are written out here.
+ */
+class AzureHierarchicalAccountTest {
+
+    private final SdkHttpClient http = mock(SdkHttpClient.class);
+    private final Deque<SdkHttpFullResponse> answers = new ArrayDeque<>();
+    private final List<String> sent = new ArrayList<>();
+    private final AzureStorageGateway gateway = new AzureStorageGateway(
+            new AzureBlobClient(
+                    AzureAccount.of("acc", null, "sig=x"),
+                    http,
+                    Duration.ofSeconds(5),
+                    Duration.ofSeconds(5),
+                    Clock.systemUTC()),
+            ticket -> "unused");
+
+    @BeforeEach
+    void answerInOrder() throws IOException {
+        when(http.prepareRequest(any())).thenAnswer(call -> {
+            HttpExecuteRequest request = call.getArgument(0);
+            sent.add(
+                    request.httpRequest().method() + " " + request.httpRequest().encodedPath());
+            SdkHttpFullResponse answer = answers.remove();
+            ExecutableHttpRequest exchange = mock(ExecutableHttpRequest.class);
+            when(exchange.call())
+                    .thenReturn(HttpExecuteResponse.builder()
+                            .response(answer)
+                            .responseBody(answer.content().orElse(null))
+                            .build());
+            return exchange;
+        });
+    }
+
+    private void answer(int status, String body, String... headers) {
+        SdkHttpFullResponse.Builder response = SdkHttpFullResponse.builder()
+                .statusCode(status)
+                .content(AbortableInputStream.create(new ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8))));
+        for (int i = 0; i < headers.length; i += 2) {
+            response.putHeader(headers[i], headers[i + 1]);
+        }
+        answers.add(response.build());
+    }
+
+    private static String file(String name) {
+        return "<Blob><Name>" + name + "</Name><Properties><Content-Length>1</Content-Length></Properties></Blob>";
+    }
+
+    private static String directory(String name) {
+        return "<Blob><Name>" + name + "</Name><Properties><Content-Length>0</Content-Length></Properties>"
+                + "<Metadata><hdi_isfolder>true</hdi_isfolder></Metadata></Blob>";
+    }
+
+    private static String prefix(String name) {
+        return "<BlobPrefix><Name>" + name + "</Name></BlobPrefix>";
+    }
+
+    private static String list(String next, String... items) {
+        return "<?xml version=\"1.0\" encoding=\"utf-8\"?><EnumerationResults><Blobs>"
+                + Stream.of(items).collect(Collectors.joining()) + "</Blobs><NextMarker>" + next
+                + "</NextMarker></EnumerationResults>";
+    }
+
+    private static List<String> keys(ObjectPage page) {
+        return page.objects().stream().map(S3ObjectBrief::getKey).toList();
+    }
+
+    @Test
+    void aDirectoryIsAFolderAndNeverAFile() {
+        answer(200, list("", directory("empty"), prefix("full/"), directory("full"), file("a.txt")));
+        ObjectPage page = gateway.listPage("c", "", "/", 100, null);
+
+        assertThat(keys(page)).containsExactly("a.txt");
+        assertThat(page.commonPrefixes()).containsExactlyInAnyOrder("full/", "empty/");
+    }
+
+    @Test
+    void aPageOfDirectoriesAloneIsReadPast() {
+        answer(200, list("more", directory("d"), directory("d/e")));
+        answer(200, list("", file("d/e/f")));
+
+        assertThat(keys(gateway.listPage("c", "d/", null, 100, null))).containsExactly("d/e/f");
+    }
+
+    @Test
+    void aDirectoryIsNoObject() {
+        answer(200, "", "x-ms-meta-hdi_isfolder", "true");
+
+        assertThatThrownBy(() -> gateway.getObjectMetadata("c", "dir"))
+                .isInstanceOfSatisfying(
+                        StorageException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo("NoSuchKey"));
+    }
+
+    /** Its listing puts {@code d/a/x} before {@code d/a!}, the other way round from every flat account. Asked
+     *  of the container: a token for one cannot reach the account's root. */
+    @Test
+    void resumesInTheOrderTheAccountLists() {
+        answer(200, "", "x-ms-is-hns-enabled", "true");
+        answer(200, list("", file("d/a/x"), file("d/a!"), file("d/b")));
+
+        assertThat(keys(gateway.listPageAfter("c", "d/", 100, "d/a/x"))).containsExactly("d/a!", "d/b");
+        assertThat(sent).first().isEqualTo("GET /c");
+    }
+
+    @Test
+    void aTokenThatMayNotAskReadsTheOrderOffTheListing() {
+        answer(403, "<Error><Code>AuthorizationResourceTypeMismatch</Code><Message>no</Message></Error>");
+        answer(200, list("more", directory("d/a")));
+        answer(200, list("", file("d/a/x"), file("d/a!"), file("d/b")));
+        assertThat(keys(gateway.listPageAfter("c", "d/", 100, "d/a/x"))).containsExactly("d/a!", "d/b");
+
+        answer(200, list("", file("d/a!"), file("d/a/x"), file("d/b")));
+        assertThat(keys(gateway.listPageAfter("c", "d/", 100, "d/a!"))).containsExactly("d/a/x", "d/b");
+    }
+
+    /** {@code d} may be a file beside the folder {@code d/}. */
+    @Test
+    void aFileNamedAsTheFolderIsKept() {
+        answer(200, list(""));
+        answer(200, "");
+
+        gateway.deleteEmptyFolders("c", "d/", null);
+
+        assertThat(sent).containsExactly("GET /c", "HEAD /c/d");
+    }
+
+    @Test
+    void removesEmptiedDirectoriesDeepestFirstAndKeepsAFullOne() {
+        answer(200, list("", directory("d/a"), directory("d/a/b")));
+        answer(200, "", "x-ms-meta-hdi_isfolder", "true");
+        answer(202, "");
+        answer(202, "");
+        answer(409, "<Error><Code>DirectoryIsNotEmpty</Code><Message>no</Message></Error>");
+
+        gateway.deleteEmptyFolders("c", "d/", null);
+
+        assertThat(sent.subList(2, sent.size())).containsExactly("DELETE /c/d/a/b", "DELETE /c/d/a", "DELETE /c/d");
+    }
+
+    @Test
+    void takesOnePageOfDirectoriesAndLeavesTheOnesThatMayHoldMoreForTheNext() {
+        answer(200, list("more", directory("d/a"), directory("d/b"), directory("d/b/c")));
+        answer(202, "");
+
+        String resume = gateway.deleteEmptyFolders("c", "d/", null);
+
+        assertThat(sent).containsExactly("GET /c", "DELETE /c/d/a");
+        sent.clear();
+        answer(200, list("", directory("d/b/c/e")));
+        answer(200, "", "x-ms-meta-hdi_isfolder", "true");
+        answer(200, "", "x-ms-meta-hdi_isfolder", "true");
+        answer(404, "");
+        answer(202, "");
+        answer(202, "");
+        answer(202, "");
+
+        assertThat(gateway.deleteEmptyFolders("c", "d/", resume)).isNull();
+
+        assertThat(sent)
+                .containsExactly(
+                        "GET /c",
+                        "HEAD /c/d/b",
+                        "HEAD /c/d/b/c",
+                        "HEAD /c/d",
+                        "DELETE /c/d/b/c/e",
+                        "DELETE /c/d/b/c",
+                        "DELETE /c/d/b");
+    }
+
+    /** The position comes back from the browser, which could name any other folder in it. */
+    @Test
+    void aPositionOutsideTheFolderDeletesNothingThere() {
+        answer(200, list(""));
+        answer(404, "");
+
+        gateway.deleteEmptyFolders("c", "d/", "more\nother/folder");
+
+        assertThat(sent).containsExactly("GET /c", "HEAD /c/d");
+    }
+
+    @Test
+    void aBusyAccountIsAskedAgain() {
+        answer(503, "<Error><Code>ServerBusy</Code><Message>later</Message></Error>");
+        answer(200, list("", file("a")));
+
+        assertThat(keys(gateway.listPage("c", "", null, 100, null))).containsExactly("a");
+    }
+
+    @Test
+    void refusesADocumentTypeInAnAnswer() {
+        answer(200, "<!DOCTYPE x [<!ENTITY e SYSTEM \"file:///etc/passwd\">]><x>&e;</x>");
+
+        assertThatThrownBy(() -> gateway.listPage("c", "", null, 100, null)).isInstanceOf(StorageException.class);
+    }
+}

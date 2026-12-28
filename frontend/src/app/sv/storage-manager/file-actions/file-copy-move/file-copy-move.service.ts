@@ -1,10 +1,9 @@
 import { progressDialogConfig } from '../../common/progress-panel/progress-dialog-config';
 import { Injectable, NgZone } from '@angular/core';
 import { DialogService, DynamicDialogRef } from "primeng/dynamicdialog";
-import { CopyMoveFileDescriptor, FileHandle } from "../../../common/directives/file-drop-area/dropped-files";
+import { CopyMoveFileDescriptor } from "../../../common/directives/file-drop-area/dropped-files";
 import { FileTransferResult } from "./FileTransferResult";
 import { catchError, defer, EMPTY, filter, finalize, first, firstValueFrom, map, mergeMap, Observable, of, OperatorFunction, repeat, Subject, Subscription, switchMap, take, takeUntil, tap, throwError } from "rxjs";
-import { getFileNameFromPath } from "../../common/key-path";
 import { parentOf } from "../../common/explorer-item";
 import { HostGrantDeniedError } from "../../../../service/client-token";
 import { ConnectionScope, sameStorage, StorageRef, storageKey, storageRef } from "../../common/connection-scope";
@@ -27,7 +26,7 @@ import { ActionOverlayService } from '../action-overlay.service';
 import { ExplorerPanesService } from '../../service/explorer-panes.service';
 import { outsideZoneToSubscriber } from '../../../../utils/zone';
 import { PageFlush } from '../../common/page-flush';
-import { readToBlob } from '../../common/read-to-blob';
+import { relayCopy } from '../../connectors/relay-copy';
 import { destinationLabel, WritePreflightService } from '../write-preflight/write-preflight.service';
 import { plannedKey, withPlan } from '../write-preflight/write-plan';
 import { Connector, QueuedCopy } from '../../connectors/connector';
@@ -778,50 +777,11 @@ export class FileCopyMoveService {
                        reader: Connector, writer: Connector): Observable<FileCopiedMoved> {
         const source = descriptor.sourceStorageDescriptor;
         const destination = descriptor.destinationStorageDescriptor;
-        // No move to handle: clampCrossConnectionMove already downgraded it to a copy,
-        // since the two ends never share a connection id.
-        const name = getFileNameFromPath(destinationKey);
-        // Every byte crosses the browser twice, in and then out, so each crossing fills half
-        // the row's bar. The readings come from outside the zone as well as inside it;
-        // objectProgress keeps its own redraws to a few a second either way.
-        let read = 0;
-        const report = (written: number) => this.transferProgress.objectProgress(
-            descriptor, s3Object.key, Math.round((read + written) / 2));
-        // Read in the zone the queue asks from, outside it: a connector whose read can draw
-        // (Drive's sign-in) enters the zone itself.
-        return defer(() => {
-            // At once, so the row shows a bar while the source is still answering.
-            report(0);
-            return reader.downloadStream(source, s3Object.key);
-        }).pipe(
-            // Chunk by chunk, and Zone.js would answer every chunk with a change detection pass.
-            switchMap(stream => readToBlob(stream, bytes => {
-                read = bytes;
-                report(0);
-            }).pipe(outsideZoneToSubscriber(this.zone))),
-            switchMap(blob => writer.upload(destination, {
-                batchId: descriptor.batchId,
-                storageDescriptor: destination,
-                key: destinationKey,
-                parentId: destination.rootId,
-                fileHandle: new FileHandle('', new File([blob], name)),
-            }, loaded => {
-                if (loaded > 0) {
-                    report(loaded);
-                }
-            }).pipe(
-                tap(event => {
-                    if (event.status === 'error') {
-                        throw event.uploadError ?? event.error ?? new Error('Upload failed');
-                    }
-                }),
-                filter(event => event.status === 'completed'),
-                // Not s3Object.size: what the listing reported is the source's own
-                // description, and a Git LFS file lists as its pointer.
-                map(() => blob.size),
-            )),
-            this.relayed(s3Object, destination, destinationKey),
-        );
+        return relayCopy({
+            from: reader, source, object: s3Object,
+            to: writer, destination, destinationKey, batchId: descriptor.batchId,
+            // objectProgress keeps its own redraws to a few a second.
+        }, this.zone, loaded => this.transferProgress.objectProgress(descriptor, s3Object.key, loaded));
     }
 
     /**

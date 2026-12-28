@@ -1123,3 +1123,22 @@ describe('ManageAccessComponent opened without a connection', () => {
         expect(dialog.shareService.list).toHaveBeenCalledWith('c1');
     });
 });
+
+describe('ManageAccessComponent on an Azure connection', () => {
+    it('speaks of containers, writes places without s3://, and takes a container Azure names itself', async () => {
+        const connection = { connectionId: 'c1', connectionName: 'Acme', connector: 'azure', bucketPath: '$web/site/' };
+        const { fixture, component, shareService } = await buildDialog({
+            connectionService: { getConnection: () => of(connection), getBuckets: () => of(['$web']) },
+        });
+
+        expect(component.scopeModes.map(m => m.label)).toEqual(['Whole connection', 'A container', 'A folder']);
+        expect(component.levelCaption).toContain('browse and download $web/site/.');
+        expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('s3://');
+
+        component.form.controls.recipientEmail.setValue('bob@acme.io');
+        component.submit();
+        expect(component.scopeError).toBeNull();
+        expect(shareService.grant).toHaveBeenCalledWith(expect.objectContaining({ bucket: '$web', keyPrefix: 'site/' }));
+        expect(component.lastGranted).toContain('Shared $web/site/ with bob@acme.io');
+    });
+});

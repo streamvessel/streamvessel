@@ -10,7 +10,12 @@ import { CorsOutcome } from "../../../service/dto/CorsOutcome";
 import { HANDLES_UNAUTHORIZED, noRetry } from "../../../../../interceptors/http-context-tokens";
 import { ConnectionCreatedUnreportedError, CreatedConnection } from "../../../service/dto/CreatedConnection";
 import { CreateBucketRequest, CreatedBucket } from '../../../service/dto/CreatedBucket';
+import { withAzureFields } from '../../azure/azure-account-row';
 import { FederatedConnection } from '../../../service/dto/FederatedConnection';
+
+function onAccountRow(row: S3Connection): S3Connection {
+    return withAzureFields({ ...row, type: ConnectionTypeEnum.cloud });
+}
 
 @Injectable({
     providedIn: 'root'
@@ -27,10 +32,7 @@ export class S3BackendConnectionService extends AbstractApiService implements S3
         const options = includeShared && this.server.shown('receiveShares') ? { params: { include: 'shared' } } : {};
         return this.http.get<S3Connection[]>(this.getApiRoute(), options).pipe(
             map(connections =>
-                connections.map(connection => {
-                    connection.type = ConnectionTypeEnum.cloud;
-                    return connection;
-                })
+                connections.map(onAccountRow)
             )
         );
     }
@@ -51,10 +53,7 @@ export class S3BackendConnectionService extends AbstractApiService implements S3
 
     getConnection(connectionId: string): Observable<S3Connection> {
         return this.http.get<S3Connection>(this.getApiRoute() + `/${connectionId}`).pipe(
-            map(connection => {
-                connection.type = ConnectionTypeEnum.cloud;
-                return connection;
-            })
+            map(onAccountRow)
         );
     }
 

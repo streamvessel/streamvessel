@@ -8,6 +8,7 @@ import { ObjectMetadata } from '../service/dto/ObjectMetadata';
 import { FileCopiedMoved } from '../file-actions/file-copy-move/FileCopiedMoved';
 import { BytesMoved } from '../service/bytes-moved';
 import { BatchPresignResult } from '../service/dto/BatchPresignResult';
+import { SignedLink } from '../service/dto/signed-link';
 import { UploadOutcome, UploadProgress } from './upload-progress';
 import { UploadingFile } from '../service/dto/uploading-file';
 import { ExplorerItem } from '../common/explorer-item';
@@ -284,6 +285,10 @@ export interface Connector {
      */
     tabUrl?(scope: ConnectionScope, id: string): Observable<string | undefined>;
 
+    /** Whether an item here may have a link of its own, known before asking for one. Absent: wherever
+     *  `tabUrl` or `streamingUrl` exists. */
+    signsLinks?(scope: ConnectionScope): boolean;
+
     /**
      * A link the browser saves by itself instead of showing. Undefined for an item no plain URL
      * reaches; absent: none has one. The caller checks it before leaving the page to it.
@@ -351,7 +356,7 @@ export interface Connector {
 
     setProperties(scope: ConnectionScope, id: string, properties: ObjectMetadata): Observable<ObjectMetadata>;
 
-    share(scope: ConnectionScope, id: string, duration: number): Observable<{ presignedLink: string }>;
+    share(scope: ConnectionScope, id: string, duration: number): Observable<SignedLink>;
 
     /**
      * Signs each id in turn and emits its result (link or error) as soon as it is made, then

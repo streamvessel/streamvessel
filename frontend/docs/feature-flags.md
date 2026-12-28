@@ -32,6 +32,7 @@ Target rules (desktop, extension) live in `SERVER_FEATURES` beside each feature,
 | `ZOOM` | server: `zoom` | Zoom cloud recordings as an account connector | the Zoom tile in the Add connection picker, and the Sign in again and Archive buttons on a Zoom row (`ServerFeatures.shown('zoom')`, coming soon on desktop); the connect dialog also needs the server to report a configured Zoom app | nowhere yet; coming soon everywhere |
 | `WEBEX` | server: `webex` | Webex meeting recordings as an account connector | the Webex tile in the Add connection picker, and the Sign in again and Archive buttons on a Webex row (`ServerFeatures.shown('webex')`, coming soon on desktop); the connect dialog also needs the server to report a configured Webex integration | web, dev, production and the three extension environments; coming soon on desktop |
 | `WEBDAV` | build | WebDAV as a fourth connector | the WebDAV tile in the Add connection picker (`ServerFeatures.buildVisibility('WEBDAV')`) | the three extension environments and both Electron environments; coming soon on web |
+| `AZURE_BLOB` | build | Azure Blob Storage, on the device or on the account | the Azure Blob Storage tile in the Add connection picker (`ServerFeatures.buildVisibility('AZURE_BLOB')`) | `environment.ts`, `extension-dev` and `electron-dev`; coming soon in every shipped build and in `extension-e2e`, which must match `extension` |
 | `LOCAL_DISK` | build | This PC: the built-in connection to the computer's own disk, read only for now | `diskEnabled()` (`connectors/disk/disk-enabled.ts`), which also needs the desktop app; the main process serves the disk only behind its own switch (`electron/main/disk/disk-switch.ts`), which the page cannot reach | off everywhere |
 | `MAINTENANCE` | server: `maintenance` (account rows only) | the Maintenance page (`/maintenance`), the wrench on each owned S3 connection row, the unfinished-uploads banner, the exposure padlock chip on each owned S3 connection row, the banner's public-bucket line, the Maintenance page's exposure card and its size card | `maintenanceEnabledGuard`, `AppMenuComponent`, `S3ConnectionsComponent.maintenanceEnabled` | every environment |
 | `LOG_AGENTS` | server: `logIngest` | the Log agents page (`/log-agents`) and its menu entry: create an agent, show its secret once, rotate, revoke, open its folder | `ServerFeatures.shown('logIngest')`, `logAgentsEnabledGuard` | off everywhere |
@@ -89,6 +90,11 @@ Notes worth having before you flip one:
   was: local connections, keys that never leave the machine.
 - **`DISABLE_CSRF`** is independent of login availability. Extension and desktop do not use a
   backend cookie session, so they do not initialize or attach a CSRF token.
+
+- **`AZURE_BLOB`** gates the picker tile only, as `WEBDAV` does: a saved connection keeps browsing with
+  the flag off. The web saves on the account only, so turn it on there after a backend that has Azure
+  connections is deployed. In the extension a device connection needs a host grant for the storage
+  account's host; desktop needs none.
 
 - **`LOCAL_DISK`** adds This PC to the connection list. It is no permission: a `?features=LOCAL_DISK`
   override shows the row, and every call then fails unless the main process serves the disk,

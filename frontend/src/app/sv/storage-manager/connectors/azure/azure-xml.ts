@@ -1,0 +1,114 @@
+/** One blob of a List Blobs answer. */
+export interface ListedBlob {
+    name: string;
+    size: number;
+    lastModified: string;
+    /** A directory of an account with a hierarchical namespace (ADLS Gen2): `hdi_isfolder=true`. */
+    directory: boolean;
+}
+
+export interface BlobListing {
+    blobs: ListedBlob[];
+    /** The `BlobPrefix` names, each ending in the delimiter. Empty for a flat listing. */
+    prefixes: string[];
+    /** Hand back as `marker`; absent on the last page. */
+    nextMarker?: string;
+}
+
+export interface ContainerListing {
+    names: string[];
+    nextMarker?: string;
+}
+
+/** What an error body says, where it is Azure's XML. */
+export interface AzureErrorBody {
+    code?: string;
+    message?: string;
+}
+
+function parse(xml: string): Document {
+    const doc = new DOMParser().parseFromString(xml ?? '', 'application/xml');
+    if (doc.getElementsByTagName('parsererror').length) {
+        throw new Error('The storage service answered with a listing this app could not read.');
+    }
+    return doc;
+}
+
+/** The direct child named `name`, so a blob's `Name` is never confused with one deeper down. */
+function child(parent: Element | Document, name: string): Element | undefined {
+    let element = parent.firstElementChild;
+    while (element && element.localName !== name) {
+        element = element.nextElementSibling;
+    }
+    return element ?? undefined;
+}
+
+function children(parent: Element | undefined, name: string): Element[] {
+    return parent ? Array.from(parent.children).filter(element => element.localName === name) : [];
+}
+
+function text(parent: Element | undefined, name: string): string | undefined {
+    const found = parent && child(parent, name);
+    return found ? found.textContent ?? '' : undefined;
+}
+
+/**
+ * A `Name` as the blob is called. Since 2020-10-02 Azure percent-encodes a name holding a character
+ * XML cannot carry and says so with `Encoded="true"`; read raw it would be another blob's name.
+ */
+function nameOf(parent: Element): string {
+    const element = child(parent, 'Name');
+    const raw = element?.textContent ?? '';
+    return element?.getAttribute('Encoded') === 'true' ? decodeURIComponent(raw) : raw;
+}
+
+export function parseBlobListing(xml: string): BlobListing {
+    const root = parse(xml).documentElement;
+    const blobs = child(root, 'Blobs');
+    const listed = children(blobs, 'Blob').map(blob => {
+        const properties = child(blob, 'Properties');
+        const metadata = child(blob, 'Metadata');
+        const size = Number(text(properties, 'Content-Length'));
+        return {
+            name: nameOf(blob),
+            size: Number.isFinite(size) ? size : 0,
+            lastModified: text(properties, 'Last-Modified') ?? '',
+            directory: (text(metadata, 'hdi_isfolder') ?? '').toLowerCase() === 'true',
+        };
+    });
+    const nextMarker = text(root, 'NextMarker');
+    return {
+        blobs: listed,
+        prefixes: children(blobs, 'BlobPrefix').map(nameOf),
+        ...(nextMarker ? { nextMarker } : {}),
+    };
+}
+
+export function parseContainerListing(xml: string): ContainerListing {
+    const root = parse(xml).documentElement;
+    const nextMarker = text(root, 'NextMarker');
+    return {
+        names: children(child(root, 'Containers'), 'Container').map(nameOf),
+        ...(nextMarker ? { nextMarker } : {}),
+    };
+}
+
+/** Never throws: an error body that is not XML (a proxy's page) says nothing. */
+export function parseErrorBody(xml: string): AzureErrorBody {
+    try {
+        const root = parse(xml).documentElement;
+        if (root?.localName !== 'Error') {
+            return {};
+        }
+        return { code: text(root, 'Code') || undefined, message: text(root, 'Message') || undefined };
+    } catch {
+        return {};
+    }
+}
+
+/** Put Block List's body: every block committed as the latest version of its id, in order. */
+export function blockListXml(blockIds: readonly string[]): string {
+    return '<?xml version="1.0" encoding="utf-8"?><BlockList>'
+        + blockIds.map(id => `<Latest>${id}</Latest>`).join('')
+        + '</BlockList>';
+}

@@ -555,4 +555,16 @@ class PublicLinkServiceTest {
         String grant = service.unlock(dto.token(), "hunter22", "1.2.3.4");
         assertThat(service.add(visitor(), dto.token(), grant).owned()).isFalse();
     }
+
+    @Test
+    void anAzureConnectionPublishesAndSaysMcpDoesNotReachIt() {
+        PublicLinkDto onS3 = create("photos/", true, null, null);
+        stored(onS3);
+        assertThat(service.info(onS3.token(), null).mcp()).isTrue();
+
+        connection.setConnector(Connector.AZURE);
+        PublicLinkDto onAzure = create("photos/", true, null, null);
+        stored(onAzure);
+        assertThat(service.info(onAzure.token(), null).mcp()).isFalse();
+    }
 }

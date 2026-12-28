@@ -64,6 +64,13 @@ class MultipartBodyE2ETest extends AbstractS3E2ETest {
         assertThat(statusBeforeTheBodyIsSent("PUT", SAVE_PATH, Map.of())).isEqualTo(415);
     }
 
+    /** One file whose own type is multipart, such as a saved web page. The 404 is for the token. */
+    @Test
+    void aFileOnItsWayToAzureReachesTheRelay() throws IOException {
+        assertThat(statusBeforeTheBodyIsSent("PUT", "/azure/blob/made-up", Map.of()))
+                .isEqualTo(404);
+    }
+
     @Test
     void anAnonymousSaveWithoutACsrfTokenIsRefusedUnread() throws IOException {
         assertThat(statusBeforeTheBodyIsSent("POST", SAVE_PATH, Map.of())).isEqualTo(403);

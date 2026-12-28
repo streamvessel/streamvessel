@@ -30,6 +30,7 @@ type EnvWithFlags = {
         RECEIVE_SHARED_CONNECTIONS: FlagValue;
         DISABLE_LOGIN: FlagValue;
         WEBDAV: FlagValue;
+        AZURE_BLOB: FlagValue;
         LOCAL_DISK: FlagValue;
         MCP: FlagValue;
         MAINTENANCE: FlagValue;
@@ -190,6 +191,16 @@ describe('feature flags across environments', () => {
     ENVIRONMENTS.forEach(([name, env]) => {
         it(`${name} sets WEBDAV ${WEBDAV_ON.includes(name) ? 'on' : 'coming soon'}`, () => {
             expect(env.features.WEBDAV).toBe(WEBDAV_ON.includes(name) ? 'on' : 'coming-soon');
+        });
+    });
+
+    // On in the development builds; coming soon in every build that ships, and in extension-e2e,
+    // which must match extension.
+    const AZURE_BLOB_ON = ['environment.ts', 'environment.extension-dev.ts',
+        'environment.electron-dev.ts'];
+    ENVIRONMENTS.forEach(([name, env]) => {
+        it(`${name} sets AZURE_BLOB ${AZURE_BLOB_ON.includes(name) ? 'on' : 'coming soon'}`, () => {
+            expect(env.features.AZURE_BLOB).toBe(AZURE_BLOB_ON.includes(name) ? 'on' : 'coming-soon');
         });
     });
 

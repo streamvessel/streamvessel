@@ -89,6 +89,23 @@ public interface StorageGateway {
     String presignUploadPart(String bucket, String key, String uploadId, int partNumber, int expirationMinutes);
 
     /**
+     * {@link #presignUploadPart} for a caller who may add files and not replace one: the URL writes that part
+     * and nothing else. An S3 part URL never writes anything else, so it serves as it is.
+     */
+    default String presignPartOfNewFile(
+            String bucket, String key, String uploadId, int partNumber, int expirationMinutes) {
+        return presignUploadPart(bucket, key, uploadId, partNumber, expirationMinutes);
+    }
+
+    /**
+     * What an uploader reports as the part's ETag when the storage answers the part's PUT with none;
+     * null when the storage does answer one.
+     */
+    default String partETag(String bucket, String key, String uploadId, int partNumber) {
+        return null;
+    }
+
+    /**
      * Uploads one part's bytes from this process, for a caller with no browser to presign for.
      *
      * @return the part's ETag, for {@link #completeMultipartUpload}.
@@ -253,6 +270,17 @@ public interface StorageGateway {
      * leave that list out even when it removed every key.
      */
     BulkDeleteResponse bulkDelete(String bucket, List<String> keys);
+
+    /**
+     * Removes the folders under {@code prefix}, and its own, that hold nothing any more: one listing
+     * page of them, from {@code resume}, which is null at first. Nothing to do on S3, where a folder
+     * is only its keys' names.
+     *
+     * @return what to resume with, or null once all are done
+     */
+    default String deleteEmptyFolders(String bucket, String prefix, String resume) {
+        return null;
+    }
 
     /** Drives the connection-test error mapping, which branches on the translated exception. */
     List<BucketInfo> listBuckets();

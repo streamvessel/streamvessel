@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject, OnInit, ChangeDetectionStrategy } from '@angular/core';
+import { Component, DestroyRef, inject, OnInit, ChangeDetectionStrategy, Type } from '@angular/core';
 import { ProviderId } from '@stream-vessel/s3-endpoint-kit';
 import { importSummary, readImportEntry } from '../../common/connection-import';
 import { knownProvider } from '../../common/connection-provider';
@@ -7,8 +7,8 @@ import { ConnectionTypeEnum, S3Connection } from "../../service/dto/S3Connection
 import { ConfirmationService, ConfirmEventType } from "primeng/api";
 import { DialogService, DynamicDialogRef } from "primeng/dynamicdialog";
 import { provideDialogService } from "../../../../service/app-dialog.service";
-import { Connection, isRecordingsConnection, isS3Connection, isShareableConnection, isWebDavConnection,
-    RecordingsConnection, recordingsRevoked, userConnections, WebDavConnection } from '../../service/dto/connection';
+import { Connection, isAzureBlobConnection, isObjectStorage, isRecordingsConnection, isS3Connection, isShareableConnection, isWebDavConnection,
+    RecordingsConnection, recordingsRevoked, userConnections } from '../../service/dto/connection';
 import { DynamicS3ConnectionService } from "../../service/dynamic-s3-connection.service";
 import { openConnectionDialog } from './connection-editor';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -19,6 +19,7 @@ import { addable, appPlaces, canDeleteConnection, canEditConnection, connectionT
 import { federatedErrorCode, federatedLockLabel, federatedLockReason, isFederated } from '../../common/federated-connection';
 import { githubEnabled } from "../../../../service/github-enabled";
 import { WebDavConnectionComponent } from "../webdav-connection/webdav-connection.component";
+import { AzureBlobConnectionComponent } from "../azure-blob-connection/azure-blob-connection.component";
 import { DialogGrants } from "../../common/dialog-grants";
 import { GitHubConnectDialogService } from "../github-connect/github-connect-dialog.service";
 import type { GitHubConnectData } from "../github-connect/github-connect.component";
@@ -40,6 +41,8 @@ import { FeaturesService } from "../../../../service/features.service";
 import { ShareDialogService } from "../../share/share-dialog.service";
 import { aiAppsAvailable } from "../../share/share-options";
 import { AccessLevel, PendingInvitation, SharedScope } from '../../service/dto/connection-share';
+import { shareScopeLabel } from '../../common/share-scope';
+import { schemeFor } from '../../connectors/connector-scheme';
 import { HostAccessService } from '../../service/host-access.service';
 import { S3StateService } from '../../service/s3-state.service';
 import { OnboardingStateService } from '../../../../service/onboarding-state.service';
@@ -67,6 +70,12 @@ export interface ScopeBadge {
     path: string;
     permission: AccessLevel;
 }
+
+/** What one host form's dialog sets apart from the others'. */
+type HostFormLook = { width?: string; styleClass?: string };
+
+/** `sv-azure-dialog` (styles.scss): the form scrolls its fields itself. */
+const AZURE_FORM_LOOK: HostFormLook = { width: 'min(600px, 95vw)', styleClass: 'sv-azure-dialog' };
 
 @Component({
     selector: 'app-s3-connections',
@@ -556,24 +565,28 @@ export class S3ConnectionsComponent implements OnInit {
     }
 
     private scopesOf(connection: Connection): SharedScope[] {
-        return (isS3Connection(connection) ? connection.scopes : undefined) ?? [];
+        return (isObjectStorage(connection) ? connection.scopes : undefined) ?? [];
     }
 
     /** Added by this user from someone's public link, rather than shared with them by email. */
     viaPublicLink(connection: Connection): boolean {
-        return isS3Connection(connection) && !!connection.scopes?.some(scope => scope.viaPublicLink);
+        return isObjectStorage(connection) && !!connection.scopes?.some(scope => scope.viaPublicLink);
     }
 
     scopeLabel(connection: Connection): string {
         const scopes = this.scopesOf(connection);
         if (scopes.length > 1) return `${scopes.length} folders`;
-        const path = isS3Connection(connection) ? connection.bucketPath : '';
-        return path ? `s3://${path}` : 'Whole connection';
+        return (isObjectStorage(connection) && this.placeOf(connection)) || 'Whole connection';
+    }
+
+    /** The one place a connection is limited to, as an address, where it has one. */
+    placeOf(connection: { bucketPath?: string } & Pick<Connection, 'connector'>): string {
+        return connection.bucketPath ? schemeFor(connection.connector) + connection.bucketPath : '';
     }
 
     private scopePairs(connection: Connection): ScopeBadge[] {
         return this.scopesOf(connection).map(s => ({
-            path: s.keyPrefix ? `s3://${s.bucket}/${s.keyPrefix}` : `s3://${s.bucket}`,
+            path: shareScopeLabel(s, connection.connector),
             permission: s.permission,
         }));
     }
@@ -675,12 +688,12 @@ export class S3ConnectionsComponent implements OnInit {
     }
 
     /**
-     * Connect and Edit differ only in the header and whether a connection is handed in,
-     * so they share one open. Its own dialog and its own size rather than the shared
-     * `CONNECTION_DIALOG`: the WebDAV form is four fields, and the S3 config's 720px
-     * leaves it stranded in white space.
+     * The form of a connector whose host the user names (WebDAV, Azure), for Connect and Edit alike. Its
+     * own size rather than the shared `CONNECTION_DIALOG`: the S3 config's 720px leaves a form of
+     * four fields stranded in white space.
      */
-    private openWebDav(header: string, connection?: WebDavConnection, server?: WebDavProviderId): Observable<unknown> {
+    private openHostForm(component: Type<unknown>, header: string, data: Record<string, unknown>,
+                         look: HostFormLook = {}): Observable<unknown> {
         // Against a fresh listing, not this.s3Connections: a late grant can land long after
         // the close, and another tab may have saved a connection on that host meanwhile.
         const grants = new DialogGrants(origins => this.s3ConnectionService.listConnections(true)
@@ -688,26 +701,52 @@ export class S3ConnectionsComponent implements OnInit {
                 next: ({ connections }) => void this.hostAccess.releaseUnsaved(origins, connections),
                 error: () => { /* untidy, not harmful: see HostAccessService.release */ },
             }));
-        return this.dialogService.open(WebDavConnectionComponent, {
+        return this.dialogService.open(component, {
             header,
             modal: true,
             width: 'min(560px, 95vw)',
             baseZIndex: 10000,
-            data: { grants, ...(connection ? { connection } : {}), ...(server ? { provider: server } : {}) },
+            ...look,
+            data: { grants, ...data },
         }).onClose.pipe(
             tap(saved => grants.closed(!!saved)),
             takeUntilDestroyed(this.destroyRef));
     }
 
-    private connectWebdav(server?: WebDavProviderId): void {
+    private connectHost(component: Type<unknown>, header: string, data: Record<string, unknown>,
+                        look?: HostFormLook): void {
         if (this.connecting) {
             return;
         }
         this.connecting = true;
-        this.openWebDav('Connect WebDAV', undefined, server).subscribe(() => {
+        this.openHostForm(component, header, data, look).subscribe(() => {
             this.connecting = false;
             this.getConnections();
         });
+    }
+
+    private editHost(component: Type<unknown>, header: string, connection: Connection,
+                     data: Record<string, unknown> = {}, look?: HostFormLook): void {
+        // The record as it was, captured before the dialog rewrites it.
+        const before = { ...connection };
+        this.openHostForm(component, header, { ...data, connection }, look).subscribe(saved => {
+            // Only on a save, and fire-and-forget as on delete: an address that moved
+            // leaves the old host granted otherwise. Against the REFRESHED list: the one
+            // held now still has the edited record under its old address, which would
+            // keep the old host forever. A cancelled edit gives back what its Test
+            // took, in openHostForm.
+            this.getConnections(saved
+                ? connections => void this.hostAccess.releaseAfterEdit(before, connections)
+                : undefined);
+        });
+    }
+
+    private connectWebdav(server?: WebDavProviderId): void {
+        this.connectHost(WebDavConnectionComponent, 'Connect WebDAV', server ? { provider: server } : {});
+    }
+
+    private connectAzure(place: ConnectionTypeEnum): void {
+        this.connectHost(AzureBlobConnectionComponent, 'Connect Azure Blob Storage', { place }, AZURE_FORM_LOOK);
     }
 
     canReauthorizeGithub(connection: Connection): boolean {
@@ -825,6 +864,7 @@ export class S3ConnectionsComponent implements OnInit {
                 switch (answer.type) {
                     case 's3': this.openConnectionForm(answer.place, provider); return;
                     case 'webdav': this.connectWebdav(); return;
+                    case 'azure': this.connectAzure(answer.place); return;
                     case 'github': this.openGithubDialog(); return;
                     case 'zoom': this.openRecordingsDialog({ connector: 'zoom' }); return;
                     case 'webex': this.openRecordingsDialog({ connector: 'webex' }); return;
@@ -860,19 +900,13 @@ export class S3ConnectionsComponent implements OnInit {
         if (!canEditConnection(s3Connection)) {
             return;
         }
+        if (isAzureBlobConnection(s3Connection)) {
+            this.editHost(AzureBlobConnectionComponent, 'Edit Azure Blob Storage connection', s3Connection,
+                          { place: s3Connection.type }, AZURE_FORM_LOOK);
+            return;
+        }
         if (isWebDavConnection(s3Connection)) {
-            // The record as it was, captured before the dialog rewrites it.
-            const before = { ...s3Connection };
-            this.openWebDav('Edit WebDAV connection', s3Connection).subscribe(saved => {
-                // Only on a save, and fire-and-forget as on delete: an address that moved
-                // leaves the old host granted otherwise. Against the REFRESHED list: the one
-                // held now still has the edited record under its old address, which would
-                // keep the old host forever. A cancelled edit gives back what its Test
-                // took, in openWebDav.
-                this.getConnections(saved
-                    ? connections => void this.hostAccess.releaseAfterEdit(before, connections)
-                    : undefined);
-            });
+            this.editHost(WebDavConnectionComponent, 'Edit WebDAV connection', s3Connection);
             return;
         }
         this.ref = openConnectionDialog(this.dialogService, s3Connection.type, 'Edit connection parameters', { connection: s3Connection });

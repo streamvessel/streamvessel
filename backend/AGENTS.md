@@ -105,6 +105,7 @@ subsystem**; every rule there is expensive to rediscover and cheap to break.
 | MCP OAuth — sign-in for the Connectors Directory, `/oauth/*`, grants | `docs/design-notes/mcp-oauth.md` |
 | Connection sharing — `/api/s3/shares`, recipients, notification | `docs/design-notes/connection-sharing.md` |
 | Public links — `/api/public-links`, `/public/links/**`, passwords, grants | `docs/design-notes/public-links.md` |
+| Azure Blob connections — connector `azure`, `service/storage/azure/`, relayed links at `/azure/blob/**` | `docs/design-notes/azure-connections.md` |
 | Scoped connections — `s3_connections.bucket_path` | `docs/design-notes/scoped-connections.md` |
 | Bridge mode's RustFS lookup, the check before each trade, the gone-user report, `provider/lookup/`, `provider/rustfs/lookup/` | `ee/docs/design-notes/provider-lookup.md` |
 | Assume-role connections — `s3_connections.assume_role`, `role_arn`, `external_id`, `sts_endpoint` | `docs/design-notes/assume-role.md` |

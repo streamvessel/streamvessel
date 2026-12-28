@@ -48,13 +48,14 @@ test.describe('Log viewer (extension mode, MiniStack backend)', () => {
         await viewer.getByTestId('log-viewer-search').fill('DE');
         await viewer.getByTestId('log-viewer-search').press('Enter');
         await expect.soft(viewer.getByTestId('log-viewer-row'), 'values only, not field names').toHaveCount(3);
-        // Every row's header map holds the key x-batch: a nested field is searched by its values.
-        await viewer.getByTestId('log-viewer-search').fill('x-batch');
-        await viewer.getByTestId('log-viewer-search').press('Enter');
-        await expect.soft(viewer.getByTestId('log-viewer-status'), 'header keys, not values').toContainText(/\b0 rows/);
         await viewer.getByTestId('log-viewer-search').fill('Varies per');
         await viewer.getByTestId('log-viewer-search').press('Enter');
         await expect.soft(viewer.getByTestId('log-viewer-row'), 'a header value').toHaveCount(7);
+        // Every row's header map holds the key x-batch: a nested field is searched by its values.
+        // Last, so that the 7 rows after clearing the search cannot be this search's own.
+        await viewer.getByTestId('log-viewer-search').fill('x-batch');
+        await viewer.getByTestId('log-viewer-search').press('Enter');
+        await expect.soft(viewer.getByTestId('log-viewer-status'), 'header keys, not values').toContainText(/\b0 rows/);
         await viewer.getByTestId('log-viewer-search').fill('');
         await viewer.getByTestId('log-viewer-search').press('Enter');
         await expect(viewer.getByTestId('log-viewer-row')).toHaveCount(7);
@@ -338,6 +339,30 @@ test.describe('Log viewer (extension mode, MiniStack backend)', () => {
         await runSql(extensionPage, viewer, `SELECT _level, json_extract_string(to_json(attributes), '$.user.id') FROM log ORDER BY _ts`);
         await expect.soft(viewer.getByTestId('log-viewer-sql-result').locator('tbody tr td'))
             .toHaveText(['info', '7', 'error', '7', 'info', '7', 'warn', '7']);
+    });
+
+    // Fourteen folders down, with a name that says only "an hour": resource logs as JSON lines, and a
+    // flow log as one document of records.
+    test('loads an Azure Monitor archive from the folder it starts at', async ({ extensionPage, openSeededExplorerView, s3 }) => {
+        const dir = 'resourceId=/SUBSCRIPTIONS/S/RESOURCEGROUPS/G/PROVIDERS/MICROSOFT.KEYVAULT/VAULTS/DEMO/y=2026/m=12/d=24';
+        const line = (time: string, level: string) => ({ time, level, operationName: 'SecretGet', properties: { id: 7 } });
+        const lines = [line('2026-12-24T08:01:07Z', 'Informational'), line('2026-12-24T08:02:07Z', 'Error')];
+        for (const [hour, Body] of [
+            ['08', lines.map(l => JSON.stringify(l)).join('\n') + '\n'],
+            ['09', JSON.stringify({ records: [line('2026-12-24T09:00:00Z', 'Warning')] })],
+        ]) {
+            await s3.send(new PutObjectCommand({ Bucket: MINISTACK_DEFAULT_BUCKET, Key: `${dir}/h=${hour}/m=00/PT1H.json`, Body }));
+        }
+        await openSeededExplorerView();
+        await openFileRowKebab(extensionPage, 'resourceId=');
+        await extensionPage.getByRole('menuitem', { name: 'View logs' }).click();
+
+        const viewer = extensionPage.getByTestId('log-viewer');
+        await expect(viewer.getByTestId('log-viewer-status')).toContainText(/\b3 rows/, { timeout: 20_000 });
+        await viewer.getByTestId('log-viewer-view-sql').click();
+        await runSql(extensionPage, viewer, 'SELECT _level, operationName FROM log ORDER BY _ts');
+        await expect(viewer.getByTestId('log-viewer-sql-result').locator('tbody tr td'))
+            .toHaveText(['info', 'SecretGet', 'error', 'SecretGet', 'warn', 'SecretGet']);
     });
 
     // read_text refused a whole file over one byte that is not UTF-8.

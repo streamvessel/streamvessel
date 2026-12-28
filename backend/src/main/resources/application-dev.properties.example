@@ -2,7 +2,8 @@ app.baseUrl=http://localhost/be
 
 # Dev serves the web app from localhost — don't write the production origins into dev buckets.
 app.web-app.origins=http://localhost:4200
-app.front-end.base-url=http://localhost:4200
+# proxy/nginx.conf serves the app and /be here; links from this server need both on one address.
+app.front-end.base-url=http://localhost
 # Connection reports are off by default. The logging email provider prints the report mail.
 app.support.report.enabled=true
 app.support.inbox=support@localhost

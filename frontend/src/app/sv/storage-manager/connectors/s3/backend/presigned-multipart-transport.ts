@@ -45,7 +45,7 @@ export class PresignedMultipartTransport implements MultipartTransport {
         _range: PartRange, onProgress?: (loaded: number) => void): Observable<CompletedPart> {
         return this.send(part.url, body, onProgress).pipe(
             map(response => {
-                const eTag = response.headers.get('ETag');
+                const eTag = part.eTag ?? response.headers.get('ETag');
                 if (!eTag) {
                     throw new EtagUnreadableError();
                 }

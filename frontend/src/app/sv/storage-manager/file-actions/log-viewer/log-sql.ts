@@ -84,7 +84,7 @@ export function literal(value: string): string {
 
 /** Field names a row's time is read from, most specific first; matched case-insensitively. */
 const TIME_FIELDS = ['EdgeStartTimestamp', 'Datetime', 'EventTimestampMs', 'Timestamp', '@timestamp',
-    'timestamp', 'time', 'ts', 'datetime', 'asctime', 'date', 'EdgeEndTimestamp'];
+    'timestamp', 'time', 'TimeGenerated', 'ts', 'datetime', 'asctime', 'date', 'EdgeEndTimestamp'];
 
 const LEVEL_FIELDS = ['level', 'severity', 'lvl', 'loglevel', 'log_level', 'levelname', 'severity_text',
     'severityText'];

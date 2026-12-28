@@ -90,6 +90,9 @@ import org.springframework.web.server.ResponseStatusException;
 @Slf4j
 public class S3Service {
 
+    /** Starts the cursor of a walk whose files are done; no key holds a NUL. */
+    private static final String EMPTY_FOLDERS = "\0";
+
     /** The web app's own GET links (viewers, tab link, archive and text reads); see
      *  docs/design-notes/secrets-and-storage.md. */
     public static final int INTERNAL_GET_LINK_MINUTES = 3 * 60;
@@ -321,9 +324,6 @@ public class S3Service {
      * carries the headers the browser must send where the provider keeps the condition.
      */
     private static PresignedPut signNewFileUpload(StorageGateway gw, String bucket, String key, int minutes) {
-        if (mayReplace(gw, bucket, key)) {
-            return new PresignedPut(gw.presignPut(bucket, key, minutes), Map.of());
-        }
         return gw.presignPut(bucket, key, minutes, false, ObjectAttributes.NONE);
     }
 
@@ -503,7 +503,9 @@ public class S3Service {
         validatePartNumbers(partNumbers);
         return partNumbers.stream()
                 .map(partNumber -> new PresignedPartDto(
-                        partNumber, gw.presignUploadPart(bucket, key, uploadId, partNumber, expirationMinutes)))
+                        partNumber,
+                        gw.presignUploadPart(bucket, key, uploadId, partNumber, expirationMinutes),
+                        gw.partETag(bucket, key, uploadId, partNumber)))
                 .toList();
     }
 
@@ -871,6 +873,10 @@ public class S3Service {
     public FolderDeletePageDto deleteFolderPage(
             StorageGateway gw, String bucket, String keyPrefix, String continuationToken) {
         String startAfter = isBlank(continuationToken) ? null : decodeFolderCursor(continuationToken);
+        if (startAfter != null && startAfter.startsWith(EMPTY_FOLDERS)) {
+            String next = deleteEmptyFolders(gw, bucket, keyPrefix, startAfter.substring(EMPTY_FOLDERS.length()));
+            return new FolderDeletePageDto(0, List.of(), List.of(), next);
+        }
         ObjectPage page = gw.listPageAfter(bucket, keyPrefix, MAX_PAGE_SIZE, startAfter);
         List<String> keys = page.objects().stream().map(S3ObjectBrief::getKey).toList();
         BulkDeleteResponse response = gw.bulkDelete(bucket, keys);
@@ -882,6 +888,7 @@ public class S3Service {
         boolean more = !isBlank(page.nextContinuationToken())
                 && !keys.isEmpty()
                 && !keys.getLast().equals(startAfter);
+        String next = more ? encodeFolderCursor(keys.getLast()) : deleteEmptyFolders(gw, bucket, keyPrefix, null);
         List<String> deletedKeys = deletedKeysInListingOrder(keys, response);
         return new FolderDeletePageDto(
                 deletedKeys.size(),
@@ -889,7 +896,17 @@ public class S3Service {
                 refused.stream()
                         .map(failure -> new FolderDeletePageDto.RefusedKey(failure.key(), failure.code()))
                         .toList(),
-                more ? encodeFolderCursor(keys.getLast()) : null);
+                next);
+    }
+
+    /** The cursor to go on with, or null once the folders are done too. */
+    private static String deleteEmptyFolders(StorageGateway gw, String bucket, String keyPrefix, String resume) {
+        // Asked first: a share may reach below this folder without covering it, and its files are gone by now.
+        if (gw.permissionAt(bucket, keyPrefix) != SharePermission.FULL) {
+            return null;
+        }
+        String next = gw.deleteEmptyFolders(bucket, keyPrefix, resume);
+        return next == null ? null : encodeFolderCursor(EMPTY_FOLDERS + next);
     }
 
     /** A backend that names no deletion took every listed key it did not refuse. */

@@ -4,7 +4,8 @@ import { catchError, switchMap } from 'rxjs/operators';
 import { HostPermissions } from '../../../service/runtime/host-permissions';
 import { connectionToOrigins, endpointHostLabel, originsFreedByEdit, originsUnclaimed, revocableOrigins }
     from '../common/connection-origins';
-import { Connection } from './dto/connection';
+import { AzureBlobConnection, Connection, isAzureBlobConnection } from './dto/connection';
+import { azureGrantReason, azureHost, azureOrigins } from '../connectors/azure/azure-endpoint';
 import { isConnectivityError } from '../common/connectivity-error';
 import { ConnectionTypeEnum, S3Connection } from './dto/S3Connection';
 import { backendHostLabel, backendOriginPattern } from '../../../service/backend-url';
@@ -29,7 +30,7 @@ export class HostAccessService {
     ) {}
 
     /** True if the connection's hosts are already granted (no prompt). */
-    async isGranted(connection: S3Connection): Promise<boolean> {
+    async isGranted(connection: S3Connection | AzureBlobConnection): Promise<boolean> {
         if (!chromeExtension()) return true;
         return this.hostPermissions.contains(grantTarget(connection).origins);
     }
@@ -39,7 +40,7 @@ export class HostAccessService {
      * Must ultimately be reachable from a user gesture so the dialog's Allow
      * click can back chrome.permissions.request().
      */
-    async ensureFor(connection: S3Connection): Promise<boolean> {
+    async ensureFor(connection: S3Connection | AzureBlobConnection): Promise<boolean> {
         if (!chromeExtension()) return true;
         const { label, origins, reason } = grantTarget(connection);
         return this.ensureOrigins(label, origins, reason);
@@ -177,8 +178,11 @@ export class HostAccessService {
     }
 }
 
-function grantTarget(connection: S3Connection): { label: string, origins: string[], reason?: string } {
+function grantTarget(connection: S3Connection | AzureBlobConnection): { label: string, origins: string[], reason?: string } {
     return connection.type === ConnectionTypeEnum.cloud
         ? { label: backendHostLabel(), origins: [backendOriginPattern()], reason: ACCOUNT_GRANT_REASON }
-        : { label: endpointHostLabel(connection.serviceEndpoint), origins: connectionToOrigins(connection) };
+        : isAzureBlobConnection(connection)
+            ? { label: azureHost(connection.endpoint), origins: azureOrigins(connection.endpoint),
+                reason: azureGrantReason(connection.endpoint) }
+            : { label: endpointHostLabel(connection.serviceEndpoint), origins: connectionToOrigins(connection) };
 }

@@ -773,6 +773,9 @@
             "type" : [ "string", "null" ],
             "format" : "date-time"
           },
+          "mcp" : {
+            "type" : [ "boolean", "null" ]
+          },
           "name" : {
             "type" : [ "string", "null" ]
           },

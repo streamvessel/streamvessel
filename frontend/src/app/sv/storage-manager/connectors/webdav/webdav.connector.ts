@@ -234,8 +234,7 @@ export class WebDavConnector implements Connector {
             catchError(() => of(undefined)));
     }
 
-    /** Ids encode the hierarchy, so this answers without a request. The chain starts at the
-     *  scope ROOT id, which is what the folder tree holds and matches on. */
+    /** Ids encode the hierarchy, so this answers without a request. */
     ancestors(scope: ConnectionScope, folderId: string): Observable<ExplorerItem[]> {
         return folderChain(scope, folderId);
     }

@@ -1,0 +1,264 @@
+// The dialog's content does not scroll (`.sv-azure-dialog` in styles.scss): the fields do, here.
+:host {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.azure-frame {
+    position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+
+    // A shade at an edge that fields lie beyond (`markScroll`).
+    &::before,
+    &::after {
+        content: '';
+        position: absolute;
+        left: 0;
+        right: 0;
+        height: 0.75rem;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.15s;
+        z-index: 1;
+    }
+
+    &::before {
+        top: 0;
+        background: linear-gradient(color-mix(in srgb, var(--p-text-color) 14%, transparent), transparent);
+    }
+
+    &::after {
+        bottom: 0;
+        background: linear-gradient(transparent, color-mix(in srgb, var(--p-text-color) 14%, transparent));
+    }
+
+    &.more-above::before,
+    &.more-below::after {
+        opacity: 1;
+    }
+}
+
+.azure-fields {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    gap: 1.125rem;
+    min-width: 0;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    // Room for a focus ring, which the scroll box would cut.
+    padding: 0.25rem 1.5rem 1rem;
+}
+
+.field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    min-width: 0;
+    margin: 0;
+}
+
+label,
+.azure-label {
+    font-weight: 500;
+    color: var(--p-text-color);
+}
+
+.azure-optional {
+    margin-left: 0.25rem;
+    font-size: 0.8125rem;
+    font-weight: 400;
+    color: var(--p-text-muted-color);
+}
+
+.azure-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.125rem 1rem;
+    align-items: start;
+}
+
+.azure-auth {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.375rem 1rem;
+}
+
+.azure-note {
+    display: flex;
+    align-items: baseline;
+    gap: 0.375rem;
+    font-size: 0.875rem;
+    line-height: 1.4;
+    color: var(--p-text-muted-color);
+
+    .pi {
+        font-size: 0.8125rem;
+    }
+}
+
+.azure-tone-warn {
+    color: var(--p-warn-strong-color);
+}
+
+// What a pasted token allows.
+.azure-sas {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--p-content-border-color);
+    border-radius: var(--p-content-border-radius);
+    background: var(--p-subtle-background);
+    font-size: 0.875rem;
+    line-height: 1.4;
+}
+
+.azure-sas-head {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    font-weight: 600;
+    color: var(--p-text-color);
+
+    .pi {
+        font-size: 0.875rem;
+        color: var(--p-text-muted-color);
+    }
+}
+
+.azure-sas-warn {
+    border-color: var(--p-warn-border-color);
+    background: var(--p-warn-background);
+
+    .azure-sas-head .pi,
+    .azure-sas-problem {
+        color: var(--p-warn-strong-color);
+    }
+}
+
+.azure-sas-danger {
+    border-color: var(--p-danger-border-color);
+    background: var(--p-danger-background);
+
+    .azure-sas-head,
+    .azure-sas-head .pi,
+    .azure-sas-problem {
+        color: var(--p-danger-strong-color);
+    }
+}
+
+.azure-abilities {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    li {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        color: var(--p-text-color);
+    }
+
+    .pi {
+        font-size: 0.75rem;
+        color: var(--p-success-strong-color);
+    }
+
+    .azure-denied {
+        color: var(--p-text-muted-color);
+
+        // Not red: a read-only token is a good one.
+        .pi {
+            color: inherit;
+        }
+    }
+}
+
+.azure-check {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+
+    label {
+        margin: 0;
+        font-weight: 400;
+        line-height: 1.4;
+    }
+}
+
+.azure-advanced-toggle {
+    align-self: flex-start;
+    padding-left: 0;
+    padding-right: 0;
+}
+
+.azure-foot {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 auto;
+    gap: 0.75rem;
+    padding: 0.75rem 1.5rem 1.25rem;
+    border-top: 1px solid var(--p-content-border-color);
+}
+
+// A provider's own words can be long: they scroll here and leave the buttons in place.
+.azure-status {
+    display: flex;
+    flex-direction: column;
+    max-height: 7.5rem;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+}
+
+.azure-foot-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+}
+
+.azure-place {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    font-size: 0.875rem;
+    color: var(--p-text-muted-color);
+}
+
+.azure-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-left: auto;
+}
+
+@media screen and (max-width: 479.98px) {
+    .azure-pair {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+// The widths at which the dialog is the whole screen.
+@media screen and (max-width: 575.98px) {
+    .azure-fields {
+        padding-left: 1rem;
+        padding-right: 1rem;
+    }
+
+    .azure-foot {
+        padding: 0.75rem 1rem 1rem;
+    }
+}

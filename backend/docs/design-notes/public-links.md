@@ -1,6 +1,6 @@
 # Public links
 
-An owner publishes one file or folder of an S3 connection; anyone holding the link reads it,
+An owner publishes one file or folder of an S3 or Azure connection; anyone holding the link reads it,
 signed in or not. The frontend's visitor page is `/p/<token>` on the web app; it browses a folder
 and opens files in the app's own viewer window.
 
@@ -10,7 +10,7 @@ and opens files in the app's own viewer window.
   (`ConnectionShareService#switchedOn`): removing it and the owner's view of who added it are
   sharing's routes. While sharing is off, `POST /api/public-links/added` answers 404 like the rest
   of sharing.
-- **Only the owner of a connection publishes from it**, and only an S3 connection. Creation
+- **Only the owner of a connection publishes from it**, and only an S3 or Azure connection. Creation
   resolves the connection through `S3ConnectionService#getConnection(userId, id)`, so a recipient
   of a shared connection gets the same 404 a wrong id does: publishing a share would hand someone
   else's data to the world.

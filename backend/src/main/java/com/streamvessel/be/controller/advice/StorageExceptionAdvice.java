@@ -10,6 +10,7 @@ import com.streamvessel.be.service.WriteConflictException;
 import com.streamvessel.be.service.storage.NameTakenException;
 import com.streamvessel.be.service.storage.RegionMismatch;
 import com.streamvessel.be.service.storage.StorageException;
+import com.streamvessel.be.service.storage.azure.AzureRelayLinks;
 import com.streamvessel.be.service.versioning.VersioningNotSupportedException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
@@ -33,9 +34,15 @@ public class StorageExceptionAdvice {
     /** The error code of a conditional write that lost; see {@link WriteConflictException}. */
     public static final String WRITE_CONFLICT = "WriteConflict";
 
+    /** A relayed link is its own authorization, so its path is never written down. */
+    private static String loggedPath(HttpServletRequest request) {
+        String relay = request.getContextPath() + AzureRelayLinks.PATH;
+        return request.getRequestURI().startsWith(relay) ? relay + "[link]" : request.getRequestURI();
+    }
+
     @ExceptionHandler(StorageException.class)
     public ResponseEntity<ErrorResponse> handle(StorageException e, HttpServletRequest request) {
-        log.warn("Storage call failed ({} {}): {}", request.getMethod(), request.getRequestURI(), e.summary());
+        log.warn("Storage call failed ({} {}): {}", request.getMethod(), loggedPath(request), e.summary());
 
         RegionMismatch mismatch = e.getRegionMismatch();
         if (mismatch != null) {

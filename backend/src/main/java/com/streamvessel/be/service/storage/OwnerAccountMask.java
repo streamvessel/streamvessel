@@ -1,9 +1,12 @@
 package com.streamvessel.be.service.storage;
 
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Hides the connection owner's cloud account in a provider's error text, for someone acting with
@@ -51,6 +54,25 @@ public final class OwnerAccountMask {
         }
         match.appendTail(masked);
         return masked.toString();
+    }
+
+    /**
+     * As above, and each of {@code names} masked too where it stands as a word of its own: what an owner's
+     * account is called by a storage that has no account id to recognise, such as Azure.
+     */
+    static String mask(String text, Collection<String> names) {
+        String masked = mask(text);
+        if (masked == null || names.isEmpty()) {
+            return masked;
+        }
+        // The longest first: an address holds the account's name.
+        String any = names.stream()
+                .sorted(Comparator.comparingInt(String::length).reversed())
+                .map(Pattern::quote)
+                .collect(Collectors.joining("|"));
+        return Pattern.compile("(?i)(?<![a-z0-9])(?:" + any + ")(?![a-z0-9])")
+                .matcher(masked)
+                .replaceAll(Matcher.quoteReplacement(MASK));
     }
 
     private static String masked(Matcher match) {

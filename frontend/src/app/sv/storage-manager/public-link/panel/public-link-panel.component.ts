@@ -1,4 +1,5 @@
 import { Component, EventEmitter, Input, OnInit, Output, inject, ChangeDetectionStrategy } from '@angular/core';
+import { rootNoun } from '../../connectors/connector-scheme';
 import { ConnectionScope } from '../../common/connection-scope';
 import { ExplorerItem } from '../../common/explorer-item';
 import { ClipboardService } from '../../../../service/clipboard.service';
@@ -65,6 +66,11 @@ export class PublicLinkPanelComponent implements OnInit {
     /** The form for a new link. Folded away once one is made, so a second click on the same
      *  button does not make a second link; "Create another link" opens it again, reset. */
     formOpen = true;
+
+    /** What this storage calls its root. */
+    get root(): string {
+        return rootNoun(this.storageDescriptor.connector);
+    }
 
     ngOnInit(): void {
         this.loadLinks();

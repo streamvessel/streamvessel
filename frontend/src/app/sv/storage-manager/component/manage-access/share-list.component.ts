@@ -8,12 +8,15 @@ import { TooltipModule } from 'primeng/tooltip';
 import { AccessLevel, ConnectionShare, invitationEmailLimited, invitationEmailLimitNote } from '../../service/dto/connection-share';
 import { shortDateTime } from '../../common/compact-date';
 import { LEVEL_OPTIONS } from '../../common/access-level';
+import { ConnectorId } from '../../connectors/connector-id';
 import { shareScopeLabel } from '../../common/share-scope';
 import { AllRowsCheckboxComponent, RowCheckboxComponent } from '../../../common/components/table-checkbox/table-checkbox.component';
 
 export interface ShareRow extends ConnectionShare {
     /** Joined page-side; ConnectionShare carries only connectionId. */
     connectionName?: string;
+    /** Joined page-side too: how the place is written depends on it. */
+    connector?: ConnectorId;
     /** Set page-side on every row but the first of a connection's run. */
     dimConnection?: boolean;
 }
@@ -57,7 +60,12 @@ export class ShareListComponent {
 
     readonly levelOptions = LEVEL_OPTIONS;
 
-    readonly scopeLabel = shareScopeLabel;
+    /** The rows' connector, where they are all of one connection. */
+    @Input() connector?: ConnectorId;
+
+    scopeLabel(share: ShareRow): string {
+        return shareScopeLabel(share, share.connector ?? this.connector);
+    }
 
     /** Types the row template's context, which PrimeNG leaves as `any`. */
     asRow(share: ShareRow): ShareRow {

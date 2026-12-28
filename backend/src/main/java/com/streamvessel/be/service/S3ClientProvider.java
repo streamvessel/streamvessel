@@ -1,6 +1,7 @@
 package com.streamvessel.be.service;
 
 import com.streamvessel.be.provider.federation.FederatedKeysUnavailableException;
+import com.streamvessel.be.repository.entity.Connector;
 import com.streamvessel.be.repository.entity.S3ConnectionEntity;
 import com.streamvessel.be.security.outbound.StorageEndpointPolicy;
 import com.streamvessel.be.service.share.ConnectionAccess;
@@ -19,6 +20,10 @@ import com.streamvessel.be.service.storage.ScopedStorageGateway;
 import com.streamvessel.be.service.storage.StorageGateway;
 import com.streamvessel.be.service.storage.UserKeySigning;
 import com.streamvessel.be.service.storage.V2StorageGateway;
+import com.streamvessel.be.service.storage.azure.AzureAccount;
+import com.streamvessel.be.service.storage.azure.AzureBlobClient;
+import com.streamvessel.be.service.storage.azure.AzureRelayLinks;
+import com.streamvessel.be.service.storage.azure.AzureStorageGateway;
 import com.streamvessel.be.util.BucketPath;
 import jakarta.annotation.PreDestroy;
 import java.net.URI;
@@ -28,6 +33,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -45,6 +51,7 @@ import software.amazon.awssdk.core.checksums.RequestChecksumCalculation;
 import software.amazon.awssdk.core.checksums.ResponseChecksumValidation;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.core.exception.SdkException;
+import software.amazon.awssdk.http.SdkHttpClient;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Configuration;
@@ -122,6 +129,9 @@ public class S3ClientProvider {
      * uses at once, not to how many connections users have. A worker needs two per running job.
      */
     private static final int MAX_CACHED_CLIENTS = 32;
+
+    /** A relayed transfer holds one for as long as the browser takes, so many more than calls need. */
+    private static final int MAX_AZURE_CONNECTIONS = 500;
 
     /**
      * Everything that makes two clients different. Leaving something out would let one connection
@@ -280,6 +290,15 @@ public class S3ClientProvider {
     /** The clock session keys renew by, so a link's cap is read on the same one. */
     private final Clock clock;
 
+    /** Null where a test builds the provider by hand: no link then leads to this server. */
+    private final AzureRelayLinks azureRelayLinks;
+
+    /** One pool for every Azure account: a request carries its own signature, so nothing in it is anyone's. */
+    private final SdkHttpClient azureHttp;
+
+    /** Apart from the other, so that slow downloads cannot take every connection the app's calls need. */
+    private final SdkHttpClient azureRelayHttp;
+
     private final BoundedCloseableCache<ClientKey, ClientBundle> clients =
             new BoundedCloseableCache<>(MAX_CACHED_CLIENTS);
 
@@ -290,13 +309,27 @@ public class S3ClientProvider {
             ConnectionRegionHints connectionRegionHints,
             RoleSessionOpener roleSessionOpener,
             @Nullable FederatedKeySource federatedKeys,
+            AzureRelayLinks azureRelayLinks,
             Clock clock) {
+        this.azureRelayLinks = azureRelayLinks;
+        this.azureHttp = azurePool(endpointPolicy);
+        this.azureRelayHttp = azurePool(endpointPolicy);
         this.connectionSecrets = connectionSecrets;
         this.endpointPolicy = endpointPolicy;
         this.connectionRegionHints = connectionRegionHints;
         this.roleSessionOpener = roleSessionOpener;
         this.federatedKeys = federatedKeys;
         this.clock = clock;
+    }
+
+    public S3ClientProvider(
+            ConnectionSecrets connectionSecrets,
+            StorageEndpointPolicy endpointPolicy,
+            ConnectionRegionHints connectionRegionHints,
+            RoleSessionOpener roleSessionOpener,
+            @Nullable FederatedKeySource federatedKeys,
+            Clock clock) {
+        this(connectionSecrets, endpointPolicy, connectionRegionHints, roleSessionOpener, federatedKeys, null, clock);
     }
 
     public S3ClientProvider(
@@ -320,6 +353,8 @@ public class S3ClientProvider {
     @PreDestroy
     public void shutdown() {
         clients.close();
+        azureHttp.close();
+        azureRelayHttp.close();
     }
 
     /**
@@ -353,6 +388,9 @@ public class S3ClientProvider {
      * calls it names.
      */
     private StorageGateway rawGateway(S3ConnectionEntity connection) {
+        if (isAzure(connection)) {
+            return azureGateway(connection);
+        }
         return createGeneralGateway(
                 keySourceOf(connection),
                 connection.getServiceEndpoint(),
@@ -365,6 +403,9 @@ public class S3ClientProvider {
 
     /** With the caller's own timeouts on every call. */
     private StorageGateway rawGateway(S3ConnectionEntity connection, ClientTimeouts timeouts) {
+        if (isAzure(connection)) {
+            return azureGateway(accountOf(connection), connection.getId(), timeouts, timeouts);
+        }
         return createGeneralGateway(
                 keySourceOf(connection),
                 connection.getServiceEndpoint(),
@@ -373,6 +414,55 @@ public class S3ClientProvider {
                 null,
                 regionHintsOf(connection),
                 userKeysOf(connection));
+    }
+
+    private static boolean isAzure(S3ConnectionEntity connection) {
+        return connection.getConnector() == Connector.AZURE;
+    }
+
+    private AzureAccount accountOf(S3ConnectionEntity connection) {
+        return AzureAccount.of(
+                connection.getAccessKey(), connection.getServiceEndpoint(), connectionSecrets.secretKeyOf(connection));
+    }
+
+    private static SdkHttpClient azurePool(StorageEndpointPolicy endpointPolicy) {
+        return GuardedHttp.clientBuilder(endpointPolicy)
+                .maxConnections(MAX_AZURE_CONNECTIONS)
+                .socketTimeout(ClientTimeouts.API_LONG_RUNNING_CALL.apiCallAttemptTimeout())
+                .build();
+    }
+
+    /** For relayed links alone, and not narrowed to the connection's scope: a link was, when it was made. */
+    public AzureBlobClient azureRelayClient(S3ConnectionEntity connection) {
+        return new AzureBlobClient(
+                accountOf(connection),
+                azureRelayHttp,
+                ClientTimeouts.API.apiCallTimeout(),
+                ClientTimeouts.API_LONG_RUNNING_CALL.apiCallTimeout(),
+                clock);
+    }
+
+    private AzureStorageGateway azureGateway(S3ConnectionEntity connection) {
+        return azureGateway(
+                accountOf(connection), connection.getId(), ClientTimeouts.API, ClientTimeouts.API_LONG_RUNNING_CALL);
+    }
+
+    /** For testing credentials that may not be saved, so it signs no relayed links. */
+    public AzureStorageGateway azureGateway(AzureAccount account) {
+        return azureGateway(account, null, ClientTimeouts.API, ClientTimeouts.API_LONG_RUNNING_CALL);
+    }
+
+    private AzureStorageGateway azureGateway(
+            AzureAccount account, UUID connectionId, ClientTimeouts timeouts, ClientTimeouts longRunning) {
+        AzureBlobClient client =
+                new AzureBlobClient(account, azureHttp, timeouts.apiCallTimeout(), longRunning.apiCallTimeout(), clock);
+        return new AzureStorageGateway(
+                client,
+                azureRelayLinks == null || connectionId == null
+                        ? ticket -> {
+                            throw new IllegalStateException("Only a saved connection has relayed links");
+                        }
+                        : azureRelayLinks.linksFor(connectionId, account));
     }
 
     /** The saved connection's own hints, so the server and the worker learn a region once between them. */
@@ -542,7 +632,7 @@ public class S3ClientProvider {
      * themselves, so it is decided in one way.
      */
     public boolean isAwsConnection(S3ConnectionEntity connection) {
-        return isAwsEndpoint(connection.getServiceEndpoint());
+        return !isAzure(connection) && isAwsEndpoint(connection.getServiceEndpoint());
     }
 
     /** {@link #isAwsConnection} for an endpoint not yet saved, which may not even parse: that one is not AWS. */
@@ -556,6 +646,9 @@ public class S3ClientProvider {
 
     /** What this connection's provider honours on a PUT, for every caller that signs or sends a conditional one. */
     public ProviderCapabilities capabilitiesOf(S3ConnectionEntity connection) {
+        if (isAzure(connection)) {
+            return ProviderCapabilities.of(ProviderCapabilities.Provider.AZURE);
+        }
         return ProviderCapabilities.of(ProviderCapabilities.Provider.of(isAwsConnection(connection)));
     }
 

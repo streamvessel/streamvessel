@@ -1,9 +1,7 @@
-import { NgZone } from '@angular/core';
 import { DialogService, DynamicDialogConfig } from 'primeng/dynamicdialog';
 import { ObjectPropertiesComponent } from '../object-properties/object-properties.component';
 import { ActionOverlayService } from '../action-overlay.service';
 import { SHEET_WINDOW_CLASS } from '../../common/sheet-window';
-import { revokeIfObjectUrl } from '../../common/object-url';
 import { ViewPropertiesEvent } from '../object-properties/view-properties-event';
 import type { ViewerShellData } from './file-viewer-shell/file-viewer-shell.component';
 
@@ -69,29 +67,4 @@ function propertiesDialogConfig(event: ViewPropertiesEvent): DynamicDialogConfig
         position: 'center',
         data: { event },
     };
-}
-
-/**
- * The opened tab owns the URL, so revoking when the opener finishes would blank the file
- * being read. A blocked popup (null window) never opened it at all.
- */
-export function revokeWhenWindowCloses(openedWindow: Window | null, url: string,
-                                       pollMs = 2000, zone?: NgZone): void {
-    if (!url?.startsWith('blob:')) {
-        return;
-    }
-    if (!openedWindow) {
-        revokeIfObjectUrl(url);
-        return;
-    }
-    // Outside Angular: in-zone this ticks change detection and blocks isStable forever.
-    const schedule = () => {
-        const timer = setInterval(() => {
-            if (openedWindow.closed) {
-                clearInterval(timer);
-                URL.revokeObjectURL(url);
-            }
-        }, pollMs);
-    };
-    zone ? zone.runOutsideAngular(schedule) : schedule();
 }

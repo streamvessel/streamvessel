@@ -1,5 +1,5 @@
 import { ServerFeatures } from '../../../../service/server-config/server-features.service';
-import { isS3Connection, isShareableConnection } from '../../service/dto/connection';
+import { Connection, isObjectStorage, isShareableConnection } from '../../service/dto/connection';
 import { Component, ElementRef, HostBinding, EventEmitter, inject, Input, OnInit, Output, ViewChild, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
@@ -20,10 +20,11 @@ import { ConnectionShareService } from '../../connectors/s3/backend/connection-s
 import { DynamicS3ConnectionService } from '../../service/dynamic-s3-connection.service';
 import { AccountService } from '../../../common/service/account.service';
 import { AccessLevel, buildShareRequest, ConnectionShare, isInvitationResendLimit, MAX_KEY_PREFIX_LENGTH, normalizedPrefixLength, revokeSucceeded, scopeKey, scopeKeyOf } from '../../service/dto/connection-share';
-import { S3Connection } from '../../service/dto/S3Connection';
 import { LEVEL_OPTIONS, levelLabel, strongerLevel } from '../../common/access-level';
 import { addTrailingSlashIfStringIsNotEmpty } from '../../common/key-path';
 import { isInvite, shareReaches, shareScopeLabel } from '../../common/share-scope';
+import { ConnectorId } from '../../connectors/connector-id';
+import { rootNoun, schemeFor } from '../../connectors/connector-scheme';
 import { ShareListComponent } from './share-list.component';
 import { bucketPathValidator } from '../../../common/validators/validators';
 import { parseBucketPath } from '@stream-vessel/s3-endpoint-kit';
@@ -35,6 +36,17 @@ export interface ManageAccessData {
     prefillPath?: string;
     /** Passed by callers that already hold it, so the header is right before the fetch returns. */
     connectionName?: string;
+}
+
+/** Containers Azure names itself, which no name rule allows. */
+const AZURE_SYSTEM_CONTAINER = /^\$(web|root|logs)$/;
+
+function scopeModesFor(noun: 'bucket' | 'container'): { value: 'connection' | 'bucket' | 'folder'; label: string }[] {
+    return [
+        { value: 'connection', label: 'Whole connection' },
+        { value: 'bucket', label: `A ${noun}` },
+        { value: 'folder', label: 'A folder' },
+    ];
 }
 
 @Component({
@@ -126,7 +138,7 @@ export class ManageAccessComponent implements OnInit {
 
     /** The one connection everything below is scoped to. Never read `config.data.connectionId`. */
     selectedConnectionId?: string;
-    ownedConnections: S3Connection[] = [];
+    ownedConnections: Connection[] = [];
     /** Why the picker is empty: nothing owned at all, or only connections stored on this device,
      *  which have no account record to grant against — moving one there is the fix, not creating one. */
     emptyPicker: 'none' | 'device-only' | null = null;
@@ -139,11 +151,23 @@ export class ManageAccessComponent implements OnInit {
     bucketsUnavailable = false;
     scopeError: string | null = null;
 
-    readonly scopeModes = [
-        { value: 'connection', label: 'Whole connection' },
-        { value: 'bucket', label: 'A bucket' },
-        { value: 'folder', label: 'A folder' },
-    ];
+    scopeModes = scopeModesFor('bucket');
+
+    /** The chosen connection's, once it is read: how a place is written, and what a root is called. */
+    connector?: ConnectorId;
+    scheme = schemeFor(undefined);
+    rootNoun = rootNoun(undefined);
+
+    private setConnector(connector: ConnectorId | undefined): void {
+        this.connector = connector;
+        this.scheme = schemeFor(connector);
+        this.rootNoun = rootNoun(connector);
+        this.scopeModes = scopeModesFor(this.rootNoun);
+    }
+
+    private scopeLabel(share: ConnectionShare): string {
+        return shareScopeLabel(share, this.connector);
+    }
 
     private ownEmail = '';
     private reloadGeneration = 0;
@@ -181,7 +205,7 @@ export class ManageAccessComponent implements OnInit {
     }
 
     get levelCaption(): string {
-        const where = this.pathValue ? `s3://${this.pathValue}` : 'every bucket on this connection';
+        const where = this.pathValue ? this.scheme + this.pathValue : `every ${this.rootNoun} on this connection`;
         const what: Record<AccessLevel, string> = {
             READ: `They can browse and download ${where}. They can't upload, delete or share it on.`,
             WRITE_ONLY: `They can add files to ${where}. They can't see, open, replace or delete what is there, or share it.`,
@@ -210,7 +234,7 @@ export class ManageAccessComponent implements OnInit {
         const result = above.reduce((level, share) => strongerLevel(level, share.permission), permission);
         if (result === permission) return '';
         const held = above.find(share => share.permission !== permission) ?? above[0];
-        return `They already have ${levelLabel(held.permission)} on ${shareScopeLabel(held)}, `
+        return `They already have ${levelLabel(held.permission)} on ${this.scopeLabel(held)}, `
             + `so here they will have ${levelLabel(result)}.`;
     }
 
@@ -304,6 +328,7 @@ export class ManageAccessComponent implements OnInit {
             next: connection => {
                 if (generation !== this.connectionGeneration) return;
                 this.setHeader(connection.connectionName);
+                this.setConnector(connection.connector);
                 if (!prefillPath && connection.bucketPath) {
                     // A scoped connection can only usefully share inside its own scope. Keeping
                     // the prefix matters: defaulting media/team/ to the media bucket would offer
@@ -343,12 +368,11 @@ export class ManageAccessComponent implements OnInit {
                     this.connectionsFailed = true;
                     return;
                 }
-                // Sharing is an S3 feature; a connector without keys has nothing to grant. The
-                // extension lists device connections beside the account's, and those have no
-                // record to grant against.
+                // Only storage the backend reads can be granted. The extension lists device
+                // connections beside the account's, and those have no record to grant against.
                 this.ownedConnections = connections.filter(isShareableConnection);
-                const ownsAnyS3 = connections.some(c => isS3Connection(c) && c.owned !== false);
-                this.emptyPicker = this.ownedConnections.length > 0 ? null : ownsAnyS3 ? 'device-only' : 'none';
+                const ownsStorage = connections.some(c => isObjectStorage(c) && c.owned !== false);
+                this.emptyPicker = this.ownedConnections.length > 0 ? null : ownsStorage ? 'device-only' : 'none';
             },
             error: () => this.connectionsFailed = true,
         });
@@ -440,7 +464,7 @@ export class ManageAccessComponent implements OnInit {
                 header: 'Change existing access?',
                 icon: 'pi pi-exclamation-triangle',
                 message: `${existing.recipientEmail} already has “${levelLabel(existing.permission)}” on `
-                    + `${shareScopeLabel(existing)}. Sharing again with “${levelLabel(permission)}” will replace it.`,
+                    + `${this.scopeLabel(existing)}. Sharing again with “${levelLabel(permission)}” will replace it.`,
                 acceptLabel: `Change to ${levelLabel(permission)}`,
                 accept: () => this.grant(recipientEmail, path, permission),
             });
@@ -459,7 +483,7 @@ export class ManageAccessComponent implements OnInit {
                     // Cleared before the guard: a switch mid-flight must not wedge the button.
                     this.submitting = false;
                     if (generation !== this.connectionGeneration) return;
-                    this.lastGranted = `Shared ${path ? 's3://' + path : 'the whole connection'} `
+                    this.lastGranted = `Shared ${path ? this.scheme + path : 'the whole connection'} `
                         + `with ${recipientEmail} (${levelLabel(permission).toLowerCase()}).`
                         + (granted?.invitationEmailWithheld
                             ? ' The invitation email was not sent: the daily email limit is reached.'
@@ -488,7 +512,7 @@ export class ManageAccessComponent implements OnInit {
     revoke(share: ConnectionShare): void {
         this.confirmationService.confirm({
             header: 'Revoke access',
-            message: `This revokes ${share.recipientEmail}'s grant to ${shareScopeLabel(share)}. This cannot be undone.`,
+            message: `This revokes ${share.recipientEmail}'s grant to ${this.scopeLabel(share)}. This cannot be undone.`,
             icon: 'pi pi-exclamation-triangle',
             accept: () => this.rowAction(share, this.shareService.revoke(share.shareId), revokeSucceeded),
         });
@@ -524,9 +548,9 @@ export class ManageAccessComponent implements OnInit {
     private scopeInvalid(): string | null {
         if (this.scopeMode === 'connection') return null;
         // Whitespace is not a bucket: parseBucketPath reads it as none at all.
-        if (!this.bucket.trim()) return 'Choose a bucket.';
+        if (!this.bucket.trim()) return `Choose a ${this.rootNoun}.`;
         // A typed `/` makes pathValue `//folder/`, which parses to the bucket `folder`.
-        if (this.bucket.includes('/')) return 'A bucket name cannot contain a slash.';
+        if (this.bucket.includes('/')) return `A ${this.rootNoun} name cannot contain a slash.`;
         // trim() only decides whether anything was typed; it never builds the value.
         // The check may normalise freely; the value may not. `/` and ` /` both mean "no folder",
         // and a grant on a folder named " " would sit there forever unnoticed.
@@ -536,11 +560,12 @@ export class ManageAccessComponent implements OnInit {
             return 'Remove the space at the end of the folder.';
         }
         if (this.scopeMode === 'folder' && !this.normalizedPrefix.trim().replace(/^\/+/, '')) {
-            return 'Enter the folder, or share the whole bucket.';
+            return `Enter the folder, or share the whole ${this.rootNoun}.`;
         }
         const path = this.pathValue;
-        if (bucketPathValidator({ value: path } as AbstractControl)) {
-            return 'That is not a valid bucket path. Use lowercase bucket/prefix/.';
+        const refused = bucketPathValidator({ value: path } as AbstractControl);
+        if (refused && !(refused['bucketName'] && this.connector === 'azure' && AZURE_SYSTEM_CONTAINER.test(this.bucket))) {
+            return `That is not a valid ${this.rootNoun} path. Use lowercase ${this.rootNoun}/prefix/.`;
         }
         if (normalizedPrefixLength(path) > MAX_KEY_PREFIX_LENGTH) return 'That path is too long.';
         return null;

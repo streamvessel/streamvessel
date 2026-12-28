@@ -93,7 +93,9 @@ indexes `mcp_token_scope` by `connection_id` for the owner's view. `V055` adds `
 one row per user, the place to offer first on the consent screen until `expires_at`; see
 `docs/design-notes/mcp-server.md` § Changing a key's places and § Suggested place. `V056` adds
 `audit_log.caller_kind` (`MCP_TOKEN`, `ASSISTANT`, by name), not backfilled so no statement rewrites
-the table: an older row with a `token_id` was an MCP token's, one without was the signed-in user's.
+the table: an older row with a `token_id` was an MCP token's, one without was the signed-in user's. `V063`
+adds `azure` to the connector constraint and widens `s3_connections.secret_key` to 4096 characters, for
+an encrypted SAS token.
 
 A security feature owns its entity **and** its repository inside its own package — `mcp/token/`,
 `security/client/`. `LoginChallengeEntity`/`LoginChallengeRepository` in `repository/entity/` +
