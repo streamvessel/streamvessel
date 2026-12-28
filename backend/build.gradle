@@ -97,7 +97,7 @@ dependencies {
 	// SMTP email provider (app.email.provider=smtp). Its auto-configuration stays inert: it keys on
 	// spring.mail.host, and EmailConfiguration builds the sender from app.email.smtp.* instead.
 	implementation 'org.springframework.boot:spring-boot-starter-mail'
-	implementation platform('software.amazon.awssdk:bom:2.57.3')
+	implementation platform('software.amazon.awssdk:bom:2.61.4')
 	implementation 'software.amazon.awssdk:s3'
 	// Named rather than left transitive: S3ClientProvider configures it (StorageEndpointPolicy's DnsResolver).
 	implementation 'software.amazon.awssdk:apache-client'
