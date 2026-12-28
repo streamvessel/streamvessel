@@ -10,8 +10,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.streamvessel.be.assistant.aiservice.ChatRequest;
+import com.streamvessel.be.assistant.aiservice.ChatTurn;
 import com.streamvessel.be.assistant.aiservice.ToolCall;
 import com.streamvessel.be.assistant.permission.BucketPermission;
+import com.streamvessel.be.assistant.run.ChangeInspector.Count;
 import com.streamvessel.be.assistant.tool.AssistantCaller;
 import com.streamvessel.be.service.share.ShareScope;
 import java.util.ArrayList;
@@ -161,6 +163,28 @@ class AssistantRunnerRulesTest extends AssistantRunnerHarness {
         ArgumentCaptor<ChatRequest> sent = ArgumentCaptor.forClass(ChatRequest.class);
         verify(clients).send(any(), sent.capture());
         assertThat(sent.getValue().turns().toString()).contains("notes.txt");
+    }
+
+    @Test
+    void theSelectedFilesReachTheModelOnceTheUserAllowsTheBucket() {
+        mayRead(false);
+        selectedKeys = List.of("secret.txt");
+        model("", call("c1", "list_objects", "\"bucket\":\"photos\""));
+        say("Summarise the selected files");
+        model("It is a note.");
+        mayRead(true);
+
+        answer("confirm-conf-c1", "conf-c1", "ALLOW");
+
+        ArgumentCaptor<ChatRequest> sent = ArgumentCaptor.forClass(ChatRequest.class);
+        verify(clients, times(2)).send(any(), sent.capture());
+        assertThat(sent.getAllValues().getFirst().turns().toString()).doesNotContain("secret.txt");
+        List<ChatTurn> turns = sent.getValue().turns();
+        assertThat(turns.toString()).contains("secret.txt");
+        // After the call's result, never between a call and its result.
+        assertThat(turns.getLast())
+                .isInstanceOfSatisfying(
+                        ChatTurn.UserText.class, view -> assertThat(view.text()).contains("secret.txt"));
     }
 
     /** Its history holds what was read: another service would receive it. */
@@ -343,6 +367,22 @@ class AssistantRunnerRulesTest extends AssistantRunnerHarness {
 
         model("", call("c3", "delete_object", "\"bucket\":\"photos\",\"key\":\"c.txt\""));
         assertThat(asked(say("Now c.txt"))).isTrue();
+    }
+
+    @Test
+    void aFolderThatGrewAndIsThenDeclinedIsNotCoveredByTheEarlierAllow() {
+        model("", call("c1", "delete_prefix", "\"bucket\":\"photos\",\"keyPrefix\":\"logs/\""));
+        counts(new Count(5, null));
+        say("Clear logs");
+        counts(new Count(9, null));
+
+        assertThat(asked(answer("confirm-conf-c1", "conf-c1", "ALLOW"))).isTrue();
+        model("", call("c2", "delete_prefix", "\"bucket\":\"photos\",\"keyPrefix\":\"logs/\""));
+        model("Left it.");
+        List<AgUiEvent> retried = answer("confirm-conf-c1", "conf-c1", "DENY");
+
+        assertThat(asked(retried)).isTrue();
+        verify(tools, never()).run(any(), eq("delete_prefix"), any());
     }
 
     @Test

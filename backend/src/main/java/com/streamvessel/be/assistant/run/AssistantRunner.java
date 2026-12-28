@@ -147,6 +147,10 @@ public class AssistantRunner {
         RunAgentInput.ExplorerView view = request.view();
         if (!permissions.mayRead(request.user(), request.aiService().id(), view.connectionId(), view.bucket())) {
             // Until the bucket may be read, the model learns where the user is, not which files they picked.
+            if (!view.selectedKeys().isEmpty()) {
+                thread.withholdSelection(
+                        view.connectionId(), view.bucket(), new ChatTurn.UserText(explorerBlock(view)));
+            }
             view = new RunAgentInput.ExplorerView(view.connectionId(), view.bucket(), view.prefix(), List.of());
         }
         thread.addExplorerView(new ChatTurn.UserText(explorerBlock(view)));
@@ -180,8 +184,10 @@ public class AssistantRunner {
             return;
         }
         switch (kept.question()) {
-            case CardQuestion.ReadBucket read ->
+            case CardQuestion.ReadBucket read -> {
                 permissions.allowReading(request.user(), request.aiService().id(), read.connectionId(), read.bucket());
+                thread.releaseSelection(read.connectionId(), read.bucket());
+            }
             case CardQuestion.CopyOut _, CardQuestion.ChangeStorageClass _, CardQuestion.LoseData _ ->
                 thread.allowChange(kept.group());
         }
@@ -209,6 +215,8 @@ public class AssistantRunner {
             try {
                 ChangeFacts now = inspector.inspect(request.caller(), classified);
                 if (!now.count().counted() || now.count().objects() > loss.objects()) {
+                    // The Allow was for less than the folder now holds: it covers nothing until asked again.
+                    thread.withdrawChange(loss.group());
                     CardQuestion.LoseData grown = CardQuestion.LoseData.of(classified, now);
                     thread.kept().addFirst(new KeptCall(classified, card(request, classified, grown), grown));
                     return;
@@ -261,6 +269,8 @@ public class AssistantRunner {
             return;
         }
         dropKept(thread, MOVED_ON, events);
+        // A message the user sent meanwhile is a new exchange: what they allowed before covers none of it.
+        thread.startExchange();
         for (ActiveRun.QueuedMessage message : queued) {
             thread.add(new ChatTurn.UserText(message.content()));
             events.send(new AgUiEvent.Custom(AgUiEvent.QUEUED_MESSAGE_TAKEN, Map.of("messageId", message.messageId())));
@@ -302,6 +312,7 @@ public class AssistantRunner {
                 }
                 continue;
             }
+            thread.addReleasedSelection();
             if (!thread.trimTo(MAX_THREAD_CHARS)) {
                 throw new RunStop("ContextTooLong", "This conversation is too long. Start a new one.");
             }

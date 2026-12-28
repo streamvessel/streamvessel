@@ -10,6 +10,7 @@ import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -45,6 +46,13 @@ final class AssistantThread {
     private int toolCalls;
     /** The card groups the user allowed in this exchange. */
     private final Set<Object> allowedChanges = new HashSet<>();
+
+    /** The explorer view with the selected files, held back until its bucket may be read. */
+    private WithheldSelection withheldSelection;
+
+    private boolean selectionReleased;
+
+    private record WithheldSelection(UUID connectionId, String bucket, ChatTurn.UserText view) {}
 
     private UUID aiServiceId;
 
@@ -96,6 +104,32 @@ final class AssistantThread {
         exchangeStart = turns.size();
         toolCalls = 0;
         allowedChanges.clear();
+        withheldSelection = null;
+        selectionReleased = false;
+    }
+
+    /** Holds back {@code view}, the explorer view with the selected files, while its bucket may not be read. */
+    synchronized void withholdSelection(UUID connectionId, String bucket, ChatTurn.UserText view) {
+        withheldSelection = new WithheldSelection(connectionId, bucket, view);
+    }
+
+    /** The bucket may now be read: its withheld selection joins the history before the model is next asked. */
+    synchronized void releaseSelection(UUID connectionId, String bucket) {
+        selectionReleased = withheldSelection != null
+                && Objects.equals(withheldSelection.connectionId(), connectionId)
+                && Objects.equals(withheldSelection.bucket(), bucket);
+    }
+
+    /**
+     * Adds a released selection to the history. Called only when no tool result is missing, since
+     * some AI services refuse a message between a call and its result.
+     */
+    synchronized void addReleasedSelection() {
+        if (selectionReleased) {
+            addExplorerView(withheldSelection.view());
+            withheldSelection = null;
+            selectionReleased = false;
+        }
     }
 
     int toolCalls() {
@@ -108,6 +142,10 @@ final class AssistantThread {
 
     void allowChange(Object cardGroup) {
         allowedChanges.add(cardGroup);
+    }
+
+    void withdrawChange(Object cardGroup) {
+        allowedChanges.remove(cardGroup);
     }
 
     boolean changeAllowed(Object cardGroup) {
