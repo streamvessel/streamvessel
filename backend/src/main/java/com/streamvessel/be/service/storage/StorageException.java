@@ -62,8 +62,8 @@ public class StorageException extends RuntimeException {
     /** On an STS failure, whether the user named the STS endpoint, so a host that never answered is theirs to fix. */
     private final boolean stsEndpointNamed;
 
-    /** What the owner's account is called, masked for anyone else; see {@link #namingOwner}. */
-    private final List<String> ownerNames;
+    /** Masked for anyone but the owner. Azure's account name has no form to recognise, unlike an AWS account id. */
+    private List<String> ownerNames = List.of();
 
     private StorageException(
             Kind kind,
@@ -76,10 +76,8 @@ public class StorageException extends RuntimeException {
             Throwable cause,
             boolean ownerAccountMasked,
             FailedService failedService,
-            boolean stsEndpointNamed,
-            List<String> ownerNames) {
+            boolean stsEndpointNamed) {
         super(message, cause);
-        this.ownerNames = ownerNames;
         this.failedService = failedService;
         this.stsEndpointNamed = stsEndpointNamed;
         this.providerMessage = providerMessage;
@@ -121,8 +119,7 @@ public class StorageException extends RuntimeException {
                 cause,
                 false,
                 FailedService.STORAGE,
-                false,
-                List.of());
+                false);
     }
 
     /** A client-side failure with no service response; {@code unknownHost} flags a bad endpoint. */
@@ -132,18 +129,7 @@ public class StorageException extends RuntimeException {
 
     public static StorageException client(ClientCause clientCause, String message, Throwable cause) {
         return new StorageException(
-                Kind.CLIENT,
-                null,
-                0,
-                clientCause,
-                null,
-                message,
-                null,
-                cause,
-                false,
-                FailedService.STORAGE,
-                false,
-                List.of());
+                Kind.CLIENT, null, 0, clientCause, null, message, null, cause, false, FailedService.STORAGE, false);
     }
 
     /**
@@ -153,29 +139,14 @@ public class StorageException extends RuntimeException {
      *     no-answer failure is put on the {@code stsEndpoint} field
      */
     public StorageException fromSts(boolean stsEndpointNamed) {
-        return copy(
-                getMessage(),
-                providerMessage,
-                getCause(),
-                ownerAccountMasked,
-                FailedService.STS,
-                stsEndpointNamed,
-                ownerNames);
+        return copy(getMessage(), providerMessage, getCause(), ownerAccountMasked, FailedService.STS, stsEndpointNamed);
     }
 
-    /**
-     * This failure, whose text may name the owner's account by one of {@code ownerNames}. An AWS account id
-     * is recognised by its form; a name with no form of its own has to be told.
-     */
     public StorageException namingOwner(List<String> ownerNames) {
-        return copy(
-                getMessage(),
-                providerMessage,
-                getCause(),
-                ownerAccountMasked,
-                failedService,
-                stsEndpointNamed,
-                List.copyOf(ownerNames));
+        StorageException named =
+                copy(getMessage(), providerMessage, getCause(), ownerAccountMasked, failedService, stsEndpointNamed);
+        named.ownerNames = List.copyOf(ownerNames);
+        return named;
     }
 
     public FailedService getFailedService() {
@@ -192,9 +163,8 @@ public class StorageException extends RuntimeException {
             Throwable cause,
             boolean ownerAccountMasked,
             FailedService failedService,
-            boolean stsEndpointNamed,
-            List<String> ownerNames) {
-        return new StorageException(
+            boolean stsEndpointNamed) {
+        StorageException copy = new StorageException(
                 kind,
                 errorCode,
                 statusCode,
@@ -205,8 +175,9 @@ public class StorageException extends RuntimeException {
                 cause,
                 ownerAccountMasked,
                 failedService,
-                stsEndpointNamed,
-                ownerNames);
+                stsEndpointNamed);
+        copy.ownerNames = ownerNames;
+        return copy;
     }
 
     /** Set when the provider refused the request for its signing region; null on every other failure. */
@@ -288,8 +259,7 @@ public class StorageException extends RuntimeException {
                 this,
                 true,
                 failedService,
-                stsEndpointNamed,
-                ownerNames);
+                stsEndpointNamed);
     }
 
     /**

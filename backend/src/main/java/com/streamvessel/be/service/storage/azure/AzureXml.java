@@ -21,10 +21,8 @@ import org.xml.sax.ErrorHandler;
 import org.xml.sax.SAXException;
 import org.xml.sax.SAXParseException;
 
-/** Reads the Blob service's XML, which comes from an address a user typed, and writes the little it takes. */
 final class AzureXml {
 
-    /** Seconds a browser may keep a preflight's answer. */
     private static final int CORS_MAX_AGE_SECONDS = 3000;
 
     private AzureXml() {}
@@ -75,15 +73,9 @@ final class AzureXml {
     }
 
     static Element child(Element parent, String name) {
-        for (Node node = parent == null ? null : parent.getFirstChild(); node != null; node = node.getNextSibling()) {
-            if (node instanceof Element element && name.equals(element.getTagName())) {
-                return element;
-            }
-        }
-        return null;
+        return children(parent, name).stream().findFirst().orElse(null);
     }
 
-    /** The child's text, or null when there is no such child or it is empty. */
     static String text(Element parent, String name) {
         Element child = child(parent, name);
         String text = child == null ? null : child.getTextContent();
@@ -108,7 +100,6 @@ final class AzureXml {
         return xml.append("</BlockList>").toString();
     }
 
-    /** Azure keeps no id on a rule, so one comes back with none. */
     static List<CorsRule> corsRules(Element serviceProperties) {
         return children(child(serviceProperties, "Cors"), "CorsRule").stream()
                 .map(rule -> new CorsRule(

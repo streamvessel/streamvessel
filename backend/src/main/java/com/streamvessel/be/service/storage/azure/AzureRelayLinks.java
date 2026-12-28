@@ -13,10 +13,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
-/**
- * Links to this server, where no link to Azure could be narrow enough. A link is its sealed ticket: nobody can
- * write one, or read which connection it is for. See {@code docs/design-notes/azure-connections.md}.
- */
+/** Links to this server, each a sealed ticket. See {@code docs/design-notes/azure-connections.md}. */
 @Component
 public class AzureRelayLinks {
 
@@ -50,10 +47,6 @@ public class AzureRelayLinks {
         return ticket -> base + seal(connectionId, storage, ticket);
     }
 
-    /**
-     * Tells one account from another, without the secret, which may be renewed. A link lives for days, and
-     * a connection edited to another account must not have its old links open that one's files.
-     */
     static String storageOf(AzureAccount account) {
         return Sha256.hex(account.name() + "\n" + account.endpoint()).substring(0, 16);
     }

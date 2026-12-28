@@ -20,7 +20,6 @@ import software.amazon.awssdk.http.SdkHttpFullResponse;
 
 class AzureBlobClientTest {
 
-    /** Answers after half a second, unless it is aborted first. */
     private static AzureBlobClient clientOfASlowAccount(Duration limit) {
         SdkHttpClient http = mock(SdkHttpClient.class);
         when(http.prepareRequest(any())).thenReturn(new ExecutableHttpRequest() {

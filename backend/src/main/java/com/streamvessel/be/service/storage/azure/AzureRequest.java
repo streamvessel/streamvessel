@@ -5,7 +5,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.TreeMap;
 
-/** One request to the Blob service, before anything signs it. Header names are lowercase. */
 final class AzureRequest {
 
     final String method;
@@ -61,8 +60,7 @@ final class AzureRequest {
         return this;
     }
 
-    /** No limit on the whole call: how long it takes is up to the sender of a relayed body. Each read of
-     *  the answer still times out. */
+    /** No limit on the whole call, which a relayed body's sender paces. Each read still times out. */
     AzureRequest unbounded() {
         this.unbounded = true;
         return this;

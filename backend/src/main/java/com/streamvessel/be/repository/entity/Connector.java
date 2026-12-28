@@ -17,7 +17,6 @@ public enum Connector {
     ZOOM("zoom", true),
     /** Webex meeting recordings; the backend holds its tokens, like Zoom's (V039). */
     WEBEX("webex", true),
-    /** Azure Blob Storage: the account name is the access key, a SAS token or account key the secret. */
     AZURE("azure", false);
 
     private final String wireName;

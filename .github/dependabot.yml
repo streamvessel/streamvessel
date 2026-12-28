@@ -77,8 +77,7 @@ updates:
     schedule:
       interval: weekly
 
-  # backend/compose.yaml pins the MiniStack and Azurite images; MiniStackSupport and AzuriteSupport read
-  # the tests' versions from it.
+  # backend/compose.yaml pins the MiniStack and Azurite images; the tests read their versions from it.
   - package-ecosystem: docker-compose
     directory: /backend
     # Only the storage emulators: postgres stays on the major the Testcontainers suites run.

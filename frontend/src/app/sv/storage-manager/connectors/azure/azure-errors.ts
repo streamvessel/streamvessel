@@ -1,10 +1,7 @@
 import { userFacing } from '../../../../service/user-facing-error';
 import { AzureErrorBody } from './azure-xml';
 
-/**
- * A request the storage service refused. `status` is what `failureStatus` and
- * `writeConflictOn412` read; `code` is Azure's own (`AuthenticationFailed`, `BlobNotFound`…).
- */
+/** `status` is what `failureStatus` and `writeConflictOn412` read; `code` is Azure's own (`BlobNotFound`…). */
 export class AzureBlobError extends Error {
     constructor(readonly status: number, readonly code: string | undefined, message: string) {
         super(message);
@@ -12,7 +9,6 @@ export class AzureBlobError extends Error {
     }
 }
 
-/** Azure's answer, worded for a reader where the cause is the connection rather than the item. */
 export function azureError(status: number, body: AzureErrorBody): AzureBlobError {
     const code = body.code;
     const explained = explain(status, code);

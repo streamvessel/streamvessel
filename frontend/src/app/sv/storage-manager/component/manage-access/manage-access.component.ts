@@ -28,6 +28,7 @@ import { rootNoun, schemeFor } from '../../connectors/connector-scheme';
 import { ShareListComponent } from './share-list.component';
 import { bucketPathValidator } from '../../../common/validators/validators';
 import { parseBucketPath } from '@stream-vessel/s3-endpoint-kit';
+import { isSystemContainer } from '../../connectors/azure/azure-endpoint';
 
 export interface ManageAccessData {
     /** Absent when the dialog is opened from the sharing page, which picks the connection itself. */
@@ -37,9 +38,6 @@ export interface ManageAccessData {
     /** Passed by callers that already hold it, so the header is right before the fetch returns. */
     connectionName?: string;
 }
-
-/** Containers Azure names itself, which no name rule allows. */
-const AZURE_SYSTEM_CONTAINER = /^\$(web|root|logs)$/;
 
 function scopeModesFor(noun: 'bucket' | 'container'): { value: 'connection' | 'bucket' | 'folder'; label: string }[] {
     return [
@@ -153,7 +151,6 @@ export class ManageAccessComponent implements OnInit {
 
     scopeModes = scopeModesFor('bucket');
 
-    /** The chosen connection's, once it is read: how a place is written, and what a root is called. */
     connector?: ConnectorId;
     scheme = schemeFor(undefined);
     rootNoun = rootNoun(undefined);
@@ -564,7 +561,7 @@ export class ManageAccessComponent implements OnInit {
         }
         const path = this.pathValue;
         const refused = bucketPathValidator({ value: path } as AbstractControl);
-        if (refused && !(refused['bucketName'] && this.connector === 'azure' && AZURE_SYSTEM_CONTAINER.test(this.bucket))) {
+        if (refused && !(refused['bucketName'] && this.connector === 'azure' && isSystemContainer(this.bucket))) {
             return `That is not a valid ${this.rootNoun} path. Use lowercase ${this.rootNoun}/prefix/.`;
         }
         if (normalizedPrefixLength(path) > MAX_KEY_PREFIX_LENGTH) return 'That path is too long.';

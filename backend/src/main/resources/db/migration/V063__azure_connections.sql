@@ -1,7 +1,4 @@
--- Azure Blob Storage connections: the account name in access_key, a SAS token or an account key in
--- secret_key. See docs/design-notes/azure-connections.md.
---
--- Expand only, as V039 did for 'webex'.
+-- Azure Blob Storage connections; see docs/design-notes/azure-connections.md. Expand only.
 
 -- An encrypted SAS token does not fit in 255 characters. Raising a varchar's limit only
 -- changes the catalog: Postgres neither rewrites nor scans the table for it.

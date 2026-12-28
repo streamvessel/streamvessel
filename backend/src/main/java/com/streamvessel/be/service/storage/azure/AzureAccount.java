@@ -2,7 +2,6 @@ package com.streamvessel.be.service.storage.azure;
 
 import com.streamvessel.be.security.outbound.PublicAddresses;
 import com.streamvessel.be.service.storage.Endpoints;
-import com.streamvessel.be.service.storage.StorageException;
 import java.net.InetAddress;
 import java.net.URI;
 import java.util.Arrays;
@@ -10,11 +9,7 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 import software.amazon.awssdk.utils.http.SdkHttpUtils;
 
-/**
- * One storage account: its name, its Blob service address and what signs for it.
- *
- * @param endpoint the address without a trailing slash; Azurite's carries the account in its path
- */
+/** @param endpoint without a trailing slash; Azurite's carries the account in its path */
 public record AzureAccount(String name, URI endpoint, AzureCredential credential) {
 
     private static final Pattern ACCOUNT_NAME = Pattern.compile("[a-z0-9]{3,24}");
@@ -27,11 +22,7 @@ public record AzureAccount(String name, URI endpoint, AzureCredential credential
         return name != null && ACCOUNT_NAME.matcher(name).matches();
     }
 
-    /**
-     * The Blob service address to store: the one given, or the public cloud's for the account.
-     *
-     * @throws IllegalArgumentException with a message for the user when it is no such address
-     */
+    /** The endpoint to store: the one given, or the public cloud's. A refusal's message is for the user. */
     public static String endpointOf(String accountName, String serviceEndpoint) {
         if (serviceEndpoint == null || serviceEndpoint.isBlank()) {
             return "https://" + accountName + ".blob.core.windows.net";
@@ -68,12 +59,7 @@ public record AzureAccount(String name, URI endpoint, AzureCredential credential
         }
     }
 
-    /**
-     * The encoded path of a container, a blob in it, or the account itself when both are null.
-     *
-     * @throws StorageException when a segment is {@code .} or {@code ..}: an address drops such a segment
-     *     and would reach another blob, perhaps outside the folder the caller may use
-     */
+    /** Both null is the account. Refuses a {@code .} or {@code ..} segment, which a URL would drop. */
     String pathOf(String container, String blob) {
         if (hasDotSegment(container) || hasDotSegment(blob)) {
             throw AzureErrors.notAddressable(blob == null ? container : blob);
@@ -88,7 +74,7 @@ public record AzureAccount(String name, URI endpoint, AzureCredential credential
         return path.toString();
     }
 
-    /** A backslash counts as a slash, since some of what stands before a storage reads it as one. */
+    /** A backslash counts as a slash: some proxies read it as one. */
     private static boolean hasDotSegment(String name) {
         return name != null
                 && Arrays.stream(name.split("[/\\\\]", -1))
@@ -108,7 +94,6 @@ public record AzureAccount(String name, URI endpoint, AzureCredential credential
         return path.toString();
     }
 
-    /** The address of a blob, with nothing that authorizes a request to it. */
     String urlOf(String container, String blob) {
         return endpoint.getScheme() + "://" + endpoint.getRawAuthority() + pathOf(container, blob);
     }

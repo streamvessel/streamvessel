@@ -51,11 +51,9 @@ export interface WebDavConnection extends ConnectionBase {
     provider: WebDavProviderId;
 }
 
-/** How an Azure Blob connection signs its requests: a SAS token, or the account key. */
 export type AzureBlobAuth = 'sas' | 'key';
 
-/** Never holds the secret: on this device it is in `AzureSecretStore`, and an account connection's stays
- *  on the backend. */
+/** Never holds the secret: that is in `AzureSecretStore` on this device, or on the backend. */
 export interface AzureBlobConnection extends ConnectionBase {
     connector: 'azure';
     accountName: string;

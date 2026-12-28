@@ -182,7 +182,7 @@ public class S3ConnectionDto {
         S3ConnectionDto dto = new S3ConnectionDto();
         dto.setConnectionId(connection.getId());
         dto.setConnector(Connector.orDefault(connection.getConnector()));
-        // Azure's address names the owner's account, as the access key does, which is withheld as well.
+        // Azure's endpoint names the owner's account, so it is withheld like the access key.
         if (connection.getConnector() != Connector.AZURE) {
             dto.setServiceEndpoint(connection.getServiceEndpoint());
         }

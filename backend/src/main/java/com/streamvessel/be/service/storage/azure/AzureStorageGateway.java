@@ -57,10 +57,7 @@ import org.springframework.util.StringUtils;
 import org.w3c.dom.Element;
 import software.amazon.awssdk.utils.http.SdkHttpUtils;
 
-/**
- * Azure Blob Storage behind the {@link StorageGateway}: a container is the bucket, a blob name the
- * key. The rules it keeps are in {@code docs/design-notes/azure-connections.md}.
- */
+/** A container is the bucket, a blob name the key. Rules: {@code docs/design-notes/azure-connections.md}. */
 public class AzureStorageGateway implements StorageGateway {
 
     private static final int MAX_LIST_RESULTS = 1000;
@@ -80,8 +77,7 @@ public class AzureStorageGateway implements StorageGateway {
     /** Marks the blob that stands for a directory on an account with a hierarchical namespace. */
     private static final String DIRECTORY_MARK = "hdi_isfolder";
 
-    /** S3's header name, which services speak, to the one that sets it on a blob. An upload through the relay
-     *  may set these and no other. */
+    /** S3's header name to the one Azure sets on a blob. A relayed upload may set these and no other. */
     static final Map<String, String> BLOB_HEADERS = Map.of(
             "content-type", "x-ms-blob-content-type",
             "content-encoding", "x-ms-blob-content-encoding",
@@ -89,26 +85,18 @@ public class AzureStorageGateway implements StorageGateway {
             "content-disposition", "x-ms-blob-content-disposition",
             "cache-control", "x-ms-blob-cache-control");
 
+    private static final List<String> OBJECT_HEADERS = List.of(
+            "Content-Type", "Content-Encoding", "Content-Disposition", "Content-Language", "Cache-Control", "ETag");
+
     private final AzureBlobClient client;
     private final Function<AzureRelayTicket, String> relayLinks;
 
-    /**
-     * Whether the account keeps real directories; asked once, and only by what depends on it. Empty
-     * when Azure would not say: a token for one container may not ask about the account.
-     */
     private volatile Optional<Boolean> hierarchical;
 
-    /** @param relayLinks makes the links that lead to this server */
     public AzureStorageGateway(AzureBlobClient client, Function<AzureRelayTicket, String> relayLinks) {
         this.client = client;
         this.relayLinks = relayLinks;
     }
-
-    AzureBlobClient client() {
-        return client;
-    }
-
-    // --- Listing ---------------------------------------------------------------------------------
 
     private record BlobItem(String name, long size, Date lastModified, String tier, boolean directory) {}
 
@@ -172,10 +160,9 @@ public class AzureStorageGateway implements StorageGateway {
     }
 
     /**
-     * Azure cannot list from a name, so the names up to {@code startAfter} are read and dropped. The
-     * one caller deletes as it goes, which leaves few. Where Azure would not say which order it lists
-     * in, a directory in the listing tells: the orders differ only below one, and it comes before its
-     * contents.
+     * Azure cannot list from a name, so names up to {@code startAfter} are read and dropped; the one caller
+     * deletes as it goes, which leaves few. Where Azure would not say its listing order, a directory in the
+     * listing tells: the orders differ only below one, and it comes before its contents.
      */
     @Override
     public ObjectPage listPageAfter(String bucket, String prefix, int maxKeys, String startAfter) {
@@ -242,8 +229,6 @@ public class AzureStorageGateway implements StorageGateway {
                 .toList();
     }
 
-    // --- Links -----------------------------------------------------------------------------------
-
     @Override
     public String presignGet(
             String bucket, String key, int expirationMinutes, String contentDisposition, String contentType) {
@@ -251,14 +236,7 @@ public class AzureStorageGateway implements StorageGateway {
         return link(
                 "r",
                 Map.of(),
-                new AzureRelayTicket(
-                        AzureRelayTicket.Action.GET,
-                        bucket,
-                        key,
-                        expiryIn(expirationMinutes),
-                        disposition,
-                        contentType,
-                        null));
+                AzureRelayTicket.get(bucket, key, expiryIn(expirationMinutes), disposition, contentType));
     }
 
     @Override
@@ -278,14 +256,7 @@ public class AzureStorageGateway implements StorageGateway {
         String url = link(
                 ifNoneMatch ? "c" : "cw",
                 Map.of(),
-                new AzureRelayTicket(
-                        ifNoneMatch ? AzureRelayTicket.Action.CREATE : AzureRelayTicket.Action.PUT,
-                        bucket,
-                        key,
-                        expiryIn(expirationMinutes),
-                        null,
-                        null,
-                        null));
+                AzureRelayTicket.put(ifNoneMatch, bucket, key, expiryIn(expirationMinutes)));
         return new PresignedPut(url, headers);
     }
 
@@ -295,10 +266,7 @@ public class AzureStorageGateway implements StorageGateway {
         return link("w", Map.of("comp", "block", "blockid", part.blockId()), part);
     }
 
-    /**
-     * Through this server even with an account key: Azure has no permission for a block alone, and the one
-     * a block needs also replaces the whole blob.
-     */
+    /** Relayed even with an account key: the permission a block needs also replaces the whole blob. */
     @Override
     public String presignPartOfNewFile(
             String bucket, String key, String uploadId, int partNumber, int expirationMinutes) {
@@ -307,23 +275,18 @@ public class AzureStorageGateway implements StorageGateway {
 
     private AzureRelayTicket partTicket(
             String bucket, String key, String uploadId, int partNumber, int expirationMinutes) {
-        return new AzureRelayTicket(
-                AzureRelayTicket.Action.PUT_BLOCK,
+        return AzureRelayTicket.putBlock(
                 bucket,
                 key,
                 expiryIn(expirationMinutes),
-                null,
-                null,
                 AzureUpload.parse(uploadId).blockId(partNumber));
     }
 
-    /** The name is checked here too, so that it is refused now and not when the link is used. */
     private String relayLink(AzureRelayTicket ticket) {
         client.account().pathOf(ticket.container(), ticket.blob());
         return relayLinks.apply(ticket);
     }
 
-    /** A SAS token cannot sign for one blob, so its links lead to this server, which adds the token. */
     private String link(String permissions, Map<String, String> query, AzureRelayTicket ticket) {
         return switch (client.account().credential()) {
             case AzureCredential.AccountKey key -> {
@@ -347,7 +310,6 @@ public class AzureStorageGateway implements StorageGateway {
         return client.clock().instant().plus(Duration.ofMinutes(effectivePresignMinutes(minutes)));
     }
 
-    /** A link through a SAS token stops working when the token does. */
     @Override
     public int effectivePresignMinutes(int requestedMinutes) {
         Optional<Instant> tokenExpires = client.account().credential() instanceof AzureCredential.SasToken sas
@@ -359,14 +321,11 @@ public class AzureStorageGateway implements StorageGateway {
                 .orElse(requestedMinutes);
     }
 
-    // --- Uploads in parts ------------------------------------------------------------------------
-
     @Override
     public String createMultipartUpload(String bucket, String key, ObjectAttributes attributes) {
         return AzureUpload.open(attributes).id();
     }
 
-    /** Azure answers a block with none, and refuses a list naming a block it does not hold. */
     @Override
     public String partETag(String bucket, String key, String uploadId, int partNumber) {
         return AzureUpload.parse(uploadId).blockId(partNumber);
@@ -381,19 +340,6 @@ public class AzureStorageGateway implements StorageGateway {
 
     static AzureRequest putBlock(String container, String blob, String blockId) {
         return AzureRequest.blob("PUT", container, blob).query("comp", "block").query("blockid", blockId);
-    }
-
-    @Override
-    public String uploadPartCopy(
-            String bucket,
-            String key,
-            String uploadId,
-            int partNumber,
-            String sourceBucket,
-            String sourceKey,
-            long firstByte,
-            long lastByte) {
-        return uploadPartCopy(bucket, key, uploadId, partNumber, sourceBucket, sourceKey, firstByte, lastByte, null);
     }
 
     @Override
@@ -437,12 +383,6 @@ public class AzureStorageGateway implements StorageGateway {
     }
 
     @Override
-    public CopiedObject completeMultipartUpload(String bucket, String key, String uploadId, List<MultipartPart> parts) {
-        return completeMultipartUpload(bucket, key, uploadId, parts, null);
-    }
-
-    /** The parts' ETags are not compared: Azure gives a block none. A block that never landed is refused. */
-    @Override
     public CopiedObject completeMultipartUpload(
             String bucket, String key, String uploadId, List<MultipartPart> parts, String ifMatch) {
         AzureUpload upload = AzureUpload.parse(uploadId);
@@ -461,7 +401,6 @@ public class AzureStorageGateway implements StorageGateway {
         return new CopiedObject(null, null, committed.header("ETag"));
     }
 
-    /** Nothing to discard: Azure drops blocks nobody committed after a week, and offers no way to sooner. */
     @Override
     public void abortMultipartUpload(String bucket, String key, String uploadId) {
         AzureUpload.parse(uploadId);
@@ -505,8 +444,6 @@ public class AzureStorageGateway implements StorageGateway {
                 .toList();
     }
 
-    // --- Reading ---------------------------------------------------------------------------------
-
     private AzureResponse head(String container, String blob) {
         return client.run(AzureRequest.blob("HEAD", container, blob));
     }
@@ -525,18 +462,8 @@ public class AzureStorageGateway implements StorageGateway {
     }
 
     @Override
-    public StoredObjectContent getObject(String bucket, String key) {
-        return getObject(bucket, key, null);
-    }
-
-    @Override
     public StoredObjectContent getObject(String bucket, String key, String expectedETag) {
         return content(AzureRequest.blob("GET", bucket, key).header("if-match", quoted(expectedETag)));
-    }
-
-    @Override
-    public StoredObjectContent getObjectRange(String bucket, String key, long start, long end) {
-        return getObjectRange(bucket, key, start, end, null);
     }
 
     @Override
@@ -564,13 +491,7 @@ public class AzureStorageGateway implements StorageGateway {
             throw AzureErrors.noSuchKey(key); // a directory, which a listing shows as a folder
         }
         Map<String, Object> raw = new LinkedHashMap<>();
-        for (String name : List.of(
-                "Content-Type",
-                "Content-Encoding",
-                "Content-Disposition",
-                "Content-Language",
-                "Cache-Control",
-                "ETag")) {
+        for (String name : OBJECT_HEADERS) {
             String value = head.header(name);
             if (value != null && !value.isEmpty()) {
                 raw.put(name, value);
@@ -597,8 +518,6 @@ public class AzureStorageGateway implements StorageGateway {
                 .findFirst()
                 .orElse(null);
     }
-
-    // --- Writing ---------------------------------------------------------------------------------
 
     @Override
     public String putObject(
@@ -727,7 +646,6 @@ public class AzureStorageGateway implements StorageGateway {
                 .mapToObj(end -> name.substring(0, end));
     }
 
-    /** So each is empty when its turn comes. At one depth none holds another. */
     private void deleteDeepestFirst(String bucket, Set<String> directories) {
         directories.stream()
                 .collect(Collectors.groupingBy(
@@ -796,31 +714,6 @@ public class AzureStorageGateway implements StorageGateway {
     }
 
     @Override
-    public Date copyObject(String sourceBucket, String sourceKey, String destinationBucket, String destinationKey) {
-        return copyObject(sourceBucket, sourceKey, destinationBucket, destinationKey, null, null);
-    }
-
-    @Override
-    public Date copyObject(
-            String sourceBucket,
-            String sourceKey,
-            String destinationBucket,
-            String destinationKey,
-            String storageClass,
-            String expectedETag) {
-        return copyObject(
-                        sourceBucket,
-                        sourceKey,
-                        null,
-                        destinationBucket,
-                        destinationKey,
-                        storageClass,
-                        expectedETag,
-                        null)
-                .lastModified();
-    }
-
-    @Override
     public CopiedObject copyObject(
             String sourceBucket,
             String sourceKey,
@@ -845,7 +738,6 @@ public class AzureStorageGateway implements StorageGateway {
         return awaitCopy(destinationBucket, destinationKey, started);
     }
 
-    /** Azure answers a copy it has only started, and the callers delete a moved file's source next. */
     private CopiedObject awaitCopy(String container, String blob, AzureResponse started) {
         Instant deadline = client.clock().instant().plus(COPY_TIMEOUT);
         long pause = FIRST_COPY_POLL_MILLIS;
@@ -882,8 +774,6 @@ public class AzureStorageGateway implements StorageGateway {
         return new CopiedObject(httpDate(current.header("Last-Modified")), null, current.header("ETag"));
     }
 
-    // --- Containers ------------------------------------------------------------------------------
-
     @Override
     public List<BucketInfo> listBuckets() {
         List<BucketInfo> containers = new ArrayList<>();
@@ -907,13 +797,11 @@ public class AzureStorageGateway implements StorageGateway {
         listBlobs(bucket, null, null, 1, null);
     }
 
-    /** The account decides the region, so {@code locationConstraint} has nothing to say here. */
     @Override
     public void createBucket(String bucket, String locationConstraint) {
         client.run(AzureRequest.container("PUT", bucket));
     }
 
-    /** The account's rules, which every container shares: Azure keeps none per container. */
     @Override
     public List<CorsRule> getCorsRules(String bucket) {
         requireAccountKey();
@@ -930,10 +818,7 @@ public class AzureStorageGateway implements StorageGateway {
                 .body(new ByteArrayInputStream(properties), properties.length));
     }
 
-    /**
-     * Azure keeps no id on a rule, so the caller finds none of its own to replace and would add another
-     * copy each time. Azure takes five at most.
-     */
+    /** Azure keeps no id on a rule, so the caller's own would be added again each time. Azure takes five. */
     private static List<CorsRule> withoutReplaced(List<CorsRule> rules) {
         List<CorsRule> ours =
                 rules.stream().filter(rule -> rule.getId() != null).toList();
@@ -954,7 +839,6 @@ public class AzureStorageGateway implements StorageGateway {
         return AzureRequest.account(method).query("restype", "service").query("comp", "properties");
     }
 
-    /** A SAS token's links lead to this server, so Azure's CORS rules never come into it. */
     private void requireAccountKey() {
         if (!(client.account().credential() instanceof AzureCredential.AccountKey)) {
             throw AzureErrors.notImplemented("CORS rules do not apply to a connection with a SAS token");
@@ -990,8 +874,6 @@ public class AzureStorageGateway implements StorageGateway {
     public boolean isObjectLockOn(String bucket) {
         throw AzureErrors.notImplemented("Blob versioning is not managed here");
     }
-
-    // --- Versions: none are read here --------------------------------------------------------------
 
     private static StorageException noVersions() {
         return AzureErrors.notImplemented("Blob versions are not read here");
@@ -1067,8 +949,6 @@ public class AzureStorageGateway implements StorageGateway {
         return ProviderCapabilities.of(ProviderCapabilities.Provider.AZURE);
     }
 
-    // --- Headers ---------------------------------------------------------------------------------
-
     private static Map<String, String> blobHeaders(ObjectAttributes attributes) {
         Map<String, String> headers = new LinkedHashMap<>(metadataHeaders(attributes.userMetadata()));
         put(headers, "x-ms-blob-content-type", attributes.contentType());
@@ -1091,8 +971,7 @@ public class AzureStorageGateway implements StorageGateway {
                 : value;
     }
 
-    /** Azure takes only names that are identifiers, so each other character becomes an underscore.
-     *  Lowercase, as S3 keeps them, and as the signature needs. */
+    /** Lowercase, as the signature needs. Any character Azure's identifiers lack becomes {@code _}. */
     private static Map<String, String> metadataHeaders(Map<String, String> userMetadata) {
         Map<String, String> headers = new LinkedHashMap<>();
         UserMetadataCodec.encodeForSigning(userMetadata).forEach((name, value) -> {

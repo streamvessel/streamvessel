@@ -31,9 +31,8 @@ import { UnfinishedUpload, UnfinishedUploadParts } from '../../service/dto/unfin
 import { UploadingFile } from '../../service/dto/uploading-file';
 
 /**
- * Azure Blob Storage, wherever the connection is kept: `AzureBlobConnector`, straight to Azure, for one
- * on this device, and `S3Connector`, over the backend's S3 routes, for one on the account. Asked per
- * call, since a scope from a drag or a link does not say which.
+ * Serves a device connection through `AzureBlobConnector` and an account one through `S3Connector`. Asked per
+ * call: a scope from a drag or a link does not say which.
  */
 @Injectable({ providedIn: 'root' })
 export class AzureConnector implements Connector {

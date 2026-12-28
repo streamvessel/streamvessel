@@ -1,6 +1,6 @@
 import { Injectable, NgZone } from '@angular/core';
 import mime from 'mime';
-import { catchError, concatMap, defer, from, map, merge, MonoTypeOperatorFunction, Observable, of, Subject, switchMap, tap, throwError } from 'rxjs';
+import { catchError, concatMap, defer, EMPTY, expand, from, map, merge, Observable, of, Subject, switchMap, tap, throwError } from 'rxjs';
 import { Connector, FolderListing, FolderPage, ListOptions, PageOptions } from '../connector';
 import { ConnectorCapabilities, ItemCapabilities } from '../capabilities';
 import { ConnectionScope, toAbsoluteKey, toRelativeKey } from '../../common/connection-scope';
@@ -29,7 +29,7 @@ import { LocationAddresses } from '../location-addresses';
 import { folderChain } from '../folder-chain';
 import { asFolderKey } from '../../common/folder-key';
 import { encodePathSegments } from '../../common/encode-path-segments';
-import { goesUpInOneRequest } from '../../service/multipart-plan';
+import { goesUpInOneRequest, SMALL_FILE_UPLOAD_CONCURRENCY } from '../../service/multipart-plan';
 import { AzureBlobClientService, AzureRequest } from './azure-blob-client.service';
 import { abortable, uploadInBlocks } from './azure-block-upload';
 import { BlobListing, parseBlobListing, parseContainerListing } from './azure-xml';
@@ -38,29 +38,21 @@ import { normaliseEndpoint } from './azure-endpoint';
 
 /** List Blobs answers at most this many entries per request; so does a view's page. */
 export const AZURE_PAGE_SIZE = 1000;
-/** Containers listed for the selector before it stops: an account rarely has more than a few. */
 const MAX_CONTAINERS = 5000;
 const DELETE_CONCURRENCY = 6;
 const FIRST_COPY_POLL_MS = 250;
 const SLOWEST_COPY_POLL_MS = 5000;
 const COPY_POLL_LIMIT_MS = 30 * 60 * 1000;
-/** Small files at once on one connection: each is one Put Blob, mostly round trip. */
-const AZURE_SMALL_UPLOAD_CONCURRENCY = 4;
 
 const AZURE_CAPABILITIES: ConnectorCapabilities = Object.freeze({
     view: true, properties: true, download: true,
     editText: true, copy: true, move: true, delete: true,
-    // No `rename` method: Azure renames nothing in place, so RenameService copies and deletes,
-    // as it does on S3.
+    // No `rename` method: Azure renames nothing in place, so RenameService copies and deletes.
     rename: true,
     trash: false, export: false, restore: false,
     addRoot: false,
-    // Blob versions are not read yet, here or by the backend.
     history: false,
-    // No links yet.
-    // With the account key. The Share dialog says why a SAS token signs none.
     share: 'presigned',
-    // listPaged is a flat listing of a prefix, as on S3.
     search: 'client-walk',
     write: true,
     editProperties: false,
@@ -69,7 +61,6 @@ const AZURE_CAPABILITIES: ConnectorCapabilities = Object.freeze({
     stopFolderDelete: true,
 });
 
-/** What the location bar copies for a folder: its URL under `endpoint`, its path, the container's name. */
 export function blobAddresses(endpoint: string, scope: ConnectionScope, folderId: string): LocationAddresses {
     return {
         full: {
@@ -80,7 +71,6 @@ export function blobAddresses(endpoint: string, scope: ConnectionScope, folderId
     };
 }
 
-/** A directory of an account with a hierarchical namespace, rather than a file. */
 function isDirectory(head: Response): boolean {
     return head.headers.get('x-ms-meta-hdi_isfolder')?.toLowerCase() === 'true';
 }
@@ -89,21 +79,12 @@ function sleep(ms: number): Promise<void> {
     return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-/**
- * Azure Blob Storage on this device. Roots are containers, folders are virtual directories
- * (`delimiter=/`), and ids are blob names, as S3's are keys. The rules for folders are in
- * `docs/design-notes/azure-connector.md`.
- */
+/** Azure on this device: roots are containers, ids blob names. See `docs/design-notes/azure-connector.md`. */
 @Injectable({ providedIn: 'root' })
 export class AzureBlobConnector implements Connector {
 
     constructor(private client: AzureBlobClientService,
                 private zone: NgZone) {
-    }
-
-    /** One object's worth of work, outside the zone: see WebDavConnector.perObject. */
-    private perObject<T>(): MonoTypeOperatorFunction<T> {
-        return outsideZone(this.zone);
     }
 
     capabilities(): ConnectorCapabilities {
@@ -115,7 +96,7 @@ export class AzureBlobConnector implements Connector {
     }
 
     listRoots(connectionId: string): Observable<string[]> {
-        return defer(() => from(this.roots(connectionId))).pipe(this.perObject());
+        return defer(() => from(this.roots(connectionId))).pipe(outsideZone(this.zone));
     }
 
     private async roots(connectionId: string): Promise<string[]> {
@@ -136,10 +117,9 @@ export class AzureBlobConnector implements Connector {
         return names;
     }
 
-    /** Emits once, every page drained, with the folder's own marker first. */
     list(scope: ConnectionScope, parentId: string, opts?: ListOptions): Observable<S3Object[]> {
         return defer(() => from(this.wholeFolder(scope, asFolderKey(parentId), opts?.foldersOnly)))
-            .pipe(this.perObject());
+            .pipe(outsideZone(this.zone));
     }
 
     private async wholeFolder(scope: ConnectionScope, prefix: string, foldersOnly?: boolean): Promise<S3Object[]> {
@@ -158,15 +138,11 @@ export class AzureBlobConnector implements Connector {
         // mapListing wants the slash-free relative prefix (see S3Connector.listItems).
         const base = toRelativeKey(scope, parentId).replace(/\/$/, '');
         return this.list(scope, parentId, opts).pipe(map(rows => {
-            const listing = mapListing(base, rows, scope);
-            return {
-                rows: opts?.foldersOnly ? listing.rows.filter(r => r.isFolder) : listing.rows,
-                folderPermission: listing.folderPermission,
-            };
+            const { rows: items, folderPermission } = mapListing(base, rows, scope);
+            return { rows: items, folderPermission };
         }));
     }
 
-    /** One List Blobs request, at most 1000 entries. Only the first page carries the folder's marker. */
     listItemsPage(scope: ConnectionScope, parentId: string, opts?: PageOptions): Observable<FolderPage> {
         const prefix = asFolderKey(parentId);
         const base = toRelativeKey(scope, parentId).replace(/\/$/, '');
@@ -180,7 +156,7 @@ export class AzureBlobConnector implements Connector {
                     ...(page.nextMarker ? { nextToken: page.nextMarker } : {}),
                 };
             }),
-            this.perObject());
+            outsideZone(this.zone));
     }
 
     /** The blob's properties, or a one-entry listing of `<name>/`, mapped as the parent's listing would. */
@@ -189,7 +165,7 @@ export class AzureBlobConnector implements Connector {
         if (!bare) { return of(undefined); }
         const base = toRelativeKey(scope, parentOf(bare)).replace(/\/$/, '');
         const asRow = (object: S3Object | undefined) => object ? mapListing(base, [object], scope).rows[0] : undefined;
-        return defer(() => from(this.describe(scope, bare, id.endsWith('/')))).pipe(map(asRow), this.perObject());
+        return defer(() => from(this.describe(scope, bare, id.endsWith('/')))).pipe(map(asRow), outsideZone(this.zone));
     }
 
     private async describe(scope: ConnectionScope, bare: string, folderOnly: boolean): Promise<S3Object | undefined> {
@@ -223,53 +199,33 @@ export class AzureBlobConnector implements Connector {
             catchError(() => of(undefined)));
     }
 
-    /** Ids encode the hierarchy, so this answers without a request, as on S3. */
     ancestors(scope: ConnectionScope, folderId: string): Observable<ExplorerItem[]> {
         return folderChain(scope, folderId);
     }
 
-    /**
-     * Every blob under the folder, at any depth. One subscription drains every page (see
-     * `S3Service.listFilesWithCommonPrefixPaged`). Directory blobs are left out: copied, each would
-     * land as a file.
-     */
     listPaged(scope: ConnectionScope, parentId: string, startToken?: string): Observable<ListPage> {
         const prefix = asFolderKey(parentId);
-        return new Observable<ListPage>(subscriber => {
-            const controller = new AbortController();
-            const walk = async () => {
-                let marker = startToken;
-                do {
-                    const page = await this.listBlobs(scope, prefix, { marker, signal: controller.signal });
-                    if (controller.signal.aborted) { return; }
-                    marker = page.nextMarker;
-                    subscriber.next({
-                        files: page.blobs.filter(blob => !blob.directory)
-                            .map(blob => this.row(scope, blob.name, blob.size, blob.lastModified)),
-                        ...(marker ? { nextContinuationToken: marker } : {}),
-                    });
-                } while (marker && !controller.signal.aborted);
-                subscriber.complete();
-            };
-            walk().catch(error => {
-                if (!controller.signal.aborted) {
-                    subscriber.error(error);
-                }
-            });
-            return () => controller.abort();
-        }).pipe(this.perObject());
+        const page = (marker?: string) => abortable(signal => this.listBlobs(scope, prefix, { marker, signal }));
+        return page(startToken).pipe(
+            expand(({ nextMarker }) => nextMarker ? page(nextMarker) : EMPTY),
+            map(({ blobs, nextMarker }) => ({
+                files: blobs.filter(blob => !blob.directory)
+                    .map(blob => this.row(scope, blob.name, blob.size, blob.lastModified)),
+                ...(nextMarker ? { nextContinuationToken: nextMarker } : {}),
+            })),
+            outsideZone(this.zone));
     }
 
     createFolder(scope: ConnectionScope, parentId: string, name: string): Observable<S3Object> {
         const key = asFolderKey(asFolderKey(parentId) + name);
         return this.request(scope, {
             method: 'PUT', blob: key, headers: { 'x-ms-blob-type': 'BlockBlob' }, body: new Blob([]),
-        }).pipe(map(() => this.row(scope, key, 0, new Date().toUTCString())), this.perObject());
+        }).pipe(map(() => this.written(scope, key, 0)), outsideZone(this.zone));
     }
 
     /** Already gone counts as deleted. Snapshots go with the blob, which Azure otherwise refuses. */
     delete(scope: ConnectionScope, id: string): Observable<unknown> {
-        return defer(() => from(this.deleteBlob(scope, id))).pipe(this.perObject());
+        return defer(() => from(this.deleteBlob(scope, id))).pipe(outsideZone(this.zone));
     }
 
     private async deleteBlob(scope: ConnectionScope, key: string, signal?: AbortSignal): Promise<void> {
@@ -289,7 +245,7 @@ export class AzureBlobConnector implements Connector {
      *  that still holds something. `stop` ends it between pages. */
     deletePrefix(scope: ConnectionScope, id: string, onDeleted?: DeletedObjects, stop?: StopSignal): Observable<unknown> {
         const prefix = asFolderKey(id);
-        return defer(() => from(this.deleteAll(scope, prefix, onDeleted, stop))).pipe(this.perObject());
+        return defer(() => from(this.deleteAll(scope, prefix, onDeleted, stop))).pipe(outsideZone(this.zone));
     }
 
     private async deleteAll(scope: ConnectionScope, prefix: string, onDeleted?: DeletedObjects,
@@ -331,7 +287,6 @@ export class AzureBlobConnector implements Connector {
         if (own && isDirectory(own)) {
             directories.push(bare);
         }
-        // At one depth none holds another.
         const depth = (name: string) => name.split('/').length;
         for (const level of [...new Set(directories.map(depth))].sort((a, b) => b - a)) {
             // One that still holds something keeps it: a file refused above, or written meanwhile.
@@ -343,7 +298,6 @@ export class AzureBlobConnector implements Connector {
         return deleted;
     }
 
-    /** A refusal is that blob's own, and the rest go on. Without an answer no more are sent. */
     private async deleteEach(scope: ConnectionScope, keys: string[]): Promise<{
         gone: string[]; refused: { key: string; status: number; code?: string }[]; noAnswer?: unknown;
     }> {
@@ -370,13 +324,10 @@ export class AzureBlobConnector implements Connector {
         return { gone, refused, noAnswer };
     }
 
-    /** The same container on the same connection. Two connections never count as one account. */
     sameBucket(a: ConnectionScope, b: ConnectionScope): Observable<boolean> {
         return of(a.connectionId === b.connectionId && a.rootId === b.rootId);
     }
 
-    /** Within one connection Azure moves the bytes, and a move deletes the source after. Between two,
-     *  whose credentials differ, they go through the browser. */
     copy(scope: ConnectionScope, sourceObject: S3Object, destinationRootId: string, destinationId: string,
          deleteAfterCopy: boolean, destinationScope?: ConnectionScope, onProgress?: BytesMoved): Observable<FileCopiedMoved> {
         const destination: ConnectionScope = { ...(destinationScope ?? scope), rootId: destinationRootId };
@@ -395,7 +346,7 @@ export class AzureBlobConnector implements Connector {
                 onProgress?.(sourceObject.size);
                 return {
                     sourceObject,
-                    destinationObject: this.row(destination, destinationId, sourceObject.size, new Date().toUTCString()),
+                    destinationObject: this.written(destination, destinationId, sourceObject.size),
                     moved: deleteAfterCopy,
                 };
             }),
@@ -460,11 +411,11 @@ export class AzureBlobConnector implements Connector {
                 tally?.onPlanned?.(1);
                 tally?.onPartSucceeded?.();
                 onProgress?.(1, body.size);
-                return this.row(scope, key, body.size, new Date().toUTCString());
+                return this.written(scope, key, body.size);
             }));
         }
         return uploadInBlocks(this.client, scope, key, body, contentType, { onProgress, ...(tally ?? {}) }).pipe(
-            map(() => this.row(scope, key, body.size, new Date().toUTCString())));
+            map(() => this.written(scope, key, body.size)));
     }
 
     /** Readings as blocks land (fetch reports none within one), the outcome in the caller's zone. */
@@ -483,9 +434,8 @@ export class AzureBlobConnector implements Connector {
             .pipe(relayUploadOutsideZone(this.zone, onProgress));
     }
 
-    /** Small files several at once, a large one (whose blocks already run in parallel) on its own. */
     uploadConcurrency(_scope: ConnectionScope, file: UploadingFile): number {
-        return goesUpInOneRequest(file.fileHandle.file.size) ? AZURE_SMALL_UPLOAD_CONCURRENCY : 1;
+        return goesUpInOneRequest(file.fileHandle.file.size) ? SMALL_FILE_UPLOAD_CONCURRENCY : 1;
     }
 
     releaseBatch(_batchId: string): void {
@@ -503,34 +453,31 @@ export class AzureBlobConnector implements Connector {
         return this.request(scope, { method: 'GET', blob: id }).pipe(
             switchMap(response => from(response.blob())),
             map(blob => ({ presignedLink: URL.createObjectURL(blob) })),
-            this.perObject());
+            outsideZone(this.zone));
     }
 
-    /** A ranged Get Blob. An empty blob answers 416 to any range, which is an empty head. */
     readHead(scope: ConnectionScope, id: string, maxBytes: number): Observable<Blob> {
         return this.request(scope, {
             method: 'GET', blob: id, headers: { 'x-ms-range': `bytes=0-${Math.max(0, maxBytes - 1)}` },
         }).pipe(
             switchMap(response => from(response.blob())),
             catchError(error => (error as AzureBlobError)?.status === 416 ? of(new Blob([])) : throwError(() => error)),
-            this.perObject());
+            outsideZone(this.zone));
     }
 
     relativeRoot(scope: ConnectionScope): string {
         return toAbsoluteKey(scope, '');
     }
 
-    /** Azure's ETag is strong, so a save can be conditional on it. */
     readFile(scope: ConnectionScope, id: string): Observable<StoredFile> {
         return this.request(scope, { method: 'GET', blob: id }).pipe(
             switchMap(response => from(response.arrayBuffer()).pipe(map(buffer => ({
                 bytes: new Uint8Array(buffer),
                 etag: strongEtag(response.headers.get('etag')),
             })))),
-            this.perObject());
+            outsideZone(this.zone));
     }
 
-    /** Put Blob of the whole file, conditional on `ifMatch` (412 becomes WriteConflict). */
     writeFile(scope: ConnectionScope, id: string, body: Blob, ext: string, ifMatch?: string): Observable<WrittenFile> {
         const contentType = mime.getType(ext) ?? 'text/plain';
         return this.request(scope, {
@@ -542,11 +489,11 @@ export class AzureBlobConnector implements Connector {
             body,
         }).pipe(
             map(response => ({
-                ...this.row(scope, id, body.size, new Date().toUTCString()),
+                ...this.written(scope, id, body.size),
                 etag: strongEtag(response.headers.get('etag')),
             })),
             writeConflictOn412(ifMatch),
-            this.perObject());
+            outsideZone(this.zone));
     }
 
     getProperties(scope: ConnectionScope, id: string): Observable<ObjectMetadata> {
@@ -560,7 +507,7 @@ export class AzureBlobConnector implements Connector {
                 ['Access tier', response.headers.get('x-ms-access-tier')],
                 ['Content MD5', response.headers.get('content-md5')],
             ])),
-            this.perObject());
+            outsideZone(this.zone));
     }
 
     setProperties(_scope: ConnectionScope, _id: string, _properties: ObjectMetadata): Observable<ObjectMetadata> {
@@ -572,14 +519,12 @@ export class AzureBlobConnector implements Connector {
             map(presignedLink => ({ presignedLink })));
     }
 
-    /** One result per file, in order; a file that cannot be signed does not stop the others. */
     shareBatch(scope: ConnectionScope, ids: string[], duration: number): Observable<BatchPresignResult> {
         return from(ids).pipe(concatMap(key => this.share(scope, key, duration).pipe(
             map(({ presignedLink }) => ({ key, presignedLink })),
             catchError(error => of({ key, error: (error as Error)?.message ?? String(error) })))));
     }
 
-    // ── Not served yet ─────────────────────────────────────────────────────────────────
 
     listUnfinishedUploads(_scope: ConnectionScope): Observable<UnfinishedUpload[]> {
         return this.refuse('listUnfinishedUploads');
@@ -605,9 +550,7 @@ export class AzureBlobConnector implements Connector {
         return this.refuse('readBucketMetrics');
     }
 
-    // ── Internals ──────────────────────────────────────────────────────────────────────
 
-    /** One request in the scope's container. A factory: a retry re-sends it. */
     private request(scope: ConnectionScope, request: Omit<AzureRequest, 'container'>): Observable<Response> {
         return defer(() => from(this.client.send(scope.connectionId, { ...request, container: scope.rootId })));
     }
@@ -650,7 +593,6 @@ export class AzureBlobConnector implements Connector {
         return rows;
     }
 
-    /** The row that answers for the listed folder itself, lifted by mapListing into folderPermission. */
     private marker(scope: ConnectionScope, prefix: string): S3Object {
         return this.row(scope, prefix, 0, '');
     }
@@ -659,6 +601,10 @@ export class AzureBlobConnector implements Connector {
     private row(scope: ConnectionScope, key: string, size: number, lastModified: string): S3Object {
         return { bucket: scope.rootId, key, size: Number.isFinite(size) ? size : 0, lastModified,
                  permission: scope.permission };
+    }
+
+    private written(scope: ConnectionScope, key: string, size: number): S3Object {
+        return this.row(scope, key, size, new Date().toUTCString());
     }
 
     private refuse<T>(operation: string): Observable<T> {

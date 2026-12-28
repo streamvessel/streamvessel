@@ -20,11 +20,9 @@ export interface RelayedCopy {
 }
 
 /**
- * One object between two storages that cannot reach each other, through the browser. Read whole into
- * memory: Connector.upload takes a File, and HttpClient cannot send a ReadableStream.
- *
- * Every byte crosses twice, in and then out, so `onProgress` hears half of the two together. It may be
- * called outside the zone.
+ * Copies one object between two storages through the browser. Read whole into memory: `Connector.upload` takes
+ * a File, and HttpClient cannot send a ReadableStream. Every byte crosses twice, so `onProgress` hears half of
+ * the two together; it may be called outside the zone.
  */
 export function relayCopy({ from, source, object, to, destination, destinationKey, batchId }: RelayedCopy,
                           zone: NgZone, onProgress?: (loaded: number) => void): Observable<FileCopiedMoved> {
@@ -72,8 +70,7 @@ export function relayCopy({ from, source, object, to, destination, destinationKe
                 size,
                 lastModified: new Date().toISOString(),
             },
-            // No move to handle: clampCrossConnectionMove already downgraded it to a copy,
-            // since the two ends never share a connection id.
+            // Never a move: clampCrossConnectionMove made it a copy.
             moved: false,
         })),
         // One relayed object is one result. The queue runs a bounded number at a

@@ -20,11 +20,7 @@ const LOGPUSH_NAME = /^(\d{8}T\d{6})Z_(\d{8}T\d{6})Z_[0-9a-f]+\.log(\.gz)?$/i;
  */
 const DATADOG_ARCHIVE_NAME = /^archive_\d{6}(?:\.\d+)?\.[\w-]+\.json\.(?:gz|zst)$/i;
 
-/**
- * Azure Monitor's archives in Blob Storage: `PT1H.json`, an hour of a resource's logs, and `PT05M.json`,
- * five minutes of a Log Analytics or Sentinel table, `PT05M_1.json` once one is full. The name is a
- * length of time and no more: the `y=/m=/d=/h=/m=` folders above it place it.
- */
+/** Azure Monitor's archive files: an hour of a resource's logs, or five minutes of a Log Analytics table. */
 const AZURE_ARCHIVE_NAME = /^PT\d+[HM](?:_\d+)?\.json$/;
 
 /** The folder an Azure Monitor archive starts at, above the resource's own path. */
@@ -90,9 +86,8 @@ export function inAzureArchive(path: string): boolean {
 }
 
 /**
- * Where a folder comes in a walk that takes the highest first. In an Azure Monitor archive that is the
- * newest folder of any resource: a date cut short counts as its latest hour, so `y=2026/` is opened
- * before `y=2026/m=11/`. Every other folder ties above them all.
+ * Where a folder comes in the walk, highest first: in an Azure Monitor archive the newest of any resource. A date
+ * cut short counts as its latest hour. Other folders tie above them all.
  */
 export function walkRank(path: string): string {
     const dated = inAzureArchive(path) ? AZURE_DATED.exec(path.replace(/\/$/, ''))?.[1] : undefined;
@@ -111,7 +106,6 @@ export function azureRecordLines(name: string, bytes: Uint8Array): Uint8Array {
         const { records } = JSON.parse(new TextDecoder().decode(bytes)) as { records: unknown[] };
         return new TextEncoder().encode(records.map(record => JSON.stringify(record)).join('\n'));
     } catch {
-        // A document a line is JSON lines after all.
         return bytes;
     }
 }

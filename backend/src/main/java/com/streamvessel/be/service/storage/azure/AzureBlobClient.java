@@ -27,10 +27,7 @@ import software.amazon.awssdk.http.SdkHttpClient;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
 import software.amazon.awssdk.http.SdkHttpMethod;
 
-/**
- * Signs and sends requests to one account's Blob service. Hand-written, because the Azure SDK would
- * not go through {@code GuardedHttp}.
- */
+/** Hand-written, because the Azure SDK would not go through {@code GuardedHttp}. */
 public class AzureBlobClient {
 
     private static final DateTimeFormatter HTTP_DATE = DateTimeFormatter.RFC_1123_DATE_TIME.withZone(ZoneOffset.UTC);
@@ -48,7 +45,7 @@ public class AzureBlobClient {
     private final Duration longCallTimeout;
     private final Clock clock;
 
-    /** @param longCallTimeout for a request that moves bytes or makes Azure work, see {@link AzureRequest#slow} */
+    /** @param longCallTimeout for an {@link AzureRequest#slow} request */
     public AzureBlobClient(
             AzureAccount account, SdkHttpClient http, Duration callTimeout, Duration longCallTimeout, Clock clock) {
         this.account = account;
@@ -66,14 +63,12 @@ public class AzureBlobClient {
         return clock;
     }
 
-    /** Sends and drops the answer's body. */
     AzureResponse run(AzureRequest request) {
         AzureResponse response = send(request);
         response.close();
         return response;
     }
 
-    /** Sends and reads the whole answer as XML. */
     Element xml(AzureRequest request) {
         try (AzureResponse response = send(request)) {
             return AzureXml.parse(readAtMost(response.body(), MAX_XML_BYTES)).getDocumentElement();
@@ -82,10 +77,7 @@ public class AzureBlobClient {
         }
     }
 
-    /**
-     * Retries while Azure is busy, unless the request has a body, which can be read only once. Throws
-     * a refusal.
-     */
+    /** Retries while Azure is busy, unless the request has a body, which can be read only once. */
     AzureResponse send(AzureRequest request) {
         for (int attempt = 1; ; attempt++) {
             try {
@@ -128,7 +120,6 @@ public class AzureBlobClient {
         }
     }
 
-    /** The account's name and address are its owner's, for whoever else may read the refusal. */
     StorageException namingOwner(StorageException refusal) {
         return refusal.namingOwner(List.of(account.name(), account.endpoint().getHost()));
     }
@@ -155,7 +146,6 @@ public class AzureBlobClient {
         if (request.body != null || "PUT".equals(request.method)) {
             headers.put("content-length", String.valueOf(request.bodyLength));
             if (request.bodyLength > 0) {
-                // Signed, so set here: left out, the HTTP client would add one of its own.
                 headers.putIfAbsent("content-type", "application/octet-stream");
             }
         }

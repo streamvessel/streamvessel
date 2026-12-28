@@ -899,7 +899,6 @@ public class S3Service {
                 next);
     }
 
-    /** The cursor to go on with, or null once the folders are done too. */
     private static String deleteEmptyFolders(StorageGateway gw, String bucket, String keyPrefix, String resume) {
         // Asked first: a share may reach below this folder without covering it, and its files are gone by now.
         if (gw.permissionAt(bucket, keyPrefix) != SharePermission.FULL) {

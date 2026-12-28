@@ -88,19 +88,13 @@ public interface StorageGateway {
      */
     String presignUploadPart(String bucket, String key, String uploadId, int partNumber, int expirationMinutes);
 
-    /**
-     * {@link #presignUploadPart} for a caller who may add files and not replace one: the URL writes that part
-     * and nothing else. An S3 part URL never writes anything else, so it serves as it is.
-     */
+    /** A part URL for a caller who may add files but not replace one. S3's can write nothing else. */
     default String presignPartOfNewFile(
             String bucket, String key, String uploadId, int partNumber, int expirationMinutes) {
         return presignUploadPart(bucket, key, uploadId, partNumber, expirationMinutes);
     }
 
-    /**
-     * What an uploader reports as the part's ETag when the storage answers the part's PUT with none;
-     * null when the storage does answer one.
-     */
+    /** The part's ETag where the storage answers the PUT with none; null where it answers one. */
     default String partETag(String bucket, String key, String uploadId, int partNumber) {
         return null;
     }
@@ -119,7 +113,7 @@ public interface StorageGateway {
      *
      * @return the part's ETag, for {@link #completeMultipartUpload}.
      */
-    String uploadPartCopy(
+    default String uploadPartCopy(
             String bucket,
             String key,
             String uploadId,
@@ -127,7 +121,9 @@ public interface StorageGateway {
             String sourceBucket,
             String sourceKey,
             long firstByte,
-            long lastByte);
+            long lastByte) {
+        return uploadPartCopy(bucket, key, uploadId, partNumber, sourceBucket, sourceKey, firstByte, lastByte, null);
+    }
 
     /**
      * {@link #uploadPartCopy}, refusing the copy outright unless the source object's current ETag
@@ -158,7 +154,10 @@ public interface StorageGateway {
      * @return the version and ETag the completion made, without a last-modified time, which the
      *     provider does not send
      */
-    CopiedObject completeMultipartUpload(String bucket, String key, String uploadId, List<MultipartPart> parts);
+    default CopiedObject completeMultipartUpload(
+            String bucket, String key, String uploadId, List<MultipartPart> parts) {
+        return completeMultipartUpload(bucket, key, uploadId, parts, null);
+    }
 
     /**
      * {@link #completeMultipartUpload(String, String, String, List)}, refused (412) unless the object
@@ -199,7 +198,9 @@ public interface StorageGateway {
 
     boolean doesObjectExist(String bucket, String key);
 
-    StoredObjectContent getObject(String bucket, String key);
+    default StoredObjectContent getObject(String bucket, String key) {
+        return getObject(bucket, key, null);
+    }
 
     /**
      * {@link #getObject}, refusing the read outright unless the object's current ETag still matches
@@ -213,7 +214,9 @@ public interface StorageGateway {
     StoredObjectContent getObject(String bucket, String key, String expectedETag);
 
     /** Bytes {@code start}..{@code end} inclusive (HTTP range semantics), without a whole read. */
-    StoredObjectContent getObjectRange(String bucket, String key, long start, long end);
+    default StoredObjectContent getObjectRange(String bucket, String key, long start, long end) {
+        return getObjectRange(bucket, key, start, end, null);
+    }
 
     /**
      * {@link #getObjectRange}, refusing the read outright unless the object's current ETag still
@@ -272,11 +275,9 @@ public interface StorageGateway {
     BulkDeleteResponse bulkDelete(String bucket, List<String> keys);
 
     /**
-     * Removes the folders under {@code prefix}, and its own, that hold nothing any more: one listing
-     * page of them, from {@code resume}, which is null at first. Nothing to do on S3, where a folder
-     * is only its keys' names.
+     * Removes one listing page of the empty folders under {@code prefix}, its own included. A no-op on S3.
      *
-     * @return what to resume with, or null once all are done
+     * @return what to pass as {@code resume} next, or null once all are done
      */
     default String deleteEmptyFolders(String bucket, String prefix, String resume) {
         return null;
@@ -326,7 +327,9 @@ public interface StorageGateway {
             String storageClass);
 
     /** @return the destination object's last-modified timestamp. */
-    Date copyObject(String sourceBucket, String sourceKey, String destinationBucket, String destinationKey);
+    default Date copyObject(String sourceBucket, String sourceKey, String destinationBucket, String destinationKey) {
+        return copyObject(sourceBucket, sourceKey, destinationBucket, destinationKey, null, null);
+    }
 
     /**
      * {@link #copyObject(String, String, String, String)}, requesting {@code storageClass} on the
@@ -334,13 +337,24 @@ public interface StorageGateway {
      *
      * @return the destination object's last-modified timestamp.
      */
-    Date copyObject(
+    default Date copyObject(
             String sourceBucket,
             String sourceKey,
             String destinationBucket,
             String destinationKey,
             String storageClass,
-            String expectedETag);
+            String expectedETag) {
+        return copyObject(
+                        sourceBucket,
+                        sourceKey,
+                        null,
+                        destinationBucket,
+                        destinationKey,
+                        storageClass,
+                        expectedETag,
+                        null)
+                .lastModified();
+    }
 
     /**
      * Copies one version of the source, or its current object when {@code sourceVersionId} is null,

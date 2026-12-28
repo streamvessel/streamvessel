@@ -3,41 +3,22 @@ import { CredentialsStorageService, TOKEN_PREFIX } from '../service/credentials-
 import { Connection } from '../service/dto/connection';
 
 /**
- * A connector's secrets on this device.
- *
- * Deliberately shares GitHub's TOKEN_PREFIX rather than inventing one:
- * CredentialsStorageService.remove() clears TOKEN_PREFIX + id connector-blind, so a secret
- * under any other prefix would outlive the connection that pointed at it. Connection ids
- * are UUIDs, so the connectors never collide, but one keyspace does hold several shapes,
- * hence the check in get().
+ * A connector's secrets on this device, under the TOKEN_PREFIX GitHub's use: CredentialsStorageService.remove()
+ * clears that prefix alone, so a secret under another would outlive its connection.
  */
 export abstract class DeviceSecretStore<T> {
 
-    /**
-     * What has been read, so a run of operations does not re-read it per object.
-     *
-     * The client is rebuilt per operation on purpose — the stored secret can change and
-     * the host grant can be revoked from Chrome's extensions page — and that costs a
-     * storage round trip each time. A folder copy of 300 objects asked for the same
-     * record 300 times, each one a trip through the extension's storage and, before the
-     * zone boundary, a change detection pass with it. CredentialsStorageService already
-     * carries the same cache for the same reason.
-     *
-     * Dropped on our own writes and on any change the store reports, so a secret edited
-     * in another window is not served stale.
-     */
+    /** A storage read per object would slow a folder copy. Dropped on any change the store reports. */
     private readonly read = new Map<string, T | null>();
 
     protected constructor(private storage: KeyValueStorage, private isSecret: (value: unknown) => value is T) {
-        // Not only our own writes: the record can change in another window, or be cleared
-        // when the connection is deleted from one.
+        // The record can change in another window too.
         this.storage.onChangedWithPrefix(TOKEN_PREFIX)
             .subscribe(change => this.read.delete(change.key.slice(TOKEN_PREFIX.length)));
     }
 
     async put(connectionId: string, secret: T): Promise<void> {
-        // Both sides of the write, as CredentialsStorageService does: a read in flight
-        // during it would otherwise re-fill the entry with what the store still held.
+        // Before and after: a read during the write would put the old secret back.
         this.read.delete(connectionId);
         await this.storage.set(TOKEN_PREFIX + connectionId, secret);
         this.read.delete(connectionId);
@@ -48,7 +29,7 @@ export abstract class DeviceSecretStore<T> {
             return this.read.get(connectionId)!;
         }
         const stored = await this.storage.get<unknown>(TOKEN_PREFIX + connectionId);
-        // Not a cast: a GitHub token here would build 'alice:undefined' silently.
+        // GitHub tokens share the prefix.
         const secret = this.isSecret(stored) ? stored : null;
         this.read.set(connectionId, secret);
         return secret;
@@ -62,9 +43,8 @@ export abstract class DeviceSecretStore<T> {
 }
 
 /**
- * Saves a new connection. The record first, then the secret: a record with no secret reports
- * itself broken and can be deleted from the UI, while a secret under an id no record names is
- * unreachable and survives every deletion. If the secret fails, the record goes too.
+ * The record first, then the secret: a record with no secret shows as broken and can be deleted, while a secret
+ * no record names survives every deletion. If the secret fails, the record goes too.
  */
 export async function saveNewConnection<T>(records: CredentialsStorageService, secrets: DeviceSecretStore<T>,
                                            connection: Connection, secret: T): Promise<void> {
@@ -78,10 +58,9 @@ export async function saveNewConnection<T>(records: CredentialsStorageService, s
 }
 
 /**
- * Saves an edit; no `secret` keeps the stored one. The secret first here, the opposite order from
- * `saveNewConnection`: the record carries the address the secret is used against, so writing it
- * first and then failing would leave the old secret paired with a new server. If the record fails
- * instead, the old secret is put back, or the next request would send the new one to the old server.
+ * No `secret` keeps the stored one. The secret first here: the record carries the address, so writing it first
+ * and then failing would pair the old secret with a new server. If the record fails, the old secret is put
+ * back, or the new one would go to the old server.
  */
 export async function saveEditedConnection<T>(records: CredentialsStorageService, secrets: DeviceSecretStore<T>,
                                               connection: Connection, secret?: T): Promise<void> {

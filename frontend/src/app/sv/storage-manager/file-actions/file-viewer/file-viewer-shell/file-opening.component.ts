@@ -3,12 +3,13 @@ import { ChangeDetectionStrategy, ChangeDetectorRef, Component, NgZone, OnDestro
 import { Observable, Observer, Subscription } from 'rxjs';
 import { AppMessagesService } from '../../../../../service/app-messages.service';
 import { desktopApp } from '../../../../../service/target';
-import { revokeIfObjectUrl, revokeWhenWindowCloses } from '../../../common/object-url';
+import { revokeIfObjectUrl } from '../../../common/object-url';
 import { PanelRedraw } from '../../../common/progress-panel/panel-redraw';
 import { mayHaveOwnLink, tabLink, tabObjectUrl } from '../../../common/whole-file-link';
 import { ConnectorRegistry } from '../../../connectors/connector-registry.service';
 import { FileDownloadEvent } from '../../file-downloader/file-downloader.component';
 import { FileDownloaderService } from '../../file-downloader/file-downloader.service';
+import { revokeWhenWindowCloses } from '../viewer-dialogs';
 import { percentOf, ReadProgress } from '../media-load';
 import { ObjectViewEvent } from '../ObjectViewEvent';
 

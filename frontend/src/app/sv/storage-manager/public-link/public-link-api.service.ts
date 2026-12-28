@@ -51,7 +51,7 @@ export interface PublicLinkInfo {
     lastModified: string | null;
     expiresAt: string | null;
     passwordRequired: boolean;
-    /** Whether MCP works on the folder once added: its tools reach S3 alone. Absent from an older backend, which published S3 alone. */
+    /** Whether MCP works on the folder once added. Absent from an older backend, which published S3 only. */
     mcp?: boolean | null;
 }
 

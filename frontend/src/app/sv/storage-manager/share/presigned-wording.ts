@@ -7,7 +7,6 @@ export function isRelayedLink(link: string): boolean {
     return /^[^?#]*\/azure\/blob\/[^/?#]+$/.test(link);
 }
 
-/** Where a pre-signed link leads, in a sentence or two. `link` is one already made, if any. */
 export function aboutLinks(connector: ConnectorId | undefined, link = ''): string {
     if (connector !== 'azure') {
         const root = rootNoun(connector);

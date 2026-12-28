@@ -7,7 +7,6 @@ import { saveEditedConnection, saveNewConnection } from '../device-secret.store'
 import { AzureSecretStore } from './azure-secret.store';
 import { normaliseEndpoint } from './azure-endpoint';
 
-/** What the dialog saves. An absent `secret` on an edit keeps the stored one. */
 export interface AzureBlobFields {
     connectionName: string;
     accountName: string;

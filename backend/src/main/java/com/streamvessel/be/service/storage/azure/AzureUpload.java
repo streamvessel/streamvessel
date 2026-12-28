@@ -14,10 +14,7 @@ import java.util.regex.Pattern;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
-/**
- * A block upload's id, which is its whole record: Azure opens no upload, and takes the blob's headers
- * and metadata only at the commit. The nonce names this upload's blocks.
- */
+/** The upload id is the whole record: Azure opens no upload. The nonce names this upload's blocks. */
 record AzureUpload(String nonce, ObjectAttributes attributes) {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -89,7 +86,6 @@ record AzureUpload(String nonce, ObjectAttributes attributes) {
         return Base64.getEncoder().encodeToString(id.getBytes(StandardCharsets.UTF_8));
     }
 
-    /** The part a block of this upload holds, or 0 for another upload's block. */
     int partNumberOf(String blockId) {
         try {
             Matcher block = BLOCK.matcher(new String(Base64.getDecoder().decode(blockId), StandardCharsets.UTF_8));

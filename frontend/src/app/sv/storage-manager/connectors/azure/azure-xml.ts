@@ -1,4 +1,3 @@
-/** One blob of a List Blobs answer. */
 export interface ListedBlob {
     name: string;
     size: number;
@@ -9,9 +8,7 @@ export interface ListedBlob {
 
 export interface BlobListing {
     blobs: ListedBlob[];
-    /** The `BlobPrefix` names, each ending in the delimiter. Empty for a flat listing. */
     prefixes: string[];
-    /** Hand back as `marker`; absent on the last page. */
     nextMarker?: string;
 }
 
@@ -20,7 +17,6 @@ export interface ContainerListing {
     nextMarker?: string;
 }
 
-/** What an error body says, where it is Azure's XML. */
 export interface AzureErrorBody {
     code?: string;
     message?: string;
@@ -93,7 +89,6 @@ export function parseContainerListing(xml: string): ContainerListing {
     };
 }
 
-/** Never throws: an error body that is not XML (a proxy's page) says nothing. */
 export function parseErrorBody(xml: string): AzureErrorBody {
     try {
         const root = parse(xml).documentElement;

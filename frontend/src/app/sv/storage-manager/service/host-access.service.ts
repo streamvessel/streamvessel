@@ -5,7 +5,7 @@ import { HostPermissions } from '../../../service/runtime/host-permissions';
 import { connectionToOrigins, endpointHostLabel, originsFreedByEdit, originsUnclaimed, revocableOrigins }
     from '../common/connection-origins';
 import { AzureBlobConnection, Connection, isAzureBlobConnection } from './dto/connection';
-import { azureGrantReason, azureHost, azureOrigins } from '../connectors/azure/azure-endpoint';
+import { hostGrantReason, hostOf, hostOrigins } from '../connectors/host-origins';
 import { isConnectivityError } from '../common/connectivity-error';
 import { ConnectionTypeEnum, S3Connection } from './dto/S3Connection';
 import { backendHostLabel, backendOriginPattern } from '../../../service/backend-url';
@@ -182,7 +182,7 @@ function grantTarget(connection: S3Connection | AzureBlobConnection): { label: s
     return connection.type === ConnectionTypeEnum.cloud
         ? { label: backendHostLabel(), origins: [backendOriginPattern()], reason: ACCOUNT_GRANT_REASON }
         : isAzureBlobConnection(connection)
-            ? { label: azureHost(connection.endpoint), origins: azureOrigins(connection.endpoint),
-                reason: azureGrantReason(connection.endpoint) }
+            ? { label: hostOf(connection.endpoint), origins: hostOrigins(connection.endpoint),
+                reason: hostGrantReason(connection.endpoint) }
             : { label: endpointHostLabel(connection.serviceEndpoint), origins: connectionToOrigins(connection) };
 }

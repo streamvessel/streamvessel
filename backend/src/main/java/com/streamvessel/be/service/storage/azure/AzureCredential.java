@@ -9,16 +9,12 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * What an Azure connection signs its requests with. Which of the two a stored secret is shows in the
- * secret itself: a SAS token has a signature parameter ({@code sig}), an account key is plain base64.
- */
+/** A stored secret with a {@code sig} parameter is a SAS token; otherwise it is an account key. */
 public sealed interface AzureCredential {
 
     /** Longer than any token Azure makes, and short enough for its column once encrypted. */
     int MAX_LENGTH = 2048;
 
-    /** The storage account's key: signs every request, and links to single blobs. */
     record AccountKey(String base64) implements AzureCredential {
 
         byte[] bytes() {
@@ -31,13 +27,9 @@ public sealed interface AzureCredential {
         }
     }
 
-    /**
-     * Goes on every request's query. It can sign nothing narrower than itself, so no link handed out
-     * ever carries it.
-     */
     record SasToken(Map<String, String> parameters) implements AzureCredential {
 
-        /** When Azure stops accepting it, if it says so: one tied to a stored access policy may not. */
+        /** Empty where the token names no expiry: a stored access policy may hold it. */
         Optional<Instant> expiresAt() {
             String expiry = parameters.get("se");
             if (expiry == null) {
@@ -57,10 +49,9 @@ public sealed interface AzureCredential {
     }
 
     /**
-     * The secret as it is stored: trimmed, and a SAS URL or a leading {@code ?} cut down to the token.
+     * Trims the secret and cuts a SAS URL or a leading {@code ?} down to the token.
      *
-     * @throws IllegalArgumentException when it is neither a SAS token nor an account key; the message
-     *     is for the user and never repeats the secret
+     * @throws IllegalArgumentException with a message for the user, which never repeats the secret
      */
     static String normalise(String secret) {
         String trimmed = secret == null ? "" : secret.strip();
@@ -115,7 +106,6 @@ public sealed interface AzureCredential {
         try {
             return URLDecoder.decode(value.replace("+", "%2B"), StandardCharsets.UTF_8);
         } catch (IllegalArgumentException badEscape) {
-            // The decoder's message would quote the secret's characters.
             throw new IllegalArgumentException("That is neither a SAS token nor an account key");
         }
     }

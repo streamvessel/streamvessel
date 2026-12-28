@@ -12,10 +12,7 @@ import org.springframework.security.web.context.RequestAttributeSecurityContextR
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 
-/**
- * Anonymous, CSRF-exempt and stateless: whoever holds a relayed link may use it, and {@link
- * AzureRelayController} opens its sealed ticket before anything else.
- */
+/** Anonymous, CSRF-exempt and stateless: the sealed ticket in a relayed link is the whole authorization. */
 @Configuration
 public class AzureRelaySecurityConfig {
 
@@ -34,10 +31,7 @@ public class AzureRelaySecurityConfig {
                 .build();
     }
 
-    /**
-     * The web app can be open on another origin than the one links are made for. The link is the only
-     * credential and no cookie counts here, so an origin decides nothing.
-     */
+    /** Any origin: the link is the only credential, and no cookie counts here. */
     private static CorsConfiguration anyOrigin() {
         CorsConfiguration cors = new CorsConfiguration();
         cors.addAllowedOrigin(CorsConfiguration.ALL);

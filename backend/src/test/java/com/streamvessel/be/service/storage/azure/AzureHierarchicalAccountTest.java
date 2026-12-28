@@ -29,10 +29,7 @@ import software.amazon.awssdk.http.HttpExecuteResponse;
 import software.amazon.awssdk.http.SdkHttpClient;
 import software.amazon.awssdk.http.SdkHttpFullResponse;
 
-/**
- * An account with a hierarchical namespace keeps real directories, each listed as an empty blob
- * marked {@code hdi_isfolder}. Azurite has no such account, so its answers are written out here.
- */
+/** Azurite has no account with a hierarchical namespace, so its answers are written out here. */
 class AzureHierarchicalAccountTest {
 
     private final SdkHttpClient http = mock(SdkHttpClient.class);

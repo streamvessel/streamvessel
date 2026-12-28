@@ -61,7 +61,6 @@ describe('AzureBlobConnectionComponent', () => {
                 { provide: DynamicDialogConfig, useValue: { data: { place, connection } } },
             ],
         });
-        // Only the class is under test; the form's controls are PrimeNG's.
         TestBed.overrideComponent(AzureBlobConnectionComponent, { set: { template: '' } });
         const component = TestBed.createComponent(AzureBlobConnectionComponent).componentInstance;
         if (!connection) {

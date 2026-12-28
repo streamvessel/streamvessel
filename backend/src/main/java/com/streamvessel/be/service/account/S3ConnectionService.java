@@ -228,10 +228,7 @@ public class S3ConnectionService {
                 s3ConnectionEntity.getConnector(), buckets, bucket -> corsService.setCors(gateway, bucket, origin));
     }
 
-    /**
-     * Azure's CORS rules are the account's, so one container answers for all of them. Written once per
-     * container side by side, each write would lose the others'.
-     */
+    /** Azure keeps CORS rules per account, so they are written once: parallel writes would lose each other. */
     private static List<CorsOutcome> corsOfEach(
             Connector connector, List<String> buckets, Function<String, CorsOutcome> cors) {
         if (connector != Connector.AZURE) {
@@ -322,7 +319,6 @@ public class S3ConnectionService {
             constraint = S3ClientProvider.DEFAULT_REGION.id().equals(region) ? null : region;
             gateway = s3ClientProvider.getRegionalStorageGateway(connection, region);
         } else if (azure) {
-            // The storage account has a region; its containers have none to choose.
             region = null;
             constraint = null;
             gateway = s3ClientProvider.getStorageGateway(connection, null);
@@ -455,8 +451,7 @@ public class S3ConnectionService {
     }
 
     /**
-     * The fields as they are stored: the endpoint is never left blank, which everywhere else means
-     * AWS, and the secret is the bare token or key, however it was pasted.
+     * Never stores a blank endpoint, which elsewhere means AWS. The secret is stored as the bare token or key.
      */
     private static void normaliseAzureFields(S3ConnectionDto dto) {
         String account = dto.getAccessKey().strip().toLowerCase(Locale.ROOT);
@@ -477,10 +472,7 @@ public class S3ConnectionService {
         }
     }
 
-    /**
-     * A SAS token goes out whole on every request, so sending the stored one to another address would
-     * give it away.
-     */
+    /** The stored SAS token goes out whole on every request, so it is never sent to another address. */
     private static void requireTheAccountOfTheStoredSecret(S3ConnectionDto dto, S3ConnectionEntity stored) {
         if (!Objects.equals(dto.getServiceEndpoint(), stored.getServiceEndpoint())
                 || !Objects.equals(dto.getAccessKey(), stored.getAccessKey())) {

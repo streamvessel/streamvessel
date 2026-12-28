@@ -15,7 +15,6 @@ import { AllRowsCheckboxComponent, RowCheckboxComponent } from '../../../common/
 export interface ShareRow extends ConnectionShare {
     /** Joined page-side; ConnectionShare carries only connectionId. */
     connectionName?: string;
-    /** Joined page-side too: how the place is written depends on it. */
     connector?: ConnectorId;
     /** Set page-side on every row but the first of a connection's run. */
     dimConnection?: boolean;
@@ -60,7 +59,6 @@ export class ShareListComponent {
 
     readonly levelOptions = LEVEL_OPTIONS;
 
-    /** The rows' connector, where they are all of one connection. */
     @Input() connector?: ConnectorId;
 
     scopeLabel(share: ShareRow): string {

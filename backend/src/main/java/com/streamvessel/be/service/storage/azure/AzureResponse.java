@@ -6,7 +6,6 @@ import java.util.Optional;
 import software.amazon.awssdk.http.AbortableInputStream;
 import software.amazon.awssdk.http.SdkHttpResponse;
 
-/** An accepted request's answer. Its body is live: whoever holds the answer closes it. */
 record AzureResponse(SdkHttpResponse http, AbortableInputStream body) implements AutoCloseable {
 
     static AbortableInputStream noBody() {

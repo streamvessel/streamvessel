@@ -11,11 +11,9 @@ export interface SignableRequest {
     method: string;
     /** Lowercase names. Content-Type must be the one the request really sends. */
     headers: Record<string, string>;
-    /** The body's length in bytes, which the browser will send as Content-Length. */
     contentLength: number;
     /** `signedResourcePath`: `/<account>` and the URL's encoded path. */
     resourcePath: string;
-    /** The query parameters, decoded, as they go on the URL. */
     query: Record<string, string>;
 }
 
@@ -46,7 +44,6 @@ export function stringToSign(request: SignableRequest): string {
         + canonicalHeaders + request.resourcePath + canonicalQuery;
 }
 
-/** `SharedKey <account>:<signature>`. `accountKey` is the portal's base64 key. */
 export async function sharedKeyAuthorization(accountName: string, accountKey: string,
                                              request: SignableRequest): Promise<string> {
     return `SharedKey ${accountName}:${await hmac(accountKey, stringToSign(request))}`;
@@ -59,11 +56,9 @@ async function hmac(accountKey: string, text: string): Promise<string> {
     return bytesToBase64(new Uint8Array(signature));
 }
 
-/** One blob anyone may read until `expiresAt`. */
 export interface ReadableBlob {
     accountName: string;
     container: string;
-    /** The blob's name as it is, not encoded. */
     blob: string;
     expiresAt: Date;
     /** Plain http too: only Azurite and a private address are reached over it. */

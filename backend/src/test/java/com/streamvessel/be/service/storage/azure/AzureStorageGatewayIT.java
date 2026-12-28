@@ -58,7 +58,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import software.amazon.awssdk.http.SdkHttpClient;
 
-/** Every gateway call against Azurite, signed with the account key and again with a SAS token. */
 @ParameterizedClass
 @EnumSource(AzureStorageGatewayIT.SignIn.class)
 class AzureStorageGatewayIT {
@@ -306,7 +305,6 @@ class AzureStorageGatewayIT {
         assertThat(meta.userMetadata()).containsEntry("k", "v");
     }
 
-    /** Azure sorts the names it signs its own way: an underscore before a digit. */
     @Test
     void signsMetadataNamesInAzuresOrder() {
         ObjectAttributes attributes =
@@ -408,7 +406,6 @@ class AzureStorageGatewayIT {
                 .isTrue();
     }
 
-    /** Copying the current file instead would restore the wrong content and say it worked. */
     @Test
     void refusesAVersionRatherThanReadTheCurrentFile() {
         write("v", "current");

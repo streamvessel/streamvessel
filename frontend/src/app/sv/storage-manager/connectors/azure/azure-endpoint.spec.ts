@@ -1,5 +1,6 @@
+import { hostOrigins } from '../host-origins';
 import {
-    assertSecureEndpoint, azureOrigins, isAccountName, isContainerName, signedResourcePath,
+    assertSecureEndpoint, isAccountName, isContainerName, signedResourcePath,
 } from './azure-endpoint';
 
 describe('Azure endpoints', () => {
@@ -17,8 +18,8 @@ describe('Azure endpoints', () => {
     });
 
     it('asks for the host alone, any port', () => {
-        expect(azureOrigins('http://127.0.0.1:10000/devstoreaccount1/')).toEqual(['http://127.0.0.1/*']);
-        expect(azureOrigins('nonsense')).toEqual([]);
+        expect(hostOrigins('http://127.0.0.1:10000/devstoreaccount1/')).toEqual(['http://127.0.0.1/*']);
+        expect(hostOrigins('nonsense')).toEqual([]);
     });
 
     it('signs the account and then the path, which on Azurite repeats the account', () => {

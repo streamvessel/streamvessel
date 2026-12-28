@@ -6,23 +6,19 @@ import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.GeneralSecurityException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.utility.DockerImageName;
 import software.amazon.awssdk.utils.http.SdkHttpUtils;
 
 /**
- * One Azurite, Microsoft's Blob service emulator, for every test in the JVM. {@code AZURITE_ENDPOINT}
- * names one already running instead, for a machine without Docker; start it with {@code
- * AZURITE_ACCOUNTS=devaccount:<KEY>}.
+ * One Azurite for every test in the JVM. {@code AZURITE_ENDPOINT} names one already running instead, started
+ * with {@code AZURITE_ACCOUNTS=devaccount:<KEY>}.
  */
 public final class AzuriteSupport {
 
@@ -66,7 +62,6 @@ public final class AzuriteSupport {
         }
     }
 
-    /** The image {@code compose.yaml} pins, as MiniStackSupport reads MiniStack's. */
     private static String pinnedImage() {
         try {
             Matcher image = Pattern.compile("^\\s*image:\\s*(\\S+/azurite:\\d\\S*)", Pattern.MULTILINE)
@@ -80,7 +75,6 @@ public final class AzuriteSupport {
         }
     }
 
-    /** An account SAS over every container and blob, with every permission this app uses. */
     public static String accountSas() {
         String expiry = inTwoHours();
         String permissions = "rwdlacup";
@@ -90,7 +84,6 @@ public final class AzuriteSupport {
                 + SdkHttpUtils.urlEncode(expiry) + "&sig=" + SdkHttpUtils.urlEncode(sign(toSign));
     }
 
-    /** A SAS over one container and what is in it, as the portal makes for a container. */
     public static String containerSas(String container) {
         String expiry = inTwoHours();
         String toSign = String.join(
@@ -123,12 +116,6 @@ public final class AzuriteSupport {
     }
 
     private static String sign(String text) {
-        try {
-            Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(Base64.getDecoder().decode(KEY), "HmacSHA256"));
-            return Base64.getEncoder().encodeToString(mac.doFinal(text.getBytes(StandardCharsets.UTF_8)));
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException(e);
-        }
+        return AzureSignatures.hmac(new AzureCredential.AccountKey(KEY), text);
     }
 }

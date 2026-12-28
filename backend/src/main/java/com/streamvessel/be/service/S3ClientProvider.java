@@ -293,10 +293,9 @@ public class S3ClientProvider {
     /** Null where a test builds the provider by hand: no link then leads to this server. */
     private final AzureRelayLinks azureRelayLinks;
 
-    /** One pool for every Azure account: a request carries its own signature, so nothing in it is anyone's. */
     private final SdkHttpClient azureHttp;
 
-    /** Apart from the other, so that slow downloads cannot take every connection the app's calls need. */
+    /** A pool of its own, so slow relayed transfers cannot take the connections the app's calls need. */
     private final SdkHttpClient azureRelayHttp;
 
     private final BoundedCloseableCache<ClientKey, ClientBundle> clients =
@@ -432,7 +431,7 @@ public class S3ClientProvider {
                 .build();
     }
 
-    /** For relayed links alone, and not narrowed to the connection's scope: a link was, when it was made. */
+    /** For relayed links only. Not narrowed to the connection's scope: the link was, when it was made. */
     public AzureBlobClient azureRelayClient(S3ConnectionEntity connection) {
         return new AzureBlobClient(
                 accountOf(connection),
@@ -646,9 +645,6 @@ public class S3ClientProvider {
 
     /** What this connection's provider honours on a PUT, for every caller that signs or sends a conditional one. */
     public ProviderCapabilities capabilitiesOf(S3ConnectionEntity connection) {
-        if (isAzure(connection)) {
-            return ProviderCapabilities.of(ProviderCapabilities.Provider.AZURE);
-        }
         return ProviderCapabilities.of(ProviderCapabilities.Provider.of(isAwsConnection(connection)));
     }
 

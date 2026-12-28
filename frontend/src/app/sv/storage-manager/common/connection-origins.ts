@@ -10,8 +10,7 @@ import {
 import { S3Connection } from '../service/dto/S3Connection';
 import { Connection, ConnectionTypeEnum, isAzureBlobConnection, isS3Connection, isWebDavConnection }
     from '../service/dto/connection';
-import { webDavOrigins } from '../connectors/webdav/webdav-origins';
-import { azureOrigins } from '../connectors/azure/azure-endpoint';
+import { hostOrigins } from '../connectors/host-origins';
 
 /**
  * Chrome match-pattern origins for the hosts a connection will reach (chrome.permissions).
@@ -105,10 +104,10 @@ export function originsOf(connection: Connection): string[] {
         return [];
     }
     if (isWebDavConnection(connection)) {
-        return webDavOrigins(connection.baseUrl);
+        return hostOrigins(connection.baseUrl);
     }
     if (isAzureBlobConnection(connection)) {
-        return azureOrigins(connection.endpoint);
+        return hostOrigins(connection.endpoint);
     }
     // Everything else that is not S3 — drive and github today — reaches fixed hosts
     // declared in the manifest, so there is no per-connection grant to give back. The

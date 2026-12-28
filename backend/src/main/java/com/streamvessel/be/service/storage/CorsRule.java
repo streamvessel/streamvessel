@@ -15,7 +15,7 @@ public class CorsRule {
     private List<String> allowedHeaders;
     private List<String> exposedHeaders;
     private List<String> allowedOrigins;
-    /** How long a browser may keep the answer to a preflight. Null leaves it to the storage. */
+    /** Null leaves the preflight's max age to the storage. */
     private Integer maxAgeSeconds;
 
     public CorsRule(

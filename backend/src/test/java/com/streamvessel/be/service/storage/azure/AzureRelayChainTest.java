@@ -20,7 +20,6 @@ import org.springframework.test.context.aot.DisabledInAotMode;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
-/** A relayed link works with no session and no CSRF token, and its chain opens nothing else. */
 @SpringBootTest(classes = StreamVesselApplication.class)
 @DisabledInAotMode
 class AzureRelayChainTest {

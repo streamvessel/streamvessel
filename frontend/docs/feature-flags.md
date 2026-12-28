@@ -91,10 +91,8 @@ Notes worth having before you flip one:
 - **`DISABLE_CSRF`** is independent of login availability. Extension and desktop do not use a
   backend cookie session, so they do not initialize or attach a CSRF token.
 
-- **`AZURE_BLOB`** gates the picker tile only, as `WEBDAV` does: a saved connection keeps browsing with
-  the flag off. The web saves on the account only, so turn it on there after a backend that has Azure
-  connections is deployed. In the extension a device connection needs a host grant for the storage
-  account's host; desktop needs none.
+- **`AZURE_BLOB`** gates the picker tile only, as `WEBDAV` does. Deploy the backend first: the web keeps
+  Azure connections on the account only.
 
 - **`LOCAL_DISK`** adds This PC to the connection list. It is no permission: a `?features=LOCAL_DISK`
   override shows the row, and every call then fails unless the main process serves the disk,

@@ -15,7 +15,6 @@ import java.util.stream.Collectors;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
-/** The two things an account key signs: a request (SharedKey) and a link to one blob (a service SAS). */
 final class AzureSignatures {
 
     static final String VERSION = "2021-12-02";
@@ -33,10 +32,7 @@ final class AzureSignatures {
             "if-unmodified-since",
             "range");
 
-    /**
-     * Azure sorts header names as .NET does text: hyphens count last, and an underscore, which a metadata
-     * name may hold, comes before a digit.
-     */
+    /** Azure sorts header names as .NET sorts text: a hyphen last, an underscore before a digit. */
     private static final Comparator<String> AS_AZURE_SORTS = Comparator.comparing(
                     (String name) -> name.replace("-", "").replace('_', ' '))
             .thenComparing(Comparator.naturalOrder());
@@ -44,8 +40,6 @@ final class AzureSignatures {
     private AzureSignatures() {}
 
     /**
-     * The {@code Authorization} header of one request.
-     *
      * @param headers lowercase names; a {@code content-length} of 0 is signed as absent, as Azure does
      * @param path the encoded path exactly as sent
      * @param query names and values before encoding
@@ -79,10 +73,7 @@ final class AzureSignatures {
         return "SharedKey " + account + ":" + hmac(key, toSign.toString());
     }
 
-    /**
-     * The query that lets anyone who has it do {@code permissions} to one blob until {@code expiresAt}.
-     * {@code contentDisposition} and {@code contentType}, when set, replace those response headers.
-     */
+    /** A service SAS for one blob. The disposition and type, when set, replace the response's headers. */
     static Map<String, String> blobSas(
             AzureAccount account,
             AzureCredential.AccountKey key,
@@ -130,7 +121,7 @@ final class AzureSignatures {
         return query;
     }
 
-    private static String hmac(AzureCredential.AccountKey key, String toSign) {
+    static String hmac(AzureCredential.AccountKey key, String toSign) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(key.bytes(), "HmacSHA256"));

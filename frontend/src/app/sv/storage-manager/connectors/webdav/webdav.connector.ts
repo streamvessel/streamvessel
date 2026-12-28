@@ -25,7 +25,7 @@ import { UnfinishedUpload, UnfinishedUploadParts } from '../../service/dto/unfin
 import { BucketExposure } from '../../service/dto/bucket-exposure';
 import { BucketSizeChunk, BucketMetrics } from '../../service/dto/bucket-size';
 import { WebDavClientService } from './webdav-client.service';
-import { webDavHost } from './webdav-origins';
+import { hostOf } from '../host-origins';
 import { createdFolderRow, markerFor, toS3Objects, writtenFileRow }
     from './webdav-rows';
 import { MAX_COLLECTIONS, WalkResumePoints } from '../../common/walk-resume-points';
@@ -176,7 +176,7 @@ export class WebDavConnector implements Connector {
      */
     listRoots(connectionId: string): Observable<string[]> {
         return from(this.clients.connection(connectionId)).pipe(
-            map(connection => [webDavHost(connection.baseUrl) || '/']));
+            map(connection => [hostOf(connection.baseUrl) || '/']));
     }
 
     /**
@@ -234,7 +234,6 @@ export class WebDavConnector implements Connector {
             catchError(() => of(undefined)));
     }
 
-    /** Ids encode the hierarchy, so this answers without a request. */
     ancestors(scope: ConnectionScope, folderId: string): Observable<ExplorerItem[]> {
         return folderChain(scope, folderId);
     }

@@ -16,10 +16,7 @@ export function blockId(uploadId: string, blockNumber: number): string {
 
 export type BlockReadings = Pick<MultipartTransferRequest, 'onProgress' | 'onPartSucceeded' | 'onPlanned'>;
 
-/**
- * Put Block for each slice, then Put Block List in order. Emits once, when the blob is committed.
- * Unsubscribing cancels the blocks in flight; Azure drops uncommitted ones after a week.
- */
+/** Emits once the blob is committed. Unsubscribing cancels; Azure drops uncommitted blocks after a week. */
 export function uploadInBlocks(client: AzureBlobClientService, scope: ConnectionScope, key: string, body: Blob,
                                contentType: string | undefined, readings: BlockReadings = {}): Observable<void> {
     return defer(() => {

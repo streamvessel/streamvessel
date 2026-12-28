@@ -1,4 +1,3 @@
-<!-- Two parts: the fields, which scroll when the window is short, and the foot, which never does. -->
 <div class="azure-frame">
     <div class="azure-fields" #scroller (scroll)="markScroll()">
 
@@ -24,7 +23,7 @@
         </div>
 
         <div class="field">
-            <div class="azure-auth">
+            <div class="flex flex-wrap align-items-center justify-content-between column-gap-3 row-gap-1">
                 <span id="azure-auth-label" class="azure-label">Sign in with</span>
                 <p-selectButton data-testid="azure-auth" ariaLabelledBy="azure-auth-label" size="small"
                                 [options]="authOptions" optionLabel="label" optionValue="value" [allowEmpty]="false"
@@ -83,7 +82,7 @@
         </div>
 
         <div class="field">
-            <button type="button" pButton class="p-button-link p-button-sm azure-advanced-toggle"
+            <button type="button" pButton class="p-button-link p-button-sm align-self-start px-0"
                     data-testid="azure-advanced" [attr.aria-expanded]="showAdvanced"
                     [icon]="showAdvanced ? 'pi pi-chevron-down' : 'pi pi-chevron-right'"
                     [label]="showAdvanced ? 'Hide endpoint' : 'Custom endpoint (Azurite, sovereign clouds)'"
@@ -111,12 +110,12 @@
         </span>
     </div>
 
-    <div class="azure-foot-row">
+    <div class="flex flex-wrap align-items-center justify-content-between column-gap-3 row-gap-2">
         <span class="azure-place" data-testid="azure-place">
             <i class="pi" aria-hidden="true" [ngClass]="onAccount ? 'pi-cloud' : 'pi-desktop'"></i>
             {{ onAccount ? 'Kept in your account' : 'Kept on this device' }}
         </span>
-        <div class="azure-actions">
+        <div class="flex justify-content-end gap-2 ml-auto">
             <button type="button" pButton label="Cancel" class="p-button-text"
                     data-testid="azure-cancel" (click)="cancel()"></button>
             <button type="button" pButton label="Test" class="p-button-outlined"

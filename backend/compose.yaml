@@ -52,8 +52,7 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
-  # Azure Blob Storage, for `docker compose --profile azure up -d azurite`. AzuriteSupport reads the
-  # tests' version from this tag.
+  # Start with `docker compose --profile azure up -d azurite`. The tests read their version from this tag.
   azurite:
     image: mcr.microsoft.com/azure-storage/azurite:3.38.0
     profiles: [ "azure" ]

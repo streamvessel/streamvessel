@@ -15,7 +15,6 @@ const MAX_DEPTH = 2;
 const MAX_FOLDERS = 400;
 const LISTING_CONCURRENCY = 4;
 
-/** A folder still to list, how far below the one the viewer opened, and its `walkRank`. */
 interface Pending {
     folder: ExplorerItem;
     depth: number;

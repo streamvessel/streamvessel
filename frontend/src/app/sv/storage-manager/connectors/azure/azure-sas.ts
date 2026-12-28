@@ -1,22 +1,17 @@
 import { userFacing } from '../../../../service/user-facing-error';
 
-/** What a token lets the app do. Azure's Create counts as Write: it uploads new files. */
+/** Azure's Create counts as Write: it uploads new files. */
 export interface SasAccess {
     list: boolean;
     read: boolean;
     write: boolean;
     delete: boolean;
-    /** `full` has all four, `read-only` lists and reads and no more, `limited` is anything else. */
     level: 'full' | 'read-only' | 'limited';
 }
 
-/** A SAS token as the dialog reads it: what it may reach, and when it stops working. */
 export interface SasSummary {
-    /** `container` for a container SAS (`sr=c`), `account` for an account SAS (`ss`/`srt`). */
     scope: 'container' | 'account' | 'unknown';
-    /** `se`, the expiry, where it parses. */
     expires?: Date;
-    /** `sp`: the permission letters, as Azure writes them (r, w, d, l, c, a…). */
     permissions: string;
     /** Absent where the token names no permissions: a stored access policy holds them. */
     access?: SasAccess;
@@ -24,7 +19,6 @@ export interface SasSummary {
     blobService: boolean;
 }
 
-/** What a pasted SAS URL names besides its token. */
 export interface PastedSasUrl {
     sas: string;
     endpoint?: string;
@@ -57,8 +51,6 @@ export function normaliseSas(input: string): string {
     return token;
 }
 
-/** The account, endpoint and container a pasted SAS URL names. Undefined for anything but an http(s) URL
- *  with a query. */
 export function parseSasUrl(input: string): PastedSasUrl | undefined {
     const text = (input ?? '').trim();
     if (!/^https?:\/\//i.test(text) || !text.includes('?')) {
@@ -124,7 +116,6 @@ function sasAccess(permissions: string, srt: string | null): SasAccess {
     return { list, read, write, delete: del, level };
 }
 
-/** The access in a word or two, and in `problem` why browsing will not work, if it will not. */
 export function describeSasAccess(summary: SasSummary): { label: string; problem: string } {
     const access = summary.access;
     if (!summary.blobService) {
@@ -145,7 +136,6 @@ export function describeSasAccess(summary: SasSummary): { label: string; problem
 const DAY = 24 * 60 * 60 * 1000;
 const DATE = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' });
 
-/** When the token stops working, in words. `soon` is within a week. */
 export function describeSasExpiry(expires: Date | undefined, now = new Date())
     : { state: 'none' | 'valid' | 'soon' | 'expired'; text: string } {
     if (!expires) {

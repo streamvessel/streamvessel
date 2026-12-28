@@ -10,7 +10,7 @@ import { SelectChangeEvent } from "primeng/select";
 import { Popover } from 'primeng/popover';
 import { S3StateService } from "../../service/s3-state.service";
 import { Connection, isAzureBlobConnection, isS3Connection, isShareableConnection, isWebDavConnection } from "../../service/dto/connection";
-import { webDavGrantReason, webDavHost, webDavOrigins } from "../../connectors/webdav/webdav-origins";
+import { hostGrantReason, hostOf, hostOrigins } from "../../connectors/host-origins";
 import { ConnectionScope } from "../../common/connection-scope";
 import { ConnectionListing, DynamicS3ConnectionService } from "../../service/dynamic-s3-connection.service";
 import { ExplorerPanesService } from "../../service/explorer-panes.service";
@@ -732,10 +732,10 @@ export class BucketSelectorComponent implements OnInit {
             return prompt ? this.hostAccess.ensureFor(connection) : this.hostAccess.isGranted(connection);
         }
         if (isWebDavConnection(connection)) {
-            const origins = webDavOrigins(connection.baseUrl);
+            const origins = hostOrigins(connection.baseUrl);
             return prompt
-                ? this.hostAccess.ensureOrigins(webDavHost(connection.baseUrl), origins,
-                                                webDavGrantReason(connection.baseUrl))
+                ? this.hostAccess.ensureOrigins(hostOf(connection.baseUrl), origins,
+                                                hostGrantReason(connection.baseUrl))
                 : this.hostAccess.originsGranted(origins);
         }
         return true;

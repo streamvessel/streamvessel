@@ -13,7 +13,6 @@ public record CorsOutcome(String bucket, CorsStatus status, String error, Provid
         return new CorsOutcome(bucket, status, null, null);
     }
 
-    /** The same outcome for another bucket, where one setting covers both. */
     public CorsOutcome forBucket(String otherBucket) {
         return new CorsOutcome(otherBucket, status, error, provider);
     }

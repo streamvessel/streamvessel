@@ -35,7 +35,6 @@ export class PresignedLinkPanelComponent implements OnInit {
     link = '';
     error = '';
     generating = false;
-    /** Said when the link ends sooner than the expiry picked. */
     shorter = '';
     about = '';
 

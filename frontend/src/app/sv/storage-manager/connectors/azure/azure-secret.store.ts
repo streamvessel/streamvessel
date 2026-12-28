@@ -3,7 +3,6 @@ import { KeyValueStorage } from '../../../../service/runtime/key-value-storage';
 import { AzureBlobAuth } from '../../service/dto/connection';
 import { DeviceSecretStore } from '../device-secret.store';
 
-/** The SAS token or the account key, by the kind the record names. */
 export interface AzureSecret {
     kind: AzureBlobAuth;
     value: string;

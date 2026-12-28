@@ -21,11 +21,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-/**
- * Serves the links {@link AzureRelayLinks} makes: passes one blob's bytes through, adding the SAS
- * token on the way to Azure. The link is the authorization, so a request carries no user, and a refusal
- * is masked: whoever holds the link need not be the account's owner.
- */
+/** Serves the links {@link AzureRelayLinks} makes. A refusal is masked: the holder need not be the owner. */
 @RestController
 @RequiredArgsConstructor
 public class AzureRelayController {
@@ -47,7 +43,7 @@ public class AzureRelayController {
     /** Azure's answers to a condition or a range, which a browser acts on by their status. */
     private static final Set<Integer> ANSWERED_BY_STATUS = Set.of(304, 412, 416);
 
-    /** What an upload may set on its blob. Nothing else goes on, an access tier or a lease least of all. */
+    /** The only headers an upload may set: no access tier, no lease. */
     private static final Set<String> BLOB_HEADERS_ON_WRITE = Set.copyOf(AzureStorageGateway.BLOB_HEADERS.values());
 
     private final AzureRelayLinks links;
@@ -90,9 +86,8 @@ public class AzureRelayController {
     }
 
     /**
-     * Azure does not know {@code If-Range}, with which a browser resumes a download, and would answer it
-     * with part of a file that has changed since. So the range is asked for on condition, and the whole
-     * file when that fails.
+     * Azure ignores {@code If-Range}, so a resumed download could get part of a changed file. The range is
+     * asked for on condition, and the whole file when that fails.
      */
     private static AzureResponse send(Relay relay, HttpServletRequest request) {
         String range = request.getHeader(HttpHeaders.RANGE);
@@ -124,10 +119,7 @@ public class AzureRelayController {
         return read.unbounded();
     }
 
-    /**
-     * Served from the app's own origin, where a page or an SVG would run as the signed-in user.
-     * Browsers refuse to show a PDF under a sandbox, so a PDF goes without one.
-     */
+    /** On the app's own origin an HTML or SVG file would run as the user, so all but a PDF are sandboxed. */
     private static void keepFromActingAsTheApp(HttpServletResponse response) {
         response.setHeader("X-Content-Type-Options", "nosniff");
         String type = String.valueOf(response.getContentType()).toLowerCase(Locale.ROOT);
@@ -159,7 +151,7 @@ public class AzureRelayController {
         write.body(request.getInputStream(), length).unbounded();
         AzureResponse written =
                 StorageException.maskingOwnerAccount(() -> relay.client().run(write));
-        // Azure gives a block no ETag; its id stands in for one, as in AzureStorageGateway.
+        // Azure gives a block no ETag, so its id stands in.
         set(response, HttpHeaders.ETAG, block ? "\"" + ticket.blockId() + "\"" : written.header("ETag"));
         response.setStatus(HttpStatus.CREATED.value());
     }

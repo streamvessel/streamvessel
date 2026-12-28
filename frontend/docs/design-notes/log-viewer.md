@@ -34,12 +34,9 @@ file whose read or insert failed stays in it and is set aside (`setAside`): no r
 until the user presses Retry (`retryFailed`), which is what keeps a broken file from being re-read by
 every wider range.
 
-An Azure Monitor archive (`resourceId=/…/y=/m=/d=/h=/m=/PT1H.json`, or a Log Analytics or Sentinel
-export's `WorkspaceResourceId=/…/PT05M.json`) sits a dozen folders down, so the walk follows it to the
-end instead of stopping two levels in (`inAzureArchive`). One container holds a path per resource, so
-those folders are taken newest first across all of them (`walkRank`): depth first, the last-named
-resource would take the whole budget. Its files are JSON lines, except a flow log's, one
-`{"records": [...]}` document, which `azureRecordLines` turns into lines.
+An Azure Monitor archive (`resourceId=/…/y=/m=/d=/h=/m=/PT1H.json`) sits a dozen folders down, so the walk
+follows it to the end, newest folder first across all resources (`walkRank`), or one resource would take the
+whole budget. A flow log is one `{"records": [...]}` document, which `azureRecordLines` turns into lines.
 
 Which files a range covers comes from each file's span (`logFileBelow`, `log-files.ts`), in order
 of trust:

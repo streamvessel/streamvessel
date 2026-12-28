@@ -44,7 +44,6 @@ describe('SharedKey signing', () => {
         expect(isAccountKey('')).toBe(false);
     });
 
-    // The expected signature comes from Node's crypto over the string the server signs.
     it('signs a link that reads one blob and nothing else', async () => {
         expect(await readOnlyBlobSas(AZURITE_KEY, {
             accountName: 'devstoreaccount1', container: 'logs', blob: 'a b/ü.txt',

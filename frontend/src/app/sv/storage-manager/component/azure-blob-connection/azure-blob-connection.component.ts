@@ -8,9 +8,10 @@ import { AzureBlobConnectionService, AzureBlobFields } from '../../connectors/az
 import { AzureAccountConnectionService, AzureAccountFields } from '../../connectors/azure/azure-account-connection.service';
 import { AzureSecretStore } from '../../connectors/azure/azure-secret.store';
 import {
-    assertSecureEndpoint, azureHost, azureOrigins, defaultEndpoint, isAccountName,
+    assertSecureEndpoint, defaultEndpoint, isAccountName,
     isContainerName, normaliseEndpoint,
 } from '../../connectors/azure/azure-endpoint';
+import { hostOf, hostOrigins } from '../../connectors/host-origins';
 import { describeSasAccess, describeSasExpiry, normaliseSas, parseSasUrl, SasSummary, summariseSas } from '../../connectors/azure/azure-sas';
 import { isAccountKey } from '../../connectors/azure/azure-shared-key';
 import { AzureBlobError } from '../../connectors/azure/azure-errors';
@@ -23,7 +24,6 @@ import { AnalyticsService } from '../../../../service/analytics.service';
 import { isUserFacing, userFacing } from '../../../../service/user-facing-error';
 import { HostGrantDeniedError } from '../../../../service/client-token';
 
-/** A pasted SAS token in plain words: what it allows, where, until when, and what will not work. */
 export interface SasView {
     tone: 'ok' | 'warn' | 'danger';
     headline: string;
@@ -31,11 +31,10 @@ export interface SasView {
     problem: string;
 }
 
-/**
- * Connects or edits an Azure Blob Storage account, on this device or on the user's account
- * (`data.place`). On the account the backend tests and stores it: no request goes from here to Azure,
- * so no host grant is asked for. Save needs a Test that passed, and nothing is written before it.
- */
+const NO_CONTAINER = 'Azure has no such container in this account.';
+const ACCOUNT_NAME_RULE = 'A storage account name is 3 to 24 lowercase letters and digits.';
+
+/** On the account the backend tests and stores it, so no host grant is asked for. Save needs a passed Test. */
 @Component({
     selector: 'app-azure-blob-connection',
     templateUrl: './azure-blob-connection.component.html',
@@ -63,7 +62,6 @@ export class AzureBlobConnectionComponent implements AfterViewChecked {
     corsAllowed = true;
 
     busy = false;
-    /** With `busy`: Save is running, not Test. */
     saving = false;
     tested = false;
     error = '';
@@ -73,7 +71,6 @@ export class AzureBlobConnectionComponent implements AfterViewChecked {
     readonly onAccount: boolean;
     private readonly grants: DialogGrants | null;
 
-    /** The fields, the one part that scrolls: see `markScroll`. */
     @ViewChild('scroller') private scroller?: ElementRef<HTMLElement>;
     private viewOf = '';
     private view: SasView | null = null;
@@ -108,7 +105,6 @@ export class AzureBlobConnectionComponent implements AfterViewChecked {
         return normaliseEndpoint(this.endpoint) || (this.accountName.trim() ? defaultEndpoint(this.accountName) : '');
     }
 
-    /** What the pasted SAS says about itself; undefined for a key, and for what is no token. */
     private get sasSummary(): SasSummary | undefined {
         if (this.auth !== 'sas') {
             return undefined;
@@ -135,7 +131,6 @@ export class AzureBlobConnectionComponent implements AfterViewChecked {
         this.markScroll();
     }
 
-    /** Marks the dialog where fields lie beyond an edge, so it shows that they scroll. */
     @HostListener('window:resize')
     markScroll(): void {
         const el = this.scroller?.nativeElement;
@@ -154,7 +149,6 @@ export class AzureBlobConnectionComponent implements AfterViewChecked {
         return this.auth === 'sas' ? 'Paste a SAS token or a whole SAS URL' : 'Paste the account key';
     }
 
-    /** A container SAS lists no containers, so it needs the container named. */
     get containerRequired(): boolean {
         return this.sasSummary?.scope === 'container';
     }
@@ -204,9 +198,8 @@ export class AzureBlobConnectionComponent implements AfterViewChecked {
     }
 
     /**
-     * Whether a blank box means the stored secret: only for the account, endpoint and kind of secret it
-     * was saved with, or it would go to another address. The backend does not say which kind it holds,
-     * so there the kind is not compared.
+     * A blank box means the stored secret only while the account, endpoint and kind of secret are unchanged, or
+     * it would go to another address. The backend does not say the kind, so there it is not compared.
      */
     get keepsStoredSecret(): boolean {
         return !!this.editing && (this.onAccount || this.auth === this.editing.auth)
@@ -228,16 +221,10 @@ export class AzureBlobConnectionComponent implements AfterViewChecked {
                 return;
             }
             const container = this.container.trim();
-            if (container) {
-                await this.client.sendWith(credentials, {
-                    method: 'GET', container,
-                    query: { restype: 'container', comp: 'list', maxresults: '1' },
-                });
-                this.testedNote = `Connected. The container ${container} answered.`;
-            } else {
-                await this.client.sendWith(credentials, { method: 'GET', query: { comp: 'list', maxresults: '1' } });
-                this.testedNote = 'Connected. The account lists its containers.';
-            }
+            await this.client.sendWith(credentials, container
+                ? { method: 'GET', container, query: { restype: 'container', comp: 'list', maxresults: '1' } }
+                : { method: 'GET', query: { comp: 'list', maxresults: '1' } });
+            this.testedNote = connectedNote(container);
             this.tested = true;
         } catch (e) {
             this.error = this.onAccount ? describeAccount(e) : describe(e);
@@ -286,9 +273,7 @@ export class AzureBlobConnectionComponent implements AfterViewChecked {
     private async testOnAccount(): Promise<void> {
         this.assertFields();
         const result = await firstValueFrom(this.account.test(this.accountFields(), this.editing));
-        this.testedNote = result.mode === 'scoped'
-            ? `Connected. The container ${result.bucket} answered.`
-            : 'Connected. The account lists its containers.';
+        this.testedNote = connectedNote(result.mode === 'scoped' ? result.bucket : undefined);
         this.tested = true;
     }
 
@@ -320,7 +305,6 @@ export class AzureBlobConnectionComponent implements AfterViewChecked {
         this.ref.close();
     }
 
-    /** Everything Test needs, checked before any grant is asked for or any request goes out. */
     private async candidate(): Promise<AzureCredentials> {
         const { accountName, endpoint } = this.assertFields();
         const secret = this.secret.trim()
@@ -332,7 +316,7 @@ export class AzureBlobConnectionComponent implements AfterViewChecked {
     private assertFields(): { accountName: string; endpoint: string } {
         const accountName = this.accountName.trim();
         if (!isAccountName(accountName)) {
-            throw formError('A storage account name is 3 to 24 lowercase letters and digits.');
+            throw formError(ACCOUNT_NAME_RULE);
         }
         const container = this.container.trim();
         if (container && !isContainerName(container)) {
@@ -355,8 +339,8 @@ export class AzureBlobConnectionComponent implements AfterViewChecked {
     }
 
     private async grant(endpoint: string): Promise<boolean> {
-        const host = azureHost(endpoint);
-        const origins = azureOrigins(endpoint);
+        const host = hostOf(endpoint);
+        const origins = hostOrigins(endpoint);
         const had = !this.grants || await this.hostAccess.originsGranted(origins);
         const granted = await this.hostAccess.ensureOrigins(
             host, origins, `Stream Vessel needs permission to reach ${host} to test this connection.`);
@@ -388,6 +372,10 @@ function sasView(summary: SasSummary): SasView {
     };
 }
 
+function connectedNote(container?: string): string {
+    return container ? `Connected. The container ${container} answered.` : 'Connected. The account lists its containers.';
+}
+
 function formError(message: string): Error {
     return userFacing(new Error(message));
 }
@@ -401,7 +389,7 @@ function describe(error: unknown): string {
     }
     const status = (error as AzureBlobError)?.status;
     if (status === 404) {
-        return 'Azure has no such container in this account.';
+        return NO_CONTAINER;
     }
     if (status) {
         return (error as Error).message;
@@ -409,28 +397,27 @@ function describe(error: unknown): string {
     return 'Could not reach that storage account. Check the account name and try again.';
 }
 
-const REFUSED_SECRET = 'Azure did not accept the SAS token or account key. It may have expired or been regenerated.';
-
 function describeAccount(error: unknown): string {
     if (isUserFacing(error)) {
         return (error as Error).message;
     }
     const { code, field, status, message, responseStatus } = errorFacts(error);
     switch (code) {
-        case 'SignatureDoesNotMatch': return REFUSED_SECRET;
+        case 'SignatureDoesNotMatch': return 'Azure did not accept the SAS token or account key. It may have '
+            + 'expired or been regenerated.';
         case 'SecretRequired': return 'Paste the SAS token or account key again. The stored one is for the account '
             + 'and endpoint it was saved with.';
         case 'UnknownHost': return 'There is no storage account at that address. Check the account name, and the '
             + 'endpoint if you typed one.';
     }
     switch (field) {
-        case 'accessKey': return 'A storage account name is 3 to 24 lowercase letters and digits.';
+        case 'accessKey': return ACCOUNT_NAME_RULE;
         case 'secretKey': return 'That is neither a SAS token nor an account key.';
         case 'serviceEndpoint': return 'Our server cannot reach that endpoint. A connection in your account needs a '
             + 'public https:// address. Save one for Azurite or a private network on a device instead.';
     }
     if (code === 'NoSuchBucket' || code === 'ContainerNotFound' || status === 404) {
-        return 'Azure has no such container in this account.';
+        return NO_CONTAINER;
     }
     if (message) {
         return message;

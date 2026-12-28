@@ -95,7 +95,6 @@ class S3ConnectionServiceAzureTest {
 
         assertThat(saved.getConnector()).isEqualTo(Connector.AZURE);
         assertThat(saved.getAccessKey()).isEqualTo("logs1");
-        // Never blank, which everywhere else means AWS.
         assertThat(saved.getServiceEndpoint()).isEqualTo("https://logs1.blob.core.windows.net");
         assertThat(saved.getSecretKey()).startsWith("v2:").doesNotContain("abc");
         assertThat(encryptor.decrypt(saved.getSecretKey(), saved.getSalt())).isEqualTo("sv=2021-12-02&sig=abc");
@@ -185,7 +184,6 @@ class S3ConnectionServiceAzureTest {
         assertThat(tested.getValue()).isEqualTo(AzureAccount.of("logs1", null, KEY));
     }
 
-    /** The token goes out whole on every request, so another address would be given it. */
     @Test
     void neverSendsTheStoredSecretToAnotherAddressOrAccount() {
         S3ConnectionEntity stored = stored();

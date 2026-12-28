@@ -67,7 +67,6 @@ export class PublicLinkPanelComponent implements OnInit {
      *  button does not make a second link; "Create another link" opens it again, reset. */
     formOpen = true;
 
-    /** What this storage calls its root. */
     get root(): string {
         return rootNoun(this.storageDescriptor.connector);
     }

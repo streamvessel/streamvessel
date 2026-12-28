@@ -71,10 +71,8 @@ export interface ScopeBadge {
     permission: AccessLevel;
 }
 
-/** What one host form's dialog sets apart from the others'. */
 type HostFormLook = { width?: string; styleClass?: string };
 
-/** `sv-azure-dialog` (styles.scss): the form scrolls its fields itself. */
 const AZURE_FORM_LOOK: HostFormLook = { width: 'min(600px, 95vw)', styleClass: 'sv-azure-dialog' };
 
 @Component({
@@ -579,7 +577,6 @@ export class S3ConnectionsComponent implements OnInit {
         return (isObjectStorage(connection) && this.placeOf(connection)) || 'Whole connection';
     }
 
-    /** The one place a connection is limited to, as an address, where it has one. */
     placeOf(connection: { bucketPath?: string } & Pick<Connection, 'connector'>): string {
         return connection.bucketPath ? schemeFor(connection.connector) + connection.bucketPath : '';
     }

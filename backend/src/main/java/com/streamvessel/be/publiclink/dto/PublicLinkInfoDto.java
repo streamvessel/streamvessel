@@ -6,7 +6,7 @@ import java.time.Instant;
  * What a visitor learns about a link. While a password is required and not yet given, only
  * {@code passwordRequired} and {@code expiresAt} are filled: the name stays behind the password.
  *
- * @param mcp whether MCP works on this folder once it is added to an account: its tools reach S3 alone
+ * @param mcp whether MCP works on the folder once added to an account; it serves S3 only
  */
 public record PublicLinkInfoDto(
         String name,

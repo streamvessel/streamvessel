@@ -155,10 +155,7 @@ public class MultipartBodyFilter extends HttpFilter {
         }
     }
 
-    /**
-     * Hides the type from Spring, which would otherwise parse the body: for the error page, which has no
-     * use for it, and for a relayed upload, which still reads the type from the header.
-     */
+    /** Hides the multipart type, so Spring does not parse the body. A relayed upload reads the header. */
     private static final class WithoutMultipartBody extends WithQueryParametersOnly {
 
         WithoutMultipartBody(HttpServletRequest request) {

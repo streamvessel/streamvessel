@@ -17,7 +17,6 @@ export function schemeFor(connector: ConnectorId | undefined): string {
     return (connector ?? DEFAULT_CONNECTOR) === 's3' ? 's3://' : '';
 }
 
-/** What this storage calls a root, in the sharing screens: a bucket, or Azure's container. */
 export function rootNoun(connector: ConnectorId | undefined): 'bucket' | 'container' {
     return connector === 'azure' ? 'container' : 'bucket';
 }

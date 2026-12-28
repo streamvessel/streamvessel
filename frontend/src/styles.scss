@@ -287,15 +287,10 @@ body.has-ext-update-banner.has-engagement-banner {
 
 // The Share dialog (share-dialog.service.ts): its content is a column whose panel alone scrolls,
 // so the dialog holds a height and the content does not scroll itself. On a phone it is the whole
-// screen, the head at the top and the panel's action at the bottom.
-.p-dialog.sv-share-dialog {
-    max-height: min(92vh, 56rem);
-
-    // One height for every way and step, so switching tabs or creating a key does not move the dialog.
-    @media screen and (min-width: 576px) {
-        height: min(86vh, 44rem);
-    }
-
+// screen, the head at the top and the panel's action at the bottom. The Azure connection dialog
+// works the same way: its fields alone scroll.
+.p-dialog.sv-share-dialog,
+.p-dialog.sv-azure-dialog {
     .p-dialog-content {
         display: flex;
         flex-direction: column;
@@ -306,41 +301,26 @@ body.has-ext-update-banner.has-engagement-banner {
     }
 }
 
-@media screen and (max-width: 575.98px) {
-    .p-dialog.sv-share-dialog {
-        top: 0 !important;
-        left: 0 !important;
-        width: 100vw !important;
-        height: 100vh !important;
-        height: 100dvh !important;
-        max-height: none;
-        margin: 0 !important;
-        border-radius: 0;
-
-        .p-dialog-content {
-            padding: 0 1rem;
-        }
-    }
-}
-
-// The Azure connection dialog (azure-blob-connection): its fields alone scroll, so the test's
-// result and the buttons stay in view. The content therefore neither scrolls nor pads itself.
-// On a phone it is the whole screen.
 .p-dialog.sv-azure-dialog {
     max-height: calc(100vh - 2rem);
     max-height: calc(100dvh - 2rem);
 
     .p-dialog-content {
-        display: flex;
-        flex-direction: column;
-        flex: 1 1 auto;
-        min-height: 0;
-        overflow: hidden;
         padding: 0;
     }
 }
 
+.p-dialog.sv-share-dialog {
+    max-height: min(92vh, 56rem);
+
+    // One height for every way and step, so switching tabs or creating a key does not move the dialog.
+    @media screen and (min-width: 576px) {
+        height: min(86vh, 44rem);
+    }
+}
+
 @media screen and (max-width: 575.98px) {
+    .p-dialog.sv-share-dialog,
     .p-dialog.sv-azure-dialog {
         top: 0 !important;
         left: 0 !important;
@@ -350,11 +330,14 @@ body.has-ext-update-banner.has-engagement-banner {
         max-height: none;
         margin: 0 !important;
         border-radius: 0;
+    }
 
-        // In line with the form's narrower margin there.
-        .p-dialog-header {
-            padding: 1rem;
-        }
+    .p-dialog.sv-share-dialog .p-dialog-content {
+        padding: 0 1rem;
+    }
+
+    .p-dialog.sv-azure-dialog .p-dialog-header {
+        padding: 1rem;
     }
 }
 

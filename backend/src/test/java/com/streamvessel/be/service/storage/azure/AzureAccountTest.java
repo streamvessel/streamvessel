@@ -48,7 +48,6 @@ class AzureAccountTest {
         assertThat(account.pathOf(null, null)).isEqualTo("/");
     }
 
-    /** The address would drop the segment and reach a blob beside the folder a caller was given. */
     @ParameterizedTest
     @ValueSource(strings = {"shared/../secret", "..", "shared/./a", "shared/..", "shared\\..\\secret"})
     void refusesANameWithADotSegment(String name) {

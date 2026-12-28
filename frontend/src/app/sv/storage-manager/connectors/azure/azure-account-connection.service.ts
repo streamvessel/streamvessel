@@ -9,7 +9,6 @@ import { S3BackendConnectionService } from '../s3/backend/s3-backend-connection.
 import { AzureBlobFields } from './azure-connection.service';
 
 export interface AzureAccountFields extends AzureBlobFields {
-    /** Let the backend add the app's CORS rule to the storage account. */
     corsAllowed: boolean;
 }
 
@@ -34,7 +33,6 @@ export class AzureAccountConnectionService {
     }
 }
 
-/** The backend's S3-shaped body; see `withAzureFields` for the way back. */
 function toRow(fields: AzureAccountFields, existing?: AzureBlobConnection | null): S3Connection {
     const container = (fields.container ?? '').trim();
     const row = {

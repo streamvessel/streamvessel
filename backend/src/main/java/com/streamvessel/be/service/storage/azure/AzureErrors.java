@@ -6,10 +6,7 @@ import java.io.IOException;
 import java.net.SocketTimeoutException;
 import org.apache.http.conn.ConnectTimeoutException;
 
-/**
- * Azure's refusals as {@link StorageException}s. The codes the services and clients act on
- * become S3's for the same refusal; every other keeps Azure's name.
- */
+/** The codes that services and clients act on become S3's; every other keeps Azure's name. */
 final class AzureErrors {
 
     private AzureErrors() {}

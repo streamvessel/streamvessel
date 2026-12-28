@@ -56,10 +56,7 @@ public final class OwnerAccountMask {
         return masked.toString();
     }
 
-    /**
-     * As above, and each of {@code names} masked too where it stands as a word of its own: what an owner's
-     * account is called by a storage that has no account id to recognise, such as Azure.
-     */
+    /** As above, and masks each of {@code names} as a whole word: Azure has no account id to recognise. */
     static String mask(String text, Collection<String> names) {
         String masked = mask(text);
         if (masked == null || names.isEmpty()) {

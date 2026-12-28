@@ -6,7 +6,8 @@ import { userFacing } from '../../../../service/user-facing-error';
 import { AzureBlobAuth, AzureBlobConnection } from '../../service/dto/connection';
 import { encodePathSegments } from '../../common/encode-path-segments';
 import { AzureSecretStore } from './azure-secret.store';
-import { assertSecureEndpoint, azureHost, azureOrigins, normaliseEndpoint, signedResourcePath } from './azure-endpoint';
+import { assertSecureEndpoint, normaliseEndpoint, signedResourcePath } from './azure-endpoint';
+import { hostOf, hostOrigins } from '../host-origins';
 import { AZURE_API_VERSION, readOnlyBlobSas, sharedKeyAuthorization } from './azure-shared-key';
 import { AzureBlobError, azureError, azureUnreachable } from './azure-errors';
 import { parseErrorBody } from './azure-xml';
@@ -22,23 +23,19 @@ export interface AzureCredentials {
     secret: string;
 }
 
-/** One REST call. `container` absent addresses the service (List Containers). */
 export interface AzureRequest {
     method: string;
     container?: string;
     blob?: string;
     query?: Record<string, string | undefined>;
-    /** Lowercase names. */
     headers?: Record<string, string>;
     body?: Blob | string;
     signal?: AbortSignal;
 }
 
 /**
- * The one door every Azure request goes through: address and grant check, signature, error decoding.
- * Hand-written REST, because `@azure/storage-blob` pages through shared async generators, which
- * esbuild's lowering corrupts (`docs/design-notes/transfers.md`). Credentials are read per call: the
- * secret can be edited and the host grant revoked at any time.
+ * Every Azure request goes through here. Hand-written REST: see `docs/design-notes/azure-connector.md`.
+ * Credentials are read per call: the secret and the host grant can change at any time.
  */
 @Injectable({ providedIn: 'root' })
 export class AzureBlobClientService {
@@ -66,17 +63,15 @@ export class AzureBlobClientService {
                  auth: connection.auth, secret: secret.value };
     }
 
-    /** One request on a saved connection. Rejects with `AzureBlobError` on any status from 300 up. */
     async send(connectionId: string, request: AzureRequest): Promise<Response> {
         return this.sendWith(await this.credentials(connectionId), request);
     }
 
-    /** As `send`, with credentials in memory for the dialog's Test. Checks the host grant but never
-     *  prompts for it: a prompt needs the user's gesture. */
+    /** For the dialog's Test. Checks the host grant but never prompts: that needs the user's gesture. */
     async sendWith(credentials: AzureCredentials, request: AzureRequest): Promise<Response> {
         assertSecureEndpoint(credentials.endpoint);
-        if (!await this.hostAccess.originsGranted(azureOrigins(credentials.endpoint))) {
-            throw new HostGrantDeniedError(azureHost(credentials.endpoint));
+        if (!await this.hostAccess.originsGranted(hostOrigins(credentials.endpoint))) {
+            throw new HostGrantDeniedError(hostOf(credentials.endpoint));
         }
         const query = definedQuery(request.query);
         const url = new URL(this.url(credentials, request.container, request.blob, query));
@@ -118,7 +113,7 @@ export class AzureBlobClientService {
             if ((error as Error)?.name === 'AbortError') {
                 throw error;
             }
-            throw azureUnreachable(azureHost(credentials.endpoint));
+            throw azureUnreachable(hostOf(credentials.endpoint));
         }
         if (response.status >= 300) {
             const text = request.method === 'HEAD' ? '' : await response.text().catch(() => '');
@@ -132,10 +127,7 @@ export class AzureBlobClientService {
         return response;
     }
 
-    /**
-     * A link that reads one blob, for whoever has it. Signed with the account key; a SAS token signs
-     * nothing, and a link must never carry it.
-     */
+    /** Signed with the account key. A SAS token signs nothing, and a link must never carry it. */
     async shareUrl(connectionId: string, container: string, blob: string, seconds: number): Promise<string> {
         const credentials = await this.credentials(connectionId);
         if (credentials.auth !== 'key') {
@@ -150,8 +142,7 @@ export class AzureBlobClientService {
         }));
     }
 
-    /** Copy Blob's source. It carries the whole SAS token where the connection has one, so it goes to
-     *  Azure and never into a page or a link. */
+    /** Copy Blob's source. It may carry the SAS token, so it goes to Azure only, never into a page or link. */
     blobUrl(credentials: AzureCredentials, container: string, blob: string): string {
         return this.url(credentials, container, blob, {});
     }
