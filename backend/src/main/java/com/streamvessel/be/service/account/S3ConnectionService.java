@@ -28,14 +28,19 @@ import com.streamvessel.be.service.storage.BucketName;
 import com.streamvessel.be.service.storage.PlainRegion;
 import com.streamvessel.be.service.storage.StorageException;
 import com.streamvessel.be.service.storage.StorageGateway;
+import com.streamvessel.be.service.storage.azure.AzureAccount;
+import com.streamvessel.be.service.storage.azure.AzureCredential;
 import com.streamvessel.be.util.BucketPath;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -104,6 +109,8 @@ public class S3ConnectionService {
         // would report a secret it cannot read. An update omits it to keep the stored one.
         if (connection.getConnector() == Connector.S3) {
             requireProvided(s3ConnectionDto.getSecretKey(), "An S3 connection needs a secret key");
+        } else if (connection.getConnector() == Connector.AZURE) {
+            requirePresent(s3ConnectionDto.getSecretKey(), "An Azure connection needs a SAS token or an account key");
         }
         if (connection.getConnector().createdBySignIn()) {
             String name = connection.getConnector().wireName();
@@ -142,9 +149,9 @@ public class S3ConnectionService {
             Long userId, UUID connectionId, S3ConnectionDto s3ConnectionDto, String origin) {
         S3ConnectionEntity connection = getConnection(userId, connectionId);
         // Refused for the row rather than field by field: this path writes every credential field
-        // and can fire a CORS reconcile, so a non-S3 row would be corrupted and then used to build
-        // a client.
-        ConnectorGuard.requireS3(connection);
+        // and can fire a CORS reconcile, so a row with no buckets would be corrupted and then used
+        // to build a client.
+        ConnectorGuard.requireObjectStorage(connection);
         requireNotFederated(connection);
         return saveConnection(s3ConnectionDto, origin, connection).corsOutcomes();
     }
@@ -156,7 +163,13 @@ public class S3ConnectionService {
     public SavedConnection saveConnection(
             S3ConnectionDto s3ConnectionDto, String origin, S3ConnectionEntity connection) {
         requireFieldsOfConnector(s3ConnectionDto, connection.getConnector());
-        if (ConnectorGuard.isS3(connection)) {
+        if (connection.getConnector() == Connector.AZURE) {
+            normaliseAzureFields(s3ConnectionDto);
+            if (connection.getId() != null && s3ConnectionDto.getSecretKey() == null) {
+                requireTheAccountOfTheStoredSecret(s3ConnectionDto, connection);
+            }
+        }
+        if (ConnectorGuard.isObjectStorage(connection.getConnector())) {
             requireAllowedEndpoint(s3ConnectionDto.getServiceEndpoint());
         }
         boolean existing = connection.getId() != null;
@@ -171,7 +184,7 @@ public class S3ConnectionService {
         boolean configureCors = s3ConnectionDto.isCorsAllowed()
                 && origin != null
                 && !origin.isBlank()
-                && ConnectorGuard.isS3(connection);
+                && ConnectorGuard.isObjectStorage(connection.getConnector());
         connection.setCorsAllowed(configureCors);
         var connectionEntity = s3ConnectionRepository.save(connection);
         if (existing && !sameAccount) {
@@ -211,10 +224,24 @@ public class S3ConnectionService {
         // One thread-safe gateway serves every bucket on the connection (design §4.3-C):
         // v2 resolves the region without a per-bucket client, so there's no reason to rebuild.
         var gateway = s3ClientProvider.getStorageGateway(s3ConnectionEntity, null);
-        return buckets.stream()
-                .parallel()
-                .map(bucket -> corsService.setCors(gateway, bucket, origin))
-                .toList();
+        return corsOfEach(
+                s3ConnectionEntity.getConnector(), buckets, bucket -> corsService.setCors(gateway, bucket, origin));
+    }
+
+    /**
+     * Azure's CORS rules are the account's, so one container answers for all of them. Written once per
+     * container side by side, each write would lose the others'.
+     */
+    private static List<CorsOutcome> corsOfEach(
+            Connector connector, List<String> buckets, Function<String, CorsOutcome> cors) {
+        if (connector != Connector.AZURE) {
+            return buckets.stream().parallel().map(cors).toList();
+        }
+        if (buckets.isEmpty()) {
+            return List.of();
+        }
+        CorsOutcome outcome = cors.apply(buckets.getFirst());
+        return buckets.stream().map(outcome::forBucket).toList();
     }
 
     /**
@@ -277,12 +304,13 @@ public class S3ConnectionService {
      */
     public CreatedBucketDto createBucket(Long userId, UUID connectionId, CreateBucketRequest request, String origin) {
         S3ConnectionEntity connection = getConnection(userId, connectionId);
-        ConnectorGuard.requireS3(connection);
+        ConnectorGuard.requireObjectStorage(connection);
         if (BucketPath.parse(connection.getBucketPath()).isScoped()) {
             throw new BucketCreationException(HttpStatus.FORBIDDEN, "ScopedConnection");
         }
         String name = request.name();
-        if (!BucketName.isValid(name)) {
+        boolean azure = connection.getConnector() == Connector.AZURE;
+        if (!BucketName.isValid(name) || (azure && !isContainerName(name))) {
             throw new BucketCreationException(HttpStatus.BAD_REQUEST, INVALID_BUCKET_NAME);
         }
 
@@ -293,6 +321,11 @@ public class S3ConnectionService {
             region = awsTargetRegion(connection, request.region());
             constraint = S3ClientProvider.DEFAULT_REGION.id().equals(region) ? null : region;
             gateway = s3ClientProvider.getRegionalStorageGateway(connection, region);
+        } else if (azure) {
+            // The storage account has a region; its containers have none to choose.
+            region = null;
+            constraint = null;
+            gateway = s3ClientProvider.getStorageGateway(connection, null);
         } else {
             region = customConstraint(request.region());
             constraint = region;
@@ -311,6 +344,11 @@ public class S3ConnectionService {
             cors = setCorsOnNewBucket(gateway, name, origin);
         }
         return new CreatedBucketDto(name, region, cors);
+    }
+
+    /** Azure's rule for a container, beyond what {@link BucketName} asks of a bucket. */
+    private static boolean isContainerName(String name) {
+        return !name.contains(".") && !name.contains("--");
     }
 
     private String awsTargetRegion(S3ConnectionEntity connection, String requested) {
@@ -411,6 +449,53 @@ public class S3ConnectionService {
             requireProvided(s3ConnectionDto.getServiceEndpoint(), "An S3 connection needs a service endpoint");
         } else if (connector == Connector.GITHUB) {
             requirePresent(s3ConnectionDto.getAccount(), "A GitHub connection needs the account it belongs to");
+        } else if (connector == Connector.AZURE) {
+            requirePresent(s3ConnectionDto.getAccessKey(), "An Azure connection needs a storage account name");
+        }
+    }
+
+    /**
+     * The fields as they are stored: the endpoint is never left blank, which everywhere else means
+     * AWS, and the secret is the bare token or key, however it was pasted.
+     */
+    private static void normaliseAzureFields(S3ConnectionDto dto) {
+        String account = dto.getAccessKey().strip().toLowerCase(Locale.ROOT);
+        if (!AzureAccount.isAccountName(account)) {
+            throw new InvalidConnectionFieldException(
+                    "accessKey",
+                    "InvalidAccountName",
+                    "A storage account name is 3 to 24 lowercase letters and digits");
+        }
+        dto.setAccessKey(account);
+        dto.setServiceEndpoint(azureField(
+                "serviceEndpoint",
+                "InvalidServiceEndpoint",
+                () -> AzureAccount.endpointOf(account, dto.getServiceEndpoint())));
+        if (dto.getSecretKey() != null) {
+            dto.setSecretKey(
+                    azureField("secretKey", "InvalidAzureSecret", () -> AzureCredential.normalise(dto.getSecretKey())));
+        }
+    }
+
+    /**
+     * A SAS token goes out whole on every request, so sending the stored one to another address would
+     * give it away.
+     */
+    private static void requireTheAccountOfTheStoredSecret(S3ConnectionDto dto, S3ConnectionEntity stored) {
+        if (!Objects.equals(dto.getServiceEndpoint(), stored.getServiceEndpoint())
+                || !Objects.equals(dto.getAccessKey(), stored.getAccessKey())) {
+            throw new InvalidConnectionFieldException(
+                    "secretKey",
+                    "SecretRequired",
+                    "Enter the SAS token or account key again to use another account or endpoint");
+        }
+    }
+
+    private static String azureField(String field, String errorCode, Supplier<String> value) {
+        try {
+            return value.get();
+        } catch (IllegalArgumentException invalid) {
+            throw new InvalidConnectionFieldException(field, errorCode, invalid.getMessage());
         }
     }
 
@@ -442,10 +527,11 @@ public class S3ConnectionService {
         boolean isS3 = connection.getConnector() == Connector.S3;
         connection.setConnectionName(s3ConnectionDto.getConnectionName());
         connection.setAccount(s3ConnectionDto.getAccount());
-        // Credentials only where they can be used. No S3 path serves another connector and an
+        // Credentials only where they can be used. No storage path serves another connector and an
         // update of one is refused, so anything stored here could never be spent or cleared.
-        connection.setAccessKey(isS3 ? s3ConnectionDto.getAccessKey() : null);
-        connection.setServiceEndpoint(isS3 ? s3ConnectionDto.getServiceEndpoint() : null);
+        boolean hasKeys = ConnectorGuard.isObjectStorage(connection.getConnector());
+        connection.setAccessKey(hasKeys ? s3ConnectionDto.getAccessKey() : null);
+        connection.setServiceEndpoint(hasKeys ? s3ConnectionDto.getServiceEndpoint() : null);
         applyBucketPath(s3ConnectionDto, connection);
         if (!isS3) {
             connection.setRegion(null);
@@ -460,7 +546,7 @@ public class S3ConnectionService {
         connection.setCorsAllowed(s3ConnectionDto.isCorsAllowed());
 
         // set new secret key only in case if it was supplied
-        if (isS3 && s3ConnectionDto.getSecretKey() != null) {
+        if (hasKeys && s3ConnectionDto.getSecretKey() != null) {
             connection.setSalt(encryptorService.createSalt());
             connection.setSecretKey(encryptorService.encrypt(s3ConnectionDto.getSecretKey(), connection.getSalt()));
         }
@@ -594,7 +680,7 @@ public class S3ConnectionService {
         // Guarded here rather than left to the credential chokepoint below: a scoped connection
         // answers out of its own scope and builds no client, so a non-S3 row carrying a bucket
         // path would otherwise list a bucket nothing on it can reach.
-        ConnectorGuard.requireS3(connection);
+        ConnectorGuard.requireObjectStorage(connection);
         // A scoped connection has exactly one bucket and answers without asking S3 — not merely to
         // save the round trip, but because its credentials may have no ListBuckets at all, which is
         // why it is scoped.
@@ -614,9 +700,12 @@ public class S3ConnectionService {
                 : getConnection(userId, s3ConnectionDto.getConnectionId());
         // Its own guard: the secret can come from the request rather than the store, so this is
         // the one client built without passing through ConnectionSecrets.
-        requireS3Probe(s3ConnectionDto, stored);
+        Connector connector = connectorUnderTest(s3ConnectionDto, stored);
         if (stored != null) {
             requireNotFederated(stored);
+        }
+        if (connector == Connector.AZURE) {
+            return checkAzureConnection(s3ConnectionDto, stored);
         }
         // The probe builds its own client, so it asks the same field question the save path asks.
         // S3 by construction — the guard above refuses anything else. The secret is not asked
@@ -633,11 +722,34 @@ public class S3ConnectionService {
         requireKnownAwsRegion(serviceEndpoint, region);
         StorageGateway gateway = s3ClientProvider.createGeneralGateway(
                 accessKey, secretKey, serviceEndpoint, region, roleUnderTest(s3ConnectionDto, stored));
+        return probe(gateway, s3ConnectionDto, stored, connector);
+    }
+
+    private ConnectionTestResult checkAzureConnection(S3ConnectionDto s3ConnectionDto, S3ConnectionEntity stored) {
+        requireFieldsOfConnector(s3ConnectionDto, Connector.AZURE);
+        boolean storedSecret = stored != null && !s3ConnectionDto.isNewSecretKey();
+        if (storedSecret) {
+            s3ConnectionDto.setSecretKey(connectionSecrets.secretKeyOf(stored));
+        } else {
+            requirePresent(s3ConnectionDto.getSecretKey(), "An Azure connection needs a SAS token or an account key");
+        }
+        normaliseAzureFields(s3ConnectionDto);
+        if (storedSecret) {
+            requireTheAccountOfTheStoredSecret(s3ConnectionDto, stored);
+        }
+        requireAllowedEndpoint(s3ConnectionDto.getServiceEndpoint());
+        StorageGateway gateway = s3ClientProvider.azureGateway(AzureAccount.of(
+                s3ConnectionDto.getAccessKey(), s3ConnectionDto.getServiceEndpoint(), s3ConnectionDto.getSecretKey()));
+        return probe(gateway, s3ConnectionDto, stored, Connector.AZURE);
+    }
+
+    private ConnectionTestResult probe(
+            StorageGateway gateway, S3ConnectionDto s3ConnectionDto, S3ConnectionEntity stored, Connector connector) {
         // Canonical, not as typed: the probe has to ask about the prefix that will be stored, or
         // it validates a scope the connection will not have.
         BucketPath scope =
                 BucketPath.parse(scopeUnderTest(s3ConnectionDto, stored)).canonical();
-        return scope.isScoped() ? probeScope(gateway, scope) : listEveryBucket(gateway);
+        return scope.isScoped() ? probeScope(gateway, scope) : listEveryBucket(gateway, connector);
     }
 
     /**
@@ -646,11 +758,12 @@ public class S3ConnectionService {
      * names none — the field is initialised to S3 and a null in the body reads as S3 — so asking
      * the request first would probe a stored GitHub connection as though it were an S3 one.
      */
-    private static void requireS3Probe(S3ConnectionDto s3ConnectionDto, S3ConnectionEntity stored) {
+    private static Connector connectorUnderTest(S3ConnectionDto s3ConnectionDto, S3ConnectionEntity stored) {
         Connector connector = stored != null ? stored.getConnector() : s3ConnectionDto.getConnector();
-        if (Connector.orDefault(connector) != Connector.S3) {
+        if (!ConnectorGuard.isObjectStorage(connector)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ConnectorGuard.refusal(connector));
         }
+        return Connector.orDefault(connector);
     }
 
     /**
@@ -694,21 +807,15 @@ public class S3ConnectionService {
         return stored == null ? null : stored.getRegion();
     }
 
-    private ConnectionTestResult listEveryBucket(StorageGateway gateway) {
+    private ConnectionTestResult listEveryBucket(StorageGateway gateway, Connector connector) {
         try {
             List<BucketInfo> buckets = gateway.listBuckets();
-            return ConnectionTestResult.unscoped(buckets.stream()
-                    .parallel()
-                    .map(bucket -> {
-                        CorsOutcome cors = corsService.checkCors(gateway, bucket.name());
-                        return Bucket.builder()
-                                .name(bucket.name())
-                                .creationDate(bucket.creationDate())
-                                .cors(cors.status().isCorsEffective())
-                                .corsStatus(cors.status())
-                                .corsError(cors.error())
-                                .build();
-                    })
+            List<CorsOutcome> outcomes = corsOfEach(
+                    connector,
+                    buckets.stream().map(BucketInfo::name).toList(),
+                    bucket -> corsService.checkCors(gateway, bucket));
+            return ConnectionTestResult.unscoped(IntStream.range(0, buckets.size())
+                    .mapToObj(i -> bucketOf(buckets.get(i), outcomes.get(i)))
                     .toList());
         } catch (StorageException ex) {
             rethrowWrongRegion(ex);
@@ -717,6 +824,16 @@ public class S3ConnectionService {
             }
             return failureOf(ex, ex.isAccessDenied() ? LIST_BUCKETS_DENIED : null);
         }
+    }
+
+    private static Bucket bucketOf(BucketInfo bucket, CorsOutcome cors) {
+        return Bucket.builder()
+                .name(bucket.name())
+                .creationDate(bucket.creationDate())
+                .cors(cors.status().isCorsEffective())
+                .corsStatus(cors.status())
+                .corsError(cors.error())
+                .build();
     }
 
     /**

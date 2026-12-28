@@ -35,7 +35,7 @@ public record FeatureSwitches(
         return switch (connector) {
             case ZOOM -> zoom;
             case WEBEX -> webex;
-            case S3, GITHUB, DRIVE -> true;
+            case S3, GITHUB, DRIVE, AZURE -> true;
         };
     }
 }

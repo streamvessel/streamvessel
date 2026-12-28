@@ -15,4 +15,15 @@ public class CorsRule {
     private List<String> allowedHeaders;
     private List<String> exposedHeaders;
     private List<String> allowedOrigins;
+    /** How long a browser may keep the answer to a preflight. Null leaves it to the storage. */
+    private Integer maxAgeSeconds;
+
+    public CorsRule(
+            String id,
+            List<String> allowedMethods,
+            List<String> allowedHeaders,
+            List<String> exposedHeaders,
+            List<String> allowedOrigins) {
+        this(id, allowedMethods, allowedHeaders, exposedHeaders, allowedOrigins, null);
+    }
 }

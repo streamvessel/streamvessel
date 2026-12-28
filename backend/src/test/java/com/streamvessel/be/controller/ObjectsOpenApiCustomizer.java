@@ -519,6 +519,10 @@ public class ObjectsOpenApiCustomizer implements OpenApiCustomizer, OperationCus
         schemas.get("PresignedLinkDto").setRequired(List.of("presignedLink"));
         property(schemas, "PresignedPartDto", "url")
                 .description("Presigned UploadPart URL: PUT the part's bytes, keep the ETag header it answers with");
+        property(schemas, "PresignedPartDto", "eTag")
+                .description(
+                        "Present only where the storage answers a part's PUT with no ETag (Azure): report this one");
+        schemas.get("PresignedPartDto").setRequired(List.of("partNumber", "url"));
 
         BigDecimal maxPart = BigDecimal.valueOf(MultipartRules.MAX_PART_NUMBER);
         property(schemas, "PresignPartsRequest", "partNumbers")

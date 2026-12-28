@@ -161,6 +161,12 @@ public class ScopedStorageGateway implements StorageGateway {
     }
 
     @Override
+    public String partETag(String bucket, String key, String uploadId, int partNumber) {
+        require(bucket, key, FileOperation.WRITE);
+        return relay(() -> delegate.partETag(bucket, key, uploadId, partNumber));
+    }
+
+    @Override
     public String createMultipartUpload(String bucket, String key, ObjectAttributes attributes) {
         require(bucket, key, FileOperation.WRITE);
         return relay(() -> delegate.createMultipartUpload(bucket, key, attributes));
@@ -398,6 +404,12 @@ public class ScopedStorageGateway implements StorageGateway {
     public BulkDeleteResponse bulkDelete(String bucket, List<String> keys) {
         keys.forEach(key -> require(bucket, key, FileOperation.DELETE));
         return relay(() -> delegate.bulkDelete(bucket, keys));
+    }
+
+    @Override
+    public String deleteEmptyFolders(String bucket, String prefix, String resume) {
+        require(bucket, prefix, FileOperation.DELETE);
+        return relay(() -> delegate.deleteEmptyFolders(bucket, prefix, resume));
     }
 
     @Override

@@ -1,5 +1,5 @@
 import { Injectable, NgZone } from '@angular/core';
-import { Observable, Subscription, switchMap } from 'rxjs';
+import { map, Observable, Subscription, switchMap } from 'rxjs';
 import { ConnectionScope } from '../../common/connection-scope';
 import { ExplorerItem } from '../../common/explorer-item';
 import { readToBlob } from '../../common/read-to-blob';
@@ -7,7 +7,7 @@ import { callInsideZone } from '../../../../utils/zone';
 import { ConnectorRegistry } from '../../connectors/connector-registry.service';
 import { readAll } from '../../common/archive/byte-reader';
 import { decodeIfCompressed } from '../../common/archive/compression';
-import { LogFile, logFileBelow, looksLikeLog } from './log-files';
+import { azureRecordLines, inAzureArchive, LogFile, logFileBelow, looksLikeLog, walkRank } from './log-files';
 
 /** Logpush lays a dataset out as `<dataset>/<YYYYMMDD>/<batch>`, so a dataset's batches sit one level down. */
 const MAX_DEPTH = 2;
@@ -15,10 +15,15 @@ const MAX_DEPTH = 2;
 const MAX_FOLDERS = 400;
 const LISTING_CONCURRENCY = 4;
 
-/** A folder still to list, and how far below the one the viewer opened. */
+/** A folder still to list, how far below the one the viewer opened, and its `walkRank`. */
 interface Pending {
     folder: ExplorerItem;
     depth: number;
+    rank: string;
+}
+
+function pathOf(folder: ExplorerItem): string {
+    return folder.displayPath || folder.id;
 }
 
 /**
@@ -39,6 +44,8 @@ export class LogSource {
 
     /**
      * The log files in a folder and in its subfolders down to MAX_DEPTH, in no particular order.
+     * An Azure Monitor archive is followed to its end, however deep, newest folder of every resource
+     * first: a container holds one path per resource, and depth first would list only the last one's.
      * Emits once. Depth first and newest first, LISTING_CONCURRENCY listings at a time: a folder's
      * subfolders are listed ahead of its older siblings, so a dated layout with more folders than
      * MAX_FOLDERS (a Datadog archive of a year holds 365 days of 24 hours) spends them on the hours
@@ -48,7 +55,7 @@ export class LogSource {
         const connector = this.connectors.for(scope);
         return new Observable<LogFile[]>(subscriber => {
             const files: LogFile[] = [];
-            const queue: Pending[] = [{ folder, depth: 0 }];
+            const queue: Pending[] = [{ folder, depth: 0, rank: '~' }];
             const listings = new Subscription();
             let listed = 0;
             let running = 0;
@@ -63,8 +70,8 @@ export class LogSource {
                             for (const row of rows) {
                                 if (!row.isFolder) {
                                     if (looksLikeLog(row.name)) { files.push(logFileBelow(folder.displayPath, row)); }
-                                } else if (depth < MAX_DEPTH) {
-                                    subfolders.push({ folder: row, depth: depth + 1 });
+                                } else if (depth < MAX_DEPTH || inAzureArchive(pathOf(row))) {
+                                    subfolders.push({ folder: row, depth: depth + 1, rank: walkRank(pathOf(row)) });
                                 }
                             }
                         },
@@ -72,6 +79,8 @@ export class LogSource {
                         complete: () => {
                             running--;
                             queue.unshift(...newestFirst(subfolders));
+                            // Stable: folders outside an Azure archive all tie, and stay depth first.
+                            queue.sort((a, b) => a.rank < b.rank ? 1 : a.rank > b.rank ? -1 : 0);
                             if (running === 0 && (!queue.length || listed >= MAX_FOLDERS)) {
                                 subscriber.next(files);
                                 subscriber.complete();
@@ -105,6 +114,7 @@ export class LogSource {
             switchMap(stream => new Observable<Blob>(subscriber =>
                 this.zone.runOutsideAngular(() => readToBlob(stream).subscribe(subscriber)))),
             switchMap(blob => view ? blob.arrayBuffer().then(buffer => new Uint8Array(buffer)) : decompressed(blob)),
+            map(bytes => azureRecordLines(item.name, bytes)),
         );
     }
 }

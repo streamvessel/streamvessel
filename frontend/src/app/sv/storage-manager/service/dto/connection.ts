@@ -51,6 +51,24 @@ export interface WebDavConnection extends ConnectionBase {
     provider: WebDavProviderId;
 }
 
+/** How an Azure Blob connection signs its requests: a SAS token, or the account key. */
+export type AzureBlobAuth = 'sas' | 'key';
+
+/** Never holds the secret: on this device it is in `AzureSecretStore`, and an account connection's stays
+ *  on the backend. */
+export interface AzureBlobConnection extends ConnectionBase {
+    connector: 'azure';
+    accountName: string;
+    /** The Blob service URL, no trailing slash. Azurite's carries the account in its path. */
+    endpoint: string;
+    /** The one container this connection shows, where it shows one: a container SAS needs it. */
+    container?: string;
+    /** Absent on an account connection: the backend does not say which kind it holds. */
+    auth?: AzureBlobAuth;
+    /** Account connections only: the backend may add the app's CORS rule to the storage account. */
+    corsAllowed?: boolean;
+}
+
 /**
  * This PC: the computer's own disk, on the desktop app. Built in, never stored: the listing adds it
  * (`thisPcConnection`), and nothing edits or deletes it.
@@ -94,7 +112,7 @@ export function recordingsRevoked(c: RecordingsConnection): boolean {
 }
 
 export type Connection = S3Connection | DriveConnection | GitHubConnection | WebDavConnection | ZoomConnection
-    | WebexConnection | DiskConnection;
+    | WebexConnection | AzureBlobConnection | DiskConnection;
 
 /** A connection the app supplies rather than the user: This PC. Not counted as the user's storage. */
 export function isBuiltIn(c: Connection): boolean {
@@ -118,6 +136,10 @@ export function isShareableConnection(c: Connection): c is S3Connection {
 
 export function isWebDavConnection(c: Connection): c is WebDavConnection {
     return c.connector === 'webdav';
+}
+
+export function isAzureBlobConnection(c: Connection): c is AzureBlobConnection {
+    return c.connector === 'azure';
 }
 
 export function isZoomConnection(c: Connection): c is ZoomConnection {

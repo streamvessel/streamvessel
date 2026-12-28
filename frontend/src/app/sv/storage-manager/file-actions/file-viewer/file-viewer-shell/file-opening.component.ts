@@ -3,13 +3,12 @@ import { ChangeDetectionStrategy, ChangeDetectorRef, Component, NgZone, OnDestro
 import { Observable, Observer, Subscription } from 'rxjs';
 import { AppMessagesService } from '../../../../../service/app-messages.service';
 import { desktopApp } from '../../../../../service/target';
-import { revokeIfObjectUrl } from '../../../common/object-url';
+import { revokeIfObjectUrl, revokeWhenWindowCloses } from '../../../common/object-url';
 import { PanelRedraw } from '../../../common/progress-panel/panel-redraw';
 import { mayHaveOwnLink, tabLink, tabObjectUrl } from '../../../common/whole-file-link';
 import { ConnectorRegistry } from '../../../connectors/connector-registry.service';
 import { FileDownloadEvent } from '../../file-downloader/file-downloader.component';
 import { FileDownloaderService } from '../../file-downloader/file-downloader.service';
-import { revokeWhenWindowCloses } from '../viewer-dialogs';
 import { percentOf, ReadProgress } from '../media-load';
 import { ObjectViewEvent } from '../ObjectViewEvent';
 
@@ -68,7 +67,7 @@ export class FileOpeningComponent implements OnDestroy {
     inTab(event: ObjectViewEvent): void {
         const { storageDescriptor: scope, key } = event;
         const connector = this.connectors.for(scope);
-        const tab = mayHaveOwnLink(connector, key) ? window.open('', '_blank') : null;
+        const tab = mayHaveOwnLink(connector, scope, key) ? window.open('', '_blank') : null;
         this.links.add(tabLink(connector, scope, key).subscribe({
             next: link => {
                 if (!link) {

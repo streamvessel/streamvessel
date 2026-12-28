@@ -284,6 +284,10 @@ export interface Connector {
      */
     tabUrl?(scope: ConnectionScope, id: string): Observable<string | undefined>;
 
+    /** Whether an item here may have a link of its own, known before asking for one. Absent: wherever
+     *  `tabUrl` or `streamingUrl` exists. */
+    signsLinks?(scope: ConnectionScope): boolean;
+
     /**
      * A link the browser saves by itself instead of showing. Undefined for an item no plain URL
      * reaches; absent: none has one. The caller checks it before leaving the page to it.

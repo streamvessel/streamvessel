@@ -18,9 +18,9 @@ export function progressDialogConfig(data: Record<string, unknown>, title: strin
         closable: false,
         closeOnEscape: false,
         focusOnShow: false,
-        // 'bottom', not 'bottom-center': PrimeNG has no such position, and an unmatched value
-        // leaves the mask centred on both axes.
-        position: phone ? 'bottom' : 'bottom-right',
+        // PrimeNG's own words, unhyphenated: a value it does not know centres the panel over the
+        // files, where the slots' margins cannot keep two of them apart.
+        position: phone ? 'bottom' : 'bottomright',
         // Padding lives in the panel so group headers and their rules span its full width.
         // `overflow` must be *set*, not deleted: PrimeNG ships .p-dialog-content{overflow-y:auto}
         // in a global layered stylesheet, so dropping the inline value falls back to that rule.

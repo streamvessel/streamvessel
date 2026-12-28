@@ -18,9 +18,10 @@ public record ProviderCapabilities(boolean honoursIfNoneMatch, boolean honoursIf
     /** Only the providers whose capabilities differ; see docs/design-notes/secrets-and-storage.md. */
     public enum Provider {
         AWS,
-        S3_COMPATIBLE;
+        S3_COMPATIBLE,
+        AZURE;
 
-        /** @param aws as {@code S3ClientProvider#isAwsConnection} decides it — never re-derived here */
+        /** An S3 connection's. @param aws as {@code S3ClientProvider#isAwsConnection} decides it — never re-derived here */
         public static Provider of(boolean aws) {
             return aws ? AWS : S3_COMPATIBLE;
         }
@@ -28,7 +29,8 @@ public record ProviderCapabilities(boolean honoursIfNoneMatch, boolean honoursIf
 
     private static final Map<Provider, ProviderCapabilities> BY_PROVIDER = Map.of(
             Provider.AWS, new ProviderCapabilities(true, true),
-            Provider.S3_COMPATIBLE, new ProviderCapabilities(false, false));
+            Provider.S3_COMPATIBLE, new ProviderCapabilities(false, false),
+            Provider.AZURE, new ProviderCapabilities(true, true));
 
     public static ProviderCapabilities of(Provider provider) {
         return BY_PROVIDER.get(provider);

@@ -1,7 +1,7 @@
 import type { MockedObject } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { FileViewService } from './FileViewService';
-import { revokeWhenWindowCloses } from './viewer-dialogs';
+import { revokeWhenWindowCloses } from '../../common/object-url';
 import { DialogService } from 'primeng/dynamicdialog';
 import { Connector } from '../../connectors/connector';
 import { fakeConnector } from '../../connectors/testing/fake-connector';
