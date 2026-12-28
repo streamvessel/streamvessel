@@ -7,12 +7,12 @@ import { AzureBlobAuth, AzureBlobConnection } from '../../service/dto/connection
 import { encodePathSegments } from '../../common/encode-path-segments';
 import { AzureSecretStore } from './azure-secret.store';
 import { assertSecureEndpoint, azureHost, azureOrigins, normaliseEndpoint, signedResourcePath } from './azure-endpoint';
-import { sharedKeyAuthorization } from './azure-shared-key';
+import { AZURE_API_VERSION, readOnlyBlobSas, sharedKeyAuthorization } from './azure-shared-key';
 import { AzureBlobError, azureError, azureUnreachable } from './azure-errors';
 import { parseErrorBody } from './azure-xml';
 
-/** At least 2020-10-02, which brought `Encoded` names in listings. */
-export const AZURE_API_VERSION = '2021-12-02';
+/** The most the app signs a link for, as S3 allows. Azure itself sets no limit. */
+const MAX_SHARE_SECONDS = 7 * 24 * 60 * 60;
 
 export interface AzureCredentials {
     accountName: string;
@@ -130,6 +130,24 @@ export class AzureBlobClientService {
             });
         }
         return response;
+    }
+
+    /**
+     * A link that reads one blob, for whoever has it. Signed with the account key; a SAS token signs
+     * nothing, and a link must never carry it.
+     */
+    async shareUrl(connectionId: string, container: string, blob: string, seconds: number): Promise<string> {
+        const credentials = await this.credentials(connectionId);
+        if (credentials.auth !== 'key') {
+            throw userFacing(new Error('This connection uses a SAS token, which cannot sign a link.'));
+        }
+        assertSecureEndpoint(credentials.endpoint);
+        const lifetime = Math.min(seconds, MAX_SHARE_SECONDS);
+        return this.url(credentials, container, blob, await readOnlyBlobSas(credentials.secret, {
+            accountName: credentials.accountName, container, blob,
+            expiresAt: new Date(Date.now() + lifetime * 1000),
+            http: credentials.endpoint.toLowerCase().startsWith('http:'),
+        }));
     }
 
     /** Copy Blob's source. It carries the whole SAS token where the connection has one, so it goes to

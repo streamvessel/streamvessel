@@ -180,7 +180,16 @@ public class ScopedStorageGateway implements StorageGateway {
     @Override
     public String presignUploadPart(String bucket, String key, String uploadId, int partNumber, int expirationMinutes) {
         require(bucket, key, FileOperation.WRITE);
-        return relay(() -> delegate.presignUploadPart(bucket, key, uploadId, partNumber, cap(expirationMinutes)));
+        return allowsAt(bucket, key, FileOperation.REPLACE)
+                ? relay(() -> delegate.presignUploadPart(bucket, key, uploadId, partNumber, cap(expirationMinutes)))
+                : presignPartOfNewFile(bucket, key, uploadId, partNumber, expirationMinutes);
+    }
+
+    @Override
+    public String presignPartOfNewFile(
+            String bucket, String key, String uploadId, int partNumber, int expirationMinutes) {
+        require(bucket, key, FileOperation.WRITE);
+        return relay(() -> delegate.presignPartOfNewFile(bucket, key, uploadId, partNumber, cap(expirationMinutes)));
     }
 
     @Override

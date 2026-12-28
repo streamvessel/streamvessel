@@ -957,6 +957,16 @@ describe('BucketSelectorComponent', () => {
         component['resolveConnectionThenLoad']('c1', component['beginRootListing']());
     }));
 
+    it('marks an owned Azure connection on the account manageable, and one shared with you not', () => {
+        const seen: boolean[] = [];
+        component.bucketSelect.subscribe(sd => seen.push(sd.canManageAccess));
+        for (const owned of [true, false]) {
+            stubConnection({ connectionId: 'c1', connector: 'azure', type: 'cloud', owned, bucketPath: 'logs/' });
+            component['resolveConnectionThenLoad']('c1', component['beginRootListing']());
+        }
+        expect(seen).toEqual([true, false]);
+    });
+
     // A grant is a record on the account; a device connection has none, whatever it carries.
     it('never marks a connection stored on this device manageable', () => new Promise<void>(resolve => {
         stubConnection({ connectionId: 'c1', bucketPath: 'media/team/', owned: true, type: 'local' });

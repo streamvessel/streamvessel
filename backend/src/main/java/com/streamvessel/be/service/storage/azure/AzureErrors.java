@@ -36,6 +36,11 @@ final class AzureErrors {
         return StorageException.service("NotImplemented", 501, what, what, null, null);
     }
 
+    static StorageException notAddressable(String name) {
+        String message = "“" + name + "” cannot be reached: something in its path is named “.” or “..”.";
+        return StorageException.service("InvalidBlobName", 400, message, message, null, null);
+    }
+
     static StorageException noSuchKey(String key) {
         return StorageException.service("NoSuchKey", 404, "There is no blob named " + key, null);
     }

@@ -97,7 +97,7 @@ class AzureStorageGatewayIT {
         AzureAccount account = AzureAccount.of(AzuriteSupport.ACCOUNT, AzuriteSupport.ENDPOINT, secret);
         AzureBlobClient client =
                 new AzureBlobClient(account, HTTP, Duration.ofSeconds(30), Duration.ofSeconds(60), Clock.systemUTC());
-        gateway = new AzureStorageGateway(client, links.linksFor(CONNECTION_ID));
+        gateway = new AzureStorageGateway(client, links.linksFor(CONNECTION_ID, client.account()));
 
         S3ConnectionEntity connection = new S3ConnectionEntity();
         connection.setConnector(Connector.AZURE);

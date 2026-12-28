@@ -1,6 +1,6 @@
 import type { S3Connection } from './S3Connection';
 import { ConnectorId, DEFAULT_CONNECTOR } from '../../connectors/connector-id';
-import { AccessLevel } from './connection-share';
+import { AccessLevel, SharedScope } from './connection-share';
 import type { WebDavProviderId } from '../../connectors/webdav/webdav-providers';
 
 export enum ConnectionTypeEnum {
@@ -65,6 +65,9 @@ export interface AzureBlobConnection extends ConnectionBase {
     container?: string;
     /** Absent on an account connection: the backend does not say which kind it holds. */
     auth?: AzureBlobAuth;
+    /** As on `S3Connection`: what an account connection reaches, and the scopes of one shared with the caller. */
+    bucketPath?: string;
+    scopes?: SharedScope[];
     /** Account connections only: the backend may add the app's CORS rule to the storage account. */
     corsAllowed?: boolean;
 }
@@ -128,10 +131,15 @@ export function isS3Connection(c: Connection): c is S3Connection {
     return (c.connector ?? DEFAULT_CONNECTOR) === 's3';
 }
 
-/** Can be handed to someone else: a grant is a record on the account, so only an S3 connection
- *  the caller owns there. Not `type !== local`: a device record saved before `type` existed has none. */
-export function isShareableConnection(c: Connection): c is S3Connection {
-    return isS3Connection(c) && c.owned !== false && c.type === ConnectionTypeEnum.cloud;
+/** The kinds the backend reads for someone else: S3 and Azure Blob Storage. */
+export function isObjectStorage(c: Connection): c is S3Connection | AzureBlobConnection {
+    return isS3Connection(c) || isAzureBlobConnection(c);
+}
+
+/** Can be handed to someone else: a grant is a record on the account, so only an object storage the
+ *  caller owns there. Not `type !== local`: a device record saved before `type` existed has none. */
+export function isShareableConnection(c: Connection): c is S3Connection | AzureBlobConnection {
+    return isObjectStorage(c) && c.owned !== false && c.type === ConnectionTypeEnum.cloud;
 }
 
 export function isWebDavConnection(c: Connection): c is WebDavConnection {

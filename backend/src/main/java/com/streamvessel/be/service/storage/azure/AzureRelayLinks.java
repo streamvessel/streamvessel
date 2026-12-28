@@ -14,7 +14,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Links to this server for a connection with a SAS token. A link is its sealed ticket: nobody can
+ * Links to this server, where no link to Azure could be narrow enough. A link is its sealed ticket: nobody can
  * write one, or read which connection it is for. See {@code docs/design-notes/azure-connections.md}.
  */
 @Component
@@ -29,9 +29,10 @@ public class AzureRelayLinks {
 
     /** {@link AzureRelayTicket}, under short names: a blob's name alone can fill half an address. */
     private record Sealed(
-            UUID id, AzureRelayTicket.Action a, String c, String b, long e, String d, String t, String k) {}
+            UUID id, String s, AzureRelayTicket.Action a, String c, String b, long e, String d, String t, String k) {}
 
-    record Opened(UUID connectionId, AzureRelayTicket ticket) {}
+    /** @param storage {@link #storageOf} the account the link was made for */
+    record Opened(UUID connectionId, String storage, AzureRelayTicket ticket) {}
 
     private final EncryptorService encryptor;
     private final String base;
@@ -44,13 +45,23 @@ public class AzureRelayLinks {
         this.base = frontEndBaseUrl.replaceAll("/+$", "") + contextPath + PATH;
     }
 
-    public Function<AzureRelayTicket, String> linksFor(UUID connectionId) {
-        return ticket -> base + seal(connectionId, ticket);
+    public Function<AzureRelayTicket, String> linksFor(UUID connectionId, AzureAccount account) {
+        String storage = storageOf(account);
+        return ticket -> base + seal(connectionId, storage, ticket);
     }
 
-    private String seal(UUID connectionId, AzureRelayTicket ticket) {
+    /**
+     * Tells one account from another, without the secret, which may be renewed. A link lives for days, and
+     * a connection edited to another account must not have its old links open that one's files.
+     */
+    static String storageOf(AzureAccount account) {
+        return Sha256.hex(account.name() + "\n" + account.endpoint()).substring(0, 16);
+    }
+
+    private String seal(UUID connectionId, String storage, AzureRelayTicket ticket) {
         Sealed sealed = new Sealed(
                 connectionId,
+                storage,
                 ticket.action(),
                 ticket.container(),
                 ticket.blob(),
@@ -70,6 +81,7 @@ public class AzureRelayLinks {
             Sealed sealed = JSON.readValue(encryptor.decrypt(ENVELOPE + token.replace('.', ':'), SALT), Sealed.class);
             return Optional.of(new Opened(
                     sealed.id(),
+                    sealed.s(),
                     new AzureRelayTicket(
                             sealed.a(),
                             sealed.c(),

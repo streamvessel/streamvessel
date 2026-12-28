@@ -17,6 +17,7 @@ import { BytesMoved } from '../../service/bytes-moved';
 import { ConnectionTypeResolver } from '../../service/connection-type-resolver';
 import { DynamicS3ConnectionService } from '../../service/dynamic-s3-connection.service';
 import { BatchPresignResult } from '../../service/dto/BatchPresignResult';
+import { SignedLink } from '../../service/dto/signed-link';
 import { BucketExposure } from '../../service/dto/bucket-exposure';
 import { BucketMetrics, BucketSizeChunk } from '../../service/dto/bucket-size';
 import { CorsOutcome } from '../../service/dto/CorsOutcome';
@@ -209,18 +210,18 @@ export class AzureConnector implements Connector {
         return this.at(scope, connector => connector.getProperties(scope, id));
     }
 
+    share(scope: ConnectionScope, id: string, duration: number): Observable<SignedLink> {
+        return this.at(scope, connector => connector.share(scope, id, duration));
+    }
+
+    shareBatch(scope: ConnectionScope, ids: string[], duration: number): Observable<BatchPresignResult> {
+        return this.at(scope, connector => connector.shareBatch(scope, ids, duration));
+    }
+
     // Refused wherever the connection is kept, as `capabilities()` says: the device connector does the refusing.
 
     setProperties(scope: ConnectionScope, id: string, properties: ObjectMetadata): Observable<ObjectMetadata> {
         return this.device.setProperties(scope, id, properties);
-    }
-
-    share(scope: ConnectionScope, id: string, duration: number): Observable<{ presignedLink: string }> {
-        return this.device.share(scope, id, duration);
-    }
-
-    shareBatch(scope: ConnectionScope, ids: string[], duration: number): Observable<BatchPresignResult> {
-        return this.device.shareBatch(scope, ids, duration);
     }
 
     listUnfinishedUploads(scope: ConnectionScope): Observable<UnfinishedUpload[]> {

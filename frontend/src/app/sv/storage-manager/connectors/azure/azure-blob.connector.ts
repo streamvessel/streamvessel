@@ -1,6 +1,6 @@
 import { Injectable, NgZone } from '@angular/core';
 import mime from 'mime';
-import { catchError, defer, from, map, merge, MonoTypeOperatorFunction, Observable, of, Subject, switchMap, tap, throwError } from 'rxjs';
+import { catchError, concatMap, defer, from, map, merge, MonoTypeOperatorFunction, Observable, of, Subject, switchMap, tap, throwError } from 'rxjs';
 import { Connector, FolderListing, FolderPage, ListOptions, PageOptions } from '../connector';
 import { ConnectorCapabilities, ItemCapabilities } from '../capabilities';
 import { ConnectionScope, toAbsoluteKey, toRelativeKey } from '../../common/connection-scope';
@@ -9,6 +9,7 @@ import { S3Object } from '../../service/dto/s3-object';
 import { ListPage } from '../../service/dto/list-page';
 import { ObjectMetadata } from '../../service/dto/ObjectMetadata';
 import { BatchPresignResult } from '../../service/dto/BatchPresignResult';
+import { SignedLink } from '../../service/dto/signed-link';
 import { FileCopiedMoved } from '../../file-actions/file-copy-move/FileCopiedMoved';
 import { UploadingFile, tallyParts } from '../../service/dto/uploading-file';
 import { UploadProgressEvent } from '../../file-actions/file-upload/file-upload-processor/UploadProgressData';
@@ -57,7 +58,8 @@ const AZURE_CAPABILITIES: ConnectorCapabilities = Object.freeze({
     // Blob versions are not read yet, here or by the backend.
     history: false,
     // No links yet.
-    share: 'none',
+    // With the account key. The Share dialog says why a SAS token signs none.
+    share: 'presigned',
     // listPaged is a flat listing of a prefix, as on S3.
     search: 'client-walk',
     write: true,
@@ -565,14 +567,19 @@ export class AzureBlobConnector implements Connector {
         return this.refuse('setProperties');
     }
 
-    // ── Not served yet ─────────────────────────────────────────────────────────────────
-    share(_scope: ConnectionScope, _id: string, _duration: number): Observable<{ presignedLink: string }> {
-        return this.refuse('share');
+    share(scope: ConnectionScope, id: string, duration: number): Observable<SignedLink> {
+        return defer(() => this.client.shareUrl(scope.connectionId, scope.rootId, id, duration)).pipe(
+            map(presignedLink => ({ presignedLink })));
     }
 
-    shareBatch(_scope: ConnectionScope, _ids: string[], _duration: number): Observable<BatchPresignResult> {
-        return this.refuse('shareBatch');
+    /** One result per file, in order; a file that cannot be signed does not stop the others. */
+    shareBatch(scope: ConnectionScope, ids: string[], duration: number): Observable<BatchPresignResult> {
+        return from(ids).pipe(concatMap(key => this.share(scope, key, duration).pipe(
+            map(({ presignedLink }) => ({ key, presignedLink })),
+            catchError(error => of({ key, error: (error as Error)?.message ?? String(error) })))));
     }
+
+    // ── Not served yet ─────────────────────────────────────────────────────────────────
 
     listUnfinishedUploads(_scope: ConnectionScope): Observable<UnfinishedUpload[]> {
         return this.refuse('listUnfinishedUploads');

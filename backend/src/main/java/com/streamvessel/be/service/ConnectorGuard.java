@@ -24,7 +24,11 @@ public final class ConnectorGuard {
     /** For what works on buckets of either kind, S3's or Azure's containers. */
     public static void requireObjectStorage(S3ConnectionEntity connection) {
         if (!isObjectStorage(connection.getConnector())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, refusal(connection.getConnector()));
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "That is only available on an S3 or an Azure connection; this one is a %s connection."
+                            .formatted(Connector.orDefault(connection.getConnector())
+                                    .wireName()));
         }
     }
 

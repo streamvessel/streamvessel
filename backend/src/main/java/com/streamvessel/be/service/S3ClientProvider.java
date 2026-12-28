@@ -290,7 +290,7 @@ public class S3ClientProvider {
     /** The clock session keys renew by, so a link's cap is read on the same one. */
     private final Clock clock;
 
-    /** Null where a test builds the provider by hand: a SAS token's connection then signs no links. */
+    /** Null where a test builds the provider by hand: no link then leads to this server. */
     private final AzureRelayLinks azureRelayLinks;
 
     /** One pool for every Azure account: a request carries its own signature, so nothing in it is anyone's. */
@@ -462,7 +462,7 @@ public class S3ClientProvider {
                         ? ticket -> {
                             throw new IllegalStateException("Only a saved connection has relayed links");
                         }
-                        : azureRelayLinks.linksFor(connectionId));
+                        : azureRelayLinks.linksFor(connectionId, account));
     }
 
     /** The saved connection's own hints, so the server and the worker learn a region once between them. */

@@ -8,7 +8,6 @@ import { ConnectionScope } from '../../common/connection-scope';
 import { AzureBlobConnection } from '../../service/dto/connection';
 import { UploadingFile } from '../../service/dto/uploading-file';
 import { FileHandle } from '../../../common/directives/file-drop-area/dropped-files';
-import { UnsupportedByConnector } from '../../service/dto/unsupported-by-connector';
 import { WriteConflict } from '../../service/dto/stored-file';
 import { DeleteStoppedError } from '../../service/dto/delete-summary';
 import { MULTIPART_THRESHOLD_BYTES } from '../../service/multipart-plan';
@@ -38,7 +37,7 @@ describe('AzureBlobConnector', () => {
     beforeEach(() => {
         requests = [];
         client = spyObj<AzureBlobClientService>('AzureBlobClientService',
-            ['send', 'connection', 'credentials', 'blobUrl']);
+            ['send', 'connection', 'credentials', 'blobUrl', 'shareUrl']);
         client.connection.mockResolvedValue({
             connectionId: 'c1', connectionName: 'Logs', connector: 'azure', accountName: 'acct',
             endpoint: 'https://acct.blob.core.windows.net', auth: 'sas',
@@ -360,8 +359,18 @@ describe('AzureBlobConnector', () => {
         expect(addresses?.root?.text).toBe('logs');
     });
 
-    it('refuses sharing until links are signed', async () => {
-        await expect(firstValueFrom(connector.share(scope, 'a', 60))).rejects.toBeInstanceOf(UnsupportedByConnector);
-        expect(connector.capabilities().share).toBe('none');
+    it('signs a link for each file, and goes on past one it cannot sign', async () => {
+        client.shareUrl.mockImplementation(async (_id, container, blob) => {
+            if (blob === 'bad') { throw new Error('no'); }
+            return `https://signed.example.test/${container}/${blob}`;
+        });
+        expect(connector.capabilities().share).toBe('presigned');
+        expect(await firstValueFrom(connector.share(scope, 'a', 60))).toEqual({ presignedLink: 'https://signed.example.test/logs/a' });
+        expect(client.shareUrl).toHaveBeenCalledWith(scope.connectionId, 'logs', 'a', 60);
+        expect(await lastValueFrom(connector.shareBatch(scope, ['a', 'bad', 'b'], 60).pipe(toArray()))).toEqual([
+            { key: 'a', presignedLink: 'https://signed.example.test/logs/a' },
+            { key: 'bad', error: 'no' },
+            { key: 'b', presignedLink: 'https://signed.example.test/logs/b' },
+        ]);
     });
 });

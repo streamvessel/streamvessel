@@ -529,6 +529,16 @@ class ScopedStorageGatewayTest {
         verify(delegate).presignUploadPart(BUCKET, "k", "upload-1", 7, ScopedStorageGateway.MAX_PRESIGN_MINUTES);
     }
 
+    @Test
+    void aPartUrlOfACallerWhoMayNotReplaceWritesThatPartOnly() {
+        var gateway = gatewayFor(scope(BUCKET, "in", SharePermission.WRITE_ONLY));
+
+        gateway.presignUploadPart(BUCKET, "in/k", "upload-1", 7, 12 * 60);
+
+        verify(delegate).presignPartOfNewFile(BUCKET, "in/k", "upload-1", 7, ScopedStorageGateway.MAX_PRESIGN_MINUTES);
+        verify(delegate, never()).presignUploadPart(anyString(), anyString(), anyString(), anyInt(), anyInt());
+    }
+
     // --- ranged reads and paged listing ---------------------------------------------------------
 
     @Test

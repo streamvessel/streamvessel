@@ -1,4 +1,4 @@
-import { isAccountKey, sharedKeyAuthorization, SignableRequest, stringToSign } from './azure-shared-key';
+import { isAccountKey, readOnlyBlobSas, sharedKeyAuthorization, SignableRequest, stringToSign } from './azure-shared-key';
 
 // Azurite's published development key, so the vector can be re-derived anywhere.
 const AZURITE_KEY = 'Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==';
@@ -42,5 +42,16 @@ describe('SharedKey signing', () => {
         expect(isAccountKey(AZURITE_KEY)).toBe(true);
         expect(isAccountKey('not a key')).toBe(false);
         expect(isAccountKey('')).toBe(false);
+    });
+
+    // The expected signature comes from Node's crypto over the string the server signs.
+    it('signs a link that reads one blob and nothing else', async () => {
+        expect(await readOnlyBlobSas(AZURITE_KEY, {
+            accountName: 'devstoreaccount1', container: 'logs', blob: 'a b/ü.txt',
+            expiresAt: new Date('2026-12-25T10:00:00.750Z'), http: true,
+        })).toEqual({
+            sv: '2021-12-02', spr: 'https,http', se: '2026-12-25T10:00:00Z', sr: 'b', sp: 'r',
+            sig: 'nEZziAdyhjTlr+XUEb6CA1FFwhcE7KJhzhi8YIWjYmE=',
+        });
     });
 });

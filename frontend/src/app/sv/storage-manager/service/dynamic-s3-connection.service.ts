@@ -89,6 +89,12 @@ export class DynamicS3ConnectionService implements S3ConnectionService {
         )
     }
 
+    /** A connection saved on this device, whichever connector owns it. getConnection answers for S3 alone. */
+    getDeviceConnection(connectionId: string): Observable<Connection | undefined> {
+        return this.localConnectionService.getConnections().pipe(
+            map(connections => connections.find(c => c.connectionId === connectionId)));
+    }
+
     createConnection(s3Connection: S3Connection, provider?: ProviderId): Observable<CreateConnectionResult> {
         let result$: Observable<CreateConnectionResult>;
         switch (s3Connection.type) {

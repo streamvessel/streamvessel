@@ -3,11 +3,23 @@
 Azure Blob Storage (`connectors/azure/`, flag `AZURE_BLOB`) is kept on the device or on the account, like
 S3: an account name, a SAS token (account or container) or an account key, and an optional endpoint for
 Azurite or a sovereign cloud. `AzureConnector` is the registered one and asks `ConnectionTypeResolver` per
-call which of the two serves it. Both offer the device connector's `capabilities()`: `share: 'none'`, so no
-SAS links, public links or invites.
+call which of the two serves it. Both offer the device connector's `capabilities()`.
 
 **A stored secret goes only where it was saved for.** An edit may leave the secret blank only while the
 account and endpoint are unchanged, and on the device the kind of secret too (`keepsStoredSecret`).
+
+## Sharing
+
+An account connection shares in all three ways, as S3 does (`sharing.md`). A device connection signs links only.
+
+- **No link carries the SAS token.** On the account, a token's links go through the backend (`/be/azure/blob/`),
+  and the dialog says so (`presigned-wording.ts`). They may end sooner than asked, with the token itself.
+- **On the device, only an account key signs links**: read-only, for one blob, at most 7 days
+  (`readOnlyBlobSas`, `shareUrl`). A token can sign nothing narrower and there is no server to relay, so the
+  Share dialog gives that reason.
+- A device connection cannot be moved to the account, so the dialog says to add it there as well.
+- Places are written `container/folder/`, never `s3://`. Containers Azure names itself (`$web`) can be shared.
+- MCP, AI apps and Automate stay S3's.
 
 ## On the account (web's only place)
 

@@ -11,6 +11,7 @@ import java.time.Duration;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
@@ -119,12 +120,17 @@ public class AzureBlobClient {
             if (response.http().isSuccessful()) {
                 return response;
             }
-            throw refusal(response);
+            throw namingOwner(refusal(response));
         } catch (IOException e) {
             throw AzureErrors.noAnswer(expired.get() ? new SocketTimeoutException("No answer within " + limit) : e);
         } finally {
             answered.complete(null);
         }
+    }
+
+    /** The account's name and address are its owner's, for whoever else may read the refusal. */
+    StorageException namingOwner(StorageException refusal) {
+        return refusal.namingOwner(List.of(account.name(), account.endpoint().getHost()));
     }
 
     private static StorageException refusal(AzureResponse response) {

@@ -4,6 +4,7 @@ import { concat, defer, forkJoin, from, Observable, of, switchMap, throwError } 
 import { DeletedObjects, DeleteSummary, StopSignal } from '../../service/dto/delete-summary';
 import { catchError, concatMap, ignoreElements, map, tap } from 'rxjs/operators';
 import { BatchPresignResult } from '../../service/dto/BatchPresignResult';
+import { SignedLink } from '../../service/dto/signed-link';
 import { ConnectionScope } from '../../common/connection-scope';
 import { FileCopiedMoved } from '../../file-actions/file-copy-move/FileCopiedMoved';
 import { S3BackendService } from './backend/s3-backend.service';
@@ -129,12 +130,12 @@ export class DynamicS3Service implements S3Service {
     /** The analytics batch event fires once, after the last key. */
     generatePresignedLinksBatch(storageDescriptor: ConnectionScope, keys: string[], duration: number): Observable<BatchPresignResult> {
         const each$ = from(keys).pipe(
-            concatMap(key => this.handleConnection<{ presignedLink: string }>(
+            concatMap(key => this.handleConnection<SignedLink>(
                 storageDescriptor.connectionId,
                 () => this.s3BackendService.generatePresignedLink(storageDescriptor, key, duration),
                 () => this.s3LocalService.generatePresignedLink(storageDescriptor, key, duration),
             ).pipe(
-                map(({ presignedLink }) => ({ key, presignedLink }) as BatchPresignResult),
+                map(signed => ({ ...signed, key }) as BatchPresignResult),
                 catchError(err => of({ key, error: err?.message ?? String(err) } as BatchPresignResult)),
             )),
         );

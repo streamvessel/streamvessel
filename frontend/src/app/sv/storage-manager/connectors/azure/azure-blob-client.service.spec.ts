@@ -112,4 +112,38 @@ describe('AzureBlobClientService', () => {
         }
         expect(client.blobUrl(KEY, 'logs', 'a/..b/.c')).toContain('/a/..b/.c');
     });
+
+    describe('a link to one blob', () => {
+        const saved = (credentials: AzureCredentials) => {
+            const { accountName, endpoint, auth, secret } = credentials;
+            (TestBed.inject(CredentialsStorageService) as MockedObject<CredentialsStorageService>).get
+                .mockResolvedValue({ connector: 'azure', accountName, endpoint, auth } as any);
+            (TestBed.inject(AzureSecretStore) as MockedObject<AzureSecretStore>).get
+                .mockResolvedValue({ kind: auth!, value: secret });
+        };
+
+        it('is read-only, signed with the account key, and ends within seven days', async () => {
+            saved(KEY);
+            const link = new URL(await client.shareUrl('c', 'logs', 'a b.txt', 30 * 24 * 60 * 60));
+            expect(link.pathname).toBe('/devstoreaccount1/logs/a%20b.txt');
+            expect(link.searchParams.get('sp')).toBe('r');
+            expect(link.searchParams.get('sr')).toBe('b');
+            const days = (Date.parse(link.searchParams.get('se')!) - Date.now()) / (24 * 60 * 60 * 1000);
+            expect(days).toBeGreaterThan(6.99);
+            expect(days).toBeLessThanOrEqual(7);
+            expect(fetchSpy).not.toHaveBeenCalled();
+        });
+
+        it('is never made from a SAS token, which it would have to carry', async () => {
+            saved(SAS);
+            const refused = await client.shareUrl('c', 'logs', 'a.txt', 60).catch(e => e);
+            expect(isUserFacing(refused)).toBe(true);
+            expect(refused.message).not.toContain('sig=');
+        });
+
+        it('is refused for a name the address would resolve elsewhere', async () => {
+            saved(KEY);
+            await expect(client.shareUrl('c', 'logs', 'a/../b.txt', 60)).rejects.toThrowError(/cannot be reached/);
+        });
+    });
 });

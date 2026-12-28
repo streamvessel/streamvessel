@@ -89,6 +89,15 @@ public interface StorageGateway {
     String presignUploadPart(String bucket, String key, String uploadId, int partNumber, int expirationMinutes);
 
     /**
+     * {@link #presignUploadPart} for a caller who may add files and not replace one: the URL writes that part
+     * and nothing else. An S3 part URL never writes anything else, so it serves as it is.
+     */
+    default String presignPartOfNewFile(
+            String bucket, String key, String uploadId, int partNumber, int expirationMinutes) {
+        return presignUploadPart(bucket, key, uploadId, partNumber, expirationMinutes);
+    }
+
+    /**
      * What an uploader reports as the part's ETag when the storage answers the part's PUT with none;
      * null when the storage does answer one.
      */

@@ -23,7 +23,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Serves the links {@link AzureRelayLinks} makes: passes one blob's bytes through, adding the SAS
- * token on the way to Azure. The link is the authorization, so a request carries no user.
+ * token on the way to Azure. The link is the authorization, so a request carries no user, and a refusal
+ * is masked: whoever holds the link need not be the account's owner.
  */
 @RestController
 @RequiredArgsConstructor
@@ -65,7 +66,7 @@ public class AzureRelayController {
             throw new ResponseStatusException(HttpStatus.METHOD_NOT_ALLOWED);
         }
         AzureRelayTicket ticket = relay.ticket();
-        try (AzureResponse blob = send(relay, request)) {
+        try (AzureResponse blob = StorageException.maskingOwnerAccount(() -> send(relay, request))) {
             response.setStatus(blob.status());
             PASSED_ON_READ.forEach(name -> set(response, name, blob.header(name)));
             set(response, HttpHeaders.CONTENT_TYPE, ticket.contentType());
@@ -155,8 +156,9 @@ public class AzureRelayController {
         AzureRequest write = block
                 ? AzureStorageGateway.putBlock(ticket.container(), ticket.blob(), ticket.blockId())
                 : putBlob(ticket, request);
+        write.body(request.getInputStream(), length).unbounded();
         AzureResponse written =
-                relay.client().run(write.body(request.getInputStream(), length).unbounded());
+                StorageException.maskingOwnerAccount(() -> relay.client().run(write));
         // Azure gives a block no ETag; its id stands in for one, as in AzureStorageGateway.
         set(response, HttpHeaders.ETAG, block ? "\"" + ticket.blockId() + "\"" : written.header("ETag"));
         response.setStatus(HttpStatus.CREATED.value());
@@ -194,6 +196,9 @@ public class AzureRelayController {
                 .findById(opened.connectionId())
                 .filter(connection -> connection.getConnector() == Connector.AZURE)
                 .map(connection -> new Relay(ticket, clientProvider.azureRelayClient(connection)))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.GONE, "The connection was removed"));
+                .filter(relay ->
+                        AzureRelayLinks.storageOf(relay.client().account()).equals(opened.storage()))
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.GONE, "The connection was removed or leads to another account now"));
     }
 }

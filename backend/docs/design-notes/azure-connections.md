@@ -14,7 +14,8 @@ under `/api/s3` serve it through `AzureStorageGateway`. Code: `com.streamvessel.
   blob until one time, and the connection's id, encrypted and authenticated by `EncryptorService` under a
   salt of its own. It is the whole authorization, so its security chain is anonymous and CSRF-exempt. The
   caller's scope is checked when the link is made, not when it is used. Deleting the connection ends its
-  links. A refused link answers 403, 404 or 410, never 401, which the web app reads as its own session
+  links, and so does pointing it at another account or endpoint. A new secret for the same account does
+  not. A refused link answers 403, 404 or 410, never 401, which the web app reads as its own session
   ending.
 - **A relayed link's path stays out of the logs.** The app logs `[link]` in its place, and a proxy in
   front must not log it either.
@@ -30,6 +31,25 @@ under `/api/s3` serve it through `AzureStorageGateway`. Code: `com.streamvessel.
 - **Every call goes through `GuardedHttp`** under the storage endpoint policy. The endpoint is https,
   except on a loopback or private address, which only a deployment that allows private endpoints reaches.
 - **The stored endpoint is never blank.** Everywhere else a blank `service_endpoint` means AWS.
+
+## Sharing
+
+Invites, public links and pre-signed links follow the rules of `connection-sharing.md` and `public-links.md`.
+What Azure adds:
+
+- **A link made for a recipient or a visitor outlives a revoke by up to 60 minutes**, as on S3: a relayed
+  link is not checked against the share again. A link the owner makes lasts at most 7 days. Neither outlives
+  the SAS token.
+- **A path with a `.` or `..` segment is refused** (`AzureAccount.pathOf`, `InvalidBlobName`). A URL drops
+  the segment, so `shared/../private/a` would pass the scope check and reach another folder.
+- **An upload-only recipient's part links are relayed, even with an account key**
+  (`StorageGateway.presignPartOfNewFile`). A block cannot be signed for a new blob only: the same SAS would
+  let the recipient replace the file with Put Blob.
+- **A refusal passed to a recipient or a visitor names neither the account nor its host.** `AzureBlobClient`
+  attaches both to the refusal and `OwnerAccountMask` removes them. The connection's description leaves out
+  the endpoint. With an account key a signed link still shows the account's name in its host, as an S3 link
+  shows the access key's id.
+- **A public folder's page offers no MCP** (`PublicLinkInfoDto.mcp`), since MCP serves S3 connections only.
 
 ## Requests
 
@@ -78,7 +98,7 @@ connection pool of their own, so slow ones cannot hold up listings. Nothing limi
 
 ## What it does not do
 
-- Sharing, public links, versions, automations, the archive's destinations, log agents, MCP, the assistant
+- Versions, automations, the archive's destinations, log agents, MCP, the assistant
   and server-side transfers are for S3 connections, and refuse this one by name.
 - Signing in with Entra ID.
 - Showing a SAS token's own narrower permissions ahead of time. Azure's refusal is passed on.

@@ -7,7 +7,7 @@ import { ConnectionTypeEnum, S3Connection } from "../../service/dto/S3Connection
 import { ConfirmationService, ConfirmEventType } from "primeng/api";
 import { DialogService, DynamicDialogRef } from "primeng/dynamicdialog";
 import { provideDialogService } from "../../../../service/app-dialog.service";
-import { Connection, isAzureBlobConnection, isRecordingsConnection, isS3Connection, isShareableConnection, isWebDavConnection,
+import { Connection, isAzureBlobConnection, isObjectStorage, isRecordingsConnection, isS3Connection, isShareableConnection, isWebDavConnection,
     RecordingsConnection, recordingsRevoked, userConnections } from '../../service/dto/connection';
 import { DynamicS3ConnectionService } from "../../service/dynamic-s3-connection.service";
 import { openConnectionDialog } from './connection-editor';
@@ -41,6 +41,8 @@ import { FeaturesService } from "../../../../service/features.service";
 import { ShareDialogService } from "../../share/share-dialog.service";
 import { aiAppsAvailable } from "../../share/share-options";
 import { AccessLevel, PendingInvitation, SharedScope } from '../../service/dto/connection-share';
+import { shareScopeLabel } from '../../common/share-scope';
+import { schemeFor } from '../../connectors/connector-scheme';
 import { HostAccessService } from '../../service/host-access.service';
 import { S3StateService } from '../../service/s3-state.service';
 import { OnboardingStateService } from '../../../../service/onboarding-state.service';
@@ -563,24 +565,28 @@ export class S3ConnectionsComponent implements OnInit {
     }
 
     private scopesOf(connection: Connection): SharedScope[] {
-        return (isS3Connection(connection) ? connection.scopes : undefined) ?? [];
+        return (isObjectStorage(connection) ? connection.scopes : undefined) ?? [];
     }
 
     /** Added by this user from someone's public link, rather than shared with them by email. */
     viaPublicLink(connection: Connection): boolean {
-        return isS3Connection(connection) && !!connection.scopes?.some(scope => scope.viaPublicLink);
+        return isObjectStorage(connection) && !!connection.scopes?.some(scope => scope.viaPublicLink);
     }
 
     scopeLabel(connection: Connection): string {
         const scopes = this.scopesOf(connection);
         if (scopes.length > 1) return `${scopes.length} folders`;
-        const path = isS3Connection(connection) ? connection.bucketPath : '';
-        return path ? `s3://${path}` : 'Whole connection';
+        return (isObjectStorage(connection) && this.placeOf(connection)) || 'Whole connection';
+    }
+
+    /** The one place a connection is limited to, as an address, where it has one. */
+    placeOf(connection: { bucketPath?: string } & Pick<Connection, 'connector'>): string {
+        return connection.bucketPath ? schemeFor(connection.connector) + connection.bucketPath : '';
     }
 
     private scopePairs(connection: Connection): ScopeBadge[] {
         return this.scopesOf(connection).map(s => ({
-            path: s.keyPrefix ? `s3://${s.bucket}/${s.keyPrefix}` : `s3://${s.bucket}`,
+            path: shareScopeLabel(s, connection.connector),
             permission: s.permission,
         }));
     }

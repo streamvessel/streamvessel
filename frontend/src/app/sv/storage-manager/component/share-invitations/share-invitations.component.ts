@@ -40,12 +40,12 @@ export class ShareInvitationsComponent {
     scopeLabel(invitation: PendingInvitation): string {
         const scopes = invitation.scopes ?? [];
         if (scopes.length > 1) return `${scopes.length} folders`;
-        return scopes[0] ? shareScopeLabel(scopes[0]) : 'Whole connection';
+        return scopes[0] ? shareScopeLabel(scopes[0], invitation.connector) : 'Whole connection';
     }
 
     /** The full scope for the tooltip, since the label alone collapses past one folder. */
     scopeTooltip(invitation: PendingInvitation): string {
-        return (invitation.scopes ?? []).map(shareScopeLabel).join(' · ');
+        return (invitation.scopes ?? []).map(scope => shareScopeLabel(scope, invitation.connector)).join(' · ');
     }
 
     accessLabel(invitation: PendingInvitation): string {

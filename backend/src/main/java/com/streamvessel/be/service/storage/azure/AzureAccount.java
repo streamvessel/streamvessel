@@ -2,8 +2,10 @@ package com.streamvessel.be.service.storage.azure;
 
 import com.streamvessel.be.security.outbound.PublicAddresses;
 import com.streamvessel.be.service.storage.Endpoints;
+import com.streamvessel.be.service.storage.StorageException;
 import java.net.InetAddress;
 import java.net.URI;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.regex.Pattern;
 import software.amazon.awssdk.utils.http.SdkHttpUtils;
@@ -66,8 +68,16 @@ public record AzureAccount(String name, URI endpoint, AzureCredential credential
         }
     }
 
-    /** The encoded path of a container, a blob in it, or the account itself when both are null. */
+    /**
+     * The encoded path of a container, a blob in it, or the account itself when both are null.
+     *
+     * @throws StorageException when a segment is {@code .} or {@code ..}: an address drops such a segment
+     *     and would reach another blob, perhaps outside the folder the caller may use
+     */
     String pathOf(String container, String blob) {
+        if (hasDotSegment(container) || hasDotSegment(blob)) {
+            throw AzureErrors.notAddressable(blob == null ? container : blob);
+        }
         StringBuilder path = new StringBuilder(endpoint.getRawPath()).append('/');
         if (container != null) {
             path.append(SdkHttpUtils.urlEncode(container));
@@ -76,6 +86,13 @@ public record AzureAccount(String name, URI endpoint, AzureCredential credential
             }
         }
         return path.toString();
+    }
+
+    /** A backslash counts as a slash, since some of what stands before a storage reads it as one. */
+    private static boolean hasDotSegment(String name) {
+        return name != null
+                && Arrays.stream(name.split("[/\\\\]", -1))
+                        .anyMatch(segment -> ".".equals(segment) || "..".equals(segment));
     }
 
     /** Azure reads {@code %2F} as a slash, and the HTTP client rewrites a {@code //} it is given, after

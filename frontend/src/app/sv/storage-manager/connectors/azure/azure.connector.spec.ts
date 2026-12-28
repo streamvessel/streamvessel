@@ -54,6 +54,17 @@ describe('AzureConnector', () => {
         expect(account.capabilities).not.toHaveBeenCalled();
     });
 
+    it('shares from the device with its key and from the account through the backend', async () => {
+        device.share.mockReturnValue(of({ presignedLink: 'https://device.example.test' }));
+        account.share.mockReturnValue(of({ presignedLink: 'https://account.example.test' }));
+
+        expect(await firstValueFrom(connector.share(DEVICE, 'x', 60))).toEqual({ presignedLink: 'https://device.example.test' });
+        expect(await firstValueFrom(connector.share(ACCOUNT, 'x', 60))).toEqual({ presignedLink: 'https://account.example.test' });
+        account.shareBatch.mockReturnValue(of({ key: 'x' }));
+        expect(await firstValueFrom(connector.shareBatch(ACCOUNT, ['x'], 60))).toEqual({ key: 'x' });
+        expect(device.shareBatch).not.toHaveBeenCalled();
+    });
+
     it('has a link of its own only for an account connection', async () => {
         account.streamingUrl!.mockReturnValue(of('https://signed.example.test/x'));
 

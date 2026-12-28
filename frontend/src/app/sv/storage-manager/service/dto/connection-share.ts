@@ -1,4 +1,5 @@
 import { normalizeBucketPath, parseBucketPath } from '@stream-vessel/s3-endpoint-kit';
+import type { ConnectorId } from '../../connectors/connector-id';
 import { toDate } from '../../common/compact-date';
 
 /**
@@ -74,6 +75,8 @@ export function invitationEmailLimitNote(share: InvitationEmailLimitFields, form
 /** A grant waiting on the recipient's decision. Mirrors the server's pending-invitation row. */
 export interface PendingInvitation {
     connectionId: string;
+    /** Absent from an older backend, where only S3 was shared. */
+    connector?: ConnectorId;
     ownerEmail: string;
     connectionName: string;
     scopes: SharedScope[];

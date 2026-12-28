@@ -98,7 +98,7 @@ public class AzureStorageGateway implements StorageGateway {
      */
     private volatile Optional<Boolean> hierarchical;
 
-    /** @param relayLinks makes the links of a connection with a SAS token */
+    /** @param relayLinks makes the links that lead to this server */
     public AzureStorageGateway(AzureBlobClient client, Function<AzureRelayTicket, String> relayLinks) {
         this.client = client;
         this.relayLinks = relayLinks;
@@ -291,18 +291,36 @@ public class AzureStorageGateway implements StorageGateway {
 
     @Override
     public String presignUploadPart(String bucket, String key, String uploadId, int partNumber, int expirationMinutes) {
-        String blockId = AzureUpload.parse(uploadId).blockId(partNumber);
-        return link(
-                "w",
-                Map.of("comp", "block", "blockid", blockId),
-                new AzureRelayTicket(
-                        AzureRelayTicket.Action.PUT_BLOCK,
-                        bucket,
-                        key,
-                        expiryIn(expirationMinutes),
-                        null,
-                        null,
-                        blockId));
+        AzureRelayTicket part = partTicket(bucket, key, uploadId, partNumber, expirationMinutes);
+        return link("w", Map.of("comp", "block", "blockid", part.blockId()), part);
+    }
+
+    /**
+     * Through this server even with an account key: Azure has no permission for a block alone, and the one
+     * a block needs also replaces the whole blob.
+     */
+    @Override
+    public String presignPartOfNewFile(
+            String bucket, String key, String uploadId, int partNumber, int expirationMinutes) {
+        return relayLink(partTicket(bucket, key, uploadId, partNumber, expirationMinutes));
+    }
+
+    private AzureRelayTicket partTicket(
+            String bucket, String key, String uploadId, int partNumber, int expirationMinutes) {
+        return new AzureRelayTicket(
+                AzureRelayTicket.Action.PUT_BLOCK,
+                bucket,
+                key,
+                expiryIn(expirationMinutes),
+                null,
+                null,
+                AzureUpload.parse(uploadId).blockId(partNumber));
+    }
+
+    /** The name is checked here too, so that it is refused now and not when the link is used. */
+    private String relayLink(AzureRelayTicket ticket) {
+        client.account().pathOf(ticket.container(), ticket.blob());
+        return relayLinks.apply(ticket);
     }
 
     /** A SAS token cannot sign for one blob, so its links lead to this server, which adds the token. */
@@ -321,7 +339,7 @@ public class AzureStorageGateway implements StorageGateway {
                         ticket.contentType()));
                 yield client.account().urlOf(ticket.container(), ticket.blob()) + "?" + encoded(signed);
             }
-            case AzureCredential.SasToken sas -> relayLinks.apply(ticket);
+            case AzureCredential.SasToken sas -> relayLink(ticket);
         };
     }
 
@@ -848,8 +866,8 @@ public class AzureStorageGateway implements StorageGateway {
         String status = latest.header("x-ms-copy-status");
         if (status != null && !"success".equalsIgnoreCase(status)) {
             String why = latest.header("x-ms-copy-status-description");
-            throw StorageException.service(
-                    "OperationAborted", 409, "Azure did not finish the copy" + (why == null ? "" : ": " + why), null);
+            throw client.namingOwner(StorageException.service(
+                    "OperationAborted", 409, "Azure did not finish the copy" + (why == null ? "" : ": " + why), null));
         }
         return new CopiedObject(httpDate(latest.header("Last-Modified")), null, latest.header("ETag"));
     }

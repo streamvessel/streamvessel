@@ -319,7 +319,7 @@ class ConnectionShareServiceTest {
      * to grant. Refused before any recipient row or invitation is written.
      */
     @Test
-    void sharingAConnectionThatIsNotS3_is400() {
+    void sharingAConnectionThatIsNotAnObjectStorage_is400() {
         S3ConnectionEntity github = connection(owner.getId());
         github.setConnector(Connector.GITHUB);
         when(connectionRepository.findByIdAndUserId(CONNECTION_ID, owner.getId()))
