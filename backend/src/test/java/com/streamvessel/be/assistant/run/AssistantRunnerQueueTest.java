@@ -96,13 +96,7 @@ class AssistantRunnerQueueTest extends AssistantRunnerHarness {
     @Test
     void stopWhileAnAllowedFolderIsCountedAgainLeavesItUnchanged() {
         model("", call("c1", "delete_prefix", "\"bucket\":\"photos\",\"keyPrefix\":\"logs/\""));
-        doAnswer(call -> cardBuilder(call.getArgument(1))
-                        .keys(List.of())
-                        .prefix("logs/")
-                        .objects(5L)
-                        .build())
-                .when(cards)
-                .card(any(), any(), any());
+        counts(new ChangeInspector.Count(5, null));
         say("Clear logs");
         ActiveRun active = ActiveRun.detached(42L, THREAD);
         doAnswer(call -> {

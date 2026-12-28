@@ -65,12 +65,17 @@ const toolResult = (run: MockAssistantRun['body']) => {
     return tool ? JSON.parse(String(tool.content)) : null;
 };
 
+/** A card as the server writes it: every word and choice. */
 function deleteArgs(connectionId: string, overrides: object = {}): object {
+    const at = (path: string) => ({ connectionId, bucket: MOCK_BUCKET, path });
     return {
-        confirmationId: 'conf-1', action: 'DELETE',
-        connection: { connectionId, connectionName: MOCK_CONNECTION.connectionName, bucket: MOCK_BUCKET },
-        keys: ['old/a.txt'], objects: 1, bytes: 12, versioning: 'ON',
-        overwrites: false, canStoreConsent: true, canTurnOnVersioning: true, canAskOwner: false, ...overrides,
+        confirmationId: 'conf-1', toolCallId: 'delete-1', kind: 'DELETE', tone: 'WARN',
+        title: [{ text: 'Delete 1 file in ' }, { value: MOCK_BUCKET, place: at('') }, { text: '?' }],
+        lines: [[{ text: 'Versioning is on: earlier versions are kept in the bucket.' }]],
+        list: { items: [{ value: 'old/a.txt', place: at('old/a.txt') }], more: 0 },
+        choices: [{ id: 'ALLOW', label: 'Delete', style: 'DANGER', answered: 'Deleted.' },
+            { id: 'DENY', label: 'Don\'t delete', style: 'PLAIN', answered: 'Not deleted.' }],
+        ...overrides,
     };
 }
 
@@ -168,7 +173,7 @@ test('a first visit adds an AI service, tests it, and then asks', async ({ page,
     await expect(chat.getByTestId('assistant-answer')).toContainText('Done.');
 });
 
-test('a change asks first, and Allow once answers with the decision alone', async ({ page, mockBackend }) => {
+test('a change asks first, and its choice is the whole answer', async ({ page, mockBackend }) => {
     const connectionId = await openExplorer(page, mockBackend);
     mockBackend.assistant.answer = scripted(
         run => ({ events: confirmAnswer(run, deleteArgs(connectionId)) }),
@@ -178,17 +183,17 @@ test('a change asks first, and Allow once answers with the decision alone', asyn
     const chat = await openChat(page);
     await ask(chat, 'Delete old/a.txt');
     const card = chat.getByTestId('confirm-change-card');
-    await expect(card).toContainText('Delete 1 file?');
-    await expect.soft(card.getByTestId('confirm-change-where')).toHaveText(`In ${MOCK_CONNECTION.connectionName} › ${MOCK_BUCKET}`);
-    await expect.soft(card.getByTestId('confirm-change-versioning')).toContainText('restore them from your storage provider\'s console');
+    await expect(card.getByTestId('confirm-change-title')).toContainText(`Delete 1 file in ${MOCK_BUCKET}?`);
+    await expect.soft(card.getByTestId('confirm-change-line')).toHaveText('Versioning is on: earlier versions are kept in the bucket.');
+    await expect.soft(card.getByTestId('confirm-change-choice')).toHaveText(['Delete', 'Don\'t delete']);
 
-    await card.getByTestId('confirm-change-allow').click();
+    await card.locator('[data-choice="ALLOW"]').click();
+    await expect(card.getByTestId('confirm-change-outcome')).toHaveText('Deleted.');
     await expect(chat.getByTestId('assistant-answer').last()).toContainText('Deleted old/a.txt.');
     const runs = mockBackend.assistant.runs;
     expect(runs).toHaveLength(2);
-    expect(toolResult(runs[1].body)).toEqual({ confirmationId: 'conf-1', decision: 'ALLOW' });
+    expect(toolResult(runs[1].body)).toEqual({ confirmationId: 'conf-1', choice: 'ALLOW' });
     expect(runs[1].body.threadId).toBe(runs[0].body.threadId);
-    expect(mockBackend.assistant.consentRequests).toEqual([]);
 });
 
 test('an owner sees requests to turn on versioning, and answers them', async ({ page, mockBackend }) => {
@@ -422,18 +427,18 @@ test('a card can be answered with the keyboard alone', async ({ page, mockBacken
     await expect(card).toBeFocused();
     // The places it names come first, each reachable by the keyboard, then its answers.
     await page.keyboard.press('Tab');
-    await expect(card.getByTestId('confirm-change-where').getByTestId('assistant-place')).toBeFocused();
+    await expect(card.getByTestId('confirm-change-title').getByTestId('assistant-place')).toBeFocused();
     await page.keyboard.press('Tab');
-    await expect(card.getByTestId('confirm-change-keys').getByTestId('assistant-place')).toBeFocused();
+    await expect(card.getByTestId('confirm-change-list').getByTestId('assistant-place')).toBeFocused();
     // A file's eye follows its link.
     await page.keyboard.press('Tab');
-    await expect(card.getByTestId('confirm-change-keys').getByTestId('assistant-place-view')).toBeFocused();
+    await expect(card.getByTestId('confirm-change-list').getByTestId('assistant-place-view')).toBeFocused();
     await page.keyboard.press('Tab');
-    await expect(card.getByTestId('confirm-change-allow').locator('button')).toBeFocused();
+    await expect(card.locator('[data-choice="ALLOW"] button')).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(chat.getByTestId('assistant-answer').last()).toContainText('Deleted.');
     const answered = mockBackend.assistant.runs[1].body.messages.find(message => message.role === 'tool');
-    expect(JSON.parse(answered.content as string)).toEqual({ confirmationId: 'conf-1', decision: 'ALLOW' });
+    expect(JSON.parse(answered.content as string)).toEqual({ confirmationId: 'conf-1', choice: 'ALLOW' });
 });
 
 test('a reloaded tab takes back its conversation, a waiting card still answerable', async ({ page, mockBackend }) => {
@@ -454,11 +459,11 @@ test('a reloaded tab takes back its conversation, a waiting card still answerabl
     await expect(page.locator(sel.explorerTree)).toBeVisible({ timeout: 15_000 });
     const reopened = await openChat(page);
     await expect(reopened.getByTestId('assistant-answer')).toContainText('This needs your answer.');
-    await reopened.getByTestId('confirm-change-allow').click();
+    await reopened.locator('[data-choice="ALLOW"]').click();
     await expect(reopened.getByTestId('assistant-answer').last()).toContainText('Deleted.');
     const run = mockBackend.assistant.runs.at(-1).body;
     expect(run.threadId).toBe(threadId);
-    expect(JSON.parse(run.messages.at(-1).content as string)).toEqual({ confirmationId: 'conf-1', decision: 'ALLOW' });
+    expect(JSON.parse(run.messages.at(-1).content as string)).toEqual({ confirmationId: 'conf-1', choice: 'ALLOW' });
 });
 
 // Allowed, then refused by the server all the same: the card and the row say so, in the user's words only.
@@ -466,7 +471,7 @@ test('a change allowed and then refused says so on its card and row', async ({ p
     const connectionId = await openExplorer(page, mockBackend);
     const copy = { connectionId, sourceBucket: MOCK_BUCKET, sourcePrefix: 'photos/', destinationBucket: MOCK_BUCKET, destinationPrefix: 'backup/photos/' };
     mockBackend.assistant.answer = scripted(
-        run => ({ events: confirmAnswer(run, deleteArgs(connectionId, { action: 'CREATE', toolCallId: 'copy-1', canStoreConsent: false }), 'card-1') }),
+        run => ({ events: confirmAnswer(run, deleteArgs(connectionId, { kind: 'COPY', toolCallId: 'copy-1' }), 'card-1') }),
         run => ({ events: [
             { type: 'RUN_STARTED', threadId: run.threadId, runId: run.runId },
             { type: 'TOOL_CALL_START', toolCallId: 'copy-1', toolCallName: 'copy_prefix' },
@@ -480,7 +485,7 @@ test('a change allowed and then refused says so on its card and row', async ({ p
 
     const chat = await openChat(page);
     await ask(chat, 'Copy photos/ to backup/photos/');
-    await chat.getByTestId('confirm-change-allow').click();
+    await chat.locator('[data-choice="ALLOW"]').click();
     await expect(chat.getByTestId('assistant-answer').last()).toContainText('That folder already has files.');
     await expect(chat.getByTestId('confirm-change-outcome')).toHaveText('Allowed, but not done: backup/photos/ already has files.');
     const row = chat.locator('[data-testid="assistant-tool-row"][data-tool="copy_prefix"]');

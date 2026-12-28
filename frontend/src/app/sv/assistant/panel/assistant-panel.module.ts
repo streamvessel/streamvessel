@@ -23,7 +23,8 @@ import { AssistantPanelState } from './assistant-panel-state.service';
 import { AssistantChatComponent } from './chat/assistant-chat.component';
 import { AssistantChat } from './chat/assistant-chat.service';
 import { ConfirmChangeCardComponent } from './confirm-change/confirm-change-card.component';
-import { ConfirmChangeConsentComponent } from './confirm-change/confirm-change-consent.component';
+import { ConfirmChangeOffersComponent } from './confirm-change/confirm-change-offers.component';
+import { CardTextComponent } from './confirm-change/card-text.component';
 import { SafeMarkdownComponent } from './safe-markdown.component';
 import { AssistantSettingsComponent } from './settings/assistant-settings.component';
 import { ToolCallRowComponent } from './tool-call-row.component';
@@ -51,7 +52,8 @@ export function assistantAgent(zone: NgZone, session: WebAssistantSession, conte
         SafeMarkdownComponent,
         ToolCallRowComponent,
         ConfirmChangeCardComponent,
-        ConfirmChangeConsentComponent,
+        ConfirmChangeOffersComponent,
+        CardTextComponent,
         PlaceLinksComponent,
     ],
     imports: [

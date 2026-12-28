@@ -18,17 +18,6 @@
     </div>
 </div>
 
-<div *ngIf="consentHere()" class="assistant-chip" data-testid="assistant-consent-chip">
-    <i class="pi" [class.pi-history]="versioningOn(versioningHere())" [class.pi-exclamation-triangle]="!versioningOn(versioningHere())"
-       aria-hidden="true"></i>
-    <span class="assistant-chip-text">Changes here don't ask first
-        <span *ngIf="versioningHere() as versioning">· {{ versioningOn(versioning)
-            ? 'versioning is on: ' + recovery : 'no versioning: they cannot be undone' }}</span></span>
-    <p-button label="Ask first again" size="small" [text]="true" data-testid="assistant-chip-ask-first"
-              (onClick)="askFirstAgain()"></p-button>
-</div>
-<p *ngIf="chipProblem() as problem" class="assistant-chip-problem" role="alert">{{ problem }}</p>
-
 <app-assistant-settings *ngIf="state.view() === 'settings'" class="assistant-body"></app-assistant-settings>
 
 <div class="assistant-body assistant-chat-area" [class.is-hidden]="state.view() !== 'chat'">

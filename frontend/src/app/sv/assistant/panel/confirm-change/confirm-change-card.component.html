@@ -1,59 +1,58 @@
-<div class="confirm-change-card" data-testid="confirm-change-card" role="group" tabindex="-1" [attr.aria-label]="full() ? title() : 'A change to confirm'"
-     [attr.data-status]="toolCall().status" [attr.data-action]="full()?.action">
-    <ng-container *ngIf="full(); else streaming">
-        <div class="confirm-change-title">{{ title() }}</div>
-        <div class="confirm-change-where" data-testid="confirm-change-where"><app-assistant-places [parts]="where()"></app-assistant-places></div>
-
-        <div class="confirm-change-what">
-            <span *ngIf="folder() as folder" data-testid="confirm-change-folder"><app-assistant-places [parts]="folder"></app-assistant-places></span>
-            <ul *ngIf="!full().prefix && full().keys?.length" class="confirm-change-keys" data-testid="confirm-change-keys">
-                <li *ngFor="let key of keys(); trackBy: trackKey"><code><app-assistant-places [parts]="[key]"></app-assistant-places></code></li>
-                <li *ngIf="more() > 0" class="confirm-change-more">and {{ more().toLocaleString() }} more</li>
-            </ul>
-            <span *ngIf="facts() as facts" class="confirm-change-size">{{ facts }}</span>
-            <span *ngIf="overwrites() as overwrites" class="confirm-change-overwrites"
-                  data-testid="confirm-change-overwrites">{{ overwrites }}</span>
-            <span *ngIf="full().action === 'CREATE' && shared()" class="confirm-change-overwrites"
-                  data-testid="confirm-change-visible">People with access to {{ written().bucket }} will see these files.</span>
+<div class="confirm-change-card" data-testid="confirm-change-card" role="group" tabindex="-1" [attr.aria-label]="label()"
+     [attr.data-status]="toolCall().status" [attr.data-kind]="card()?.kind" [attr.data-tone]="card()?.tone ?? (unreadable() ? 'WARN' : null)">
+    <ng-container *ngIf="card() as card; else notShown">
+        <div class="confirm-change-title" data-testid="confirm-change-title">
+            <i class="pi confirm-change-tone" [ngClass]="icon()" aria-hidden="true"></i>
+            <span class="p-sr-only">{{ toneWord() }}: </span>
+            <span><app-card-text [parts]="card.title"></app-card-text></span>
         </div>
 
-        <!-- The consent step says it in its own words. -->
-        <div *ngIf="!(waiting() && step() === 'consent')" class="confirm-change-versioning" data-testid="confirm-change-versioning"
-             [attr.data-tone]="undoTone()">
-            <i class="pi" [class.pi-info-circle]="undoTone() === 'neutral'" [class.pi-exclamation-triangle]="undoTone() === 'warn'"
-               aria-hidden="true"></i>
-            <span>{{ versioning() }}</span>
-        </div>
+        <p *ngFor="let line of card.lines" class="confirm-change-line" data-testid="confirm-change-line"><app-card-text
+            [parts]="line"></app-card-text></p>
+
+        <dl *ngIf="card.facts.length" class="confirm-change-facts" data-testid="confirm-change-facts">
+            <div *ngFor="let fact of card.facts" class="confirm-change-fact">
+                <dt>{{ fact.label }}</dt>
+                <dd>{{ fact.value }}</dd>
+            </div>
+        </dl>
+
+        <ul *ngIf="listShown() as list" class="confirm-change-list" data-testid="confirm-change-list">
+            <li *ngFor="let item of list.items"><app-card-text [parts]="[item]"></app-card-text></li>
+            <li *ngIf="list.more > 0" class="confirm-change-more" data-testid="confirm-change-more">and
+                {{ list.more.toLocaleString() }} more<ng-container *ngIf="list.hidden > 0"> · <button type="button"
+                class="sv-text-link confirm-change-show-all" data-testid="confirm-change-show-all"
+                (click)="listOpened.set(true)">show their names</button></ng-container></li>
+        </ul>
 
         <ng-container *ngIf="waiting()">
-            <div *ngIf="step() === 'ask'">
-                <p *ngIf="askedOwner()" class="confirm-change-note" data-testid="confirm-change-asked">
-                    {{ askedNote() }}</p>
-                <div class="confirm-change-answers">
-                    <p-button label="Allow once" size="small" data-testid="confirm-change-allow" (onClick)="allowOnce()"></p-button>
-                    <p-button *ngIf="full().canStoreConsent" [label]="allowAlways()" size="small" severity="secondary"
-                              data-testid="confirm-change-allow-always" (onClick)="step.set('consent')"></p-button>
-                    <p-button label="Don't do it" size="small" severity="secondary" [text]="true"
-                              data-testid="confirm-change-deny" (onClick)="deny()"></p-button>
-                </div>
+            <app-confirm-change-offers *ngIf="card.offers.length" [offers]="card.offers" [allowLabel]="allowLabel()"
+                                       (turnedOn)="versioningTurnedOn($event)"></app-confirm-change-offers>
+            <div class="confirm-change-answers">
+                <p-button *ngFor="let choice of card.choices" [label]="choice.label" size="small" [severity]="severity(choice)"
+                          [text]="choice.style === 'PLAIN'" data-testid="confirm-change-choice" [attr.data-choice]="choice.id"
+                          [attr.data-style]="choice.style" (onClick)="choose(choice.id)"></p-button>
             </div>
-            <app-confirm-change-consent *ngIf="step() === 'consent'" [args]="asKnown()" [path]="path()" [askedOwner]="askedOwner()" [shared]="changedShared()"
-                                        (given)="consentGiven($event)" (back)="step.set('ask')" (asked)="ownerAsked()"
-                                        (unsupported)="versioningNotSupported()"></app-confirm-change-consent>
         </ng-container>
-
-        <div *ngIf="decision() as decision" class="confirm-change-outcome" data-testid="confirm-change-outcome">
-            <ng-container *ngIf="decision === 'ALLOW' && toolCall().writeNotRun as notRun; else decided">
-                Allowed, but not done: {{ notRun.why }}</ng-container>
-            <ng-template #decided>{{ decision === 'ALLOW' ? 'Allowed.'
-                : decision === 'NO_ANSWER' ? 'Not done: you sent another message instead. Nothing was changed.' : 'Not done.' }}</ng-template>
-            <span *ngIf="decision === 'ALLOW' && !toolCall().writeNotRun && result() as place" data-testid="confirm-change-result">&#32;Open
-                <app-assistant-places [parts]="[place]"></app-assistant-places></span>
-            <span *ngIf="consentNote() as note">{{ note }}</span>
-        </div>
     </ng-container>
+
+    <ng-template #notShown>
+        <ng-container *ngIf="unreadable(); else streaming">
+            <div class="confirm-change-title" data-testid="confirm-change-unreadable">
+                <i class="pi confirm-change-tone pi-exclamation-triangle" aria-hidden="true"></i>
+                <span>{{ unreadableText }}</span>
+            </div>
+            <div *ngIf="waiting()" class="confirm-change-answers">
+                <p-button label="Don't allow" size="small" severity="secondary" data-testid="confirm-change-choice"
+                          [attr.data-choice]="deny" (onClick)="choose(deny)"></p-button>
+            </div>
+        </ng-container>
+    </ng-template>
+
+    <div *ngIf="outcome() as outcome" class="confirm-change-outcome" data-testid="confirm-change-outcome">{{ outcome }}<span
+        *ngIf="offerNote() as note"> {{ note }}</span></div>
 </div>
 
 <ng-template #streaming>
-    <div class="confirm-change-title">Preparing a change to confirm…</div>
+    <div class="confirm-change-title confirm-change-preparing">Preparing a question…</div>
 </ng-template>

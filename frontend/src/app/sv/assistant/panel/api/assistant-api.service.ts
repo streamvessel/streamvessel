@@ -1,13 +1,13 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { noRetry } from '../../../../interceptors/http-context-tokens';
 import { backendBase } from '../../../../service/backend-url';
 import {
-    AiService, AiServiceRequest, AiServiceTestResult, AssistantThread, BucketVersioningChange, Consent, ModelList,
-    ModelListRequest, Versioning,
+    AiService, AiServiceRequest, AiServiceTestResult, AssistantThread, BucketPermission, BucketVersioningChange, ModelList,
+    ModelListRequest,
 } from './assistant-api.types';
-import { versioningUrl, VersioningRequestsService } from '../../versioning-requests/versioning-requests.service';
+import { VersioningRequestsService } from '../../versioning-requests/versioning-requests.service';
 
 /**
  * `backend/docs/openapi/assistant.json`. Every base URL is read per call, since a packaged app's
@@ -64,29 +64,19 @@ export class AssistantApiService {
         return this.http.post<AiServiceTestResult>(`${this.base}/ai-services/${encodeURIComponent(id)}/test`, {});
     }
 
-    consents(): Observable<Consent[]> {
-        return this.http.get<Consent[]>(`${this.base}/consents`);
+    /** Every bucket the assistant may read, for each AI service. A bucket with none asks before its first read. */
+    bucketPermissions(): Observable<BucketPermission[]> {
+        return this.http.get<BucketPermission[]>(`${this.base}/bucket-permissions`);
     }
 
-    /**
-     * Stores "Don't ask again", for the card that offered it: the server answers 409 ConsentNotOffered
-     * unless `confirmationId` names a card still waiting, offering consent, on this bucket.
-     */
-    addConsent(confirmationId: string, connectionId: string, bucket: string): Observable<Consent> {
-        return this.http.post<Consent>(`${this.base}/consents`, { confirmationId, connectionId, bucket });
-    }
-
-    deleteConsent(id: string): Observable<void> {
-        return this.http.delete<void>(`${this.base}/consents/${encodeURIComponent(id)}`);
+    /** Takes it back: open chats ask again before their next read there. */
+    deleteBucketPermission(id: string): Observable<void> {
+        return this.http.delete<void>(`${this.base}/bucket-permissions/${encodeURIComponent(id)}`);
     }
 
     /** Mails the owner of a connection shared with the user. A repeat within 7 days answers the earlier date. */
     askOwner(connectionId: string, bucket: string): Observable<{ sentAt: string }> {
         return this.http.post<{ sentAt: string }>(`${this.base}/versioning-requests`, { connectionId, bucket });
-    }
-
-    versioning(connectionId: string, bucket: string): Observable<{ status: Versioning }> {
-        return this.http.get<{ status: Versioning }>(versioningUrl(connectionId), { params: new HttpParams().set('bucket', bucket) });
     }
 
     turnOnVersioning(connectionId: string, bucket: string, expireOldVersionsAfterDays: number): Observable<BucketVersioningChange> {

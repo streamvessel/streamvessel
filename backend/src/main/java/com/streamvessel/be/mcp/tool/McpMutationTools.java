@@ -979,8 +979,11 @@ public class McpMutationTools {
         }
     }
 
+    /** The end of the too-large refusal: where large content goes instead. */
+    public static final String TOO_LARGE_REMEDY = "Use create_upload_link.";
+
     private McpToolException tooLarge(String measured) {
-        return new McpToolException("Content is too large to write inline (%s, limit %d bytes). Use create_upload_link."
-                .formatted(measured, maxWriteBytes));
+        return new McpToolException("Content is too large to write inline (%s, limit %d bytes). %s"
+                .formatted(measured, maxWriteBytes, TOO_LARGE_REMEDY));
     }
 }

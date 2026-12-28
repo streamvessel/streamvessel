@@ -424,12 +424,13 @@
         }
       }
     },
-    "/api/assistant/consents": {
+    "/api/assistant/bucket-permissions": {
       "get": {
-        "operationId": "listConsents",
+        "operationId": "listBucketPermissions",
         "tags": [
-          "Consents"
+          "Bucket permissions"
         ],
+        "description": "The buckets the assistant may read, per AI service. Any other bucket asks before its first read.",
         "responses": {
           "200": {
             "description": "OK",
@@ -438,7 +439,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/Consent"
+                    "$ref": "#/components/schemas/BucketPermission"
                   }
                 }
               }
@@ -456,18 +457,18 @@
           }
         }
       },
-      "post": {
-        "operationId": "createConsent",
+      "put": {
+        "operationId": "setBucketPermission",
         "tags": [
-          "Consents"
+          "Bucket permissions"
         ],
-        "description": "Stores 'Don't ask again for this bucket' from a waiting card that offers it (canStoreConsent), for a bucket its change writes in. Otherwise 409 ConsentNotOffered.",
+        "description": "Lets the assistant on one AI service read a bucket. Answers the row, the existing one if already allowed. 404 for an AI service or connection the user does not have.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ConsentRequest"
+                "$ref": "#/components/schemas/BucketPermissionRequest"
               }
             }
           }
@@ -478,7 +479,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Consent"
+                  "$ref": "#/components/schemas/BucketPermission"
                 }
               }
             }
@@ -496,7 +497,7 @@
         }
       }
     },
-    "/api/assistant/consents/{id}": {
+    "/api/assistant/bucket-permissions/{id}": {
       "parameters": [
         {
           "in": "path",
@@ -509,10 +510,11 @@
         }
       ],
       "delete": {
-        "operationId": "deleteConsent",
+        "operationId": "deleteBucketPermission",
         "tags": [
-          "Consents"
+          "Bucket permissions"
         ],
+        "description": "Takes it back, for open chats too from their next call.",
         "responses": {
           "204": {
             "description": "Deleted"
@@ -977,10 +979,10 @@
           "ToolsUnsupported",
           "ModelListUnavailable",
           "ThreadExpired",
+          "AiServiceChanged",
           "RunLimitReached",
           "VersioningRequestNotOffered",
           "TooManyVersioningRequests",
-          "ConsentNotOffered",
           "AssistantFailed",
           "AssistantSuperseded",
           "RunNotActive",
@@ -1053,39 +1055,6 @@
         ],
         "description": "RunAgentInput.forwardedProps for this agent. Other keys, such as CopilotKit's __copilotkitRequestId, are ignored."
       },
-      "ChangeAction": {
-        "type": "string",
-        "enum": [
-          "CREATE",
-          "OVERWRITE",
-          "MOVE",
-          "DELETE",
-          "SET_METADATA",
-          "SET_STORAGE_CLASS",
-          "ABORT_UPLOADS"
-        ],
-        "description": "CREATE: new files outside the bucket on screen, or after the run read another connection. Consent never covers CREATE: its card offers only Allow once and Don't do it."
-      },
-      "ChangePlace": {
-        "type": "object",
-        "properties": {
-          "connectionId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "connectionName": {
-            "type": "string"
-          },
-          "bucket": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "connectionId",
-          "connectionName",
-          "bucket"
-        ]
-      },
       "ConfirmChangeArgs": {
         "type": "object",
         "properties": {
@@ -1093,127 +1062,69 @@
             "type": "string",
             "description": "Echoed in the answer. The server runs the kept call only if it matches a kept call of the same user and thread."
           },
-          "action": {
-            "$ref": "#/components/schemas/ChangeAction"
-          },
-          "connection": {
-            "$ref": "#/components/schemas/ChangePlace"
-          },
-          "destination": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/ChangePlace"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The destination's connection and bucket, for a move or copy."
-          },
-          "keys": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 20,
-            "description": "At most 20 shown; objects gives the full count."
-          },
           "toolCallId": {
             "type": "string",
-            "description": "The change's own tool call; its TOOL_CALL_* events come once the card is answered or dropped."
+            "description": "The call's own tool call; its TOOL_CALL_* events come once the card is answered or dropped."
           },
-          "prefix": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Set instead of keys when the change covers a folder."
+          "kind": {
+            "$ref": "#/components/schemas/CardKind"
           },
-          "destinationPrefix": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Where a folder's copy or move goes: the destination folder, empty for the bucket root. Null otherwise."
+          "tone": {
+            "$ref": "#/components/schemas/CardTone"
           },
-          "destinationKey": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Where one file's copy or move goes. Null otherwise."
+          "title": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CardText"
+            },
+            "description": "The question, as parts."
           },
-          "storageClass": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The storage class a SET_STORAGE_CLASS change asks for, as the model spelled it. Null otherwise."
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/CardText"
+              }
+            },
+            "maxItems": 6,
+            "description": "What the user should know before answering, one line per entry."
           },
-          "objects": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "description": "How many objects will change; null when a folder could not be counted, and then the change always asks."
+          "facts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CardFact"
+            }
           },
-          "bytes": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "description": "Their total size, when known."
+          "list": {
+            "$ref": "#/components/schemas/CardList"
           },
-          "objectsAtDestination": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "description": "On an overwriting copy or move: objects already in the destination folder, or 1 when the destination file exists. Null when unknown."
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CardChoice"
+            },
+            "minItems": 2,
+            "maxItems": 4,
+            "description": "The buttons, in order. Never focus a DANGER one first."
           },
-          "versioning": {
-            "$ref": "#/components/schemas/Versioning"
-          },
-          "overwrites": {
-            "type": "boolean",
-            "description": "Files already at the destination are replaced: an OVERWRITE, or a MOVE told to overwrite. Show it on the card."
-          },
-          "canStoreConsent": {
-            "type": "boolean",
-            "description": "Offer 'Don't ask again for this bucket'."
-          },
-          "canTurnOnVersioning": {
-            "type": "boolean",
-            "description": "The user owns the connection, it covers the whole bucket, and the storage answered versioning as NEVER_ON or SUSPENDED: offer 'Turn on versioning and don't ask again' (POST /api/s3/connections/{id}/versioning; 422 VersioningNotSupported when the storage answers 501)."
-          },
-          "canAskOwner": {
-            "type": "boolean",
-            "description": "Offer POST /api/assistant/versioning-requests. Only while versioning is NEVER_ON or SUSPENDED."
-          },
-          "owner": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The owner's display name, on a shared connection."
+          "offers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CardOffer"
+            },
+            "description": "Actions the app may add when it knows the type, and ignore otherwise."
           }
         },
         "required": [
           "confirmationId",
           "toolCallId",
-          "action",
-          "connection",
-          "objects",
-          "versioning",
-          "overwrites",
-          "canStoreConsent",
-          "canTurnOnVersioning",
-          "canAskOwner"
+          "kind",
+          "tone",
+          "title",
+          "choices"
         ],
-        "description": "The arguments of the confirm_change call the web app shows as a card; never sent to the AI service. A change that would change nothing, or that the tool would refuse, gets no card. See docs/design-notes/assistant.md."
+        "description": "The arguments of the confirm_change call: one card the web app shows as it comes, whatever the question; never sent to the AI service. Stream Vessel writes every word; a name the user or the model chose appears only as a CardText value, shown as plain text. An unknown tone reads as WARN, an unknown style as PLAIN, an unknown offer is ignored; a card the app cannot read still offers a way to refuse it."
       },
       "ConfirmChangeResult": {
         "type": "object",
@@ -1221,68 +1132,20 @@
           "confirmationId": {
             "type": "string"
           },
+          "choice": {
+            "type": "string",
+            "description": "The id of one of the card's choices. Any other value refuses the calls under the card."
+          },
           "decision": {
             "type": "string",
-            "enum": [
-              "ALLOW",
-              "DENY"
-            ]
+            "deprecated": true,
+            "description": "The old name of choice (ALLOW or DENY), read when choice is absent, for one release."
           }
         },
         "required": [
-          "confirmationId",
-          "decision"
+          "confirmationId"
         ],
-        "description": "The answer, sent as the content of the tool message. 'Don't ask again' is stored first with POST /api/assistant/consents; this carries only allow or deny."
-      },
-      "Consent": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "connectionId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "bucket": {
-            "type": "string"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "id",
-          "connectionId",
-          "bucket",
-          "createdAt"
-        ],
-        "description": "'Don't ask again for this bucket'. Checked against current access at every use."
-      },
-      "ConsentRequest": {
-        "type": "object",
-        "properties": {
-          "confirmationId": {
-            "type": "string",
-            "description": "The waiting card this consent comes from."
-          },
-          "connectionId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "bucket": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "confirmationId",
-          "connectionId",
-          "bucket"
-        ],
-        "description": "Consent for one bucket the card names: its connection's bucket, or for a move its destination too."
+        "description": "The answer, sent as the content of the tool message. It covers every call under the card."
       },
       "CustomEvent": {
         "type": "object",
@@ -1743,7 +1606,7 @@
           },
           "content": {
             "type": "string",
-            "description": "For a server-side tool, what the chat shows: 'Done.', 'Refused: <reason for the user>' or 'Nothing to do: <reason>'. Never file contents. For confirm_change, sent only when the card can no longer be answered: {\"confirmationId\": \"...\", \"decision\": \"NO_ANSWER\"}."
+            "description": "For a server-side tool, what the chat shows: 'Done.', 'Refused: <reason for the user>' or 'Nothing to do: <reason>'. Never file contents. For confirm_change, sent only when the card can no longer be answered: {\"confirmationId\": \"...\", \"choice\": \"NO_ANSWER\", \"decision\": \"NO_ANSWER\"}; decision is the old name, sent for one release."
           }
         },
         "required": [
@@ -1858,17 +1721,6 @@
         ],
         "description": "An AG-UI tool call."
       },
-      "Versioning": {
-        "type": "string",
-        "enum": [
-          "ON",
-          "SUSPENDED",
-          "NEVER_ON",
-          "NOT_SUPPORTED",
-          "UNKNOWN"
-        ],
-        "description": "Read again for each card (GetBucketVersioning, cached one minute). SUSPENDED and NEVER_ON both show as off. NOT_SUPPORTED: the storage answered 501. UNKNOWN: the read failed (refused, or no answer); offer neither turn-on nor ask-the-owner, and treat the change as permanent. Only the card has UNKNOWN; GET /api/s3/connections/{id}/versioning answers the provider's refusal instead."
-      },
       "VersioningRequest": {
         "type": "object",
         "properties": {
@@ -1897,6 +1749,221 @@
           "connectionId",
           "bucket"
         ]
+      },
+      "BucketPermission": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "aiServiceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bucket": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "aiServiceId",
+          "connectionId",
+          "bucket",
+          "createdAt"
+        ],
+        "description": "A bucket whose file names and contents may go to one AI service. Checked against the user's own access at every use."
+      },
+      "BucketPermissionRequest": {
+        "type": "object",
+        "properties": {
+          "aiServiceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bucket": {
+            "type": "string",
+            "maxLength": 255
+          }
+        },
+        "required": [
+          "aiServiceId",
+          "connectionId",
+          "bucket"
+        ]
+      },
+      "CardKind": {
+        "type": "string",
+        "enum": [
+          "READ",
+          "COPY",
+          "DELETE",
+          "OVERWRITE",
+          "MOVE",
+          "ABORT_UPLOADS",
+          "STORAGE_CLASS"
+        ],
+        "description": "What the card asks about, for tests and analytics; the app needs only the words and choices. New kinds may appear."
+      },
+      "CardTone": {
+        "type": "string",
+        "enum": [
+          "INFO",
+          "WARN",
+          "DANGER"
+        ]
+      },
+      "CardText": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "Written by Stream Vessel."
+          },
+          "value": {
+            "type": "string",
+            "description": "A name the user or the model chose: show as plain text, isolated (bdi), truncated with a tooltip."
+          },
+          "place": {
+            "$ref": "#/components/schemas/CardPlace"
+          }
+        },
+        "description": "Exactly one of text or value. With place, the value links to that bucket, folder or file."
+      },
+      "CardPlace": {
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bucket": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "Empty for the bucket root; a folder ends in '/'."
+          }
+        },
+        "required": [
+          "connectionId",
+          "bucket",
+          "path"
+        ]
+      },
+      "CardFact": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "description": "Both written by Stream Vessel, such as a size."
+      },
+      "CardList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CardText"
+            },
+            "maxItems": 20
+          },
+          "more": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many more are not listed."
+          }
+        },
+        "required": [
+          "items",
+          "more"
+        ]
+      },
+      "CardChoice": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Sent back as the answer's choice."
+          },
+          "label": {
+            "type": "string"
+          },
+          "style": {
+            "$ref": "#/components/schemas/ChoiceStyle"
+          },
+          "answered": {
+            "type": "string",
+            "description": "The line the chat keeps once this choice was made."
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "style",
+          "answered"
+        ]
+      },
+      "ChoiceStyle": {
+        "type": "string",
+        "enum": [
+          "PRIMARY",
+          "DANGER",
+          "PLAIN"
+        ]
+      },
+      "CardOffer": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/OfferType"
+          },
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bucket": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string",
+            "description": "ASK_OWNER: the owner's display name, shown as a value."
+          }
+        },
+        "required": [
+          "type",
+          "connectionId",
+          "bucket"
+        ]
+      },
+      "OfferType": {
+        "type": "string",
+        "enum": [
+          "TURN_ON_VERSIONING",
+          "ASK_OWNER"
+        ],
+        "description": "TURN_ON_VERSIONING: POST /api/s3/connections/{id}/versioning for the bucket, then answer ALLOW (422 VersioningNotSupported when the storage answers 501). ASK_OWNER: POST /api/assistant/versioning-requests."
       }
     }
   }

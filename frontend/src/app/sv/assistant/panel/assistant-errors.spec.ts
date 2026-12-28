@@ -16,6 +16,13 @@ describe('assistant failures', () => {
         });
     }
 
+    it('says in the server\'s words that a conversation stays on its AI service, and offers a new one', () => {
+        const said = 'This chat runs on another AI service. Start a new chat to use api.openai.com.';
+        const failure = runErrorFailure({ code: 'AiServiceChanged', message: said });
+        expect(failure).toEqual(expect.objectContaining({ code: 'AiServiceChanged', message: said, remedy: 'new-conversation' }));
+        expect(runErrorFailure({ code: 'AiServiceChanged' }).message).toContain('another AI service');
+    });
+
     it('keeps what the AI service said', () => {
         expect(runErrorFailure({ code: 'AiServiceRefused', aiService: { status: 400, message: 'bad model' } }).aiService)
             .toEqual({ status: 400, message: 'bad model' });

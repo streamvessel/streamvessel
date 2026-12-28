@@ -11,7 +11,7 @@ import { FolderOpener } from '../../storage-manager/service/folder-opener.servic
 import { ExplorerToolbarSlotRegistry } from '../../storage-manager/service/explorer-toolbar-slot-registry.service';
 import { KeyValueStorage } from '../../../service/runtime/key-value-storage';
 import { FakeKeyValueStorage } from '../../../service/runtime/testing/fake-key-value-storage';
-import { AiService, Consent } from './api/assistant-api.types';
+import { AiService, BucketPermission } from './api/assistant-api.types';
 
 /** Waits, 20 ms at a time and at most 2 s, until `done` holds. */
 /** Waits up to 2 s for `done`, and fails the spec if it never comes: a wait that times out is no pass. */
@@ -160,12 +160,16 @@ export function assistantHostProviders(explorer: FakeExplorer): (Provider | Envi
 }
 
 /** Answers the reads a panel makes as it opens. */
-export function answerPanelReads(http: HttpTestingController, aiServices: AiService[] = [AI_SERVICE], consents: Consent[] = []): void {
+export function answerPanelReads(http: HttpTestingController, aiServices: AiService[] = [AI_SERVICE]): void {
     http.match(request => request.url.endsWith('/api/assistant/ai-services') && request.method === 'GET')
         .forEach(request => request.flush(aiServices));
-    http.match(request => request.url.endsWith('/api/assistant/consents') && request.method === 'GET')
-        .forEach(request => request.flush(consents));
     answerThread(http);
+}
+
+/** Answers the settings' read of the buckets the assistant may read. */
+export function answerBucketPermissions(http: HTTPTestingControllerLike, permissions: BucketPermission[] = []): void {
+    http.match(request => request.url.endsWith('/api/assistant/bucket-permissions') && request.method === 'GET')
+        .forEach(request => request.flush(permissions));
 }
 
 /** Answers the read of the tab's conversation a chat makes as it starts: by default, the server knows none. */
@@ -181,4 +185,35 @@ type HTTPTestingControllerLike = Pick<HttpTestingController, 'match'>;
 export const AI_SERVICE: AiService = {
     id: 'ai-1', kind: 'ANTHROPIC', name: 'Work', baseUrl: null, model: 'a-model', isDefault: true,
     createdAt: '2026-12-01T00:00:00Z',
+};
+
+/** Cards as the server sends them (`backend/docs/openapi/assistant.json`, `ConfirmChangeArgs`). */
+export const READ_CARD = {
+    confirmationId: 'c1', toolCallId: 't1', kind: 'READ', tone: 'INFO',
+    title: [{ text: 'Let the assistant read ' }, { value: 'photos', place: { connectionId: 'c-1', bucket: 'photos', path: '' } }, { text: '?' }],
+    lines: [[{ text: 'Its file names and contents will be sent to ' }, { value: 'Anthropic' }, { text: '.' }],
+        [{ text: 'Kept until you take it back in settings.' }]],
+    choices: [{ id: 'ALLOW', label: 'Allow', style: 'PRIMARY', answered: 'Allowed.' },
+        { id: 'DENY', label: 'Don\'t allow', style: 'PLAIN', answered: 'Not allowed.' }],
+};
+
+export const COPY_CARD = {
+    confirmationId: 'c2', toolCallId: 't2', kind: 'COPY', tone: 'DANGER',
+    title: [{ text: 'Copy files from ' }, { value: 'private' }, { text: ' into ' }, { value: 'public-site' }, { text: '?' }],
+    lines: [[{ text: 'Once there, the assistant can read them and send them to ' }, { value: 'Anthropic' }, { text: '.' }],
+        [{ value: 'public-site' }, { text: ' can be read by anyone on the internet.' }]],
+    list: { items: [{ value: 'passport.pdf', place: { connectionId: 'c-1', bucket: 'private', path: 'passport.pdf' } }], more: 0 },
+    choices: [{ id: 'ALLOW', label: 'Copy', style: 'DANGER', answered: 'Copied.' },
+        { id: 'DENY', label: 'Don\'t copy', style: 'PLAIN', answered: 'Not copied.' }],
+};
+
+export const DELETE_CARD = {
+    confirmationId: 'c3', toolCallId: 't3', kind: 'DELETE', tone: 'DANGER',
+    title: [{ text: 'Delete 8 folders, 6,400 files in ' }, { value: 'app-logs' }, { text: '?' }],
+    lines: [[{ text: 'Versioning is off: this cannot be undone.' }]],
+    facts: [{ label: 'Size', value: '12.8 GB' }],
+    list: { items: [{ value: 'logs/2026-01/', place: { connectionId: 'c-1', bucket: 'app-logs', path: 'logs/2026-01/' } }], more: 7 },
+    offers: [{ type: 'TURN_ON_VERSIONING', connectionId: 'c-1', bucket: 'app-logs' }],
+    choices: [{ id: 'ALLOW', label: 'Delete', style: 'DANGER', answered: 'Deleted.' },
+        { id: 'DENY', label: 'Don\'t delete', style: 'PLAIN', answered: 'Not deleted.' }],
 };

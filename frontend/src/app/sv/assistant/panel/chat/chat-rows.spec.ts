@@ -1,5 +1,5 @@
 import { Message } from '@ag-ui/core';
-import { chatRows, notRunResult } from './chat-rows';
+import { chatRows, choiceOf, notRunResult } from './chat-rows';
 
 describe('chatRows', () => {
     const messages: Message[] = [
@@ -37,12 +37,23 @@ describe('chatRows', () => {
         ]);
     });
 
+    it('reads the answer\'s choice, or the decision of an answer from before choices', () => {
+        expect(choiceOf('{"confirmationId":"x","choice":"ALLOW"}')).toBe('ALLOW');
+        expect(choiceOf('{"confirmationId":"x","decision":"DENY"}')).toBe('DENY');
+        expect(choiceOf('{"confirmationId":"x","choice":"ALLOW","decision":"DENY"}')).toBe('ALLOW');
+        expect(choiceOf('{"confirmationId":"x"}')).toBeUndefined();
+        expect(choiceOf('not json')).toBeUndefined();
+        expect(choiceOf(undefined)).toBeUndefined();
+    });
+
     describe('a write that did not run', () => {
         const call = (id: string, name: string, args: object = {}) =>
             ({ id, type: 'function' as const, function: { name, arguments: JSON.stringify(args) } });
         const card = (id: string, write: string) => call(id, 'confirm_change', { confirmationId: 'x', toolCallId: write });
         const result = (id: string, content: string): Message => ({ id: `r-${id}`, role: 'tool', toolCallId: id, content });
-        const answered = (id: string, decision: string) => result(id, JSON.stringify({ confirmationId: 'x', decision }));
+        const answered = (id: string, choice: string) => result(id, JSON.stringify({ confirmationId: 'x', choice }));
+        // The server's answer for a card the user moved on from.
+        const left = (id: string) => result(id, JSON.stringify({ confirmationId: 'x', decision: 'NO_ANSWER' }));
         const stateOf = (rows: ReturnType<typeof chatRows>) => rows.filter(row => row.kind === 'tool')
             .map(row => row.kind === 'tool' ? `${row.call.name}:${row.call.notRun ? `${row.call.notRun.kind}(${row.call.notRun.why})` : '-'}` : '');
 
@@ -56,7 +67,7 @@ describe('chatRows', () => {
                 result('w-1', 'Refused: The user declined this change. Nothing was changed.'),
                 { id: 'u-2', role: 'user', content: 'Delete it' },
                 { id: 'a-3', role: 'assistant', toolCalls: [card('k-2', 'w-2')] },
-                answered('k-2', 'NO_ANSWER'),
+                left('k-2'),
                 { id: 'a-4', role: 'assistant', toolCalls: [call('w-2', 'delete_prefix')] },
                 result('w-2', 'Refused: The user did not answer.'),
                 { id: 'u-3', role: 'user', content: 'Copy it' },
@@ -68,6 +79,19 @@ describe('chatRows', () => {
             expect(stateOf(rows)).toEqual([
                 'confirm_change:-', 'move_prefix:DENY(You declined.)', 'confirm_change:-', 'delete_prefix:NO_ANSWER(You sent another message instead.)', 'confirm_change:-', 'copy_prefix:-',
             ]);
+        });
+
+        it('reads any choice but Allow as declined', () => {
+            const rows = chatRows([
+                { id: 'u-1', role: 'user', content: 'Move it' },
+                { id: 'a-1', role: 'assistant', toolCalls: [card('k-1', 'w-1')] },
+                answered('k-1', 'KEEP_BOTH'),
+                { id: 'a-2', role: 'assistant', toolCalls: [call('w-1', 'move_prefix')] },
+                result('w-1', 'Refused: The user declined this change.'),
+            ], [], new Set(), false, false);
+            expect(stateOf(rows)).toEqual(['confirm_change:-', 'move_prefix:DENY(You declined.)']);
+            const cardRow = rows.find(row => row.kind === 'tool' && row.call.name === 'confirm_change');
+            expect(cardRow.kind === 'tool' && cardRow.call.choice).toBe('KEEP_BOTH');
         });
 
         it('gives the server\'s reason for a write refused without a card, and leaves a done one alone', () => {

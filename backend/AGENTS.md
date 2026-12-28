@@ -115,7 +115,7 @@ subsystem**; every rule there is expensive to rediscover and cheap to break.
 | Passwordless email login — `/auth/otp/*`, magic links | `docs/design-notes/passwordless-login.md` |
 | Finding the signed-in user; provider identities (`user_identities`); users with no email | `docs/design-notes/user-identities.md` |
 | Connection reports — `POST /support/connection-report` | `docs/design-notes/connection-reports.md` |
-| Assistant — `/api/assistant/**`, AI services, tool-call errors, thinking models, `max_tokens`, access levels (designed, not built) | `docs/design-notes/assistant.md` |
+| Assistant — `/api/assistant/**`, AI services, tool-call errors, thinking models, `max_tokens`, its tools, what it may do without asking (`assistant/permission/`) | `docs/design-notes/assistant.md` |
 | Log ingest — `/ingest/**`, `/api/ingest/agents`, agent credentials, `svla_` tokens | `docs/design-notes/log-ingest.md` |
 | Automations — `/api/webhooks`, `webhook/`, approval, the automations permission, the payload | `docs/design-notes/webhook-api.md` |
 | Zoom connector — `/api/zoom/**`, `/zoom/webhook/*`, Zoom tokens | `docs/design-notes/zoom-connector.md` |

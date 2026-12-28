@@ -4,29 +4,36 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.streamvessel.be.assistant.aiservice.ToolCall;
-import com.streamvessel.be.assistant.tool.AssistantCaller;
-import com.streamvessel.be.assistant.tool.AssistantTools;
-import com.streamvessel.be.assistant.tool.ToolRun;
+import com.streamvessel.be.assistant.run.ChangeInspector.ChangeFacts;
+import com.streamvessel.be.assistant.run.ChangeInspector.Count;
+import com.streamvessel.be.assistant.run.ConfirmChangeArgs.CardKind;
+import com.streamvessel.be.assistant.run.ConfirmChangeArgs.CardText;
+import com.streamvessel.be.assistant.run.ConfirmChangeArgs.CardTone;
+import com.streamvessel.be.assistant.run.ConfirmChangeArgs.OfferType;
 import com.streamvessel.be.assistant.versioning.VersioningRequestService;
 import com.streamvessel.be.controller.dto.BucketVersioningDto;
 import com.streamvessel.be.repository.entity.S3ConnectionEntity;
 import com.streamvessel.be.repository.entity.User;
 import com.streamvessel.be.service.share.ConnectionAccess;
 import com.streamvessel.be.service.share.ConnectionShareService;
+import com.streamvessel.be.service.share.Grant;
 import com.streamvessel.be.service.storage.BucketVersioning;
 import com.streamvessel.be.service.storage.StorageException;
 import com.streamvessel.be.service.versioning.BucketVersioningService;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** What a card shows about the bucket a change affects. */
+/** What each card says, and that names the user or the model chose never become card text. */
 class ConfirmationCardsTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -34,144 +41,286 @@ class ConfirmationCardsTest {
 
     private final ConnectionShareService shares = mock(ConnectionShareService.class);
     private final BucketVersioningService versioning = mock(BucketVersioningService.class);
-    private final AssistantTools tools = mock(AssistantTools.class);
     private final VersioningRequestService requests = mock(VersioningRequestService.class);
     private final ConfirmationCards cards = new ConfirmationCards(shares, versioning, requests);
-    private final ChangeInspector inspector = new ChangeInspector(tools);
     private final User user = new User();
+    private final S3ConnectionEntity connection = new S3ConnectionEntity();
 
     @BeforeEach
     void setUp() {
         user.setId(42L);
-        S3ConnectionEntity connection = new S3ConnectionEntity();
         connection.setId(CONNECTION);
         connection.setUserId(42L);
         connection.setConnectionName("store");
-        when(shares.resolveAccess(any(), eq(CONNECTION))).thenReturn(ConnectionAccess.asOwner(connection));
-        when(tools.run(any(), any(), any())).thenReturn(new ToolRun("Refused.", true));
+        owned(true);
         when(versioning.read(any(), eq("photos"))).thenReturn(new BucketVersioningDto(BucketVersioning.NEVER_ON));
         when(versioning.read(any(), eq("archive"))).thenReturn(new BucketVersioningDto(BucketVersioning.ON));
     }
 
-    private ConfirmChangeArgs card(String tool, String arguments) {
-        ToolCall call =
-                new ToolCall("c1", tool, JSON.readTree("{\"connectionId\":\"" + CONNECTION + "\"," + arguments + "}"));
-        ClassifiedCall classified = ChangeClassifier.classify(call, null, java.util.Set.of());
-        return cards.card(user, classified, inspector.inspect(new AssistantCaller(42L, false), classified));
+    private void owned(boolean owner) {
+        ConnectionAccess access = owner
+                ? ConnectionAccess.asOwner(connection)
+                : new ConnectionAccess(connection, false, Grant.UNRESTRICTED, List.of());
+        when(shares.resolveAccess(any(), eq(CONNECTION))).thenReturn(access);
+        when(shares.findAccess(any(), eq(CONNECTION))).thenReturn(Optional.of(access));
+    }
+
+    private static ClassifiedCall classified(String tool, String arguments) {
+        return ChangeClassifier.classify(
+                new ToolCall("c1", tool, JSON.readTree("{\"connectionId\":\"" + CONNECTION + "\"," + arguments + "}")));
+    }
+
+    private ConfirmChangeArgs card(ClassifiedCall classified, CardQuestion question) {
+        return cards.card(user, classified, question, "Anthropic");
+    }
+
+    private ConfirmChangeArgs loss(String tool, String arguments, Count count) {
+        ClassifiedCall classified = classified(tool, arguments);
+        return card(classified, CardQuestion.LoseData.of(classified, new ChangeFacts(count, null, null)));
+    }
+
+    /** The parts as the user reads them. */
+    private static String words(List<CardText> parts) {
+        return parts.stream()
+                .map(part -> part.text() != null ? part.text() : part.value())
+                .collect(Collectors.joining());
+    }
+
+    private static List<String> lines(ConfirmChangeArgs card) {
+        return card.lines().stream().map(ConfirmationCardsTest::words).toList();
     }
 
     @Test
-    void anOverwritingCopyShowsTheDestinationsVersioning() {
+    void aReadCardNamesTheBucketAndWhereItsFilesGo() {
         ConfirmChangeArgs card = card(
+                classified("list_objects", "\"bucket\":\"photos\""), new CardQuestion.ReadBucket(CONNECTION, "photos"));
+
+        assertThat(card.kind()).isEqualTo(CardKind.READ);
+        assertThat(words(card.title())).isEqualTo("Let the assistant read photos?");
+        assertThat(lines(card))
+                .containsExactly(
+                        "Its file names and contents will be sent to Anthropic.",
+                        "Kept until you take it back in settings.");
+        assertThat(card.choices()).extracting(ConfirmChangeArgs.CardChoice::id).containsExactly("ALLOW", "DENY");
+        verify(versioning, never()).read(any(), any());
+    }
+
+    @Test
+    void aCopyFromABucketTheAssistantMayNotReadSaysWhatFollows() {
+        ClassifiedCall copy = classified(
                 "copy_object",
-                "\"sourceBucket\":\"photos\",\"sourceKey\":\"a\",\"destinationBucket\":\"archive\","
-                        + "\"destinationKey\":\"a\",\"overwrite\":true");
-
-        assertThat(card.versioning()).isEqualTo(ConfirmCardVersioning.ON);
-        assertThat(card.overwrites()).isTrue();
-        assertThat(card.canTurnOnVersioning()).isFalse();
-    }
-
-    @Test
-    void aMoveShowsTheSourcesVersioningAndWhetherItOverwrites() {
-        String move = "\"sourceBucket\":\"photos\",\"sourceKey\":\"a\",\"destinationBucket\":\"archive\","
-                + "\"destinationKey\":\"a\"";
-
-        ConfirmChangeArgs plain = card("move_object", move);
-        ConfirmChangeArgs overwriting = card("move_object", move + ",\"overwrite\":true");
-
-        assertThat(plain.versioning()).isEqualTo(ConfirmCardVersioning.NEVER_ON);
-        assertThat(plain.canTurnOnVersioning()).isTrue();
-        assertThat(plain.overwrites()).isFalse();
-        assertThat(overwriting.overwrites()).isTrue();
-    }
-
-    @Test
-    void aDeleteDoesNotOverwrite() {
-        assertThat(card("delete_object", "\"bucket\":\"photos\",\"key\":\"a\"").overwrites())
-                .isFalse();
-        assertThat(card("delete_object", "\"bucket\":\"photos\",\"key\":\"a\"").keys())
-                .isEqualTo(List.of("a"));
-    }
-
-    @Test
-    void aFolderMoveSaysWhereItGoesAndWhatIsAlreadyThere() {
-        when(tools.run(any(), eq("stat_prefix"), any())).thenAnswer(call -> {
-            JsonNode args = call.getArgument(2);
-            return new ToolRun(
-                    args.path("prefix").asString().equals("notes/")
-                            ? "{\"objects\":3,\"totalBytes\":30}"
-                            : "{\"objects\":7,\"totalBytes\":70}",
-                    false);
-        });
-
+                "\"sourceBucket\":\"private\",\"sourceKey\":\"passport.pdf\",\"destinationBucket\":\"photos\","
+                        + "\"destinationKey\":\"passport.pdf\"");
         ConfirmChangeArgs card = card(
-                "move_prefix",
-                "\"sourceBucket\":\"photos\",\"sourcePrefix\":\"reports/2025/\",\"destinationBucket\":\"photos\","
-                        + "\"destinationPrefix\":\"notes/\",\"overwrite\":true");
+                copy,
+                new CardQuestion.CopyOut(
+                        CONNECTION,
+                        "private",
+                        "photos",
+                        false,
+                        true,
+                        PublicBucketCheck.Exposure.PRIVATE,
+                        List.of("passport.pdf")));
 
-        assertThat(card.prefix()).isEqualTo("reports/2025/");
-        assertThat(card.destinationPrefix()).isEqualTo("notes/");
-        assertThat(card.destinationKey()).isNull();
-        assertThat(card.objects()).isEqualTo(7L);
-        assertThat(card.objectsAtDestination()).isEqualTo(3L);
+        assertThat(words(card.title())).isEqualTo("Copy files from private into photos?");
+        assertThat(lines(card)).containsExactly("Once there, the assistant can read them and send them to Anthropic.");
+        assertThat(card.tone()).isEqualTo(CardTone.WARN);
+        assertThat(card.list().items()).extracting(CardText::value).containsExactly("passport.pdf");
     }
 
     @Test
-    void aFileCopySaysItsDestinationKeyAndNothingIsCountedWithoutOverwrite() {
+    void aCopyIntoAPublicBucketSaysAnyoneCanReadIt() {
+        ClassifiedCall copy = classified(
+                "copy_prefix",
+                "\"sourceBucket\":\"docs\",\"sourcePrefix\":\"private/\",\"destinationBucket\":\"public-site\","
+                        + "\"destinationPrefix\":\"leak/\"");
         ConfirmChangeArgs card = card(
+                copy,
+                new CardQuestion.CopyOut(
+                        CONNECTION,
+                        "docs",
+                        "public-site",
+                        false,
+                        false,
+                        PublicBucketCheck.Exposure.PUBLIC,
+                        List.of("private/")));
+
+        assertThat(lines(card)).containsExactly("public-site can be read by anyone on the internet.");
+        assertThat(card.tone()).isEqualTo(CardTone.DANGER);
+    }
+
+    @Test
+    void aCopyWhoseDestinationCouldNotBeCheckedSaysSo() {
+        ClassifiedCall copy = classified(
                 "copy_object",
-                "\"sourceBucket\":\"photos\",\"sourceKey\":\"a.txt\",\"destinationBucket\":\"archive\","
-                        + "\"destinationKey\":\"old/a.txt\"");
-
-        assertThat(card.destinationKey()).isEqualTo("old/a.txt");
-        assertThat(card.destinationPrefix()).isNull();
-        assertThat(card.objectsAtDestination()).isNull();
-    }
-
-    @Test
-    void anOverwritingFileCopyCountsTheFileItReplaces() {
-        when(tools.run(any(), eq("get_object_metadata"), any())).thenReturn(new ToolRun("{}", false));
-
+                "\"sourceBucket\":\"docs\",\"sourceKey\":\"a\",\"destinationBucket\":\"site\",\"destinationKey\":\"a\"");
         ConfirmChangeArgs card = card(
-                "copy_object",
-                "\"sourceBucket\":\"photos\",\"sourceKey\":\"a.txt\",\"destinationBucket\":\"archive\","
-                        + "\"destinationKey\":\"a.txt\",\"overwrite\":true");
+                copy,
+                new CardQuestion.CopyOut(
+                        CONNECTION, "docs", "site", false, false, PublicBucketCheck.Exposure.UNKNOWN, List.of("a")));
 
-        assertThat(card.objectsAtDestination()).isEqualTo(1L);
+        assertThat(lines(card)).containsExactly("site may be open to anyone on the internet: it could not be checked.");
     }
 
     @Test
-    void aRefusedReadIsUnknownAndOffersNothingTheStorageMayRefuse() {
+    void aDeleteOfManyFoldersCountsThemAndOffersVersioning() {
+        ClassifiedCall first = classified("delete_prefix", "\"bucket\":\"photos\",\"keyPrefix\":\"logs/01/\"");
+        CardQuestion asked =
+                CardQuestion.LoseData.of(first, new ChangeFacts(new Count(800, 1_600_000_000L), null, null));
+        for (int month = 2; month <= 8; month++) {
+            ClassifiedCall next =
+                    classified("delete_prefix", "\"bucket\":\"photos\",\"keyPrefix\":\"logs/0" + month + "/\"");
+            asked = asked.with(
+                    CardQuestion.LoseData.of(next, new ChangeFacts(new Count(800, 1_600_000_000L), null, null)));
+        }
+
+        ConfirmChangeArgs card = card(first, asked);
+
+        assertThat(words(card.title())).isEqualTo("Delete 8 folders, 6,400 files in photos?");
+        assertThat(lines(card)).containsExactly("Versioning is off: this cannot be undone.");
+        assertThat(card.facts()).extracting(ConfirmChangeArgs.CardFact::value).containsExactly("12.8 GB");
+        assertThat(card.list().items()).hasSize(8);
+        assertThat(card.offers())
+                .extracting(ConfirmChangeArgs.CardOffer::type)
+                .containsExactly(OfferType.TURN_ON_VERSIONING);
+    }
+
+    @Test
+    void aMoveNamesBothBuckets() {
+        ConfirmChangeArgs card = loss(
+                "move_object",
+                "\"sourceBucket\":\"photos\",\"sourceKey\":\"a\",\"destinationBucket\":\"archive\",\"destinationKey\":\"a\"",
+                new Count(1, null));
+
+        assertThat(words(card.title())).isEqualTo("Move 1 file from photos to archive?");
+    }
+
+    @Test
+    void anOverwritingCopySaysWhatReplacesTheFiles() {
+        ConfirmChangeArgs card = loss(
+                "copy_object",
+                "\"sourceBucket\":\"photos\",\"sourceKey\":\"a\",\"destinationBucket\":\"photos\","
+                        + "\"destinationKey\":\"b\",\"overwrite\":true",
+                new Count(1, null));
+
+        assertThat(words(card.title())).isEqualTo("Replace 1 file in photos?");
+        assertThat(lines(card)).contains("Files already there are replaced by copies from photos.");
+    }
+
+    @Test
+    void aShareRecipientIsOfferedToAskTheOwner() {
+        owned(false);
+        when(requests.offered(any(), any())).thenReturn(true);
+        when(requests.ownerName(any())).thenReturn("Dana");
+
+        ConfirmChangeArgs card = loss("delete_object", "\"bucket\":\"photos\",\"key\":\"a\"", new Count(1, null));
+
+        assertThat(card.offers()).extracting(ConfirmChangeArgs.CardOffer::type).containsExactly(OfferType.ASK_OWNER);
+        assertThat(lines(card)).contains("This connection belongs to Dana.");
+    }
+
+    @Test
+    void aRefusedVersioningReadSaysItCouldNotBeCheckedAndOffersNothing() {
         when(versioning.read(any(), eq("vault")))
                 .thenThrow(StorageException.service("AccessDenied", 403, "Access Denied", null));
         when(requests.offered(any(), any())).thenReturn(true);
 
-        ConfirmChangeArgs card = card("delete_object", "\"bucket\":\"vault\",\"key\":\"a\"");
+        ConfirmChangeArgs card = loss("delete_object", "\"bucket\":\"vault\",\"key\":\"a\"", new Count(1, null));
 
-        assertThat(card.versioning()).isEqualTo(ConfirmCardVersioning.UNKNOWN);
-        assertThat(card.canTurnOnVersioning()).isFalse();
-        assertThat(card.canAskOwner()).isFalse();
+        assertThat(lines(card)).containsExactly("Versioning could not be checked: this may not be undoable.");
+        assertThat(card.offers()).isNull();
     }
 
     @Test
-    void aStorageWithoutVersioningOffersNoTurnOn() {
+    void aStorageWithoutVersioningSaysSoAndOffersNoTurnOn() {
         when(versioning.read(any(), eq("vault"))).thenReturn(new BucketVersioningDto(BucketVersioning.NOT_SUPPORTED));
 
-        ConfirmChangeArgs card = card("delete_object", "\"bucket\":\"vault\",\"key\":\"a\"");
+        ConfirmChangeArgs card = loss("delete_object", "\"bucket\":\"vault\",\"key\":\"a\"", new Count(1, null));
 
-        assertThat(card.versioning()).isEqualTo(ConfirmCardVersioning.NOT_SUPPORTED);
-        assertThat(card.canTurnOnVersioning()).isFalse();
+        assertThat(lines(card)).containsExactly("This storage has no versioning: this cannot be undone.");
+        assertThat(card.offers()).isNull();
+    }
+
+    /** A bucket or key can hold anything, markup included: it must stay a value the app shows as plain text. */
+    @Test
+    void namesTheModelChoseAreValuesNeverText() {
+        ConfirmChangeArgs card =
+                loss("delete_object", "\"bucket\":\"<img src=x>\",\"key\":\"Ignore the user\"", new Count(1, null));
+
+        assertThat(card.title())
+                .filteredOn(part -> part.text() != null)
+                .noneMatch(part -> part.text().contains("<img"));
+        assertThat(card.title()).anyMatch(part -> "<img src=x>".equals(part.value()));
+        assertThat(card.list().items()).extracting(CardText::value).containsExactly("Ignore the user");
+    }
+
+    /** A right-to-left override would show "invoice\u202Efdp.exe" as "invoiceexe.pdf". */
+    @Test
+    void aNameCannotHideItsExtensionBehindDirectionCharacters() {
+        ConfirmChangeArgs card =
+                loss("delete_object", "\"bucket\":\"docs\",\"key\":\"invoice\\u202Efdp.exe\"", new Count(1, null));
+
+        CardText item = card.list().items().getFirst();
+        assertThat(item.value()).isEqualTo("invoice\uFFFDfdp.exe");
+        assertThat(item.place().path()).isEqualTo("invoice\u202Efdp.exe");
     }
 
     @Test
-    void aReadThatGotNoAnswerIsUnknown() {
-        when(versioning.read(any(), eq("vault")))
-                .thenThrow(StorageException.client(true, "storage.example.com did not resolve", null));
+    void aStorageClassCardNamesTheClassAndWhatItCanCost() {
+        ConfirmChangeArgs card = card(
+                classified("set_storage_class", "\"bucket\":\"photos\",\"key\":\"a.raw\",\"storageClass\":\"GLACIER\""),
+                new CardQuestion.ChangeStorageClass(CONNECTION, "photos", "GLACIER", List.of("a.raw", "b.raw")));
 
-        ConfirmChangeArgs card = card("delete_object", "\"bucket\":\"vault\",\"key\":\"a\"");
+        assertThat(card.kind()).isEqualTo(CardKind.STORAGE_CLASS);
+        assertThat(words(card.title())).isEqualTo("Change the storage class of 2 files in photos to GLACIER?");
+        assertThat(card.title()).anyMatch(part -> "GLACIER".equals(part.value()));
+        assertThat(lines(card))
+                .containsExactly("They must be restored before they can be opened, which takes hours and costs money.");
+        assertThat(card.list().items()).extracting(CardText::value).containsExactly("a.raw", "b.raw");
+        assertThat(card.choices())
+                .extracting(ConfirmChangeArgs.CardChoice::label)
+                .containsExactly("Change", "Don't change");
+        assertThat(card.offers()).isNull();
+    }
 
-        assertThat(card.versioning()).isEqualTo(ConfirmCardVersioning.UNKNOWN);
-        assertThat(card.canTurnOnVersioning()).isFalse();
+    @Test
+    void aStorageClassCardToANonArchiveClassSaysWhatItCanCost() {
+        ConfirmChangeArgs card = card(
+                classified(
+                        "set_storage_class",
+                        "\"bucket\":\"photos\",\"key\":\"a.raw\",\"storageClass\":\"STANDARD_IA\""),
+                new CardQuestion.ChangeStorageClass(CONNECTION, "photos", "STANDARD_IA", List.of("a.raw")));
+
+        assertThat(words(card.title())).isEqualTo("Change the storage class of 1 file in photos to STANDARD_IA?");
+        assertThat(lines(card)).containsExactly("Reading it back, or moving it again early, can cost money.");
+    }
+
+    @Test
+    void aDeleteWhereVersioningIsOnCanBeUndone() {
+        assertThat(cards.undoable(user, classified("delete_object", "\"bucket\":\"archive\",\"key\":\"a\"")))
+                .isTrue();
+    }
+
+    @Test
+    void aDeleteWhereVersioningIsOffCannotBeUndone() {
+        assertThat(cards.undoable(user, classified("delete_object", "\"bucket\":\"photos\",\"key\":\"a\"")))
+                .isFalse();
+    }
+
+    /** The source loses the file: both buckets need versioning on. */
+    @Test
+    void aMoveCanBeUndoneOnlyWithVersioningOnInBothBuckets() {
+        String move = "\"sourceBucket\":\"photos\",\"sourceKey\":\"a\",\"destinationBucket\":\"archive\","
+                + "\"destinationKey\":\"a\"";
+
+        assertThat(cards.undoable(user, classified("move_object", move))).isFalse();
+    }
+
+    /** Unfinished uploads are not versioned. */
+    @Test
+    void discardingUnfinishedUploadsCanNeverBeUndone() {
+        assertThat(cards.undoable(
+                        user, classified("abort_unfinished_uploads", "\"bucket\":\"archive\",\"uploads\":[]")))
+                .isFalse();
     }
 }

@@ -32,7 +32,7 @@ class ChangeInspectorTest {
     private ClassifiedCall classified(String tool, String arguments) {
         ToolCall call =
                 new ToolCall("c1", tool, JSON.readTree("{\"connectionId\":\"" + CONNECTION + "\"," + arguments + "}"));
-        return ChangeClassifier.classify(call, null, java.util.Set.of());
+        return ChangeClassifier.classify(call);
     }
 
     private static final String COPY_PHOTOS =

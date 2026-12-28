@@ -35,7 +35,7 @@ const WORDS: Record<AssistantErrorCode, { message: string; remedy: ErrorRemedy }
     RunLimitReached: { message: 'The assistant stopped after 50 steps. Let it continue, or narrow the request.', remedy: 'continue' },
     VersioningRequestNotOffered: { message: 'The owner cannot be asked from here.', remedy: 'none' },
     TooManyVersioningRequests: { message: 'The owner has been asked too often today. Try again tomorrow.', remedy: 'none' },
-    ConsentNotOffered: { message: '"Don\'t ask again" could not be saved for this change.', remedy: 'none' },
+    AiServiceChanged: { message: 'This conversation runs on another AI service. Start a new conversation to use the one chosen.', remedy: 'new-conversation' },
 };
 
 /** The server's validation refusals, by the field they name. */
@@ -67,6 +67,10 @@ export function wordsFor(code: AssistantErrorCode): string {
 }
 
 export function runErrorFailure(event: { code?: string; message?: string; aiService?: AiServiceAnswer | null }): AssistantFailure {
+    if (event.code === 'AiServiceChanged' && event.message) {
+        // The server's own words name the AI service the chat would move to.
+        return { code: event.code, message: event.message, remedy: WORDS[event.code].remedy, aiService: null, afterStart: true };
+    }
     if (isCode(event.code)) {
         return { code: event.code, ...WORDS[event.code], aiService: event.aiService ?? null, afterStart: true };
     }

@@ -4,6 +4,7 @@ import com.streamvessel.be.assistant.aiservice.dto.AiServiceDto;
 import com.streamvessel.be.assistant.aiservice.dto.AiServiceRequest;
 import com.streamvessel.be.assistant.aiservice.dto.AiServiceTestResult;
 import com.streamvessel.be.assistant.aiservice.dto.ModelListRequest;
+import com.streamvessel.be.assistant.permission.BucketPermissionService;
 import com.streamvessel.be.feature.ConditionalOnSwitch;
 import com.streamvessel.be.feature.FeatureSwitch;
 import com.streamvessel.be.security.EncryptorService;
@@ -43,6 +44,7 @@ public class AiServiceService {
     private final AiServiceEndpointPolicy policy;
     private final AiServiceClients clients;
     private final AiServiceProperties limits;
+    private final BucketPermissionService bucketPermissions;
 
     @Transactional(readOnly = true)
     public List<AiServiceDto> list(Long userId) {
@@ -93,6 +95,7 @@ public class AiServiceService {
     public void delete(Long userId, UUID id) {
         AiService service = owned(userId, id);
         repository.delete(service);
+        bucketPermissions.forgetAiService(userId, id);
         if (service.isDefault()) {
             repository.findByUserIdOrderByCreatedAtAsc(userId).stream()
                     .filter(other -> !other.getId().equals(id))
@@ -109,7 +112,7 @@ public class AiServiceService {
      * fails here rather than on the user's first message.
      */
     public AiServiceTestResult test(Long userId, UUID id) {
-        AiServiceEndpoint endpoint = endpoint(userId, id);
+        AiServiceEndpoint endpoint = forRun(userId, id).endpoint();
         ChatRequest ping = new ChatRequest(
                 "This is a connection test. Call the ping tool once.",
                 List.of(new ChatTurn.UserText("Call the ping tool.")),
@@ -132,16 +135,29 @@ public class AiServiceService {
         return new AiServiceTestResult(true, answer.model().isBlank() ? endpoint.model() : answer.model());
     }
 
-    /** Where a run calls: the AI service named, or the user's default. The key is decrypted here. */
+    /** The AI service a run calls: the one named, or the user's default. The key is decrypted here. */
     @Transactional(readOnly = true)
-    public AiServiceEndpoint endpoint(Long userId, UUID idOrDefault) {
+    public RunAiService forRun(Long userId, UUID idOrDefault) {
         AiService service = idOrDefault != null
                 ? owned(userId, idOrDefault)
                 : repository.findByUserIdOrderByCreatedAtAsc(userId).stream()
                         .filter(AiService::isDefault)
                         .findFirst()
                         .orElseThrow(AiServiceRequiredException::new);
-        return endpointOf(service, service.getModel());
+        return new RunAiService(service.getId(), sentTo(service), endpointOf(service, service.getModel()));
+    }
+
+    private static String sentTo(AiService service) {
+        return switch (service.getKind()) {
+            case ANTHROPIC -> "Anthropic";
+            case OPENAI -> "OpenAI";
+            case OPENAI_COMPATIBLE -> {
+                String host = service.getBaseUrl() == null
+                        ? null
+                        : URI.create(service.getBaseUrl()).getHost();
+                yield host == null ? service.getName() : host;
+            }
+        };
     }
 
     /**

@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import com.streamvessel.be.assistant.aiservice.dto.AiServiceDto;
 import com.streamvessel.be.assistant.aiservice.dto.AiServiceRequest;
 import com.streamvessel.be.assistant.aiservice.dto.ModelListRequest;
+import com.streamvessel.be.assistant.permission.BucketPermissionService;
 import com.streamvessel.be.security.EncryptorService;
 import com.streamvessel.be.security.outbound.AiServiceEndpointPolicy;
 import java.time.Instant;
@@ -28,12 +29,14 @@ class AiServiceServiceTest {
     private final AiServiceRepository repository = mock(AiServiceRepository.class);
     private final EncryptorService encryptor = mock(EncryptorService.class);
     private final AiServiceClients clients = mock(AiServiceClients.class);
+    private final BucketPermissionService bucketPermissions = mock(BucketPermissionService.class);
     private final AiServiceService service = new AiServiceService(
             repository,
             encryptor,
             new AiServiceEndpointPolicy(List.of("vllm.internal")),
             clients,
-            TestAiServiceProperties.defaults());
+            TestAiServiceProperties.defaults(),
+            bucketPermissions);
 
     @BeforeEach
     void inMemoryRows() {
@@ -82,6 +85,16 @@ class AiServiceServiceTest {
                 .containsExactly(
                         org.assertj.core.groups.Tuple.tuple("Work", false),
                         org.assertj.core.groups.Tuple.tuple("Home", true));
+    }
+
+    /** A deleted AI service takes the bucket modes it was given with it. */
+    @Test
+    void deletingAnAiServiceForgetsWhatItWasAllowed() {
+        AiServiceDto work = service.create(42L, anthropic("Work", null));
+
+        service.delete(42L, work.id());
+
+        verify(bucketPermissions).forgetAiService(42L, work.id());
     }
 
     @Test
@@ -242,15 +255,18 @@ class AiServiceServiceTest {
 
     @Test
     void aRunWithNoAiServiceIsRefusedInWords() {
-        assertThatThrownBy(() -> service.endpoint(42L, null)).isInstanceOf(AiServiceRequiredException.class);
+        assertThatThrownBy(() -> service.forRun(42L, null)).isInstanceOf(AiServiceRequiredException.class);
     }
 
     @Test
     void theDefaultEndpointCarriesTheDecryptedKey() {
         service.create(42L, anthropic("Work", null));
 
-        assertThat(service.endpoint(42L, null).apiKey()).isEqualTo("sk-ant");
-        assertThat(service.endpoint(42L, null).baseUrl()).isEqualTo(AiServiceEndpoint.ANTHROPIC_URL);
+        RunAiService run = service.forRun(42L, null);
+
+        assertThat(run.endpoint().apiKey()).isEqualTo("sk-ant");
+        assertThat(run.endpoint().baseUrl()).isEqualTo(AiServiceEndpoint.ANTHROPIC_URL);
+        assertThat(run.sentTo()).isEqualTo("Anthropic");
     }
 
     @Test

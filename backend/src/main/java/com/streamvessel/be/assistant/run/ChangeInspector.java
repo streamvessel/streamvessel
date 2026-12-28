@@ -16,7 +16,7 @@ import tools.jackson.databind.node.ObjectNode;
 /**
  * Reads what a change would touch, through the caller's own read tools, once per call: how many
  * objects it changes, whether a destination it may not overwrite is taken, and what an overwrite
- * finds there. The checks before a card, the consent budget and the card all use these facts.
+ * finds there. The checks before a card and the card use these facts.
  */
 @Component
 @ConditionalOnSwitch(FeatureSwitch.ASSISTANT)
@@ -68,7 +68,7 @@ public class ChangeInspector {
 
     /**
      * Counts what {@code classified} would change: its keys, or a folder's objects counted now. A
-     * folder that cannot be counted counts as more than any budget, so it asks.
+     * folder that cannot be counted is shown on its card without a count.
      */
     Count count(ToolCaller caller, ClassifiedCall classified) {
         ChangeArguments args = classified.arguments();

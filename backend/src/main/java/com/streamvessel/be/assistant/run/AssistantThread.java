@@ -17,10 +17,9 @@ import java.util.concurrent.ConcurrentLinkedDeque;
 
 /**
  * One conversation, held in memory: the turns sent to the AI service, the calls waiting for the
- * user, and every connection read in it. A connection read stays read for the thread's life: what
- * was read stays in the history, so a later write could still carry it out. The tool-call and
- * consent counts cover the current exchange, from the user's message through every answer to its
- * cards. Guarded by its owner's single run.
+ * user, and the AI service its first run used. The tool-call count and the changes allowed cover the
+ * current exchange, from the user's message through every answer to its cards. Guarded by its
+ * owner's single run.
  */
 final class AssistantThread {
 
@@ -37,7 +36,6 @@ final class AssistantThread {
     private long trimmed;
 
     private final Deque<KeptCall> kept = new ConcurrentLinkedDeque<>();
-    private final Set<UUID> readConnections = new HashSet<>();
     private volatile Instant lastUsed = Instant.now();
     /** Kept up to date by {@link #add} and {@link #trimTo}, so the sweep reads it without the turns. */
     private volatile int size;
@@ -45,7 +43,10 @@ final class AssistantThread {
     private int exchangeStart;
 
     private int toolCalls;
-    private long consentedObjects;
+    /** The card groups the user allowed in this exchange. */
+    private final Set<Object> allowedChanges = new HashSet<>();
+
+    private UUID aiServiceId;
 
     AssistantThread(Long userId, String threadId) {
         this.userId = userId;
@@ -94,7 +95,7 @@ final class AssistantThread {
     synchronized void startExchange() {
         exchangeStart = turns.size();
         toolCalls = 0;
-        consentedObjects = 0;
+        allowedChanges.clear();
     }
 
     int toolCalls() {
@@ -105,12 +106,20 @@ final class AssistantThread {
         toolCalls++;
     }
 
-    long consentedObjects() {
-        return consentedObjects;
+    void allowChange(Object cardGroup) {
+        allowedChanges.add(cardGroup);
     }
 
-    void countConsented(long objects) {
-        consentedObjects += objects;
+    boolean changeAllowed(Object cardGroup) {
+        return allowedChanges.contains(cardGroup);
+    }
+
+    /** Binds the thread to its first AI service, since its history holds what was read; false for another. */
+    synchronized boolean runsOn(UUID id) {
+        if (aiServiceId == null) {
+            aiServiceId = id;
+        }
+        return aiServiceId.equals(id);
     }
 
     /**
@@ -144,10 +153,6 @@ final class AssistantThread {
 
     Deque<KeptCall> kept() {
         return kept;
-    }
-
-    Set<UUID> readConnections() {
-        return readConnections;
     }
 
     void touch() {

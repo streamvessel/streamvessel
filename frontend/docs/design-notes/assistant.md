@@ -34,8 +34,18 @@ the transcript and input) over `@ag-ui/client`'s `HttpAgent` on the server's `PO
 - **`confirm_change` is the one tool the panel answers.** The server declares it (a run's `tools`,
   `context` and `state` are ignored, so the panel sends none), its card answers through the chat (`AssistantChat.answer`: the tool
   message, then the run that carries it), and the server answers a card the user moved on from itself,
-  with `decision: 'NO_ANSWER'`. The card parses its arguments against `CONFIRM_CHANGE_ARGS` before
-  drawing them, since a call is shown while they stream. A card names the write it asks about
+  with `choice: 'NO_ANSWER'`. **The card is general: the server writes every word and choice**
+  (title, lines, facts, list, choices, `confirm-change/confirm-change.ts`), and the card draws them
+  as they come, so a new kind of question needs no change here. The answer is
+  `{confirmationId, choice}`, the id of the button pressed; a past answer may still name `decision`.
+  A `value` part (a name the user or the model chose) is text in a `<bdi>`, never markup, with its
+  control and text-direction characters shown as U+FFFD, and links when it has a `place`. An
+  unknown tone reads as WARN, an unknown style as PLAIN, an unknown offer is dropped
+  (`ConfirmChangeOffersComponent` knows TURN_ON_VERSIONING and ASK_OWNER), and a card that does
+  not parse offers Don't allow (`DENY`) rather than waiting. The card takes the focus itself, never
+  a button: the first choice may be the one that cannot be undone. The card parses its arguments
+  against `CONFIRM_CHANGE_ARGS` before drawing them, since a call is shown while they stream. A
+  card names the write it asks about
   (`toolCallId`), which the server sends only once the card is settled; a write whose result starts
   `Refused: ` or `Nothing to do: ` did not run, lists nothing again, and its row says why
   (`chat-rows.ts`). Read those markers, never the wording after them; only the line after a

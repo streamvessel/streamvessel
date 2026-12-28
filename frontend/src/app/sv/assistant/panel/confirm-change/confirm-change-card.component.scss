@@ -1,67 +1,142 @@
-// The consent step's rules are here too: it is drawn inside the card.
+// The offers' and values' rules are here too: they are drawn inside the card.
 .confirm-change-card:focus {
     outline: 2px solid var(--p-focus-ring-color);
     outline-offset: 1px;
 }
 
 .confirm-change-card {
+    --confirm-change-tone-color: var(--p-warn-notice-color);
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
     margin: 0.5rem 0;
     padding: 0.75rem;
     border: 1px solid var(--p-content-border-color);
+    border-left: 3px solid var(--p-warn-border-color);
     border-radius: var(--p-content-border-radius);
     background: var(--p-content-background);
     color: var(--p-text-color);
 
-    p {
-        margin: 0;
+    &[data-tone='INFO'] {
+        --confirm-change-tone-color: var(--p-info-notice-color);
+        border-left-color: var(--p-info-border-color);
     }
 
-    code {
-        font-size: 0.8125rem;
-        word-break: break-all;
+    &[data-tone='DANGER'] {
+        --confirm-change-tone-color: var(--p-danger-notice-color);
+        border-left-color: var(--p-danger-border-color);
+    }
+
+    p {
+        margin: 0;
     }
 }
 
 .confirm-change-title {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
     font-weight: 600;
     color: var(--p-heading-color);
 }
 
-.confirm-change-where,
-.confirm-change-size,
-.confirm-change-more {
+// The title's words: a flex item, so it may be narrower than a long name in it.
+.confirm-change-title > span:last-child {
+    min-width: 0;
+
+    // Room for the "?" after a long name.
+    .card-value-link {
+        max-width: calc(100% - 1em);
+    }
+}
+
+.confirm-change-tone {
+    color: var(--confirm-change-tone-color);
+}
+
+.confirm-change-preparing {
     color: var(--p-text-muted-color);
+    font-weight: normal;
+}
+
+.confirm-change-line {
     font-size: 0.875rem;
 }
 
-.confirm-change-what {
+// A name the user or the model chose. A plain one shows whole and wraps anywhere.
+.card-value {
+    overflow-wrap: anywhere;
+    font-weight: 600;
+}
+
+// A linked one stays on one line, cut short, with the whole of it on hover. A button can't wrap as
+// text, so a wrapped link would push what follows it (the title's "?") to the far edge.
+.card-value-link {
+    display: inline-flex;
+    max-width: 100%;
+    vertical-align: bottom;
+    font-weight: inherit;
+
+    > app-assistant-places {
+        display: inline-flex;
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .assistant-place-pair {
+        display: inline-flex;
+        align-items: baseline;
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .assistant-place-link {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        padding-bottom: 0.15em;
+    }
+
+    .assistant-place-view {
+        flex: none;
+    }
+}
+
+.confirm-change-facts {
     display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+    margin: 0;
     font-size: 0.875rem;
+
+    dt {
+        display: inline;
+        color: var(--p-text-muted-color);
+
+        &::after {
+            content: ': ';
+        }
+    }
+
+    dd {
+        display: inline;
+        margin: 0;
+    }
 }
 
-.confirm-change-keys {
+.confirm-change-list {
     margin: 0;
     padding-left: 1.25rem;
-    max-height: 10rem;
-    overflow-y: auto;
+    font-size: 0.8125rem;
 }
 
-.confirm-change-versioning,
-.confirm-change-warning {
-    display: flex;
-    align-items: baseline;
-    gap: 0.5rem;
+.confirm-change-more,
+.confirm-change-outcome,
+.confirm-change-note,
+.confirm-change-busy {
+    color: var(--p-text-muted-color);
     font-size: 0.875rem;
-    color: var(--p-warn-notice-color);
-
-    &[data-tone='neutral'] {
-        color: var(--p-text-muted-color);
-    }
 }
 
 .confirm-change-answers {
@@ -70,11 +145,16 @@
     gap: 0.375rem;
 }
 
-.confirm-change-consent {
+.confirm-change-offers,
+.confirm-change-turn-on {
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
     font-size: 0.875rem;
+}
+
+.confirm-change-show-all {
+    font-size: inherit;
 }
 
 .confirm-change-problem {
@@ -88,11 +168,4 @@
     padding: 0.5rem;
     border-radius: var(--p-content-border-radius);
     background: var(--p-subtle-background);
-}
-
-.confirm-change-outcome,
-.confirm-change-note,
-.confirm-change-busy {
-    color: var(--p-text-muted-color);
-    font-size: 0.875rem;
 }

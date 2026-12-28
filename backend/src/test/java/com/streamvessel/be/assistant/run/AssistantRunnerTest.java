@@ -3,7 +3,6 @@ package com.streamvessel.be.assistant.run;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -208,13 +207,7 @@ class AssistantRunnerTest extends AssistantRunnerHarness {
     @Test
     void anAllowedFolderThatGrewIsAskedAboutAgain() {
         model("", call("c1", "delete_prefix", "\"bucket\":\"photos\",\"keyPrefix\":\"logs/\""));
-        doAnswer(call -> cardBuilder(call.getArgument(1))
-                        .keys(List.of())
-                        .prefix("logs/")
-                        .objects(5L)
-                        .build())
-                .when(cards)
-                .card(any(), any(), any());
+        counts(new ChangeInspector.Count(5, null));
         say("Clear logs");
         counts(new ChangeInspector.Count(9, null));
 
@@ -226,7 +219,7 @@ class AssistantRunnerTest extends AssistantRunnerHarness {
 
     @Test
     void aCardThatCannotBeBuiltRefusesTheCallAndNeverRunsIt() {
-        doThrow(new IllegalStateException("broken")).when(cards).card(any(), any(), any());
+        doThrow(new IllegalStateException("broken")).when(cards).card(any(), any(), any(), any());
         model("", call("c1", "delete_object", "\"bucket\":\"photos\",\"key\":\"a.txt\""));
         model("Could not.");
 
@@ -241,7 +234,7 @@ class AssistantRunnerTest extends AssistantRunnerHarness {
         doThrow(new org.springframework.web.server.ResponseStatusException(
                         org.springframework.http.HttpStatus.NOT_FOUND))
                 .when(cards)
-                .card(any(), any(), any());
+                .card(any(), any(), any(), any());
         model("", call("c1", "delete_object", "\"bucket\":\"photos\",\"key\":\"a.txt\""));
         model("Could not.");
 
@@ -280,13 +273,7 @@ class AssistantRunnerTest extends AssistantRunnerHarness {
     void anAllowedFolderThatCouldNotBeCountedRunsAsAllowed() {
         counts(ChangeInspector.Count.unknown(null));
         model("", call("c1", "delete_prefix", "\"bucket\":\"photos\",\"keyPrefix\":\"logs/\""));
-        doAnswer(call -> cardBuilder(call.getArgument(1))
-                        .keys(List.of())
-                        .prefix("logs/")
-                        .objects(null)
-                        .build())
-                .when(cards)
-                .card(any(), any(), any());
+        counts(ChangeInspector.Count.unknown(null));
         say("Clear logs");
         model("Cleared.");
 
@@ -299,13 +286,7 @@ class AssistantRunnerTest extends AssistantRunnerHarness {
     @Test
     void anAllowedFolderThatCanNoLongerBeCountedIsAskedAboutAgain() {
         model("", call("c1", "delete_prefix", "\"bucket\":\"photos\",\"keyPrefix\":\"logs/\""));
-        doAnswer(call -> cardBuilder(call.getArgument(1))
-                        .keys(List.of())
-                        .prefix("logs/")
-                        .objects(5L)
-                        .build())
-                .when(cards)
-                .card(any(), any(), any());
+        counts(new ChangeInspector.Count(5, null));
         say("Clear logs");
         counts(ChangeInspector.Count.unknown(null));
 
@@ -340,8 +321,11 @@ class AssistantRunnerTest extends AssistantRunnerHarness {
                 .filteredOn(event -> event instanceof AgUiEvent.ToolCallResult result
                         && result.toolCallId().equals("confirm-conf-c1"))
                 .singleElement()
-                .satisfies(event -> assertThat(JSON.readTree(((AgUiEvent.ToolCallResult) event).content()))
-                        .isEqualTo(JSON.readTree("{\"confirmationId\":\"conf-c1\",\"decision\":\"NO_ANSWER\"}")));
+                .satisfies(
+                        event -> assertThat(JSON.readTree(((AgUiEvent.ToolCallResult) event).content()))
+                                .isEqualTo(
+                                        JSON.readTree(
+                                                "{\"confirmationId\":\"conf-c1\",\"choice\":\"NO_ANSWER\",\"decision\":\"NO_ANSWER\"}")));
         verify(tools, never()).run(any(), eq("delete_object"), any());
     }
 
@@ -381,7 +365,7 @@ class AssistantRunnerTest extends AssistantRunnerHarness {
                         .isEqualTo(answer));
     }
 
-    /** A change on an empty folder asks nothing and stores no consent: it would change nothing. */
+    /** A change on an empty folder asks nothing and spends nothing of the Auto budget: it would change nothing. */
     @Test
     void aChangeOnAnEmptyFolderAnswersWithoutACard() {
         counts(new ChangeInspector.Count(0, 0L));
@@ -392,7 +376,7 @@ class AssistantRunnerTest extends AssistantRunnerHarness {
 
         assertThat(asked(events)).isFalse();
         verify(tools, never()).run(any(), eq("delete_prefix"), any());
-        verify(cards, never()).card(any(), any(), any());
+        verify(cards, never()).card(any(), any(), any(), any());
         assertThat(events)
                 .filteredOn(AgUiEvent.ToolCallResult.class::isInstance)
                 .singleElement()
@@ -435,9 +419,10 @@ class AssistantRunnerTest extends AssistantRunnerHarness {
     /** A copy the tool would refuse is not asked about: the user would allow what cannot happen. */
     @Test
     void aCopyIntoAFolderThatHasFilesIsRefusedWithoutACard() {
-        when(inspector.inspect(any(), any()))
+        when(tools.run(any(), eq("copy_prefix"), any()))
                 .thenReturn(
-                        new ChangeInspector.ChangeFacts(new ChangeInspector.Count(1, null), "photos/ in backup", null));
+                        new ToolRun("'photos/' already holds objects. Pass overwrite=true to write into it.", true));
+        when(inspector.occupiedDestination(any(), any())).thenReturn("photos/ in backup");
         model(
                 "",
                 call(
@@ -450,7 +435,6 @@ class AssistantRunnerTest extends AssistantRunnerHarness {
         List<AgUiEvent> events = say("Copy the photos to backup");
 
         assertThat(asked(events)).isFalse();
-        verify(tools, never()).run(any(), eq("copy_prefix"), any());
         assertThat(events)
                 .filteredOn(AgUiEvent.ToolCallResult.class::isInstance)
                 .singleElement()
@@ -492,7 +476,6 @@ class AssistantRunnerTest extends AssistantRunnerHarness {
     void aCopyRefusedAfterAllowBecauseItsDestinationFilledSaysSo() {
         String copy = "\"sourceBucket\":\"photos\",\"sourcePrefix\":\"photos/\",\"destinationBucket\":\"backup\","
                 + "\"destinationPrefix\":\"photos/\"";
-        when(consents.covers(any(), any(), any())).thenReturn(false);
         model("", call("c1", "move_prefix", copy));
         say("Move the photos to backup");
         when(tools.run(any(), eq("move_prefix"), any()))

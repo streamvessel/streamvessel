@@ -1,12 +1,12 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpTestingController } from '@angular/common/http/testing';
-import { Consent } from '../api/assistant-api.types';
+import { BucketPermission } from '../api/assistant-api.types';
 import { AssistantContextService } from '../assistant-context.service';
 import { AssistantPanelModule } from '../assistant-panel.module';
 import { AssistantPanelState } from '../assistant-panel-state.service';
-import { AI_SERVICE, assistantHostProviders, fakeExplorer } from '../assistant-testing';
+import { AI_SERVICE, answerBucketPermissions, assistantHostProviders, fakeExplorer } from '../assistant-testing';
 import {
-    AssistantSettingsComponent, ENTER_NEW_KEY, IN_ACCOUNT_LIST, LIST_NOT_OFFERED, listPixels, NEW_KEY_HINT, SAVED_KEY_STAYS,
+    AssistantSettingsComponent, bucketPermissionGroups, ENTER_NEW_KEY, IN_ACCOUNT_LIST, LIST_NOT_OFFERED, listPixels, NEW_KEY_HINT, SAVED_KEY_STAYS,
     savedKeyView, SETTINGS_INTRO, TYPE_MODEL, TYPE_OR_ENTER_KEY, UNLISTED_MODEL,
 } from './assistant-settings.component';
 
@@ -14,16 +14,16 @@ describe('AssistantSettingsComponent', () => {
     let fixture: ComponentFixture<AssistantSettingsComponent>;
     let http: HttpTestingController;
 
-    async function open(services = [AI_SERVICE], consents: object[] = []): Promise<void> {
+    async function open(services = [AI_SERVICE], permissions: BucketPermission[] = []): Promise<void> {
         TestBed.configureTestingModule({ imports: [AssistantPanelModule], providers: assistantHostProviders(fakeExplorer()) });
         http = TestBed.inject(HttpTestingController);
         const state = TestBed.inject(AssistantPanelState);
         state.aiServices.set(services);
-        state.consents.set(consents as Consent[]);
         // The panel reads the user's connections as it samples the explorer; settings names them from there.
         TestBed.inject(AssistantContextService).refresh();
         fixture = TestBed.createComponent(AssistantSettingsComponent);
         fixture.autoDetectChanges();
+        answerBucketPermissions(http, permissions);
         await fixture.whenStable();
     }
 
@@ -742,15 +742,64 @@ describe('AssistantSettingsComponent', () => {
         http.expectOne(r => r.method === 'DELETE' && r.url.endsWith('/ai-services/ai-1')).flush(null);
     });
 
-    it('lists the buckets where changes don\'t ask, and asks again on request', async () => {
-        await open([AI_SERVICE], [{ id: 'k-1', connectionId: 'c-1', bucket: 'photos', createdAt: '' }]);
-        expect(el('[data-testid="consent-row"]').textContent).toContain('Main › photos');
-        expect(el('[data-testid="consent-remove"]').textContent).toContain('Always ask first');
-        await click('consent-remove');
-        http.expectOne(r => r.method === 'DELETE' && r.url.endsWith('/api/assistant/consents/k-1')).flush(null);
-        await fixture.whenStable();
-        expect(el('[data-testid="consent-row"]')).toBeNull();
-        expect(el('[data-testid="consent-empty"]')).not.toBeNull();
+    describe('the buckets the assistant may read', () => {
+        const OTHER = { ...AI_SERVICE, id: 'ai-2', name: 'Home', kind: 'OPENAI' as const, isDefault: false };
+        const permission = (id: string, aiServiceId: string, bucket: string): BucketPermission =>
+            ({ id, aiServiceId, connectionId: 'c-1', bucket, createdAt: '2026-12-01T00:00:00Z' });
+        const groups = () => Array.from(page().querySelectorAll<HTMLElement>('[data-testid="bucket-permission-group"]'));
+        const spoken = (element: Element) => element.textContent.replace(/\s+/g, ' ').trim();
+
+        it('lists them by AI service, saying where their files go', async () => {
+            await open([AI_SERVICE, OTHER], [permission('p-1', 'ai-2', 'photos'), permission('p-2', 'ai-1', 'logs'),
+                permission('p-3', 'ai-1', 'media')]);
+            expect(groups().map(group => group.querySelector('h4').textContent)).toEqual(['Work', 'Home']);
+            expect(spoken(groups()[0].querySelector('[data-testid="bucket-permission-sent-to"]')))
+                .toBe('Their file names and contents go to Anthropic.');
+            expect(spoken(groups()[1].querySelector('[data-testid="bucket-permission-sent-to"]')))
+                .toBe('Their file names and contents go to OpenAI.');
+            expect(Array.from(groups()[0].querySelectorAll('[data-testid="bucket-permission-row"] > span')).map(spoken))
+                .toEqual(['Main › logs', 'Main › media']);
+            expect(el('[data-testid="bucket-permission-empty"]')).toBeNull();
+        });
+
+        it('takes one back', async () => {
+            await open([AI_SERVICE], [permission('p-1', 'ai-1', 'photos')]);
+            await click('bucket-permission-remove');
+            http.expectOne(r => r.method === 'DELETE' && r.url.endsWith('/api/assistant/bucket-permissions/p-1')).flush(null);
+            await fixture.whenStable();
+            expect(el('[data-testid="bucket-permission-row"]')).toBeNull();
+            expect(el('[data-testid="bucket-permission-empty"]')).not.toBeNull();
+        });
+
+        it('says when one could not be taken back, and keeps it', async () => {
+            await open([AI_SERVICE], [permission('p-1', 'ai-1', 'photos')]);
+            await click('bucket-permission-remove');
+            http.expectOne(r => r.method === 'DELETE').flush({ httpStatus: 500, message: 'x' }, { status: 500, statusText: 'Error' });
+            await fixture.whenStable();
+            expect(el('[data-testid="bucket-permission-row"]')).not.toBeNull();
+            expect(page().textContent).toContain('That could not be taken back. Try again.');
+        });
+
+        it('drops a deleted AI service\'s buckets with it', async () => {
+            await open([AI_SERVICE], [permission('p-1', 'ai-1', 'photos')]);
+            await click('ai-service-delete');
+            await click('ai-service-delete-confirm');
+            http.expectOne(r => r.method === 'DELETE' && r.url.endsWith('/ai-services/ai-1')).flush(null);
+            await fixture.whenStable();
+            expect(el('[data-testid="bucket-permission-row"]')).toBeNull();
+        });
+
+        it('offers no "don\'t ask again" for changes', async () => {
+            await open();
+            expect(page().textContent).not.toContain('don\'t ask');
+            expect(el('[data-testid="consent-list"]')).toBeNull();
+        });
+
+        it('groups in the order the services are listed, a service it does not know last', () => {
+            expect(bucketPermissionGroups([permission('p-1', 'gone', 'x'), permission('p-2', 'ai-1', 'y')], [AI_SERVICE], () => null)
+                .map(group => [group.name, group.sentTo, group.rows.map(row => row.connectionName)]))
+                .toEqual([['Work', 'Anthropic', ['A connection']], ['An AI service', 'that AI service', ['A connection']]]);
+        });
     });
 
     describe('the form', () => {
