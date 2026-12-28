@@ -484,13 +484,22 @@ export class ManageAccessComponent implements OnInit {
             return;
         }
         if (existing) {
+            // An untouched History keeps what the share has, as far as the new level allows.
+            const sent = history === undefined || this.form.controls.history.dirty
+                ? history
+                : clampHistory(permission, existing.history);
+            const keptHistory = clampHistory(permission, existing.history);
+            const historyNote = sent === undefined || sent === keptHistory
+                ? ''
+                : ` Its history changes to “${historyLabel(permission, sent)}”.`;
             this.confirmationService.confirm({
                 header: 'Change existing access?',
                 icon: 'pi pi-exclamation-triangle',
                 message: `${existing.recipientEmail} already has “${levelLabel(existing.permission)}” on `
-                    + `${shareScopeLabel(existing)}. Sharing again with “${levelLabel(permission)}” will replace it.`,
+                    + `${shareScopeLabel(existing)}. Sharing again with “${levelLabel(permission)}” will replace it.`
+                    + historyNote,
                 acceptLabel: `Change to ${levelLabel(permission)}`,
-                accept: () => this.grant(recipientEmail, path, permission, history),
+                accept: () => this.grant(recipientEmail, path, permission, sent),
             });
             return;
         }

@@ -66,8 +66,9 @@ are not built; this note holds what the code relies on.
   `nothingToRestore` and nothing is removed; a file written again is `notDeleted`. Once one marker
   has gone the file is `restored`, even if a lower one is no longer the newest entry (a version
   written in the same second sorts below its marker). Undelete never turns into a restore.
-  Every key's markers are read before any is removed, so a blank key, or one the scope refuses,
-  fails the call with nothing changed.
+  Every key's markers are read, and `requireMayRemoveDeleteMarker` asked for each, before any is
+  removed, so a blank key, or one the scope refuses to read or write back, fails the call with
+  nothing changed.
 - **`removeDeleteMarker` refuses unless the marker is the key's newest entry**
   (`DeleteMarkerNotLatestException`, reported as `notDeleted`), checked in `V2StorageGateway`,
   so it can never remove content. The decorator asks HISTORY, WRITE and REPLACE at the key, and

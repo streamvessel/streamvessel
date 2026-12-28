@@ -63,7 +63,7 @@
                             [disabled]="isBusy(row)" data-testid="share-row-permission"
                             (onChange)="onLevelChange(row, $event.value)"></p-select>
                 <div *ngIf="showsHistory(row)" class="share-row-history">
-                    <p-select styleClass="share-access-select" *ngIf="row.permission !== 'WRITE_ONLY'" [options]="historyChoices(row)"
+                    <p-select styleClass="share-access-select" *ngIf="!historyLockedReason(row)" [options]="historyChoices(row)"
                               [ngModel]="row.history" [ngModelOptions]="{standalone: true}"
                               optionLabel="label" optionValue="value" appendTo="body"
                               [attr.aria-label]="'History for ' + row.recipientEmail"
@@ -78,10 +78,10 @@
                     </p-select>
                     <!-- Greyed, not hidden: another level would offer history. The span carries the
                          reason, since a disabled control takes no pointer events. -->
-                    <span *ngIf="row.permission === 'WRITE_ONLY'" [pTooltip]="uploadOnlyHistoryReason">
+                    <span *ngIf="historyLockedReason(row) as reason" [pTooltip]="reason">
                         <p-select styleClass="share-access-select" [options]="historyChoices(row)" ngModel="NONE" [ngModelOptions]="{standalone: true}"
                                   optionLabel="label" optionValue="value" [disabled]="true"
-                                  [attr.aria-label]="'History for ' + row.recipientEmail + ': ' + uploadOnlyHistoryReason"
+                                  [attr.aria-label]="'History for ' + row.recipientEmail + ': ' + reason"
                                   data-testid="share-row-history"></p-select>
                     </span>
                 </div>

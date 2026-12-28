@@ -1212,5 +1212,34 @@ describe('ManageAccessComponent opened without a connection', () => {
             confirm.accept();
             expect(vi.mocked(dialog.shareService.grant).mock.lastCall[0]).toMatchObject({ permission: 'WRITE', history: 'SEE' });
         });
+
+        it('keeps a share\'s history on a re-grant at a new level when History was left alone', async () => {
+            const dialog = await buildDialog({ list: of([share({ permission: 'READ', history: 'SEE' })]) });
+            const { component: form } = dialog;
+            form.scopeMode = 'folder';
+            form.bucket = 'media';
+            form.prefix = 'reports/';
+            form.form.patchValue({ recipientEmail: 'bob@acme.io', permission: 'WRITE' });
+            form.submit();
+            const confirm = vi.mocked(dialog.confirmation.confirm).mock.lastCall[0];
+            expect(confirm.message).not.toContain('history changes');
+            confirm.accept();
+            expect(vi.mocked(dialog.shareService.grant).mock.lastCall[0]).toMatchObject({ permission: 'WRITE', history: 'SEE' });
+        });
+
+        it('names the history change on a re-grant at a new level when History was chosen', async () => {
+            const dialog = await buildDialog({ list: of([share({ permission: 'READ', history: 'SEE' })]) });
+            const { component: form } = dialog;
+            form.scopeMode = 'folder';
+            form.bucket = 'media';
+            form.prefix = 'reports/';
+            form.form.patchValue({ recipientEmail: 'bob@acme.io', permission: 'WRITE', history: 'NONE' });
+            form.form.controls.history.markAsDirty();
+            form.submit();
+            const confirm = vi.mocked(dialog.confirmation.confirm).mock.lastCall[0];
+            expect(confirm.message).toContain('Its history changes to “No history”');
+            confirm.accept();
+            expect(vi.mocked(dialog.shareService.grant).mock.lastCall[0]).toMatchObject({ permission: 'WRITE', history: 'NONE' });
+        });
     });
 });

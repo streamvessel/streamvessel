@@ -816,6 +816,14 @@ public class V2StorageGateway implements StorageGateway {
         return page.isEmpty() || !page.getFirst().latest() ? null : page.getFirst();
     }
 
+    /** An unrestricted gateway may remove any marker. */
+    @Override
+    public void requireMayRemoveDeleteMarker(String bucket, String key, String markerVersionId) {}
+
+    /** An unrestricted gateway may purge any version. */
+    @Override
+    public void requireMayPurge(String bucket, String key) {}
+
     @Override
     public void removeDeleteMarker(String bucket, String key, String markerVersionId) {
         ObjectVersion latest = latestEntry(bucket, key);

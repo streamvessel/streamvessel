@@ -8,7 +8,7 @@ import { TooltipModule } from 'primeng/tooltip';
 import { TagModule } from 'primeng/tag';
 import { AccessLevel, ConnectionShare, invitationEmailLimited, invitationEmailLimitNote } from '../../service/dto/connection-share';
 import { shortDateTime } from '../../common/compact-date';
-import { HISTORY_UPLOAD_ONLY_REASON, HistoryBadge, historyOptions, LEVEL_OPTIONS } from '../../common/access-level';
+import { HISTORY_PUBLIC_LINK_REASON, HISTORY_UPLOAD_ONLY_REASON, HistoryBadge, historyOptions, LEVEL_OPTIONS } from '../../common/access-level';
 import { HistoryAccess } from '../../common/history-access';
 import { shareScopeLabel } from '../../common/share-scope';
 import { AllRowsCheckboxComponent, RowCheckboxComponent } from '../../../common/components/table-checkbox/table-checkbox.component';
@@ -62,7 +62,11 @@ export class ShareListComponent {
 
     readonly levelOptions = LEVEL_OPTIONS;
 
-    readonly uploadOnlyHistoryReason = HISTORY_UPLOAD_ONLY_REASON;
+    /** Why the row's History is greyed at No history, or null where the owner may change it. */
+    historyLockedReason(share: ShareRow): string | null {
+        if (share.permission === 'WRITE_ONLY') return HISTORY_UPLOAD_ONLY_REASON;
+        return share.publicLinkId ? HISTORY_PUBLIC_LINK_REASON : null;
+    }
 
     /** One list per level, so a row's select keeps the same options array between passes. */
     private readonly historyChoicesByLevel = new Map<AccessLevel, ReturnType<typeof historyOptions>>();

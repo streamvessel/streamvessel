@@ -400,6 +400,20 @@ public interface StorageGateway {
     void removeDeleteMarker(String bucket, String key, String markerVersionId);
 
     /**
+     * Refuses as {@link #removeDeleteMarker} would if the caller may not remove the marker, without
+     * removing it, so an undelete of several files checks them all first. Not a default method, for
+     * the reason {@link #permissionAt} is not.
+     */
+    void requireMayRemoveDeleteMarker(String bucket, String key, String markerVersionId);
+
+    /**
+     * Refuses unless the caller may delete old versions at {@code key} for good, without deleting
+     * any, so a purge that will be refused is never recorded. Not a default method, for the reason
+     * {@link #permissionAt} is not.
+     */
+    void requireMayPurge(String bucket, String key);
+
+    /**
      * Current CORS rules, or {@code null} when the bucket has none configured — the "no CORS"
      * signal is an answer, not a failure, so it never reaches the caller as an exception.
      */

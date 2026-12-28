@@ -213,6 +213,9 @@ public class ObjectVersionService {
         for (String key : keys) {
             read.put(key, markersAbove(gw, bucket, key));
         }
+        // A scope may let the caller read a key's history but not write the file back.
+        read.forEach((key, above) ->
+                above.markers().forEach(marker -> gw.requireMayRemoveDeleteMarker(bucket, key, marker)));
         Undeleted outcome = new Undeleted();
         read.forEach((key, above) -> {
             UndeleteOutcome done =
@@ -313,6 +316,8 @@ public class ObjectVersionService {
      */
     public void purge(StorageGateway gw, ConnectionActor actor, String bucket, String key, String versionId) {
         requireVersion(key, versionId);
+        // Only a purge the caller may make is recorded.
+        gw.requireMayPurge(bucket, key);
         Long row = activity.startPurge(actor, bucket, key, versionId, lastModifiedOrNull(gw, bucket, key, versionId));
         try {
             gw.deleteObjectVersion(bucket, key, versionId, FileOperation.all());

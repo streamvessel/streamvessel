@@ -941,14 +941,16 @@ class ScopedStorageGatewayTest {
     }
 
     /**
-     * The gateway methods that reach a file's history: the version reads, undelete and purge, and a
-     * copy from a named version.
+     * The gateway methods that reach a file's history: the version reads, undelete and purge and
+     * their checks, and a copy from a named version.
      */
     private static final Set<String> VERSION_READS = Set.of(
             "listVersionsPage",
             "listKeyVersionsPage",
             "deleteObjectVersion",
             "removeDeleteMarker",
+            "requireMayRemoveDeleteMarker",
+            "requireMayPurge",
             "presignGetVersion",
             "getObjectVersion",
             "getObjectVersionMetadata");
@@ -1618,6 +1620,16 @@ class ScopedStorageGatewayTest {
         full.deleteObjectVersion(BUCKET, "a.txt", "v1", FileOperation.all());
 
         verify(delegate).deleteObjectVersion(eq(BUCKET), eq("a.txt"), eq("v1"), eq(FileOperation.all()));
+    }
+
+    /** The checks an undelete of several files and a purge run first refuse as the change would, and change nothing. */
+    @Test
+    void theChecksBeforeAChangeRefuseWhereTheChangeWould() {
+        var reader = recipientWith(new ShareScope(BUCKET, "", SharePermission.READ, HistoryAccess.SEE));
+
+        assertForbidden(() -> reader.requireMayRemoveDeleteMarker(BUCKET, "a.txt", "m1"));
+        assertForbidden(() -> reader.requireMayPurge(BUCKET, "a.txt"));
+        verifyNoInteractions(delegate);
     }
 
     @Test

@@ -579,12 +579,8 @@ public class ScopedStorageGateway implements StorageGateway {
      */
     @Override
     public void deleteObjectVersion(String bucket, String key, String versionId, Set<FileOperation> held) {
-        requireHistoryHeld();
-        requireHeld(FileOperation.PURGE);
+        requireMayPurge(bucket, key);
         Set<FileOperation> here = operationsAt(bucket, key);
-        if (!here.containsAll(EnumSet.of(FileOperation.HISTORY, FileOperation.PURGE))) {
-            throw denied();
-        }
         here.retainAll(held);
         try {
             relayAction(() -> delegate.deleteObjectVersion(bucket, key, versionId, here));
@@ -596,6 +592,22 @@ public class ScopedStorageGateway implements StorageGateway {
     /** Undoing a deletion writes the file back, so it needs WRITE and REPLACE; a {@code "null"} marker also DELETE. */
     @Override
     public void removeDeleteMarker(String bucket, String key, String markerVersionId) {
+        requireMayRemoveDeleteMarker(bucket, key, markerVersionId);
+        relayAction(() -> delegate.removeDeleteMarker(bucket, key, markerVersionId));
+    }
+
+    @Override
+    public void requireMayPurge(String bucket, String key) {
+        requireHistoryHeld();
+        requireHeld(FileOperation.PURGE);
+        if (!operationsAt(bucket, key).containsAll(EnumSet.of(FileOperation.HISTORY, FileOperation.PURGE))) {
+            throw denied();
+        }
+        relayAction(() -> delegate.requireMayPurge(bucket, key));
+    }
+
+    @Override
+    public void requireMayRemoveDeleteMarker(String bucket, String key, String markerVersionId) {
         requireHistoryHeld();
         require(bucket, key, FileOperation.HISTORY);
         require(bucket, key, FileOperation.WRITE);
@@ -603,7 +615,7 @@ public class ScopedStorageGateway implements StorageGateway {
         if (NewestEntryGuard.NULL_VERSION_ID.equals(markerVersionId)) {
             require(bucket, key, FileOperation.DELETE);
         }
-        relayAction(() -> delegate.removeDeleteMarker(bucket, key, markerVersionId));
+        relayAction(() -> delegate.requireMayRemoveDeleteMarker(bucket, key, markerVersionId));
     }
 
     /** Open to a recipient on any bucket their grant reaches; writing stays bucket administration. */

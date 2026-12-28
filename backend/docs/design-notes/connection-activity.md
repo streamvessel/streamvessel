@@ -6,7 +6,8 @@ versioning turned on or suspended, and a share's History setting changed.
 
 ## Rules that are load-bearing
 
-- **A purge is recorded before it is sent.** `ConnectionActivityRecorder#startPurge` commits the
+- **A purge is recorded before it is sent, and only one the caller may make.** The gateway's
+  `requireMayPurge` refuses first, so a refused purge leaves no row. `ConnectionActivityRecorder#startPurge` commits the
   row as `ATTEMPTED` in a transaction of its own; when that fails the purge is refused with 503 and
   nothing is deleted. `finishPurge` then marks it `COMPLETED` or `FAILED`. A row left `ATTEMPTED`
   says the outcome was never learned, not that nothing happened.

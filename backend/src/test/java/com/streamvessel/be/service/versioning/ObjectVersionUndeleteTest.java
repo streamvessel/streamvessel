@@ -192,6 +192,30 @@ class ObjectVersionUndeleteTest {
     }
 
     @Test
+    void aKeyTheScopeWillNotLetBeWrittenBackChangesNothingForTheKeysBeforeIt() {
+        history("a.txt", marker("a.txt", "m1", true), version("a.txt", "v1", false));
+        history("read-only/b.txt", marker("read-only/b.txt", "m2", true), version("read-only/b.txt", "v2", false));
+        doThrow(ScopeDeniedException.share()).when(gw).requireMayRemoveDeleteMarker(BUCKET, "read-only/b.txt", "m2");
+
+        assertThatThrownBy(() -> undeleteKeys("a.txt", "read-only/b.txt")).isInstanceOf(ScopeDeniedException.class);
+
+        verify(gw, never()).removeDeleteMarker(anyString(), anyString(), anyString());
+        verify(activity, never()).recordDone(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void aPurgeTheCallerMayNotMakeIsNeitherRecordedNorSent() {
+        doThrow(ScopeDeniedException.share()).when(gw).requireMayPurge(BUCKET, "a.txt");
+
+        assertThatThrownBy(() -> service.purge(gw, ACTOR, BUCKET, "a.txt", "v1"))
+                .isInstanceOf(ScopeDeniedException.class);
+
+        verify(activity, never()).startPurge(any(), any(), any(), any(), any());
+        verify(gw, never()).getObjectVersionMetadata(any(), any(), any());
+        verify(gw, never()).deleteObjectVersion(any(), any(), any(), any());
+    }
+
+    @Test
     void aPurgeHandsTheGatewayEverythingSoOnlyTheDecoratorNarrowsIt() {
         service.purge(gw, ACTOR, BUCKET, "a.txt", "v1");
 

@@ -346,6 +346,14 @@ describe('ShareListComponent', () => {
             expect(historySelects()[0].nativeElement.getAttribute('aria-label')).toContain('Upload only shows no files');
         });
 
+        it('greys the history of a share added from a public link, which may hold none', () => {
+            component.shares = [row({ permission: 'READ', history: 'NONE', publicLinkId: 'l1' })];
+            fixture.detectChanges();
+            const select = historySelects()[0].componentInstance as Select;
+            expect(select.$disabled()).toBe(true);
+            expect(historySelects()[0].nativeElement.getAttribute('aria-label')).toContain('Added from a public link');
+        });
+
         it('wears the badge the page gave the row', () => {
             component.shares = [row({ history: 'SEE', historyBadge: { label: 'History', severity: 'info' } })];
             fixture.detectChanges();

@@ -171,6 +171,9 @@ export const HISTORY_PURGE_CONSEQUENCE =
 /** Why Upload only offers no history. Greyed rather than hidden: another level would offer it. */
 export const HISTORY_UPLOAD_ONLY_REASON = 'Upload only shows no files, so it has no history.';
 
+/** Why a share someone added from a public link offers no history. */
+export const HISTORY_PUBLIC_LINK_REASON = 'Added from a public link, so it has no history. Share the folder with them to give it.';
+
 /** Read only cannot restore, so its SEE says only what it lets them do. */
 export function historyLabel(level: AccessLevel, history: HistoryAccess): string {
     switch (history) {
