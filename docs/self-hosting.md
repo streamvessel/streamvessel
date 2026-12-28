@@ -304,6 +304,10 @@ public address, so users cannot point the server at its own network. To allow pr
 `APP_STORAGE_ALLOW_PRIVATE_ENDPOINTS=true`. Everyone who can sign in can then reach that network
 through the server.
 
+**Storage on the same machine:** do not use `localhost` in the endpoint. For the server, which runs in a
+container, that is the container itself. Use the machine's network address, such as
+`http://192.168.1.10:9000`, make sure the storage listens on it, and allow private addresses as above.
+
 **When the access key may not change CORS**, set the rule on the bucket yourself:
 
 ```json
@@ -426,6 +430,7 @@ both containers are healthy.
 | Sign-in with Google or GitHub reports a wrong redirect address | The callback URL registered with the provider, and that the proxy keeps `Host` and sets `X-Forwarded-Proto`. |
 | Sign-in email stops for everyone after some 20 requests in an hour, and the log says `per-IP rate limit` | The proxy does not set `X-Forwarded-For`, so everyone counts as one visitor. The limit itself is `APP_OTP_MAX_REQUESTS_PER_IP_PER_HOUR`. |
 | A connection is refused because its address is not public | [Storage on a private network](#connecting-storage). |
+| A connection to storage on `localhost` fails | The server runs in a container: use the machine's network address. See [Connecting storage](#connecting-storage). |
 | Folders open, but uploads or previews fail | The browser cannot reach the storage, or the bucket's CORS rule lacks your address. See [Connecting storage](#connecting-storage). |
 | Saved connections ask for their secret key again | `APP_PASSWORD` is not the one they were saved with. |
 | Everyone is signed out after a restart | Set `APP_SESSION_JDBC_ENABLED=true`. |
