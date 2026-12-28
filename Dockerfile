@@ -32,7 +32,7 @@ COPY --chown=gradle:gradle backend/ ./
 # Tests run in CI, not in the image build.
 RUN gradle bootJar --no-daemon --stacktrace
 
-FROM docker.io/amazoncorretto:25-al2023-headless
+FROM docker.io/amazoncorretto:26-al2023-headless
 # A builder with a stale copy of the floating tag would ship a JDK with a known remote code
 # execution hole (CVE-2026-114938), so an older or unreadable version fails the build.
 RUN java -XshowSettings:properties -version 2> /tmp/jvm-properties \
