@@ -39,6 +39,13 @@ export interface DiskCalls {
     copyFromPath: { args: { from: string; rootId: string; path: string }; result: { size: number } };
     /** `mark`: from another connector, so marked as downloaded. */
     writeBytes: { args: { rootId: string; path: string; bytes: Uint8Array; mark: boolean }; result: { size: number } };
+    /**
+     * A file the page holds, written chunk by chunk (`writeChunk`) so neither end holds it whole:
+     * it ends when the chunk marked `end` is written, and is renamed into place then.
+     */
+    writeStream: { args: { rootId: string; path: string; mark: boolean }; result: { size: number } };
+    /** One chunk of the running `writeStream` whose call id is `stream`; answered once written. */
+    writeChunk: { args: { stream: string; bytes: Uint8Array; end: boolean }; result: void };
     /** Folders a move emptied, removed deepest first; one that holds anything stays. */
     removeEmptied: { args: { rootId: string; paths: string[] }; result: number };
     /**
@@ -57,7 +64,7 @@ export interface DiskCalls {
 export type DiskOp = keyof DiskCalls;
 
 export const DISK_OPS: readonly DiskOp[] = ['roots', 'page.open', 'page.next', 'page.close', 'stat',
-    'mkdir', 'rename', 'copy', 'saveUrl', 'copyFromPath', 'writeBytes', 'removeEmptied', 'holds', 'trashable'];
+    'mkdir', 'rename', 'copy', 'saveUrl', 'copyFromPath', 'writeBytes', 'writeStream', 'writeChunk', 'removeEmptied', 'holds', 'trashable'];
 
 /** One item of a delete, by root and id. */
 export interface DiskItem {
@@ -83,3 +90,6 @@ export const DISK_PAGE_SIZE = 1000;
 
 /** The disk process's own command line: where its writes keep the journal of their temporary files. */
 export const DISK_JOURNAL_ARG = '--sv-journal=';
+
+/** The most bytes one `writeChunk` carries: the page reads its file this much at a time. */
+export const WRITE_CHUNK_BYTES = 8 * 1024 * 1024;

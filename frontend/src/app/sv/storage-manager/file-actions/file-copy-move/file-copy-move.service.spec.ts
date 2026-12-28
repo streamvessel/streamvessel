@@ -31,6 +31,7 @@ import { InFlightUploadsService } from '../../service/in-flight-uploads.service'
 import { CompletedPart, MultipartTransferRequest, PartRange } from '../../service/dto/multipart';
 import { MULTIPART_THRESHOLD_BYTES, RELAY_PART_BYTES, RELAY_PART_CONCURRENCY } from '../../service/multipart-plan';
 import { EtagUnreadableError, SourceChangedError } from '../../service/multipart-errors';
+import { SourceLinkRefused } from '../../common/fetchable-link';
 
 function dialogServiceSpy(): MockedObject<DialogService> {
     const spy = spyObj<DialogService>('DialogService', ['open']);
@@ -3039,5 +3040,17 @@ describe('FileCopyMoveService — S3 to This PC, by the source\'s own link', () 
             expect(disk.saveFromUrl).not.toHaveBeenCalled();
             expect(disk.upload).toHaveBeenCalledTimes(1);
         }
+    });
+    it('reads the file in the page where the link works only from there (the disk was refused it)', async () => {
+        const { svc, disk, s3Service } = linked();
+        s3Service.streamingUrl.mockReturnValue(of('https://server.example/recording/1'));
+        disk.saveFromUrl = vi.fn(() => throwError(() => new SourceLinkRefused('The source answered HTTP 403.'))) as any;
+        s3Service.downloadStream.mockReturnValue(of(new Blob(['hi']).stream()));
+        disk.upload.mockReturnValue(of({ status: 'completed', uploadingFile: null } as any));
+
+        expect(await svc.copyMove(toDisk('talk.mp4', 2))).toBe(true);
+
+        expect(disk.saveFromUrl).toHaveBeenCalledTimes(1);
+        expect(disk.upload).toHaveBeenCalledTimes(1);
     });
 });

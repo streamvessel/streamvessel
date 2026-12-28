@@ -1,5 +1,5 @@
 import { randomBytes } from 'crypto';
-import { createReadStream, createWriteStream, promises as fs } from 'fs';
+import { BigIntStats, createReadStream, createWriteStream, promises as fs } from 'fs';
 import path from 'path';
 import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
@@ -35,6 +35,79 @@ const JOURNAL_ENTRY = /^[0-9a-f]{8}\.txt$/;
 interface LinkWalk {
     drives: Map<string, Promise<number | undefined>>;
     folders: Map<string, Promise<boolean>>;
+}
+
+/** How long a chunk waits for its stream to start before it is refused. */
+const UNCLAIMED_MS = 30_000;
+/** How many ended streams are remembered. */
+const OVER_KEPT = 256;
+
+/**
+ * Where one `writeStream`'s chunks meet it: each `push` waits until the stream drains it, so the
+ * page sends the next only once this one is on disk. A failure on either side ends both.
+ */
+class ChunkSink {
+    private readonly queue: { bytes: Uint8Array; end: boolean; written: () => void; failed: (error: unknown) => void }[] = [];
+    private wake?: () => void;
+    private failure?: unknown;
+    private draining = false;
+    private ended = false;
+    private timer?: ReturnType<typeof setTimeout>;
+    private onUnclaimed?: () => void;
+
+    unclaimed(listener: () => void): void {
+        this.onUnclaimed = listener;
+        this.timer = setTimeout(() => this.fail(coded('ESTREAM', 'That write has ended.')), UNCLAIMED_MS);
+        this.timer.unref?.();
+    }
+
+    push(bytes: Uint8Array, end: boolean): Promise<void> {
+        if (this.failure !== undefined) return Promise.reject(this.failure);
+        if (this.ended) return Promise.reject(coded('ESTREAM', 'That write has ended.'));
+        if (end) this.ended = true;
+        return new Promise<void>((written, failed) => {
+            this.queue.push({ bytes, end, written, failed });
+            this.wake?.();
+        });
+    }
+
+    /** Writes each chunk as it comes, until the one marked `end`. */
+    async drain(write: (bytes: Uint8Array) => Promise<void>, signal?: AbortSignal): Promise<void> {
+        this.draining = true;
+        clearTimeout(this.timer);
+        const abort = () => this.fail(signal?.reason ?? coded('ECANCELED', 'Cancelled.'));
+        signal?.addEventListener('abort', abort, { once: true });
+        try {
+            for (;;) {
+                if (this.failure !== undefined) throw this.failure;
+                const next = this.queue.shift();
+                if (!next) {
+                    await new Promise<void>(resolve => { this.wake = resolve; });
+                    this.wake = undefined;
+                    continue;
+                }
+                try {
+                    await write(next.bytes);
+                } catch (error) {
+                    next.failed(error);
+                    throw error;
+                }
+                next.written();
+                if (next.end) return;
+            }
+        } finally {
+            signal?.removeEventListener('abort', abort);
+        }
+    }
+
+    fail(error: unknown): void {
+        if (this.failure !== undefined) return;
+        this.failure = error;
+        clearTimeout(this.timer);
+        for (const waiting of this.queue.splice(0)) waiting.failed(error);
+        this.wake?.();
+        if (!this.draining) this.onUnclaimed?.();
+    }
 }
 
 function coded(code: string, message: string): Error {
@@ -75,13 +148,15 @@ export class DiskWrites {
 
     /**
      * Renames in place. A name another entry has is refused (`EEXIST`), but the same entry under
-     * a change of case is not: NTFS folds case, so `report.txt` → `Report.txt` finds itself.
+     * a change of case is not: NTFS folds case, so `report.txt` → `Report.txt` finds itself. Told
+     * apart by the entry, not by the names: a folder that keeps case (WSL's, a case-sensitive
+     * APFS volume) can hold both, and the other one must not be replaced.
      * Between the check and the rename another program could create the name; the rename then
      * replaces a file, a window stated rather than engineered away (spec § 6).
      */
     async rename(from: string, to: string): Promise<void> {
-        const taken = await fs.lstat(to).then(() => true, () => false);
-        if (taken && !this.sameEntry(from, to)) throw coded('EEXIST', 'That name is taken.');
+        const there = await fs.lstat(to, { bigint: true }).catch((): undefined => undefined);
+        if (there && !(await this.sameEntry(from, to, there))) throw coded('EEXIST', 'That name is taken.');
         await fs.rename(from, to);
     }
 
@@ -175,6 +250,64 @@ export class DiskWrites {
             else await this.carryMark(to, temp);
         }, signal);
         return { size: bytes.byteLength };
+    }
+
+    /**
+     * A file written as its chunks come (`writeChunk`, under `id`), into a temporary name renamed
+     * into place once the last is written. Neither the page nor this process holds it whole.
+     */
+    async writeStream(id: number, to: string, mark: boolean, onBytes?: OnBytes, signal?: AbortSignal): Promise<{ size: number }> {
+        const sink = this.sinkFor(id);
+        let size = 0;
+        try {
+            await fs.mkdir(path.dirname(to), { recursive: true });
+            await this.atomically(to, async temp => {
+                const file = await fs.open(temp, 'wx');
+                try {
+                    await sink.drain(async bytes => {
+                        await file.write(bytes);
+                        size += bytes.byteLength;
+                        onBytes?.(size);
+                    }, signal);
+                } finally {
+                    await file.close();
+                }
+                if (mark) await this.mark(temp);
+                else await this.carryMark(to, temp);
+            }, signal);
+            return { size };
+        } catch (error) {
+            sink.fail(error);
+            throw error;
+        } finally {
+            this.sinks.delete(id);
+            this.over.add(id);
+            if (this.over.size > OVER_KEPT) this.over.delete(this.over.values().next().value);
+        }
+    }
+
+    /** One chunk of the `writeStream` under `stream`, answered once it is written. */
+    async writeChunk(stream: number, bytes: Uint8Array, end: boolean): Promise<void> {
+        if (this.over.has(stream)) throw coded('ESTREAM', 'That write has ended.');
+        await this.sinkFor(stream).push(bytes, end);
+    }
+
+    private readonly sinks = new Map<number, ChunkSink>();
+    /** Streams that ended lately, so a chunk sent after one is refused at once. */
+    private readonly over = new Set<number>();
+
+    /** Made by whichever comes first: the stream's call, or its first chunk. */
+    private sinkFor(id: number): ChunkSink {
+        let sink = this.sinks.get(id);
+        if (!sink) {
+            sink = new ChunkSink();
+            this.sinks.set(id, sink);
+            const made = sink;
+            // A chunk for a stream that never starts (its call refused in main, or long over) is
+            // let go of rather than held.
+            made.unclaimed(() => { if (this.sinks.get(id) === made) this.sinks.delete(id); });
+        }
+        return sink;
     }
 
     /**
@@ -276,7 +409,11 @@ export class DiskWrites {
         return walk.folders.get(at);
     }
 
-    private sameEntry(a: string, b: string): boolean {
+    /** Whether `b`, found at `there`, is the entry `a` names: by device and inode, by name where a disk has none. */
+    private async sameEntry(a: string, b: string, there: BigIntStats): Promise<boolean> {
+        const own = await fs.lstat(a, { bigint: true }).catch((): undefined => undefined);
+        if (!own) return false;
+        if (own.ino !== 0n && there.ino !== 0n) return own.dev === there.dev && own.ino === there.ino;
         return foldsCase(this.platform) ? a.toLowerCase() === b.toLowerCase() : a === b;
     }
 

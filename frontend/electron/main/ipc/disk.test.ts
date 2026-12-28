@@ -221,6 +221,9 @@ describe('disk channels', () => {
         assert.deepEqual(await handlers[Channels.DiskTrash]({ sender: page }, [{ rootId: 'home', path: 'big.iso.' }, { rootId: 'home', path: 'ok.txt' }]),
             [{ outcome: 'kept', reason: 'Windows cannot open this name. Rename it first.' }, { outcome: 'trashed' }]);
         assert.deepEqual(shellCalls, ['trash C:\\Users\\u\\ok.txt']);
+        // Asked ahead, the same name is not taken: the page shows nothing as moved that will not be.
+        assert.deepEqual(await handlers[Channels.DiskCall]({ sender: page }, 't', 'trashable',
+            { items: [{ rootId: 'home', path: 'big.iso.' }, { rootId: 'home', path: 'ok.txt' }] }), [false, true]);
         const copy = (from: string) => handlers[Channels.DiskCall]({ sender: page }, 'c', 'copyFromPath', { from, rootId: 'home', path: 'a.bin' }) as Promise<unknown>;
         for (const from of ['\\\\host\\share\\x', '\\\\?\\C:\\x', '\\\\.\\pipe\\x', 'C:\\Users\\..\\x']) {
             await assert.rejects(copy(from), /not a file/, from);

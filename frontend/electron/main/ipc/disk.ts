@@ -1,6 +1,6 @@
 import path from 'path';
 import { Channels } from '../../shared/ipc-channels';
-import { DISK_OPS, DiskItem, DiskOp, TokenLifetime, TrashOutcome } from '../../shared/disk';
+import { DISK_OPS, DiskItem, DiskOp, TokenLifetime, TrashOutcome, WRITE_CHUNK_BYTES } from '../../shared/disk';
 import type { IpcRegistrar } from './caller';
 import { DiskError, DiskHost } from '../disk/disk-host';
 import { isCanonicalRelPath, pathHolds, Place, resolveIn, rootPath } from '../disk/disk-paths';
@@ -118,6 +118,20 @@ export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
         return file;
     };
 
+    /** What a delete names, each a path the shell may be given, or the refusal of a name it would misread. */
+    const toTrash = (items: unknown): (string | DiskError)[] => {
+        if (!Array.isArray(items) || items.length === 0 || items.length > TRASH_BATCH) refuse('Name what to delete.');
+        return (items as DiskItem[]).map(item => {
+            if (!item || item.path === '') refuse('A place on this computer cannot be deleted.');
+            try {
+                return forShell(item.rootId, item.path);
+            } catch (error) {
+                if (error instanceof DiskError && error.code === 'EBADNAME') return error;
+                throw error;
+            }
+        });
+    };
+
     const progressTo = (sender: DiskCaller, callId: unknown) => (bytes: number) => {
         if (!sender.isDestroyed()) sender.send(Channels.DiskProgress, callId, bytes);
     };
@@ -134,10 +148,12 @@ export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
             return pathHolds(where(a.rootId, a.path), where(a.innerRootId, a.innerPath), deps.platform);
         }
         if (op === 'trashable') {
-            if (!Array.isArray(a.items) || a.items.length === 0 || a.items.length > TRASH_BATCH) refuse('Name what to delete.');
-            const files = (a.items as DiskItem[]).map(item => where(item?.rootId, item?.path));
-            const verdicts = await deps.host.call('binCheck', { paths: files });
-            return verdicts.map(verdict => verdict.trash);
+            // Asked as `disk:trash` will check them: a name the shell would misread is never taken.
+            const checked = toTrash(a.items);
+            const files = checked.filter((file): file is string => typeof file === 'string');
+            const verdicts = files.length ? await deps.host.call('binCheck', { paths: files }) : [];
+            let at = 0;
+            return checked.map(file => typeof file === 'string' && verdicts[at++].trash);
         }
         watch(sender);
         const key = callKey(sender, callId);
@@ -190,6 +206,18 @@ export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
                 started = deps.host.start('copyFromPath', { from: picked(a.from), to: target(a.rootId, a.path) },
                     undefined, progressTo(sender, callId));
                 break;
+            case 'writeStream':
+                started = deps.host.start('writeStream', { to: target(a.rootId, a.path), mark: a.mark !== false },
+                    undefined, progressTo(sender, callId));
+                break;
+            case 'writeChunk': {
+                if (!(a.bytes instanceof Uint8Array) || a.bytes.byteLength > WRITE_CHUNK_BYTES) refuse('There are no bytes to write.');
+                // Only this page's own running write: a stream is named by the page's call id.
+                const stream = calls.get(callKey(sender, a.stream));
+                if (stream === undefined) refuse('That write has ended.');
+                started = deps.host.start('writeChunk', { stream, bytes: a.bytes, end: a.end === true });
+                break;
+            }
             case 'writeBytes':
                 if (!(a.bytes instanceof Uint8Array)) refuse('There are no bytes to write.');
                 started = deps.host.start('writeBytes', { to: target(a.rootId, a.path), bytes: a.bytes, mark: a.mark !== false });
@@ -240,16 +268,7 @@ export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
      * for good without that dialog.
      */
     ipc.handle(Channels.DiskTrash, async (_event: unknown, items: unknown): Promise<TrashOutcome[]> => {
-        if (!Array.isArray(items) || items.length === 0 || items.length > TRASH_BATCH) refuse('Name what to delete.');
-        const checked = (items as DiskItem[]).map(item => {
-            if (!item || item.path === '') refuse('A place on this computer cannot be deleted.');
-            try {
-                return forShell(item.rootId, item.path);
-            } catch (error) {
-                if (error instanceof DiskError && error.code === 'EBADNAME') return error;
-                throw error;
-            }
-        });
+        const checked = toTrash(items);
         const files = checked.filter((file): file is string => typeof file === 'string');
         const run = trashing.then(async () => {
             const asked = files.length ? await trashOrAsk(files, shellDeps) : [];

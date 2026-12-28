@@ -24,6 +24,7 @@ export class WebLocalDisk extends LocalDisk {
     isOnDisk(): boolean { return false; }
     trashable(): Promise<never> { return this.refuse(); }
     copyFromFile(): Promise<never> { return this.refuse(); }
+    writeBlob(): Promise<never> { return this.refuse(); }
     writeBytes(): Promise<never> { return this.refuse(); }
     removeEmptied(): Promise<never> { return this.refuse(); }
     holds(): Promise<never> { return this.refuse(); }

@@ -77,6 +77,8 @@ async function serve(request: Extract<DiskRequest, { op: string }>, ports: reado
         case 'saveUrl': return writes.saveUrl(args.url, args.to, onBytes, signal);
         case 'copyFromPath': return writes.copyFromPath(args.from, args.to, onBytes, signal);
         case 'writeBytes': return writes.writeBytes(args.to, args.bytes, args.mark, signal);
+        case 'writeStream': return writes.writeStream(request.id, args.to, args.mark, onBytes, signal);
+        case 'writeChunk': return writes.writeChunk(args.stream, args.bytes, args.end);
         case 'remove': return writes.remove(args.paths);
         case 'removeEmptied': return writes.removeEmptied(args.paths);
         case 'binCheck': return writes.binCheck(args.paths);

@@ -1,6 +1,9 @@
 import { Injectable } from '@angular/core';
 import { DiskEntry, DiskFailure, DiskItem, DiskPage, LocalDisk, OnDiskBytes, TokenLifetime, TrashOutcome } from '../local-disk';
 
+/** The most bytes one `writeChunk` carries, as main accepts (`WRITE_CHUNK_BYTES` in `electron/shared/disk.ts`). */
+const WRITE_CHUNK_BYTES = 8 * 1024 * 1024;
+
 /** The preload's disk bridge, as `electron-api.d.ts` types it. */
 type DiskApi = NonNullable<NonNullable<Window['electronAPI']>['disk']>;
 
@@ -79,6 +82,32 @@ export class DesktopLocalDisk extends LocalDisk {
 
     copyFromFile(file: File, rootId: string, path: string, onBytes?: OnDiskBytes, signal?: AbortSignal): Promise<{ size: number }> {
         return this.tracked((api, id) => api.copyFromFile(id, file, rootId, path), signal, onBytes);
+    }
+
+    /**
+     * `writeStream`, fed by `writeChunk` calls of `WRITE_CHUNK_BYTES` at most, each sent once the
+     * last is on disk: the file is read a slice at a time and never whole.
+     */
+    async writeBlob(rootId: string, path: string, blob: Blob, mark: boolean, onBytes?: OnDiskBytes,
+                    signal?: AbortSignal): Promise<{ size: number }> {
+        let stream = '';
+        // `tracked` sends synchronously, so the stream's id is known before the first chunk.
+        const written = this.tracked<{ size: number }>((api, id) => {
+            stream = id;
+            return api.call(id, 'writeStream', { rootId, path, mark });
+        }, signal, onBytes);
+        const feeding = (async () => {
+            for (let at = 0; ; at += WRITE_CHUNK_BYTES) {
+                signal?.throwIfAborted();
+                const bytes = new Uint8Array(await blob.slice(at, at + WRITE_CHUNK_BYTES).arrayBuffer());
+                const end = at + WRITE_CHUNK_BYTES >= blob.size;
+                await this.call('writeChunk', { stream, bytes, end });
+                if (end) return;
+            }
+        })();
+        // Either failing ends the other: the disk process refuses the chunks of a stream that failed.
+        const [result] = await Promise.all([written, feeding]);
+        return result;
     }
 
     writeBytes(rootId: string, path: string, bytes: Uint8Array, mark: boolean, signal?: AbortSignal): Promise<{ size: number }> {

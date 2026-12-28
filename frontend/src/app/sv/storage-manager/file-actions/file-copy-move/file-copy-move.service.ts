@@ -34,7 +34,7 @@ import { MULTIPART_THRESHOLD_BYTES, RELAY_PART_CONCURRENCY, relayPartSize } from
 import { EtagUnreadableError } from '../../service/multipart-errors';
 import { countPartBytes } from '../../service/bytes-moved';
 import { baseName, mimeOf } from '../../common/file-types';
-import { isFetchableLink } from '../../common/fetchable-link';
+import { isFetchableLink, SourceLinkRefused } from '../../common/fetchable-link';
 import { UndoService } from '../undo/undo.service';
 import { ExplorerItem } from '../../common/explorer-item';
 import { toRelativeKey } from '../../common/connection-scope';
@@ -794,7 +794,11 @@ export class FileCopyMoveService {
                 ? this.relayWhole(descriptor, s3Object, destinationKey, reader, writer)
                 : writer.saveFromUrl!(destination, destinationKey, url ?? '', report).pipe(
                     outsideZoneToSubscriber(this.zone),
-                    this.relayed(s3Object, destination, destinationKey))),
+                    this.relayed(s3Object, destination, destinationKey),
+                    // A link that works only from the page (a server's, with its cookie): read here.
+                    catchError(error => error instanceof SourceLinkRefused
+                        ? this.relayWhole(descriptor, s3Object, destinationKey, reader, writer)
+                        : throwError(() => error)))),
         );
     }
 

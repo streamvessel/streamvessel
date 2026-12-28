@@ -19,6 +19,8 @@ export type DiskRequest =
     | { id: number; op: 'saveUrl'; args: { url: string; to: string } }
     | { id: number; op: 'copyFromPath'; args: { from: string; to: string } }
     | { id: number; op: 'writeBytes'; args: { to: string; bytes: Uint8Array; mark: boolean } }
+    | { id: number; op: 'writeStream'; args: { to: string; mark: boolean } }
+    | { id: number; op: 'writeChunk'; args: { stream: number; bytes: Uint8Array; end: boolean } }
     | { id: number; op: 'remove'; args: { paths: string[] } }
     | { id: number; op: 'removeEmptied'; args: { paths: string[] } }
     | { id: number; op: 'binCheck'; args: { paths: string[] } }
@@ -48,6 +50,8 @@ export interface DiskResults {
     saveUrl: { size: number };
     copyFromPath: { size: number };
     writeBytes: { size: number };
+    writeStream: { size: number };
+    writeChunk: void;
     remove: (string | undefined)[];
     removeEmptied: number;
     binCheck: TrashVerdict[];

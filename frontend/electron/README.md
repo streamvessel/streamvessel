@@ -65,7 +65,8 @@ the Windows runner).
 Writes (`main/disk/disk-writes.ts`) take the same route: `mkdir`, `rename`, `copy` (a move on one
 drive is a rename), `saveUrl` (an http(s) link the disk process fetches with `net.fetch`, so a copy
 from S3 passes no byte through the page), `copyFromPath` (a picked file, by the path the preload
-reads with `webUtils.getPathForFile` and sends itself: the page's generic channel refuses `copyFromPath`), `writeBytes` and `removeEmptied`. Main holds every name a
+reads with `webUtils.getPathForFile` and sends itself: the page's generic channel refuses `copyFromPath`), `writeStream` with its `writeChunk`s (a file the page holds, 8 MB at a time),
+`writeBytes` (the editor's Save) and `removeEmptied`. Main holds every name a
 write creates to Windows' rules (`main/disk/windows-names.ts`) and checks a picked path is a plain
 absolute path (on Windows a drive path: no UNC or device path) with no `..`.
 Each file is written to a temporary name beside it (cut to fit a long name) and renamed over it; a

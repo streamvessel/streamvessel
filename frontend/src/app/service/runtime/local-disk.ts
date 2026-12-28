@@ -102,6 +102,12 @@ export abstract class LocalDisk {
      */
     abstract copyFromFile(file: File, rootId: string, path: string, onBytes?: OnDiskBytes, signal?: AbortSignal): Promise<{ size: number }>;
 
+    /**
+     * Writes a file the page holds, a chunk at a time, so it is never read whole: a relay from
+     * another connector. `mark` notes it as downloaded.
+     */
+    abstract writeBlob(rootId: string, path: string, blob: Blob, mark: boolean, onBytes?: OnDiskBytes, signal?: AbortSignal): Promise<{ size: number }>;
+
     /** Writes bytes the page holds; `mark` notes them as downloaded (from another connector). */
     abstract writeBytes(rootId: string, path: string, bytes: Uint8Array, mark: boolean, signal?: AbortSignal): Promise<{ size: number }>;
 

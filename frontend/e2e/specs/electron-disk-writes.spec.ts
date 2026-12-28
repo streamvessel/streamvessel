@@ -150,6 +150,35 @@ test('a delete goes to the Trash; what it will not take is deleted for good only
     expect((await shellSaw(electronApp)).trashed).toEqual([]);
 });
 
+test('a file the page holds is written a chunk at a time, and lands only when the last is on disk', async ({ electronApp, appPage }) => {
+    await electronApp.evaluate(({ app }, dir) => app.setPath('home', dir), home);
+    const size = 20 * 1024 * 1024 + 5;
+    const result = await appPage.evaluate(async size => {
+        type Disk = { call(id: string, op: string, args: unknown): Promise<unknown> };
+        const disk = (window as unknown as { electronAPI: { disk: Disk } }).electronAPI.disk;
+        const stream = crypto.randomUUID();
+        const written = disk.call(stream, 'writeStream', { rootId: 'home', path: 'held/big.bin', mark: true });
+        const chunk = 8 * 1024 * 1024;
+        let calls = 0;
+        for (let at = 0; at < size; at += chunk) {
+            const bytes = new Uint8Array(Math.min(chunk, size - at)).fill(at / chunk + 1);
+            await disk.call(crypto.randomUUID(), 'writeChunk', { stream, bytes, end: at + chunk >= size });
+            calls++;
+        }
+        // A chunk no stream of this page is running is refused.
+        const stray = await disk.call(crypto.randomUUID(), 'writeChunk', { stream: 'none', bytes: new Uint8Array(1), end: true })
+            .then(() => 'taken', (error: Error) => error.message);
+        return { calls, written: await written, stray };
+    }, size);
+    expect(result.calls).toBe(3);
+    expect(result.written).toEqual({ size });
+    expect(result.stray).toContain('That write has ended.');
+    const bytes = fs.readFileSync(path.join(home, 'held', 'big.bin'));
+    expect(bytes).toHaveLength(size);
+    expect([bytes[0], bytes[8 * 1024 * 1024], bytes[size - 1]]).toEqual([1, 2, 3]);
+    expect(fs.readdirSync(path.join(home, 'held'))).toEqual(['big.bin']);
+});
+
 test('Rename writes to the disk, and a name Windows cannot keep is refused', async ({ electronApp, appPage }) => {
     put('report.txt', 'r');
     await openThisPc(electronApp, appPage);

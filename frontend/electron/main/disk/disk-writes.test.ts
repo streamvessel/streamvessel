@@ -76,6 +76,32 @@ describe('DiskWrites', () => {
         assert.deepEqual(await leftovers(), []);
     });
 
+    it('writes a file chunk by chunk, each answered once on disk, and only then puts it in place', async () => {
+        const text = (value: string) => new TextEncoder().encode(value);
+        // A chunk may come before its stream has started: it waits for it.
+        const first = writes.writeChunk(7, text('one '), false);
+        const written = writes.writeStream(7, at('s.txt'), false);
+        await first;
+        await assert.rejects(fs.stat(at('s.txt')));
+        await writes.writeChunk(7, text('two'), true);
+        assert.deepEqual(await written, { size: 7 });
+        assert.equal(await fs.readFile(at('s.txt'), 'utf8'), 'one two');
+        assert.deepEqual((await fs.readdir(dir)).filter(name => name.includes('.svpart-')), []);
+        // Over: a chunk after the end is refused.
+        await assert.rejects(writes.writeChunk(7, text('late'), true), { code: 'ESTREAM' });
+    });
+
+    it('leaves nothing where a streamed write is cancelled, and refuses its waiting chunk', async () => {
+        const abort = new AbortController();
+        const written = writes.writeStream(8, at('c.txt'), false, undefined, abort.signal);
+        await writes.writeChunk(8, new Uint8Array([1, 2]), false);
+        abort.abort();
+        await assert.rejects(written);
+        await assert.rejects(writes.writeChunk(8, new Uint8Array([3]), true));
+        await assert.rejects(fs.stat(at('c.txt')));
+        assert.deepEqual((await fs.readdir(dir)).filter(name => name.includes('.svpart-')), []);
+    });
+
     it('writes bytes and copies a picked file', async () => {
         assert.deepEqual(await writes.writeBytes(at('w.txt'), new TextEncoder().encode('hi'), true), { size: 2 });
         assert.equal(await fs.readFile(at('w.txt'), 'utf8'), 'hi');
@@ -116,6 +142,14 @@ describe('DiskWrites', () => {
         // On this Linux file system the two are different names, so only the check is exercised.
         await folding.rename(at('report.txt'), at('Report.txt'));
         assert.equal(await fs.readFile(at('Report.txt'), 'utf8'), 'r');
+    });
+
+    it('refuses a change of case onto another file, where a folder keeps case', async () => {
+        const folding = new DiskWrites('win32', noPrograms, fetchFrom({}));
+        await fs.writeFile(at('report.txt'), 'mine');
+        await fs.writeFile(at('Report.txt'), 'theirs');
+        await assert.rejects(folding.rename(at('report.txt'), at('Report.txt')), { code: 'EEXIST' });
+        assert.equal(await fs.readFile(at('Report.txt'), 'utf8'), 'theirs');
     });
 
     it('writes a file whose name is near the longest the disk allows', async () => {

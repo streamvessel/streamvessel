@@ -62,6 +62,14 @@ function pathOf(file: File): string {
     }
 }
 
+/** A drive's own absolute path, with no `..`: on Windows no share (`\\host\…`) or device path. */
+function plainPath(from: string): boolean {
+    if (!from) return false;
+    const win = process.platform === 'win32';
+    if (win ? !/^[A-Za-z]:[\\/]/.test(from) : !from.startsWith('/')) return false;
+    return !from.split(win ? /[\\/]/ : /\//).includes('..');
+}
+
 // Only where main serves the disk: elsewhere (macOS, Linux) the page lists no This PC.
 const diskServed = runtimeArg('--sv-disk-served=') === 'true';
 const trashName = runtimeArg('--sv-trash-name=') || 'the Recycle Bin';
@@ -151,7 +159,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
             return () => { ipcRenderer.removeListener(DISK_PROGRESS, wrapped); };
         },
         /** Whether a picked or dropped file is a file on this computer. */
-        isOnDisk: (file: File): boolean => pathOf(file) !== '',
+        // Only a path main's `picked()` (ipc/disk.ts) accepts, the same rule kept here by hand: a file
+        // on a share is no file here, and goes as bytes instead.
+        isOnDisk: (file: File): boolean => plainPath(pathOf(file)),
         /** Copies a picked or dropped file by where it is, read here from the `File` itself. */
         copyFromFile: (callId: string, file: File, rootId: string, relPath: string): Promise<unknown> => {
             const from = pathOf(file);

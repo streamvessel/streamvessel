@@ -33,7 +33,7 @@ import { SourceChangedError } from '../../service/multipart-errors';
 import { userFacing } from '../../../../service/user-facing-error';
 import { DiskEntry, DiskFailure, DiskItem, DiskPage, LocalDisk, TrashOutcome } from '../../../../service/runtime/local-disk';
 import { diskId, hiddenInViews } from './disk-ids';
-import { isFetchableLink } from '../../common/fetchable-link';
+import { isFetchableLink, SourceLinkRefused } from '../../common/fetchable-link';
 
 /**
  * `download` is off because a file on this computer needs no download. Delete moves to the Recycle
@@ -517,7 +517,10 @@ export class DiskConnector implements Connector {
             if (key.endsWith('/')) return from(this.disk.mkdir(scope.rootId, key)).pipe(map(() => 0));
             if (!isFetchableLink(url)) throw new DiskFailure('EINVAL', 'Only an http or https link can be saved.');
             return this.abortable(signal => this.disk.saveUrl(url, scope.rootId, key, onProgress, signal)).pipe(map(({ size }) => size));
-        }).pipe(this.explain(), outsideZoneToSubscriber(this.zone));
+        }).pipe(
+            catchError(error => throwError(() => error instanceof DiskFailure && error.code === 'EFETCH'
+                ? new SourceLinkRefused(error.message) : error)),
+            this.explain(), outsideZoneToSubscriber(this.zone));
     }
 
     /**
@@ -535,7 +538,7 @@ export class DiskConnector implements Connector {
             if (key.endsWith('/')) return this.disk.mkdir(scope.rootId, key);
             return this.disk.isOnDisk(body)
                 ? this.disk.copyFromFile(body, scope.rootId, key, report, signal)
-                : body.arrayBuffer().then(buffer => this.disk.writeBytes(scope.rootId, key, new Uint8Array(buffer), true, signal));
+                : this.disk.writeBlob(scope.rootId, key, body, true, report, signal);
         }).pipe(
             map((): UploadOutcome => {
                 report(total);

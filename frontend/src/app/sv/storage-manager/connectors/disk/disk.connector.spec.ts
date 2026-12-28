@@ -11,6 +11,7 @@ import { DiskConnector } from './disk.connector';
 import { isDiskId } from './disk-ids';
 import { SourceChangedError } from '../../service/multipart-errors';
 import { DeleteDeclinedError } from '../../service/dto/delete-summary';
+import { SourceLinkRefused } from '../../common/fetchable-link';
 
 /** A disk of folders, each a list of entries, paged `pageSize` at a time. */
 class FakeDisk extends LocalDisk {
@@ -109,6 +110,10 @@ class FakeDisk extends LocalDisk {
     async copyFromFile(file: File, rootId: string, path: string): Promise<{ size: number }> {
         this.writes.push(`copyFromFile ${file.name} ${rootId}:${path}`);
         return { size: 2 };
+    }
+    async writeBlob(rootId: string, path: string, blob: Blob, mark: boolean): Promise<{ size: number }> {
+        this.writes.push(`writeBlob ${rootId}:${path} ${blob.size} ${mark ? 'marked' : 'unmarked'}`);
+        return { size: blob.size };
     }
     async writeBytes(rootId: string, path: string, bytes: Uint8Array, mark: boolean): Promise<{ size: number }> {
         this.writes.push(`writeBytes ${rootId}:${path} ${bytes.byteLength} ${mark ? 'marked' : 'unmarked'}`);
@@ -509,6 +514,14 @@ describe('DiskConnector', () => {
             expect(disk.copyAborted).toBe(true);
         });
 
+        it('says a link the disk was refused is the link\'s, so the copy can read it in the page', async () => {
+            const disk = new FakeDisk({});
+            disk.saveUrl = async () => { throw new DiskFailure('EFETCH', 'The source answered HTTP 403.'); };
+            const refused = await firstValueFrom(connector(disk).saveFromUrl(scope, 'talk.mp4', 'https://server.example/1'))
+                .catch((error: Error) => error);
+            expect(refused).toBeInstanceOf(SourceLinkRefused);
+        });
+
         it('calls a delete the person chose to keep a declined one, not a failure', async () => {
             const disk = new FakeDisk({});
             disk.trashAnswer = () => ({ outcome: 'kept', reason: 'Too big for the Recycle Bin, or this drive has none.', declined: true });
@@ -646,7 +659,7 @@ describe('DiskConnector', () => {
             await firstValueFrom(disks.upload(scope, uploading('docs/y.txt')));
             await firstValueFrom(disks.upload(scope, uploading('docs/empty/')));
             expect(disk.writes).toEqual([
-                'copyFromFile x.txt home:docs/x.txt', 'writeBytes home:docs/y.txt 2 marked', 'mkdir home:docs/empty/',
+                'copyFromFile x.txt home:docs/x.txt', 'writeBlob home:docs/y.txt 2 marked', 'mkdir home:docs/empty/',
             ]);
         });
 

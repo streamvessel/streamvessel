@@ -33,8 +33,11 @@ path under it (`disk-ids.ts`), so `rootPrefix` is never set. Rules that are load
   `FileCopyMoveService.relayByLink`): the page asks the source for `streamingUrl`, signed where the
   source signs links (in the page with a device connection's keys or STS credentials, or by the
   server for an account connection), and only that http(s) URL crosses to main. A source with no
-  plain link for the object (inside an archive, a `blob:`) takes the whole-file relay, whose bytes
-  reach the disk through `writeBytes`.
+  plain link for the object (inside an archive, a `blob:`), or one whose link the disk process is
+  refused (`SourceLinkRefused`: a server's link that needs the page's own session), takes the
+  whole-file relay. Its bytes reach the disk in chunks of 8 MB (`writeStream` fed by `writeChunk`,
+  each sent once the last is on disk), so neither the page nor the disk process holds the file
+  whole as a byte array; the editor's Save alone sends its text whole (`writeBytes`).
 - **Writes go through main to the disk process**, on the user's own permissions: rows stamped
   `FULL`, and what Windows refuses fails per file with its words. Every name a write creates is
   held to Windows' rules in main (`electron/main/disk/windows-names.ts`: device names, a trailing dot
@@ -47,6 +50,11 @@ path under it (`disk-ids.ts`), so `rootPrefix` is never set. Rules that are load
   (`webUtils.getPathForFile`, `copyFromFile`): the page hands over the `File`, never a path, and
   `copyFromPath` is not on the page's generic channel. Main still refuses a path that is not a plain
   drive path (on Windows: no UNC, `\\?\` or `\\.\`) or that holds `..`. So its bytes never pass the page.
+  The preload answers `isOnDisk` by the same rule, so a file dropped from a share goes as bytes
+  instead of failing.
+- **Rename tells two entries apart by device and inode**, not by their names: a change of case
+  finds the same file on NTFS, but a folder that keeps case (WSL's, a case-sensitive APFS volume)
+  can hold `report.txt` and `Report.txt`, and the other one is never replaced.
 - **Root ids are words on screen**: `home` is Home, `drive-c` is Drive C: (the connection type's
   `rootLabel`, `diskRootLabel`), in the picker, the tree and the breadcrumb, and a root shows a
   folder's icon, not a bucket's (`rootsAreFolders`). Show in folder and Open with default app are
@@ -65,7 +73,7 @@ path under it (`disk-ids.ts`), so `rootPrefix` is never set. Rules that are load
   (same device and inode).
 - **Delete is to the Recycle Bin on Windows, the Trash elsewhere** (`trash`; main names it by
   platform and the preload hands it to the page, `Connector.trashName`). Before Undo is offered the page asks main which items the bin will take
-  (`Connector.trashTakes`, `disk:trashable`): only those are held for Undo and shown as moved; the
+  (`Connector.trashTakes`, `disk:trashable`, which refuses what `disk:trash` refuses: a root, a name the shell would misread): only those are held for Undo and shown as moved; the
   rest are sent at once, so nothing is called moved that may not be. The deletes of one turn go to
   main as one `disk:trash`, which checks each against its volume's bin (`recycle-bin.ts`:
   `MaxCapacity` and `NukeOnDelete` read with `mountvol` and `reg query`, once per volume per batch).
