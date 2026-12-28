@@ -1,5 +1,5 @@
 import { environment } from '../../environments/environment';
-import { backendBase, backendHostLabel, backendOrigin, backendOriginPattern, defaultBackendOrigin, onDefaultServer, useChosenServer, } from './backend-url';
+import { backendBase, backendHostLabel, backendOrigin, backendOriginPattern, defaultBackendOrigin, onDefaultServer, publicServerOrigin, useChosenServer, } from './backend-url';
 
 describe('backendBase', () => {
 
@@ -132,5 +132,16 @@ describe('a server the user chose', () => {
 
         expect(backendBase()).toBe('/be');
         expect(onDefaultServer()).toBe(true);
+    });
+
+    it('is given out as the page\'s own origin on web, and as the server in use elsewhere', () => {
+        environment.target = 'web';
+        expect(publicServerOrigin()).toBe(window.location.origin);
+
+        environment.target = 'extension';
+        expect(publicServerOrigin()).toBe('https://app.example.com');
+
+        useChosenServer('https://sv.example.com');
+        expect(publicServerOrigin()).toBe('https://sv.example.com');
     });
 });

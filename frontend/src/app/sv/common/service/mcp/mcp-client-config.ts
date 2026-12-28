@@ -1,13 +1,19 @@
 import { environment } from '../../../../../environments/environment';
-import { backendOrigin } from '../../../../service/backend-url';
+import { defaultBackendOrigin, publicServerOrigin } from '../../../../service/backend-url';
 
 const MCP_SERVER_NAME = 'streamvessel';
 export const TOKEN_PLACEHOLDER = '<YOUR_KEY>';
 const TOKEN_ENV_VAR = 'STREAMVESSEL_MCP_TOKEN';
 
-/** The dedicated MCP host where one is configured, else this backend's own /be/mcp. */
+/**
+ * The server's own /be/mcp, or its dedicated MCP host. `mcpUrl` belongs to the build's server
+ * alone: on any other, it would send that server's token to the wrong place.
+ */
 export function mcpServerUrl(): string {
-    return environment.mcpUrl || backendOrigin() + environment.backEndPrefix + '/mcp';
+    const origin = publicServerOrigin();
+    return environment.mcpUrl && origin === defaultBackendOrigin()
+        ? environment.mcpUrl
+        : origin + environment.backEndPrefix + '/mcp';
 }
 
 function authHeader(token: string | null): string {
