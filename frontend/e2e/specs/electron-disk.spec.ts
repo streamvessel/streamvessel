@@ -168,6 +168,8 @@ async function openHome(appPage: Page): Promise<void> {
     await expect(crumb).toBeVisible({ timeout: 20_000 });
     await crumb.click();
     await expect(appPage.locator(VIEWS[1].nameCell('clip.webm'))).toBeVisible({ timeout: 20_000 });
+    // The rows of the folder the workspace reopened show while Home is listed again over them.
+    await expect(appPage.locator(sel.loadingMasks)).toHaveCount(0, { timeout: 20_000 });
 }
 
 // Main shows its own folder picker (answered here by stubbing Electron's dialog) and keeps the

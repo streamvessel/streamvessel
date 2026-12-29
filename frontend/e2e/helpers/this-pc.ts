@@ -7,8 +7,23 @@ import { rowByName, sel } from './selectors';
  */
 export async function openThisPcFromConnections(page: Page): Promise<void> {
     const way = page.locator(`${sel.thisPcStartOpen}, ${rowByName('This PC')} ${sel.connectionRowOpen}`).first();
+    // A reload keeps the page it was on: from the explorer, go to Connections first.
+    const explorer = page.locator('app-explorer-actions').first();
+    await expect(way.or(explorer)).toBeVisible({ timeout: 20_000 });
+    if (!(await way.isVisible())) await goToConnections(page);
     await expect(way).toBeVisible({ timeout: 20_000 });
     await way.click();
+}
+
+/** To Connections from the top bar where it has room for the link (1024px and wider), else from the menu. */
+async function goToConnections(page: Page): Promise<void> {
+    const topbarLink = page.getByTestId('topbar-nav-connections');
+    if (await topbarLink.isVisible()) {
+        await topbarLink.click();
+        return;
+    }
+    await page.getByTestId('topbar-menu-toggle').click();
+    await page.locator('.layout-menu').getByRole('link', { name: 'Connections', exact: true }).click();
 }
 
 /**

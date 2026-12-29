@@ -225,7 +225,8 @@ test('what Windows marks hidden or system is left out until Show hidden items', 
     const many = path.join(home, 'many');
     fs.mkdirSync(many);
     for (let i = 0; i < 3000; i++) fs.writeFileSync(path.join(many, `f${i}.txt`), '');
-    attrib('+h', path.join(many, 'f7.txt'));
+    // f7.txt, f70.txt … f799.txt (111 files, one call): some of them are on any first page.
+    attrib('+h', path.join(many, 'f7*.txt'));
 
     const listed = await listHome(appPage, '');
     const hidden = Object.fromEntries(listed.map(entry => [entry.name, !!entry.hidden]));
@@ -243,7 +244,10 @@ test('what Windows marks hidden or system is left out until Show hidden items', 
     const timing = { attributeReadMs: readMs.map(Math.round), firstPageMs: listMs, entries: manyListed.length };
     await testInfo.attach('hidden-attribute-timing.json', { body: JSON.stringify(timing, null, 2), contentType: 'application/json' });
     console.log('[hidden attribute]', JSON.stringify(timing));
-    expect.soft(manyListed.find(entry => entry.name === 'f7.txt')?.hidden).toBe(true);
+    const sevens = manyListed.filter(entry => entry.name.startsWith('f7'));
+    expect.soft(sevens.length, 'some hidden files on the first page').toBeGreaterThan(0);
+    expect.soft(sevens.every(entry => entry.hidden), 'each of them marked hidden').toBe(true);
+    expect.soft(manyListed.some(entry => !entry.name.startsWith('f7') && entry.hidden), 'and no other').toBe(false);
     expect.soft(Math.min(...readMs), 'one attribute read').toBeLessThan(1000);
     expect.soft(listMs, 'the first page of 3000 entries').toBeLessThan(3000);
 
