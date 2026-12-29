@@ -214,4 +214,4 @@ private bucket someone else can read, or a new file in a public bucket carrying 
 
 - `list_connections` still shows every connection's endpoint and owner email.
 - Audit rows for a bucket allowed or stopped.
-- `assistant_consents` stays in the schema, unread, until a later migration drops it (see V048).
+- `V067` drops `assistant_consents`, the old "don't ask again" answers, which nothing reads.

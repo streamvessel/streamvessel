@@ -17,5 +17,5 @@ CREATE TABLE assistant_bucket_permissions (
 );
 
 -- assistant_consents ("don't ask again for changes here") is not carried over: changes now ask only
--- where data can be lost, and versioning, not a stored answer, is what stops that question. The table
--- is no longer read and is dropped a release later, once no running instance maps it (see V048).
+-- where data can be lost, and versioning, not a stored answer, is what stops that question. V067
+-- drops the table.
