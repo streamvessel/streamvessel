@@ -15,8 +15,9 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Reads what a change would touch, through the caller's own read tools, once per call: how many
- * objects it changes, whether a destination it may not overwrite is taken, and what an overwrite
- * finds there. The checks before a card and the card use these facts.
+ * objects it changes, whether a destination it may not overwrite is taken, what an overwrite finds
+ * there, and the storage class of a file whose class would change. The checks before a card and the
+ * card use these facts.
  */
 @Component
 @ConditionalOnSwitch(FeatureSwitch.ASSISTANT)
@@ -148,6 +149,24 @@ public class ChangeInspector {
         return counted.path("truncated").asBoolean(false)
                 ? null
                 : counted.path("objects").asLong(0);
+    }
+
+    /**
+     * The storage class {@code key} is in now, read with the caller's own {@code get_storage_class},
+     * or null when it could not be read or the provider names none.
+     */
+    String storageClassOf(ToolCaller caller, UUID connectionId, String bucket, String key) {
+        try {
+            ToolRun read = probe(caller, "get_storage_class", connectionId, bucket, node -> node.put("key", key));
+            if (read.refused()) {
+                return null;
+            }
+            String storageClass =
+                    JSON.readTree(read.content()).path("storageClass").asString("");
+            return storageClass.isBlank() ? null : storageClass;
+        } catch (RuntimeException unreadable) {
+            return null;
+        }
     }
 
     /** A refusal cannot tell a missing file from one the caller may not read: both read as absent. */

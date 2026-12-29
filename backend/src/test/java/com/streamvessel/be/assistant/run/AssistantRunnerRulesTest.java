@@ -40,6 +40,30 @@ class AssistantRunnerRulesTest extends AssistantRunnerHarness {
         verify(tools, never()).run(any(), eq("list_objects"), any());
     }
 
+    /** One step that reads two new buckets asks once, for both; Allow lets it read both. */
+    @Test
+    void readsOfSeveralBucketsInOneStepShareOneCard() {
+        mayRead(false);
+        model(
+                "",
+                call("c1", "list_objects", "\"bucket\":\"photos\""),
+                call("c2", "list_objects", "\"bucket\":\"backup\""));
+        model("Compared.");
+
+        assertThat(asked(say("What is in photos but not in backup?"))).isTrue();
+        CardQuestion.ReadBucket both = new CardQuestion.ReadBucket(List.of(
+                new CardQuestion.BucketPlace(CONNECTION, "photos"),
+                new CardQuestion.BucketPlace(CONNECTION, "backup")));
+        assertThat(questionsAsked()).containsExactly(both);
+
+        when(permissions.mayRead(any(), any(), any(), eq("photos"))).thenReturn(true);
+        when(permissions.mayRead(any(), any(), any(), eq("backup"))).thenReturn(true);
+        assertThat(asked(answer("confirm-conf-c1", "conf-c1", "ALLOW"))).isFalse();
+        verify(permissions).allowReading(any(), any(), eq(CONNECTION), eq("photos"));
+        verify(permissions).allowReading(any(), any(), eq(CONNECTION), eq("backup"));
+        verify(tools, times(2)).run(any(), eq("list_objects"), any());
+    }
+
     @Test
     void listingConnectionsAndBucketsNeverAsks() {
         mayRead(false);
@@ -269,25 +293,72 @@ class AssistantRunnerRulesTest extends AssistantRunnerHarness {
 
         assertThat(asked(events)).isTrue();
         assertThat(questionsAsked().getLast()).isInstanceOfSatisfying(CardQuestion.ChangeStorageClass.class, change -> {
-            assertThat(change.storageClass()).isEqualTo("GLACIER");
+            assertThat(change.changes())
+                    .extracting(CardQuestion.ClassChange::to)
+                    .containsOnly("GLACIER");
             assertThat(change.keys()).containsExactly("a.raw", "b.raw");
         });
         verify(tools, never()).run(any(), eq("set_storage_class"), any());
     }
 
+    /** Asked once per bucket per request, whatever the classes. */
     @Test
-    void allowingAStorageClassCoversThatClassInThatBucketUntilTheNextMessage() {
+    void changesToDifferentClassesInOneBucketShareOneCard() {
+        model("", storageClass("c1", "a.raw", "GLACIER"), storageClass("c2", "b.raw", "STANDARD_IA"));
+
+        List<AgUiEvent> events = say("Archive a.raw, and make b.raw infrequent");
+
+        assertThat(asked(events)).isTrue();
+        assertThat(questionsAsked()).hasSize(1);
+        assertThat(questionsAsked().getLast())
+                .isInstanceOfSatisfying(
+                        CardQuestion.ChangeStorageClass.class,
+                        change -> assertThat(change.changes())
+                                .extracting(CardQuestion.ClassChange::to)
+                                .containsExactly("GLACIER", "STANDARD_IA"));
+    }
+
+    @Test
+    void allowingAStorageClassCoversThatBucketUntilTheNextMessage() {
         model("", storageClass("c1", "a.raw", "GLACIER"));
         say("Archive a.raw, then b.raw");
         model("", storageClass("c2", "b.raw", "GLACIER"));
         model("", storageClass("c3", "c.raw", "STANDARD_IA"));
+        model("Done.");
 
-        assertThat(asked(answer("confirm-conf-c1", "conf-c1", "ALLOW"))).isTrue();
-        verify(tools, times(2)).run(any(), eq("set_storage_class"), any());
+        assertThat(asked(answer("confirm-conf-c1", "conf-c1", "ALLOW"))).isFalse();
+        verify(tools, times(3)).run(any(), eq("set_storage_class"), any());
+
+        model("", storageClass("c4", "d.raw", "GLACIER"));
+        assertThat(asked(say("And d.raw"))).isTrue();
+    }
+
+    /** The current class is read for the file named, and the card carries it. */
+    @Test
+    void aStorageClassCardKnowsTheClassEachFileIsIn() {
+        when(inspector.storageClassOf(any(), eq(CONNECTION), eq("photos"), eq("a.raw")))
+                .thenReturn("STANDARD");
+        model("", storageClass("c1", "a.raw", "GLACIER"));
+
+        say("Archive a.raw");
+
         assertThat(questionsAsked().getLast())
                 .isInstanceOfSatisfying(
                         CardQuestion.ChangeStorageClass.class,
-                        change -> assertThat(change.storageClass()).isEqualTo("STANDARD_IA"));
+                        change -> assertThat(change.changes())
+                                .containsExactly(new CardQuestion.ClassChange("a.raw", "STANDARD", "GLACIER")));
+        verify(inspector).storageClassOf(any(), eq(CONNECTION), eq("photos"), eq("a.raw"));
+    }
+
+    /** The tool writes nothing for a file already in the class: no card for it. */
+    @Test
+    void aFileAlreadyInTheClassRunsWithoutACard() {
+        when(inspector.storageClassOf(any(), any(), any(), eq("a.raw"))).thenReturn("GLACIER");
+        model("", storageClass("c1", "a.raw", "GLACIER"));
+        model("Already there.");
+
+        assertThat(asked(say("Archive a.raw"))).isFalse();
+        verify(tools).run(any(), eq("set_storage_class"), any());
     }
 
     @Test
@@ -316,6 +387,99 @@ class AssistantRunnerRulesTest extends AssistantRunnerHarness {
 
         assertThat(asked(say("Archive a.raw"))).isFalse();
         verify(tools).run(any(), eq("set_storage_class"), any());
+    }
+
+    // --- moves and unfinished uploads -----------------------------------------------------------
+
+    private static final String MOVE_TO_ARCHIVE =
+            "\"sourceBucket\":\"photos\",\"sourcePrefix\":\"2023/\",\"destinationBucket\":\"archive\","
+                    + "\"destinationPrefix\":\"2023/\"";
+
+    /** The tool refuses a move onto files already there: one that replaces nothing loses nothing. */
+    @Test
+    void aMoveThatReplacesNothingRunsWithoutACard() {
+        undoable(false);
+        model("", call("c1", "move_prefix", MOVE_TO_ARCHIVE));
+        model("Moved.");
+
+        assertThat(asked(say("Move 2023 to the archive"))).isFalse();
+        verify(tools).run(any(), eq("move_prefix"), any());
+        verify(inspector, never()).inspect(any(), any());
+    }
+
+    @Test
+    void aMoveThatReplacesFilesAsks() {
+        undoable(false);
+        model("", call("c1", "move_prefix", MOVE_TO_ARCHIVE + ",\"overwrite\":true"));
+
+        assertThat(asked(say("Move 2023 over the archive's copy"))).isTrue();
+        assertThat(questionsAsked().getLast()).isInstanceOf(CardQuestion.LoseData.class);
+    }
+
+    /** A move still asks when it takes files out of a bucket the assistant may not read. */
+    @Test
+    void aMoveFromABucketTheAssistantMayNotReadStillAsks() {
+        when(permissions.mayRead(any(), any(), any(), eq("photos"))).thenReturn(false);
+        model("", call("c1", "move_prefix", MOVE_TO_ARCHIVE));
+
+        assertThat(asked(say("Move 2023 to the archive"))).isTrue();
+        assertThat(questionsAsked().getLast()).isInstanceOf(CardQuestion.CopyOut.class);
+    }
+
+    /** The tool would refuse after Allow: the card is never shown. */
+    @Test
+    void aMoveOntoFilesAlreadyThereIsRefusedBeforeItsCard() {
+        when(permissions.mayRead(any(), any(), any(), eq("photos"))).thenReturn(false);
+        when(inspector.occupiedDestination(any(), any())).thenReturn("2023/ in archive");
+        model("", call("c1", "move_prefix", MOVE_TO_ARCHIVE));
+        model("It is already there.");
+
+        List<AgUiEvent> events = say("Move 2023 to the archive");
+
+        assertThat(asked(events)).isFalse();
+        assertThat(questionsAsked()).isEmpty();
+        verify(tools, never()).run(any(), eq("move_prefix"), any());
+        assertThat(events)
+                .anySatisfy(event -> assertThat(event)
+                        .isInstanceOfSatisfying(
+                                AgUiEvent.ToolCallResult.class,
+                                result -> assertThat(result.content()).contains("2023/ in archive")));
+    }
+
+    /** Without includeRecent the tool leaves alone any upload started in the last 24 hours. */
+    @Test
+    void discardingOldUnfinishedUploadsRunsWithoutACard() {
+        model(
+                "",
+                call(
+                        "c1",
+                        "abort_unfinished_uploads",
+                        "\"bucket\":\"photos\",\"uploads\":[{\"key\":\"a\",\"uploadId\":\"u\"}]"));
+        model("Discarded.");
+
+        assertThat(asked(say("Clean up old uploads"))).isFalse();
+        verify(tools).run(any(), eq("abort_unfinished_uploads"), any());
+    }
+
+    @Test
+    void discardingRecentUploadsToo() {
+        model(
+                "",
+                call(
+                        "c1",
+                        "abort_unfinished_uploads",
+                        "\"bucket\":\"photos\",\"uploads\":[{\"key\":\"a\",\"uploadId\":\"u\"}],\"includeRecent\":true"));
+
+        assertThat(asked(say("Discard every unfinished upload, even today's"))).isTrue();
+        verify(tools, never()).run(any(), eq("abort_unfinished_uploads"), any());
+    }
+
+    /** One upload named by its id may still be running: the tool has no 24-hour guard for it. */
+    @Test
+    void discardingOneUploadByItsIdAsks() {
+        model("", call("c1", "abort_multipart_upload", "\"bucket\":\"photos\",\"key\":\"a\",\"uploadId\":\"u\""));
+
+        assertThat(asked(say("Cancel that upload"))).isTrue();
     }
 
     @Test

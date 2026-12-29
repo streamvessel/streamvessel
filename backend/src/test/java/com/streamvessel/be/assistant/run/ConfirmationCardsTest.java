@@ -394,7 +394,12 @@ class ConfirmationCardsTest {
     void aStorageClassCardSaysWhatCanChangeWithoutNamingAPrice() {
         ConfirmChangeArgs card = card(
                 classified("set_storage_class", "\"bucket\":\"photos\",\"key\":\"a.raw\",\"storageClass\":\"GLACIER\""),
-                new CardQuestion.ChangeStorageClass(CONNECTION, "photos", "GLACIER", List.of("a.raw", "b.raw")));
+                new CardQuestion.ChangeStorageClass(
+                        CONNECTION,
+                        "photos",
+                        List.of(
+                                new CardQuestion.ClassChange("a.raw", null, "GLACIER"),
+                                new CardQuestion.ClassChange("b.raw", "STANDARD", "GLACIER"))));
 
         assertThat(card.kind()).isEqualTo(CardKind.STORAGE_CLASS);
         assertThat(words(card.title())).isEqualTo("Change the storage class of 2 files in photos?");
@@ -421,12 +426,14 @@ class ConfirmationCardsTest {
     void aStorageClassCardReadsTheSameWhateverTheClass() {
         ConfirmChangeArgs archive = card(
                 classified("set_storage_class", "\"bucket\":\"photos\",\"key\":\"a.raw\",\"storageClass\":\"GLACIER\""),
-                new CardQuestion.ChangeStorageClass(CONNECTION, "photos", "GLACIER", List.of("a.raw")));
+                new CardQuestion.ChangeStorageClass(
+                        CONNECTION, "photos", List.of(new CardQuestion.ClassChange("a.raw", null, "GLACIER"))));
         ConfirmChangeArgs infrequent = card(
                 classified(
                         "set_storage_class",
                         "\"bucket\":\"photos\",\"key\":\"a.raw\",\"storageClass\":\"STANDARD_IA\""),
-                new CardQuestion.ChangeStorageClass(CONNECTION, "photos", "STANDARD_IA", List.of("a.raw")));
+                new CardQuestion.ChangeStorageClass(
+                        CONNECTION, "photos", List.of(new CardQuestion.ClassChange("a.raw", null, "STANDARD_IA"))));
 
         assertThat(lines(archive)).isEqualTo(lines(infrequent));
         assertThat(lines(archive).getFirst()).contains("this file opens");
@@ -444,13 +451,70 @@ class ConfirmationCardsTest {
                 .isFalse();
     }
 
-    /** The source loses the file: both buckets need versioning on. */
+    /** A move that replaces loses the destination's files: its versioning is what counts. */
     @Test
-    void aMoveCanBeUndoneOnlyWithVersioningOnInBothBuckets() {
-        String move = "\"sourceBucket\":\"photos\",\"sourceKey\":\"a\",\"destinationBucket\":\"archive\","
-                + "\"destinationKey\":\"a\"";
+    void aMoveThatReplacesCanBeUndoneWithVersioningOnInItsDestination() {
+        String into = "\"sourceBucket\":\"photos\",\"sourceKey\":\"a\",\"destinationKey\":\"a\",\"overwrite\":true,"
+                + "\"destinationBucket\":";
 
-        assertThat(cards.undoable(user, classified("move_object", move))).isFalse();
+        assertThat(cards.undoable(user, classified("move_object", into + "\"archive\"")))
+                .isTrue();
+        assertThat(cards.undoable(user, classified("move_object", into.replace("photos", "archive") + "\"photos\"")))
+                .isFalse();
+    }
+
+    @Test
+    void aStorageClassCardSaysTheClassTheFilesAreInAndTheOneTheyGoTo() {
+        ConfirmChangeArgs from = card(
+                classified("set_storage_class", "\"bucket\":\"photos\",\"key\":\"a\",\"storageClass\":\"GLACIER\""),
+                new CardQuestion.ChangeStorageClass(
+                        CONNECTION,
+                        "photos",
+                        List.of(
+                                new CardQuestion.ClassChange("a", "STANDARD", "GLACIER"),
+                                new CardQuestion.ClassChange("b", "STANDARD", "GLACIER"))));
+        ConfirmChangeArgs mixed = card(
+                classified("set_storage_class", "\"bucket\":\"photos\",\"key\":\"a\",\"storageClass\":\"GLACIER\""),
+                new CardQuestion.ChangeStorageClass(
+                        CONNECTION,
+                        "photos",
+                        List.of(
+                                new CardQuestion.ClassChange("a", "STANDARD", "GLACIER"),
+                                new CardQuestion.ClassChange("b", "STANDARD_IA", "GLACIER"))));
+        ConfirmChangeArgs twoTargets = card(
+                classified("set_storage_class", "\"bucket\":\"photos\",\"key\":\"a\",\"storageClass\":\"GLACIER\""),
+                new CardQuestion.ChangeStorageClass(
+                        CONNECTION,
+                        "photos",
+                        List.of(
+                                new CardQuestion.ClassChange("a", "STANDARD", "GLACIER"),
+                                new CardQuestion.ClassChange("b", "STANDARD", "STANDARD_IA"))));
+
+        assertThat(from.facts())
+                .extracting(ConfirmChangeArgs.CardFact::label, ConfirmChangeArgs.CardFact::value)
+                .containsExactly(Tuple.tuple("Storage class", "STANDARD → GLACIER"));
+        assertThat(mixed.facts())
+                .extracting(ConfirmChangeArgs.CardFact::value)
+                .containsExactly("several classes → GLACIER");
+        assertThat(twoTargets.facts())
+                .extracting(ConfirmChangeArgs.CardFact::label, ConfirmChangeArgs.CardFact::value)
+                .containsExactly(Tuple.tuple("New storage classes", "GLACIER, STANDARD_IA"));
+        assertThat(twoTargets.choices().getFirst().answered())
+                .isEqualTo("Allowed: change the storage class of 2 files.");
+    }
+
+    @Test
+    void aReadCardForSeveralBucketsListsThem() {
+        ConfirmChangeArgs card = card(
+                classified("list_objects", "\"bucket\":\"photos\""),
+                new CardQuestion.ReadBucket(List.of(
+                        new CardQuestion.BucketPlace(CONNECTION, "photos"),
+                        new CardQuestion.BucketPlace(CONNECTION, "backup"))));
+
+        assertThat(words(card.title())).isEqualTo("Let the assistant read these 2 buckets?");
+        assertThat(card.list().items()).extracting(CardText::value).containsExactly("photos", "backup");
+        assertThat(card.choices().getFirst().answered()).isEqualTo("Allowed: the assistant may read 2 buckets.");
+        assertThat(lines(card).getLast()).startsWith("Asked once for each bucket.");
     }
 
     /** Unfinished uploads are not versioned. */

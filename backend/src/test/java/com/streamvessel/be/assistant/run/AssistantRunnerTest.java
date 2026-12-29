@@ -389,14 +389,9 @@ class AssistantRunnerTest extends AssistantRunnerHarness {
     @Test
     void aFolderThatCannotBeCountedStillAsks() {
         counts(ChangeInspector.Count.unknown(null));
-        model(
-                "",
-                call(
-                        "c1",
-                        "move_prefix",
-                        "\"sourceBucket\":\"photos\",\"sourcePrefix\":\"a/\",\"destinationBucket\":\"photos\",\"destinationPrefix\":\"b/\""));
+        model("", call("c1", "delete_prefix", "\"bucket\":\"photos\",\"keyPrefix\":\"a/\""));
 
-        assertThat(asked(say("Move a/ to b/"))).isTrue();
+        assertThat(asked(say("Delete a/"))).isTrue();
     }
 
     /** The card names its change, and a change the user moved on from ends as refused, not done. */
@@ -476,6 +471,8 @@ class AssistantRunnerTest extends AssistantRunnerHarness {
     void aCopyRefusedAfterAllowBecauseItsDestinationFilledSaysSo() {
         String copy = "\"sourceBucket\":\"photos\",\"sourcePrefix\":\"photos/\",\"destinationBucket\":\"backup\","
                 + "\"destinationPrefix\":\"photos/\"";
+        // The move asks because the assistant may not read photos; files reach backup before Allow.
+        when(permissions.mayRead(any(), any(), any(), eq("photos"))).thenReturn(false);
         model("", call("c1", "move_prefix", copy));
         say("Move the photos to backup");
         when(tools.run(any(), eq("move_prefix"), any()))

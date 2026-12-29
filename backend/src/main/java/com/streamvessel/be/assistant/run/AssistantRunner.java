@@ -187,8 +187,11 @@ public class AssistantRunner {
         }
         switch (kept.question()) {
             case CardQuestion.ReadBucket read -> {
-                permissions.allowReading(request.user(), request.aiService().id(), read.connectionId(), read.bucket());
-                thread.releaseSelection(read.connectionId(), read.bucket());
+                for (CardQuestion.BucketPlace place : read.buckets()) {
+                    permissions.allowReading(
+                            request.user(), request.aiService().id(), place.connectionId(), place.bucket());
+                    thread.releaseSelection(place.connectionId(), place.bucket());
+                }
             }
             case CardQuestion.CopyOut _, CardQuestion.ChangeStorageClass _, CardQuestion.LoseData _ ->
                 thread.allowChange(kept.group());
@@ -429,11 +432,17 @@ public class AssistantRunner {
         if (classified.copiesBetweenBuckets()) {
             Optional<CardQuestion.CopyOut> copy = copyQuestion(request, thread, classified);
             if (copy.isPresent()) {
+                Optional<String> occupied = occupiedBeforeCard(request, classified);
+                if (occupied.isPresent()) {
+                    // The tool would refuse after the user allowed it: say so now, without a card.
+                    refuse(thread, call, ToolCallOutcomes.occupied(occupied.get(), call.name()), events, messageId);
+                    return Optional.empty();
+                }
                 return Optional.of(new PendingChange(classified, copy.get()));
             }
         }
         if (classified.action() == ChangeAction.SET_STORAGE_CLASS) {
-            Optional<CardQuestion.ChangeStorageClass> change = storageClassQuestion(thread, classified);
+            Optional<CardQuestion.ChangeStorageClass> change = storageClassQuestion(request, thread, classified);
             if (change.isPresent()) {
                 return Optional.of(new PendingChange(classified, change.get()));
             }
@@ -472,17 +481,48 @@ public class AssistantRunner {
         return Optional.empty();
     }
 
-    /** None once allowed in this request, or for a class name or keys the tool itself refuses. */
-    private static Optional<CardQuestion.ChangeStorageClass> storageClassQuestion(
-            AssistantThread thread, ClassifiedCall classified) {
+    /**
+     * None once allowed in this bucket for this request, for a class name or keys the tool itself
+     * refuses, or when every file named is already in the class: the tool then writes nothing. The
+     * current class is read only for the keys the call names.
+     */
+    private Optional<CardQuestion.ChangeStorageClass> storageClassQuestion(
+            RunRequest request, AssistantThread thread, ClassifiedCall classified) {
         ChangeArguments args = classified.arguments();
-        if (args.keys().isEmpty()) {
+        Optional<String> target = McpStorageClassTools.storageClassName(args.storageClass());
+        if (args.keys().isEmpty() || target.isEmpty()) {
             return Optional.empty();
         }
-        return McpStorageClassTools.storageClassName(args.storageClass())
-                .map(name -> new CardQuestion.ChangeStorageClass(
-                        classified.connectionId(), args.sourceBucket(), name, args.keys()))
-                .filter(question -> !thread.changeAllowed(question.group()));
+        UUID connectionId = classified.connectionId();
+        String bucket = args.sourceBucket();
+        if (thread.changeAllowed(new CardQuestion.ChangeStorageClass(connectionId, bucket, List.of()).group())) {
+            return Optional.empty();
+        }
+        List<CardQuestion.ClassChange> changes = args.keys().stream()
+                .map(key -> new CardQuestion.ClassChange(
+                        key, inspector.storageClassOf(request.caller(), connectionId, bucket, key), target.get()))
+                .toList();
+        if (changes.stream().allMatch(change -> target.get().equals(change.from()))) {
+            return Optional.empty();
+        }
+        return Optional.of(new CardQuestion.ChangeStorageClass(connectionId, bucket, changes));
+    }
+
+    /**
+     * Where a copy or move between buckets that replaces nothing would land on files already there,
+     * read before its card: the tool would refuse it after Allow. Empty when it overwrites, or when
+     * the destination cannot be read.
+     */
+    private Optional<String> occupiedBeforeCard(RunRequest request, ClassifiedCall classified) {
+        ChangeArguments args = classified.arguments();
+        if (args.overwrite()) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.ofNullable(inspector.occupiedDestination(request.caller(), args));
+        } catch (RuntimeException unreadable) {
+            return Optional.empty();
+        }
     }
 
     /** None once allowed in this request, or when the source may be read and the destination is private. */
@@ -541,7 +581,7 @@ public class AssistantRunner {
      */
     private void keep(RunRequest request, AssistantThread thread, List<PendingChange> asking, RunEvents events) {
         Map<Object, List<PendingChange>> groups = new LinkedHashMap<>();
-        for (PendingChange pending : asking) {
+        for (PendingChange pending : mergeReads(asking)) {
             ToolCall call = pending.classified().call();
             Object group = pending.question().group();
             boolean newCard =
@@ -579,6 +619,24 @@ public class AssistantRunner {
                     .forEach(member ->
                             thread.kept().addLast(new KeptCall(member.classified(), card, member.question())));
         }
+    }
+
+    /** The reads of one step ask one question, for every bucket they name. */
+    private static List<PendingChange> mergeReads(List<PendingChange> asking) {
+        List<CardQuestion.ReadBucket> reads = asking.stream()
+                .map(PendingChange::question)
+                .filter(CardQuestion.ReadBucket.class::isInstance)
+                .map(CardQuestion.ReadBucket.class::cast)
+                .toList();
+        if (reads.size() < 2) {
+            return asking;
+        }
+        CardQuestion.ReadBucket merged = CardQuestion.ReadBucket.merged(reads);
+        return asking.stream()
+                .map(pending -> pending.question() instanceof CardQuestion.ReadBucket
+                        ? new PendingChange(pending.classified(), merged)
+                        : pending)
+                .toList();
     }
 
     /** Sends the card for the first kept call, and ends the run waiting for the answer. */

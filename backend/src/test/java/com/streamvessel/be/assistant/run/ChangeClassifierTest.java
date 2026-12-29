@@ -35,12 +35,15 @@ class ChangeClassifierTest {
             copy_object         | "sourceBucket":"private","sourceKey":"a","destinationBucket":"photos","destinationKey":"b" | CREATE | CREATE |   | false
             copy_object         | "sourceBucket":"photos","sourceKey":"a","destinationBucket":"photos","destinationKey":"b" | CREATE | CREATE |   | false
             copy_prefix         | "sourceBucket":"photos","sourcePrefix":"a/","destinationBucket":"photos","destinationPrefix":"b/","overwrite":true | CHANGE | OVERWRITE | | true
-            move_object         | "sourceBucket":"archive","sourceKey":"a","destinationBucket":"photos","destinationKey":"b" | CHANGE | MOVE |   | true
+            move_object         | "sourceBucket":"archive","sourceKey":"a","destinationBucket":"photos","destinationKey":"b" | CHANGE | MOVE |   | false
+            move_prefix         | "sourceBucket":"archive","sourcePrefix":"a/","destinationBucket":"photos","destinationPrefix":"b/","overwrite":true | CHANGE | MOVE | | true
             delete_objects      | "bucket":"photos","keys":["a","b"]                                  | CHANGE | DELETE       |        | true
             delete_prefix       | "bucket":"photos","keyPrefix":"logs/"                               | CHANGE | DELETE       |        | true
             set_object_metadata | "bucket":"photos","key":"k","set":{"a":"b"}                         | CHANGE | SET_METADATA |        | false
             set_storage_class   | "bucket":"photos","key":"k","storageClass":"STANDARD_IA"            | CHANGE | SET_STORAGE_CLASS |   | false
-            abort_unfinished_uploads | "bucket":"photos","uploads":[]                                 | CHANGE | ABORT_UPLOADS |       | true
+            abort_unfinished_uploads | "bucket":"photos","uploads":[]                                 | CHANGE | ABORT_UPLOADS |       | false
+            abort_unfinished_uploads | "bucket":"photos","uploads":[],"includeRecent":true            | CHANGE | ABORT_UPLOADS |       | true
+            abort_multipart_upload | "bucket":"photos","key":"k","uploadId":"u"                        | CHANGE | ABORT_UPLOADS |       | true
             """)
     void eachToolIsClassifiedFromItsOwnArguments(
             String tool, String arguments, CallClass expected, ChangeAction action, String read, boolean canLoseData) {

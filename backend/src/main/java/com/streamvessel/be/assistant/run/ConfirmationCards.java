@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -122,29 +123,41 @@ public class ConfirmationCards {
     }
 
     private static Draft readCard(CardQuestion.ReadBucket read, String sentTo) {
-        String bucket = read.bucket();
+        List<CardQuestion.BucketPlace> buckets = read.buckets();
+        boolean one = buckets.size() == 1;
+        List<CardText> title = new ArrayList<>(List.of(CardText.text("Let the assistant read ")));
+        String allowed;
+        CardList list = null;
+        if (one) {
+            CardQuestion.BucketPlace only = buckets.getFirst();
+            title.add(bucket(only.connectionId(), only.bucket()));
+            allowed = "Allowed: the assistant may read " + CardText.shown(only.bucket()) + ".";
+        } else {
+            title.add(CardText.text("these " + count(buckets.size(), "bucket")));
+            allowed = "Allowed: the assistant may read " + count(buckets.size(), "bucket") + ".";
+            list = new CardList(
+                    buckets.stream()
+                            .map(place -> bucket(place.connectionId(), place.bucket()))
+                            .toList(),
+                    0);
+        }
+        title.add(CardText.text("?"));
         return new Draft(
                 ConfirmChangeArgs.builder()
                         .kind(CardKind.READ)
                         .tone(CardTone.INFO)
-                        .title(List.of(
-                                CardText.text("Let the assistant read "),
-                                bucket(read.connectionId(), bucket),
-                                CardText.text("?")))
+                        .title(title)
+                        .list(list)
                         .choices(List.of(
-                                new CardChoice(
-                                        ALLOW,
-                                        "Allow reading",
-                                        ChoiceStyle.PRIMARY,
-                                        "Allowed: the assistant may read " + CardText.shown(bucket) + "."),
+                                new CardChoice(ALLOW, "Allow reading", ChoiceStyle.PRIMARY, allowed),
                                 new CardChoice(
                                         DENY, "Don't allow", ChoiceStyle.PLAIN, "Not allowed. Nothing was read."))),
                 List.of(List.of(
                         CardText.text("File names and contents it reads there are sent to "),
                         CardText.value(sentTo),
                         CardText.text("."))),
-                List.of(CardText.text(
-                        "Asked once for this bucket. You can stop it in settings, but what was sent stays sent.")));
+                List.of(CardText.text((one ? "Asked once for this bucket." : "Asked once for each bucket.")
+                        + " You can stop it in settings, but what was sent stays sent.")));
     }
 
     private static Draft copyCard(CardQuestion.CopyOut copy, String sentTo) {
@@ -354,8 +367,14 @@ public class ConfirmationCards {
     }
 
     private static Draft storageClassCard(CardQuestion.ChangeStorageClass change) {
-        boolean one = change.keys().size() == 1;
-        String files = count(change.keys().size(), "file");
+        List<String> keys = change.keys();
+        boolean one = keys.size() == 1;
+        String files = count(keys.size(), "file");
+        List<String> targets = change.changes().stream()
+                .map(CardQuestion.ClassChange::to)
+                .distinct()
+                .toList();
+        String target = targets.size() == 1 ? CardText.shown(targets.getFirst()) : null;
         return new Draft(
                 ConfirmChangeArgs.builder()
                         .kind(CardKind.STORAGE_CLASS)
@@ -364,15 +383,16 @@ public class ConfirmationCards {
                                 CardText.text("Change the storage class of " + files + " in "),
                                 bucket(change.connectionId(), change.bucket()),
                                 CardText.text("?")))
-                        .facts(List.of(new CardFact("New storage class", change.storageClass())))
-                        .list(list(change.connectionId(), change.bucket(), change.keys()))
+                        .facts(List.of(classFact(change, targets)))
+                        .list(list(change.connectionId(), change.bucket(), keys))
                         .choices(List.of(
                                 new CardChoice(
                                         ALLOW,
                                         "Change storage class",
                                         ChoiceStyle.PRIMARY,
-                                        "Allowed: change " + files + " to " + CardText.shown(change.storageClass())
-                                                + "."),
+                                        target == null
+                                                ? "Allowed: change the storage class of " + files + "."
+                                                : "Allowed: change " + files + " to " + target + "."),
                                 new CardChoice(
                                         DENY, "Keep current class", ChoiceStyle.PLAIN, "Kept the current class."))),
                 List.of(List.of(
@@ -380,6 +400,26 @@ public class ConfirmationCards {
                                 + " and what your storage provider charges."))),
                 List.of(CardText.text("In some storage classes a file must be restored before it opens, which can take"
                         + " hours. Your provider may also charge to read files, or to change or delete them early.")));
+    }
+
+    /**
+     * "Storage class: STANDARD → GLACIER" from the classes read for the files listed; "several classes"
+     * when they differ. Only the new class when any could not be read.
+     */
+    private static CardFact classFact(CardQuestion.ChangeStorageClass change, List<String> targets) {
+        String to = targets.stream().map(CardText::shown).collect(Collectors.joining(", "));
+        if (targets.size() > 1) {
+            return new CardFact("New storage classes", to);
+        }
+        List<String> from = change.changes().stream()
+                .map(CardQuestion.ClassChange::from)
+                .distinct()
+                .toList();
+        if (from.contains(null)) {
+            return new CardFact("New storage class", to);
+        }
+        return new CardFact(
+                "Storage class", (from.size() == 1 ? CardText.shown(from.getFirst()) : "several classes") + " → " + to);
     }
 
     /** "8 folders", "1 folder and 2 files", "3 files"; "files" when none were named. */
@@ -422,7 +462,7 @@ public class ConfirmationCards {
                 Math.max(0, items.size() - KEYS_SHOWN));
     }
 
-    /** Versioning is on in every bucket {@code classified} changes. Unfinished uploads are never versioned. */
+    /** Versioning is on in every bucket where {@code classified} loses data. Unfinished uploads are never versioned. */
     boolean undoable(User user, ClassifiedCall classified) {
         if (classified.action() == ChangeAction.ABORT_UPLOADS || classified.connectionId() == null) {
             return false;
@@ -430,10 +470,11 @@ public class ConfirmationCards {
         ConnectionAccess access = connectionShareService
                 .findAccess(user, classified.connectionId())
                 .orElse(null);
-        if (access == null || classified.buckets().isEmpty()) {
+        List<String> losing = classified.bucketsLosingData();
+        if (access == null || losing.isEmpty()) {
             return false;
         }
-        return classified.buckets().stream()
+        return losing.stream()
                 .allMatch(bucket -> bucket != null && versioningOf(user, access, bucket) == ConfirmCardVersioning.ON);
     }
 

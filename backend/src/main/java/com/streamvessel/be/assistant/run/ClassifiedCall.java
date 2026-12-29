@@ -18,7 +18,7 @@ public record ClassifiedCall(
         ToolCall call, CallClass callClass, ChangeAction action, UUID connectionId, List<String> buckets) {
 
     private static final Set<ChangeAction> CAN_LOSE_DATA =
-            Set.of(ChangeAction.DELETE, ChangeAction.OVERWRITE, ChangeAction.MOVE, ChangeAction.ABORT_UPLOADS);
+            Set.of(ChangeAction.DELETE, ChangeAction.OVERWRITE, ChangeAction.ABORT_UPLOADS);
 
     ChangeArguments arguments() {
         return ChangeArguments.of(call.arguments());
@@ -38,9 +38,28 @@ public record ClassifiedCall(
                 && !args.sourceBucket().equals(args.destinationBucket());
     }
 
-    /** Rule 2, before versioning is looked at. */
+    /**
+     * Rule 2, before versioning is looked at. A move loses data only when it replaces files: one that
+     * does not is refused by the tool where files are already there. Discarding unfinished uploads
+     * loses data only with {@code includeRecent}: without it the tool leaves alone any upload started
+     * in the last 24 hours, which may still be running. A single upload named by its id may be one
+     * still running, and always asks.
+     */
     public boolean canLoseData() {
-        return CAN_LOSE_DATA.contains(action);
+        return switch (action) {
+            case MOVE -> arguments().overwrite();
+            case ABORT_UPLOADS ->
+                !"abort_unfinished_uploads".equals(call.name()) || arguments().includeRecent();
+            default -> CAN_LOSE_DATA.contains(action);
+        };
+    }
+
+    /** The buckets where {@link #canLoseData} loses it: a move's destination, else {@code buckets}. */
+    List<String> bucketsLosingData() {
+        ChangeArguments args = arguments();
+        return action == ChangeAction.MOVE && args.destinationBucket() != null
+                ? List.of(args.destinationBucket())
+                : buckets;
     }
 
     /** The MCP file permissions the call runs with. */

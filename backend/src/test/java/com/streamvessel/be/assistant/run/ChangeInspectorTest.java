@@ -2,8 +2,10 @@ package com.streamvessel.be.assistant.run;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.streamvessel.be.assistant.aiservice.ToolCall;
@@ -82,5 +84,32 @@ class ChangeInspectorTest {
                                                 + "\"destinationKey\":\"a\""))
                         .occupiedDestination())
                 .isEqualTo("a in archive");
+    }
+
+    @Test
+    void aFilesStorageClassIsReadForItsKeyAlone() {
+        when(tools.run(any(), eq("get_storage_class"), any()))
+                .thenReturn(new ToolRun("{\"key\":\"a.raw\",\"storageClass\":\"STANDARD\"}", false));
+
+        assertThat(inspector.storageClassOf(new AssistantCaller(42L, false), CONNECTION, "photos", "a.raw"))
+                .isEqualTo("STANDARD");
+        verify(tools)
+                .run(
+                        any(),
+                        eq("get_storage_class"),
+                        argThat(args -> args.path("key").asString().equals("a.raw")
+                                && args.path("bucket").asString().equals("photos")));
+    }
+
+    /** A class that cannot be read, or that the provider does not name, is unknown: the card asks anyway. */
+    @Test
+    void aStorageClassThatCannotBeReadIsUnknown() {
+        assertThat(inspector.storageClassOf(new AssistantCaller(42L, false), CONNECTION, "photos", "a.raw"))
+                .isNull();
+
+        when(tools.run(any(), eq("get_storage_class"), any()))
+                .thenReturn(new ToolRun("{\"key\":\"a.raw\",\"storageClass\":null}", false));
+        assertThat(inspector.storageClassOf(new AssistantCaller(42L, false), CONNECTION, "photos", "a.raw"))
+                .isNull();
     }
 }

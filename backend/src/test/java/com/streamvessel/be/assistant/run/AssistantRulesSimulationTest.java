@@ -90,6 +90,9 @@ class AssistantRulesSimulationTest {
     final Map<String, PublicBucketCheck.Exposure> exposures = new HashMap<>();
 
     final Map<String, Long> prefixCounts = new HashMap<>();
+    /** The storage class each key is in; STANDARD when not listed. */
+    final Map<String, String> storageClasses = new HashMap<>();
+
     final Deque<Step> steps = new ArrayDeque<>();
     final User user = new User();
 
@@ -106,6 +109,7 @@ class AssistantRulesSimulationTest {
         stored.clear();
         exposures.clear();
         prefixCounts.clear();
+        storageClasses.clear();
         steps.clear();
         user.setId(42L);
         ai = AI;
@@ -127,6 +131,16 @@ class AssistantRulesSimulationTest {
                 long objects = prefixCounts.getOrDefault(args.path("prefix").asString(""), 12L);
                 return new ToolRun(
                         "{\"objects\":" + objects + ",\"totalBytes\":" + objects * 2_000_000L + ",\"truncated\":false}",
+                        false);
+            }
+            if (probe && name.equals("get_storage_class")) {
+                String key = args.path("key").asString("");
+                return new ToolRun(
+                        JSON.createObjectNode()
+                                .put("key", key)
+                                .put("storageClass", storageClasses.getOrDefault(key, "STANDARD"))
+                                .put("reportedBy", "OBJECT_HEADERS")
+                                .toString(),
                         false);
             }
             if (probe && name.equals("list_objects")) {
@@ -941,6 +955,118 @@ class AssistantRulesSimulationTest {
                                 mine,
                                 "\"sourceBucket\":\"private\",\"sourceKey\":\"passport.pdf\",\"destinationBucket\":\"public-site\",\"destinationKey\":\"passport.pdf\"")));
         endScenario("11. Copy from an unread bucket");
+
+        // 12
+        reset();
+        policy = AssistantRulesSimulationTest::allowsAll;
+        scenario(
+                "12. Comparing two buckets",
+                "A designer asks what is in photos but not in photos-backup; the assistant may read neither yet.");
+        Conn design = conn(
+                "Design",
+                true,
+                Map.of("photos", BucketVersioning.NEVER_ON, "photos-backup", BucketVersioning.NEVER_ON));
+        chat("Chat");
+        say(
+                "d1",
+                design,
+                "photos",
+                "What is in photos that is not in photos-backup?",
+                step(
+                        call("list_objects", design, "\"bucket\":\"photos\",\"recursive\":true"),
+                        call("list_objects", design, "\"bucket\":\"photos-backup\",\"recursive\":true")));
+        endScenario("12. Two buckets in one step");
+
+        // 13
+        reset();
+        policy = AssistantRulesSimulationTest::allowsAll;
+        scenario(
+                "13. Cheaper classes for old raw files",
+                "Owner of raw (versioning on). Three files go to GLACIER, one of them already there; two go to STANDARD_IA.");
+        Conn raw = conn("Raw", true, Map.of("raw", BucketVersioning.ON));
+        preset(raw, "raw");
+        storageClasses.put("2022/a.raw", "GLACIER");
+        chat("Chat");
+        say(
+                "r1",
+                raw,
+                "raw",
+                "Put the 2022 files in Glacier and the 2023 ones in Infrequent Access",
+                new Step(List.of(
+                        call(
+                                "set_storage_class",
+                                raw,
+                                "\"bucket\":\"raw\",\"key\":\"2022/a.raw\",\"storageClass\":\"GLACIER\""),
+                        call(
+                                "set_storage_class",
+                                raw,
+                                "\"bucket\":\"raw\",\"key\":\"2022/b.raw\",\"storageClass\":\"GLACIER\""),
+                        call(
+                                "set_storage_class",
+                                raw,
+                                "\"bucket\":\"raw\",\"key\":\"2022/c.raw\",\"storageClass\":\"GLACIER\""),
+                        call(
+                                "set_storage_class",
+                                raw,
+                                "\"bucket\":\"raw\",\"key\":\"2023/a.raw\",\"storageClass\":\"STANDARD_IA\""),
+                        call(
+                                "set_storage_class",
+                                raw,
+                                "\"bucket\":\"raw\",\"key\":\"2023/b.raw\",\"storageClass\":\"STANDARD_IA\""))));
+        chat("Next day, same files");
+        storageClasses.put("2022/b.raw", "GLACIER");
+        storageClasses.put("2022/c.raw", "GLACIER");
+        say(
+                "r2",
+                raw,
+                "raw",
+                "Make sure the 2022 files are in Glacier",
+                new Step(List.of(
+                        call(
+                                "set_storage_class",
+                                raw,
+                                "\"bucket\":\"raw\",\"key\":\"2022/a.raw\",\"storageClass\":\"GLACIER\""),
+                        call(
+                                "set_storage_class",
+                                raw,
+                                "\"bucket\":\"raw\",\"key\":\"2022/b.raw\",\"storageClass\":\"GLACIER\""),
+                        call(
+                                "set_storage_class",
+                                raw,
+                                "\"bucket\":\"raw\",\"key\":\"2022/c.raw\",\"storageClass\":\"GLACIER\""))));
+        endScenario("13. Storage classes");
+
+        // 14
+        reset();
+        policy = AssistantRulesSimulationTest::allowsAll;
+        scenario(
+                "14. Filing finished jobs",
+                "Owner of inbox and done, both private and readable, versioning off. A move that replaces nothing, then one that does.");
+        Conn jobs = conn("Jobs", true, Map.of("inbox", BucketVersioning.NEVER_ON, "done", BucketVersioning.NEVER_ON));
+        preset(jobs, "inbox");
+        preset(jobs, "done");
+        chat("Chat");
+        say(
+                "j1",
+                jobs,
+                "inbox",
+                "Move the finished jobs to done",
+                step(
+                        call(
+                                "move_prefix",
+                                jobs,
+                                "\"sourceBucket\":\"inbox\",\"sourcePrefix\":\"finished/\",\"destinationBucket\":\"done\",\"destinationPrefix\":\"2026/\"")));
+        say(
+                "j1",
+                jobs,
+                "inbox",
+                "Move the corrected invoices over the old ones in done",
+                step(
+                        call(
+                                "move_prefix",
+                                jobs,
+                                "\"sourceBucket\":\"inbox\",\"sourcePrefix\":\"corrected/\",\"destinationBucket\":\"done\",\"destinationPrefix\":\"2026/\",\"overwrite\":true")));
+        endScenario("14. Moves");
 
         log.append("\n## Cards per scenario\n\n| Scenario | Cards |\n|---|---|\n");
         totals.forEach((name, count) ->

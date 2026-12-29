@@ -125,9 +125,10 @@ The assistant calls the MCP file tools in-process through `AssistantTools`, whic
 | every other read, links included | read | yes | no |
 | `write_object` | create; overwrite with `overwrite` or `ifMatch` | no | when it overwrites |
 | `copy_object`, `copy_prefix` | create; overwrite with `overwrite` | no: see Copies into another bucket | when it overwrites |
-| `move_object`, `move_prefix` | move | no: see Copies into another bucket | yes |
+| `move_object`, `move_prefix` | move | no: see Copies into another bucket | with `overwrite` (one that replaces nothing is refused by the tool where files are already there) |
 | `delete_object`, `delete_objects`, `delete_prefix` | delete | no | yes |
-| `abort_multipart_upload`, `abort_unfinished_uploads` | abort uploads | no | yes, always: parts are not versioned |
+| `abort_multipart_upload` | abort uploads | no | yes, always: parts are not versioned, and the upload may still be running |
+| `abort_unfinished_uploads` | abort uploads | no | with `includeRecent`: without it the tool leaves alone any upload started in the last 24 hours |
 | `set_object_metadata` | change | no | no |
 | `set_storage_class` | change | no | no, but it asks: it can cost money |
 
@@ -151,6 +152,7 @@ cannot reach past the user's own access, and a share needs no rule of its own.
 
 - A call whose answer carries a bucket's file names or contents asks once per bucket and AI
   service (`assistant_bucket_permissions`): the service, not the model, is where the data goes.
+  The reads one model step asks for share one card, for every bucket they name.
   Allow is kept until the user stops it in settings (Stop reading), which reaches open chats at
   their next call; Don't allow refuses that call. Deleting an AI service deletes its rows.
 - Until a bucket may be read, the AI is not told which files the user selected in it.
@@ -161,13 +163,16 @@ cannot reach past the user's own access, and a share needs no rule of its own.
 
 ### Rule 2: ask before anything that cannot be undone
 
-- A call that can lose data (the table) asks unless versioning is on in every bucket it changes.
+- A call that can lose data (the table) asks unless versioning is on in every bucket where it
+  loses data (for a move that replaces files, its destination).
   The card offers to turn versioning on (`TURN_ON_VERSIONING`, or `ASK_OWNER` on a shared
   connection): that, not an "always" setting, is how a user stops being asked.
-- A storage class change asks too, whatever the class and with versioning on: it keeps the bytes but
-  can cost money, and a file in an archive class (GLACIER, DEEP_ARCHIVE) must be restored before it
-  opens; the card says which applies. A class name or key the
-  tool would refuse asks nothing.
+- A storage class change asks too, once per bucket per request, whatever the class and with
+  versioning on: it keeps the bytes but can change how fast a file opens and what the provider
+  charges. The card names no restore time or price: the server holds no provider's behaviour. The
+  server reads each named file's current class (`get_storage_class`, only for the keys sent), and a
+  file already in the class asks nothing, since the tool then writes nothing. A class name or key
+  the tool would refuse asks nothing.
 - Calls of one kind in the same buckets share one card. Allow covers that kind there until the
   user's next message; Don't allow refuses them all.
 
@@ -177,7 +182,9 @@ A copy or move between two buckets asks when its source is a bucket the assistan
 (else it could copy files where it may read them), or its destination may be public
 (`PublicBucketCheck`: a bucket the user does not own, or one the probe gives no clear answer for,
 counts as possibly public). Allow covers copies between those two buckets until the user's next
-message, and does not let the assistant read the source. Copies inside one bucket never ask.
+message, and does not let the assistant read the source. Copies inside one bucket never ask. One
+that replaces nothing but would land on files already there is refused before its card
+(`ChangeInspector#occupiedDestination`): the tool would refuse it after Allow.
 
 ### The card
 

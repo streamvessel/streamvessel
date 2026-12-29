@@ -17,17 +17,35 @@ sealed interface CardQuestion {
 
     CardQuestion with(CardQuestion other);
 
-    /** Rule 1: the assistant may not read {@code bucket} yet. */
-    record ReadBucket(UUID connectionId, String bucket) implements CardQuestion {
+    /** A bucket on a connection. */
+    record BucketPlace(UUID connectionId, String bucket) {}
+
+    /**
+     * Rule 1: the assistant may not read {@code buckets} yet. Reads one model step asks for are merged
+     * ({@link #merged}) into one question, so the user answers once for them all.
+     */
+    record ReadBucket(List<BucketPlace> buckets) implements CardQuestion {
+
+        ReadBucket(UUID connectionId, String bucket) {
+            this(List.of(new BucketPlace(connectionId, bucket)));
+        }
+
+        /** One question for every bucket {@code reads} name, in the order first named. */
+        static ReadBucket merged(List<ReadBucket> reads) {
+            return new ReadBucket(reads.stream()
+                    .flatMap(read -> read.buckets().stream())
+                    .distinct()
+                    .toList());
+        }
 
         @Override
         public Object group() {
-            return List.of("READ", Objects.toString(connectionId), bucket);
+            return List.of("READ", buckets);
         }
 
         @Override
         public CardQuestion with(CardQuestion other) {
-            return this;
+            return merged(List.of(this, (ReadBucket) other));
         }
     }
 
@@ -67,13 +85,21 @@ sealed interface CardQuestion {
         }
     }
 
-    /** Rule 2: moving files to another storage class, which can cost money whatever the versioning. */
-    record ChangeStorageClass(UUID connectionId, String bucket, String storageClass, List<String> keys)
-            implements CardQuestion {
+    /**
+     * One file's move to another storage class: {@code from} is the class it is in now, null when it
+     * could not be read.
+     */
+    record ClassChange(String key, String from, String to) {}
+
+    /**
+     * Rule 2: moving files to another storage class, which can cost money whatever the versioning.
+     * Asked once per bucket, whatever the classes.
+     */
+    record ChangeStorageClass(UUID connectionId, String bucket, List<ClassChange> changes) implements CardQuestion {
 
         @Override
         public Object group() {
-            return List.of("STORAGE_CLASS", Objects.toString(connectionId), Objects.toString(bucket), storageClass);
+            return List.of("STORAGE_CLASS", Objects.toString(connectionId), Objects.toString(bucket));
         }
 
         @Override
@@ -82,8 +108,13 @@ sealed interface CardQuestion {
             return new ChangeStorageClass(
                     connectionId,
                     bucket,
-                    storageClass,
-                    Stream.concat(keys.stream(), more.keys.stream()).distinct().toList());
+                    Stream.concat(changes.stream(), more.changes.stream())
+                            .distinct()
+                            .toList());
+        }
+
+        List<String> keys() {
+            return changes.stream().map(ClassChange::key).distinct().toList();
         }
     }
 
