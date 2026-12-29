@@ -41,6 +41,8 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class ArchiveService {
 
+    private static final String NOT_A_DESTINATION = "The destination must be one of your own S3 or Azure connections";
+
     public static final Set<Integer> INTERVALS = Set.of(1, 6, 12, 24, 168);
     public static final String KEEP = "KEEP";
     public static final String TRASH = "TRASH";
@@ -260,10 +262,10 @@ public class ArchiveService {
         try {
             destination = connections.getConnection(userId, destinationId);
         } catch (ResponseStatusException e) {
-            throw badRequest("The destination must be one of your own S3 or Azure connections");
+            throw badRequest(NOT_A_DESTINATION);
         }
         if (!ConnectorGuard.isObjectStorage(destination.getConnector())) {
-            throw badRequest("The destination must be one of your own S3 or Azure connections");
+            throw badRequest(NOT_A_DESTINATION);
         }
         return Connector.orDefault(destination.getConnector());
     }

@@ -314,10 +314,8 @@ public class AzureStorageGateway implements StorageGateway {
 
     @Override
     public int effectivePresignMinutes(int requestedMinutes) {
-        Optional<Instant> tokenExpires = client.account().credential() instanceof AzureCredential.SasToken sas
-                ? sas.expiresAt()
-                : Optional.empty();
-        return tokenExpires
+        return client.account()
+                .tokenExpiry()
                 .map(at -> Duration.between(client.clock().instant(), at).toMinutes())
                 .map(left -> (int) Math.clamp(left, 1, requestedMinutes))
                 .orElse(requestedMinutes);

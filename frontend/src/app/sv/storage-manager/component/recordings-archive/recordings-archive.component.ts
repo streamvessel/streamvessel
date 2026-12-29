@@ -47,7 +47,7 @@ const RUN_OUTCOMES: Record<ArchiveRunStatus, string> = {
 
 type ArchiveDestination = S3Connection | AzureBlobConnection;
 
-/** Where an archive can write: an S3 or Azure connection on the account that the user owns, as for sharing. */
+/** Where an archive can write: the connections that can be shared. */
 export function archiveDestinations(connections: readonly Connection[]): ArchiveDestination[] {
     return connections.filter(isShareableConnection);
 }
@@ -366,7 +366,7 @@ export class RecordingsArchiveComponent implements OnInit, OnDestroy {
     }
 
     get destinationLabel(): string {
-        return this.destinationBucket ? `${this.destinationBucket}/${this.destinationPrefix.trim()}` : 'your bucket';
+        return this.destinationBucket ? `${this.destinationBucket}/${this.destinationPrefix.trim()}` : `your ${this.root}`;
     }
 
     get examplePath(): string {

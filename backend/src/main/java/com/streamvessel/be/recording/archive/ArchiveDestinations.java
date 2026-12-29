@@ -29,7 +29,7 @@ public class ArchiveDestinations {
     private final S3ClientProvider clients;
     private final Clock clock;
 
-    /** 404 (ResponseStatusException) when the connection is gone or not the user's; 400 when it is not object storage. */
+    /** 404 when the connection is gone or not the user's; 400 when it is neither S3 nor Azure. */
     public ArchiveDestination open(Long userId, UUID connectionId, String bucket) {
         S3ConnectionEntity connection = connections.getConnection(userId, connectionId);
         ConnectorGuard.requireObjectStorage(connection);
@@ -37,13 +37,19 @@ public class ArchiveDestinations {
         return new ObjectStorageArchiveDestination(clients.getStorageGateway(connection, bucket, TIMEOUTS), bucket);
     }
 
-    /** Otherwise every file would use up its attempts, and a new token would not bring them back. */
+    /** Before any file: each would use up its attempts, and a new token would not bring them back. */
     private void requireUnexpired(S3ConnectionEntity connection) {
-        if (clients.azureTokenExpiry(connection)
+        clients.azureTokenExpiry(connection)
                 .filter(expiry -> !clock.instant().isBefore(expiry))
-                .isPresent()) {
-            throw new IllegalStateException(
-                    "The destination connection's SAS token has expired. Save a new one on the connection.");
+                .ifPresent(expiry -> {
+                    throw new TokenExpiredException();
+                });
+    }
+
+    static class TokenExpiredException extends RuntimeException {
+
+        TokenExpiredException() {
+            super("The destination connection's SAS token has expired. Save a new one on the connection.");
         }
     }
 }

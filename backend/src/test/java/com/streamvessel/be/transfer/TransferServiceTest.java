@@ -90,8 +90,7 @@ class TransferServiceTest {
         return connection;
     }
 
-    /** Both ends move S3 objects, so a connector that has none is refused before a job exists —
-     *  not left to fail per object once a worker picks it up. */
+    /** Both ends move S3 objects, so any other connector is refused before a job exists. */
     @ParameterizedTest
     @EnumSource(
             value = Connector.class,

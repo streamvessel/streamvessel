@@ -55,15 +55,17 @@ each provider plugs in through a `RecordingSource` (`ZoomRecordingSource`, `Webe
   the copy is still checked against it byte for byte.
 - **Large copies resume.** Above 16 MiB a file is a multipart upload whose id is saved on the item
   first; a retry continues from the parts already held, with `Range`.
-- **Open uploads are always aborted** when the copy is abandoned, so no parts stay billed. Azure has no abort: it
-  drops the parts within a week, or when the file is written.
-- **An Azure destination works through the same gateway** (`ObjectStorageArchiveDestination`). An upload Azure
-  holds no part of looks open and empty, so the copy starts at the first byte under the same id. One that was
-  committed answers "no such upload", as on S3, and the file is copied again. `AzureArchiveIT` covers both.
-- **An expired SAS token fails the run before any file** (`ArchiveDestinations`). Otherwise every file would use
-  up its attempts, and a new token would not bring them back.
-- **A folder named `.` or `..` is refused when the rule is saved** for Azure, which cannot store under one.
-- **Only the archive writes to Azure.** Server-side transfers and automations stay S3's (`ConnectorGuard.requireS3`).
+- **Open uploads are always aborted** when the copy is abandoned, so no parts stay billed. Azure has
+  no abort: it drops the parts within a week, or when the file is written.
+- **On Azure an upload with no parts left looks open and empty**, so the copy starts again at the
+  first byte under the same id. A committed one answers "no such upload", as on S3, and the file is
+  copied again (`AzureArchiveIT`).
+- **An expired SAS token fails the run before any file** (`ArchiveDestinations`). Otherwise every file
+  would use up its attempts, and a new token would not bring them back.
+- **A folder named `.` or `..` is refused when the rule is saved** for Azure, which cannot store under
+  one.
+- **Transfers and automations still refuse Azure** (`TransferService.create`,
+  `AutomationFolderAccess`).
 - **The claim is renewed after every part**; one idle for 30 minutes is taken over.
 - **Changing a rule's scope clears its watermark**, so newly covered recordings are walked.
 - **`@Modifying` queries are `@Transactional`**: the worker calls them outside a transaction.

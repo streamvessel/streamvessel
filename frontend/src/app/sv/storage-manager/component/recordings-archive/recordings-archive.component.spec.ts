@@ -104,7 +104,9 @@ describe('RecordingsArchiveComponent', () => {
 
         component.setAfterCopy('DELETE');
         fixture.detectChanges();
-        expect(el('recordings-archive-confirm-delete').textContent).toContain('Your container');
+        const confirm = el('recordings-archive-confirm-delete').textContent;
+        expect(confirm).toContain('Your container');
+        expect(confirm).not.toMatch(/bucket/i);
     });
 
     it('keeps saying bucket for S3', () => {

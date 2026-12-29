@@ -36,6 +36,6 @@ public interface ArchiveDestination {
 
     void completeUpload(String key, String uploadId, List<MultipartPart> parts);
 
-    /** Discards an open upload and its parts; Azure drops them itself, within a week. Already gone counts as done. */
+    /** Discards an open upload and the parts it holds. Already gone counts as done. */
     void abortUpload(String key, String uploadId);
 }

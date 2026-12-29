@@ -76,7 +76,7 @@ public record AzureAccount(String name, URI endpoint, AzureCredential credential
         return path.toString();
     }
 
-    /** When its SAS token stops working; empty for an account key, or a token that names no expiry. */
+    /** Empty for an account key, or a token that names no expiry. */
     public Optional<Instant> tokenExpiry() {
         return credential instanceof AzureCredential.SasToken sas ? sas.expiresAt() : Optional.empty();
     }

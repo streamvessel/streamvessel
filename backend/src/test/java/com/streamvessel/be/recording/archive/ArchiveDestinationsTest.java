@@ -20,6 +20,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.web.server.ResponseStatusException;
 
 /** Which connections an archive rule may write to. */
@@ -72,9 +73,10 @@ class ArchiveDestinationsTest {
                 .hasMessageContaining("S3 or an Azure connection");
     }
 
-    @Test
-    void anExpiredSasTokenIsRefusedInWordsForTheOwner() {
-        connectedTo(Connector.AZURE, "sv=2021-12-02&sp=rwdl&se=2026-10-31T09:59:59Z&sig=c2lnbmVk");
+    @ParameterizedTest
+    @ValueSource(strings = {"2026-10-31T09:59:59Z", "2026-10-31T09:59Z", "2026-10-31T10:59+01:00", "2026-10-31"})
+    void anExpiredSasTokenIsRefusedInWordsForTheOwner(String expiry) {
+        connectedTo(Connector.AZURE, "sv=2021-12-02&sp=rwdl&se=" + expiry.replace("+", "%2B") + "&sig=c2lnbmVk");
 
         assertThatThrownBy(() -> destinations.open(1L, DESTINATION, "bucket"))
                 .hasMessage("The destination connection's SAS token has expired. Save a new one on the connection.");

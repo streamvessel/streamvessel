@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
 
-/** One bucket of an S3 connection, or container of an Azure one, through the same scoped gateway every request uses. */
+/** One bucket or container of a connection, through the same scoped gateway every request uses. */
 class ObjectStorageArchiveDestination implements ArchiveDestination {
 
     private final StorageGateway gateway;

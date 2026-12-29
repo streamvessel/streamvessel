@@ -25,8 +25,8 @@ the same. A 409 `ZoomReauthorize` becomes the user-facing
 again; the row's Archive opens
 `RecordingsArchiveComponent`, whose copying runs on the backend worker, never in the browser.
 
-An archive writes to an S3 or Azure connection on the account that the user owns (`archiveDestinations`), and the
-dialog calls its bucket what that storage does (`rootNoun`).
+An archive writes to an S3 or Azure connection the user owns on the account (`archiveDestinations`);
+the dialog says bucket or container to match (`rootNoun`).
 
 ## Webex
 

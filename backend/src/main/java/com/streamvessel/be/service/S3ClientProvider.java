@@ -404,7 +404,10 @@ public class S3ClientProvider {
     /** With the caller's own timeouts on every call. */
     private StorageGateway rawGateway(S3ConnectionEntity connection, ClientTimeouts timeouts) {
         if (isAzure(connection)) {
-            return azureGateway(accountOf(connection), connection.getId(), timeouts, timeouts);
+            // The Azure client makes one attempt per call, so the attempt's limit is the call's.
+            Duration attempt = timeouts.apiCallAttemptTimeout();
+            ClientTimeouts perCall = new ClientTimeouts(attempt, attempt);
+            return azureGateway(accountOf(connection), connection.getId(), perCall, perCall);
         }
         return createGeneralGateway(
                 keySourceOf(connection),
@@ -425,7 +428,7 @@ public class S3ClientProvider {
                 connection.getAccessKey(), connection.getServiceEndpoint(), connectionSecrets.secretKeyOf(connection));
     }
 
-    /** Empty for any other connection, an account key, or a token that names no expiry. */
+    /** An Azure connection's {@link AzureAccount#tokenExpiry}; empty for any other. */
     public Optional<Instant> azureTokenExpiry(S3ConnectionEntity connection) {
         return isAzure(connection) ? accountOf(connection).tokenExpiry() : Optional.empty();
     }
