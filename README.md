@@ -10,7 +10,8 @@ migrate. The workspace has these tools built in:
 - **Viewers and editor**: open documents, images, video, code and archives, and edit text.
 - **Log viewer**: filter and search logs, or query them with SQL.
 - **Sharing**: invite people with the access you choose, or send a public link.
-- **MCP server**: let Claude, ChatGPT and other AI apps work with the files you choose.
+- **MCP server**: let Claude, ChatGPT or any other AI agent that supports MCP work with the files you
+  choose.
 - **AI assistant**: ask for work on your files in a chat, using your own AI service. *Web app only,
   off by default.*
 - **Recordings archive**: copy Zoom and Webex recordings to your storage on a schedule.
@@ -57,8 +58,8 @@ storage, and you can:
   With a few providers you add them by hand.
 - **Share with other people.** Invite them by email to a connection, a bucket or a folder. They never
   see your keys.
-- **Connect AI apps.** Add Stream Vessel to Claude, ChatGPT or another MCP client at
-  `https://mcp.streamvessel.com`. You choose what each one can reach.
+- **Connect your AI agents.** Add `https://mcp.streamvessel.com` to Claude, ChatGPT or any other AI
+  agent that supports MCP. You choose what each one can reach.
 - **Archive meeting recordings.** Copy new Zoom and Webex recordings to your own S3 storage. The copy
   runs on our server, so your computer can be off.
 - **Use Google Drive.** Import files from Drive, or send files to it.
@@ -111,8 +112,8 @@ in the desktop app.*
 - **Public links.** Share a file or folder with anyone, with an optional expiry and password.
 - **Pre-signed links.** Create temporary S3 links to files. These work in all three apps, without an
   account.
-- **AI access.** Stream Vessel has an MCP server, so AI clients such as Claude can work with your
-  files without seeing your keys. Each access token has its own permissions, can be limited to the
+- **AI access.** Stream Vessel has an MCP server, so Claude, ChatGPT or any other AI
+  agent that supports MCP can work with your files without seeing your keys. Each access token has its own permissions, can be limited to the
   folders you choose, and expires. An activity log shows what each client did.
 - **AI assistant.** Chat with an assistant that can list, open and change your files. It runs on your
   own AI service: Anthropic, or one that is compatible with OpenAI. *Web app only, off by default.*
