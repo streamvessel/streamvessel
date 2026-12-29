@@ -39,6 +39,7 @@ import { UndoService } from '../undo/undo.service';
 import { ExplorerItem } from '../../common/explorer-item';
 import { toRelativeKey } from '../../common/connection-scope';
 import { FolderDeletions } from '../delete-object/folder-deletions.service';
+import { DynamicS3ConnectionService } from '../../service/dynamic-s3-connection.service';
 
 /** A name may hold a separator — a GitHub branch called `release/2.1` — and then only its
  *  first segment becomes a child of the destination. */
@@ -218,6 +219,7 @@ export class FileCopyMoveService {
         private undo: UndoService,
         private deletions: FolderDeletions,
         private page: PageFlush,
+        private connections: DynamicS3ConnectionService,
     ) {
         const lane = (jobs: Observable<TransferJob>, concurrency: number) => jobs.pipe(
             mergeMap(job => this.runTransferSafely(job), concurrency),
@@ -320,7 +322,15 @@ export class FileCopyMoveService {
             this.appMessagesService.showInfo(refusal);
             return null;
         }
-        const first = this.withSourceConnector(descriptors[0]);
+        // One connection per batch (the gathering key), so one look-up names the connector for all.
+        const connector = await this.sourceConnectorOf(descriptors[0]);
+        const resolved = connector
+            ? descriptors.map(descriptor => ({
+                ...descriptor,
+                sourceStorageDescriptor: { ...descriptor.sourceStorageDescriptor, connector: descriptor.sourceStorageDescriptor.connector ?? connector },
+            }))
+            : descriptors;
+        const first = resolved[0];
         const source = first.sourceStorageDescriptor;
         const destination = first.destinationStorageDescriptor;
         const inSameStorage = sameStorage(source, destination);
@@ -329,7 +339,7 @@ export class FileCopyMoveService {
         // an item that gets past it there must not get past unchecked.
         const chain = await firstValueFrom(this.destinationChain(first, inSameStorage), { defaultValue: [] })
             .catch(() => null);
-        const items = descriptors.map(descriptor => descriptor.copyMoveItemsHandle.sourceItem);
+        const items = resolved.map(descriptor => descriptor.copyMoveItemsHandle.sourceItem);
         const elsewhere = await Promise.all(items.map(item => firstValueFrom(this.intoItselfElsewhere(first, item))));
         const plannable = items.filter((item, i) => elsewhere[i] === null
             && (chain === null || refuseTransfer(item, chain, inSameStorage) === null));
@@ -339,7 +349,7 @@ export class FileCopyMoveService {
         if (plan === null) {
             return null;
         }
-        const dispatched = descriptors.map(descriptor => withPlan(descriptor, plan));
+        const dispatched = resolved.map(descriptor => withPlan(descriptor, plan));
         const outcomes = await Promise.all(dispatched.map(descriptor => this.copyMove(descriptor)));
         if (offerUndo) {
             this.offerMoveUndo(dispatched, outcomes);
@@ -414,6 +424,20 @@ export class FileCopyMoveService {
             return descriptor;
         }
         return { ...descriptor, sourceStorageDescriptor: { ...source, connector } };
+    }
+
+    /**
+     * The source's connector, from a pane here, or for a drop from another window (whose panes are
+     * its own) from the connection as this device saved it: never from the drag. Unsaved means S3.
+     */
+    private async sourceConnectorOf(descriptor: CopyMoveFileDescriptor): Promise<ConnectionScope['connector']> {
+        const source = this.withSourceConnector(descriptor).sourceStorageDescriptor;
+        if (source.connector) {
+            return source.connector;
+        }
+        const saved = await firstValueFrom(this.connections.getDeviceConnection(source.connectionId), { defaultValue: undefined })
+            .catch((): undefined => undefined);
+        return saved?.connector;
     }
 
     private destinationChain(
@@ -1185,13 +1209,15 @@ export class FileCopyMoveService {
             // Self-draining: one subscription yields every page. Do NOT add an
             // expand/repeat loop to "get the next page" — that re-drains from each
             // page and copies objects many times over.
-            return this.storage.for(copyMoveFileDescriptor.sourceStorageDescriptor).listPaged(
+            const walk$ = defer(() => this.storage.for(copyMoveFileDescriptor.sourceStorageDescriptor).listPaged(
                 copyMoveFileDescriptor.sourceStorageDescriptor,
                 sourceKey
-            ).pipe(
+            )).pipe(
                 tap(page => this.announceCopies(copyMoveFileDescriptor, page.files)),
                 mergeMap(page => page.files),
             );
+            // Moved whole: nothing to walk.
+            return this.movedWhole(copyMoveFileDescriptor).pipe(switchMap(moved => moved ? EMPTY : walk$));
         }
         const file = {
             key: sourceKey,
@@ -1203,6 +1229,59 @@ export class FileCopyMoveService {
             this.announceCopies(copyMoveFileDescriptor, [file]);
             return of(file);
         });
+    }
+
+    /** `Connector.moveFolder`, asked before the walk for a move within one connection. A failure walks it instead. */
+    private movedWhole(descriptor: CopyMoveFileDescriptor): Observable<boolean> {
+        const source = descriptor.sourceStorageDescriptor;
+        const destination = descriptor.destinationStorageDescriptor;
+        const connector = this.storage.for(source);
+        if (descriptor.copyMoveItemsHandle.action !== 'move' || !connector.moveFolder
+            || source.connectionId !== destination.connectionId || !sameConnector(descriptor)) {
+            return of(false);
+        }
+        const item = descriptor.copyMoveItemsHandle.sourceItem;
+        const name = topSegment(descriptor.targetName ?? item.name);
+        const destinationId = `${absoluteDestinationPrefix(descriptor.destinationPrefix)}${name}/`;
+        return connector.moveFolder(source, item.id, destination, destinationId).pipe(
+            take(1),
+            catchError(() => of(false)),
+            tap(moved => {
+                if (moved) {
+                    this.folderMovedWhole(descriptor, name);
+                }
+            }),
+        );
+    }
+
+    /** What a folder moved whole changes: one row of the panel, its row where it landed, and where it left. */
+    private folderMovedWhole(descriptor: CopyMoveFileDescriptor, name: string): void {
+        const item = descriptor.copyMoveItemsHandle.sourceItem;
+        this.transferProgress.objectListed(descriptor, item.id, 0);
+        this.transferProgress.objectCompleted(descriptor, item.id);
+        const source = storageRef(descriptor.sourceStorageDescriptor);
+        const destination = storageRef(descriptor.destinationStorageDescriptor);
+        this.bucketSearch.invalidate(destination.connectionId, destination.rootId);
+        this.bucketSearch.invalidate(source.connectionId, source.rootId);
+        const parentId = absoluteDestinationPrefix(descriptor.destinationPrefix);
+        this.page.later(() => {
+            this.changesSubject.next({
+                storage: destination,
+                parentId,
+                entryIsFolder: true,
+                entry: { row: folderEntry(descriptor.destinationStorageDescriptor, parentId, name, undefined) },
+            });
+            // The tree-table hears arrivals here alone: the folder lands as its marker.
+            this.resultSubject.next({
+                sourceObject: { key: item.id, bucket: source.rootId, size: 0 } as S3Object,
+                destinationObject: { key: `${parentId}${name}/`, bucket: destination.rootId, size: 0 } as S3Object,
+                moved: true, source, destination,
+            });
+            this.publishSourceChange(descriptor, true);
+        });
+        if (!descriptor.rename) {
+            this.analyticsService.trackFileCopyMove(descriptor.destinationStorageDescriptor.connector);
+        }
     }
 
     private showProgress(): void {

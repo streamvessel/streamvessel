@@ -7,9 +7,17 @@
     </span>
 </ng-template>
 
-<ng-template #bucketRow let-option>
+<!-- `inList`: an open list's row, where a pin offers Unpin. -->
+<ng-template #bucketRow let-option let-inList="inList">
     <span class="bucket-option">
+        <i *ngIf="option?.pinned" class="sv-icon sv-icon-pin bucket-option-pin" data-testid="bucket-pin-icon"
+           aria-hidden="true"></i>
         <span class="bucket-option-name">{{ option?.label ?? option?.name }}</span>
+        <button *ngIf="option?.pinned && inList" type="button" class="bucket-option-unpin" data-testid="bucket-unpin"
+                [attr.aria-label]="'Unpin ' + (option.label ?? option.name)" pTooltip="Unpin" tooltipPosition="top"
+                (mousedown)="$event.stopPropagation()" (click)="unpin(option, $event)">
+            <i class="pi pi-times" aria-hidden="true"></i>
+        </button>
         <p-tag *ngIf="option?.exposure && exposureBadge[option.exposure] as badge" data-testid="bucket-exposure-badge"
                [attr.data-verdict]="option.exposure" [severity]="badge.severity" [value]="badge.label" [icon]="badge.icon"
                [pTooltip]="badge.tooltip" tooltipPosition="top" styleClass="bucket-exposure-badge"></p-tag>
@@ -78,9 +86,14 @@
                     <ng-container *ngTemplateOutlet="bucketRow; context: { $implicit: selectedBucketOption ?? { name: bucket } }"></ng-container>
                 </ng-template>
                 <ng-template let-option pTemplate="item">
-                    <ng-container *ngTemplateOutlet="bucketRow; context: { $implicit: option }"></ng-container>
+                    <ng-container *ngTemplateOutlet="bucketRow; context: { $implicit: option, inList: true }"></ng-container>
                 </ng-template>
                 <ng-template pTemplate="footer">
+                    <div *ngIf="canPinFolder" class="bucket-panel-footer">
+                        <button pButton type="button" class="p-button-text p-button-sm w-full justify-content-start"
+                                icon="sv-icon sv-icon-pin" label="Add a folder…" data-testid="pin-folder"
+                                (click)="bucketDropdown.hide(); pinFolder()"></button>
+                    </div>
                     <div *ngIf="canCreateBucket" class="bucket-panel-footer">
                         <button pButton type="button" class="p-button-text p-button-sm w-full justify-content-start"
                                 icon="pi pi-plus" label="New bucket" data-testid="create-bucket"
@@ -159,9 +172,14 @@
                        [ariaLabel]="rootNounPlural" [listStyle]="{ 'max-height': '18rem' }"
                        (onChange)="pickRoot($event.value)">
                 <ng-template let-option pTemplate="item">
-                    <ng-container *ngTemplateOutlet="bucketRow; context: { $implicit: option }"></ng-container>
+                    <ng-container *ngTemplateOutlet="bucketRow; context: { $implicit: option, inList: true }"></ng-container>
                 </ng-template>
             </p-listbox>
+            <div *ngIf="canPinFolder" class="bucket-panel-footer">
+                <button pButton type="button" class="p-button-text p-button-sm w-full justify-content-start"
+                        icon="sv-icon sv-icon-pin" label="Add a folder…" data-testid="pin-folder"
+                        (click)="rootList.hide(); pinFolder()"></button>
+            </div>
         </div>
     </ng-template>
 </p-popover>

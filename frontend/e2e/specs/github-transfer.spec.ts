@@ -3,7 +3,7 @@ import { DESKTOP_VIEWPORT } from '../fixtures/constants';
 import { pickStorage } from '../helpers/explorer';
 import { clearBucket, getObjectBody, listKeys, seedBucket } from '../helpers/s3';
 import { sel } from '../helpers/selectors';
-import { dragRowToRow } from '../helpers/dnd';
+import { dragPayloadOf, dragRowToRow, dropPayloadOnRow } from '../helpers/dnd';
 import { setExtensionStorage } from '../helpers/extension-storage';
 import { makeConnectionSeed } from '../helpers/connection-seed';
 import { makeGitHubSeed } from '../helpers/github-seed';
@@ -43,7 +43,7 @@ test.describe('Dragging a file out of a repository (extension mode, MiniStack ba
         github.state.repositories = ['acme/build-artifacts', REPOSITORY];
         github.state.fileContent = FILE_BODY;
 
-        await seedBucket(s3, ['in/.keep']);
+        await seedBucket(s3, ['in/.keep', 'other/.keep']);
 
         // extensionPage first: its fixture resets chrome.storage, which would wipe
         // anything seeded before it.
@@ -83,9 +83,22 @@ test.describe('Dragging a file out of a repository (extension mode, MiniStack ba
         );
 
         await expect.poll(() => listKeys(s3), { timeout: 25_000 })
-            .toEqual(['in/.keep', 'in/README.md']);
+            .toEqual(['in/.keep', 'in/README.md', 'other/.keep']);
         // The stub answers every contents request with the same body, so presence alone
         // would pass on an empty object.
         expect(await getObjectBody(s3, 'in/README.md')).toBe(FILE_BODY);
+
+        // The same drag arriving from another tab or window, whose panes are its own: what the
+        // repository pane wrote, dropped once no pane here shows the repository. The payload
+        // names no connector, so it is read through the one the connection was saved with.
+        const payload = await dragPayloadOf(panes.nth(1).locator(sel.feRow('README.md')));
+        expect(JSON.parse(payload).source.connector, 'a drag names no connector but This PC\'s').toBeUndefined();
+        await panes.nth(1).locator('[data-testid="pane-close"]').click();
+        await expect(panes).toHaveCount(1);
+        await dropPayloadOnRow(panes.nth(0).locator(sel.feRow('other')), payload);
+
+        await expect.poll(() => listKeys(s3), { timeout: 25_000 })
+            .toEqual(['in/.keep', 'in/README.md', 'other/.keep', 'other/README.md']);
+        expect(await getObjectBody(s3, 'other/README.md')).toBe(FILE_BODY);
     });
 });
