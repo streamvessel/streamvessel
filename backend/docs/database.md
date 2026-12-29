@@ -98,7 +98,9 @@ the table: an older row with a `token_id` was an MCP token's, one without was th
 `CHECK`-constrained), a share's History setting; see `docs/design-notes/versioning.md`. `V064`
 adds `ConnectionActivity` (`activity/`, `connection_activity`), the owner's record of changes to a
 connection's history, with an identity id that orders the page; see
-`docs/design-notes/connection-activity.md`.
+`docs/design-notes/connection-activity.md`. `V065` widens `ck_mcp_access_token_scope` to two more key
+permissions, `HISTORY` and `PURGE_HISTORY`, a deploy before anything writes them; no stored key
+changes (`docs/design-notes/mcp-server.md` § File permissions).
 
 A security feature owns its entity **and** its repository inside its own package — `mcp/token/`,
 `security/client/`. `LoginChallengeEntity`/`LoginChallengeRepository` in `repository/entity/` +
