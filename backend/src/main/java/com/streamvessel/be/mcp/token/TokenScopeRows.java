@@ -55,9 +55,9 @@ public class TokenScopeRows {
         rows.stream()
                 .map(McpTokenScope::getConnectionId)
                 .distinct()
-                // Every MCP tool is an S3 object operation, so a scope naming another connector
+                // Every MCP tool works on S3 or Azure objects, so a scope naming another connector
                 // describes a credential that could do nothing at all.
-                .forEach(connectionId -> ConnectorGuard.requireS3(
+                .forEach(connectionId -> ConnectorGuard.requireObjectStorage(
                         connectionShareService.resolveAccess(user, connectionId).connection()));
         return rows;
     }

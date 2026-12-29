@@ -187,7 +187,7 @@ describe('share options', () => {
             expect(aiEntryOffered(false, { share: 'presigned' }, owner)).toBe(false);
         });
 
-        it('has no entry on a connector that is not S3 or inside an archive', () => {
+        it('has no entry on a connector without object storage or inside an archive', () => {
             expect(shareMethods(ai({ capabilities: { share: 'none' } }))).toEqual([]);
             expect(shareMethods(ai({ storageDescriptor: { ...owner, connector: 'webdav' } })).some(s => s.method === 'ai')).toBe(false);
             expect(aiEntryOffered(true, { share: 'none' }, owner)).toBe(false);
@@ -207,15 +207,24 @@ describe('share options', () => {
 });
 
 describe('share options of an Azure connection', () => {
+    it('names the container, and says how a device connection gets to AI apps', () => {
+        const atTop = aiState(azure({ type: ConnectionTypeEnum.cloud, owned: true }, [file('a.pdf')]));
+        expect(atTop.reason).toContain('a whole folder or container');
+        expect(atTop.fix?.label).toContain('the whole container');
+        expect(aiState(azure({ type: ConnectionTypeEnum.local })).reason)
+            .toContain('Add it to your account as well to use it with AI apps');
+    });
+
     const azure = (over: Partial<NonNullable<ShareContext['connection']>>, items = [file('docs/a.pdf')]): ShareContext => ctx({
         items, ai: true,
         storageDescriptor: { ...owner, connector: 'azure', canManageAccess: over.type === ConnectionTypeEnum.cloud },
         connection: { connectionName: 'Acme', connector: 'azure', ...over },
     });
 
-    it('has every way on the account, whichever secret it holds, and no AI apps', () => {
+    it('has every way on the account, whichever secret it holds', () => {
         const c = azure({ type: ConnectionTypeEnum.cloud, owned: true });
-        expect(shareMethods(c).map(s => s.method)).toEqual(['people', 'public', 'presigned']);
+        expect(shareMethods(c).map(s => s.method)).toEqual(['people', 'public', 'presigned', 'ai']);
+        expect(aiState({ ...c, items: [folder('docs/')] }).available).toBe(true);
         expect(state(c, 'public').available).toBe(true);
         expect(state(c, 'presigned').available).toBe(true);
         expect(state({ ...c, items: [folder('docs/')] }, 'people').available).toBe(true);

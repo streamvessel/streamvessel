@@ -169,7 +169,8 @@ class McpServerBootE2ETest extends AbstractMcpToolE2ETest {
      *
      * <p>Exact field set rather than a forbidden-name list: the interesting failure is a field
      * nobody thought to forbid. It grew when MCP learned to reach shared connections — the model
-     * needs to know whose a connection is, what it may do on it, and where it may operate.
+     * needs to know whose a connection is, what it may do on it, and where it may operate — and again with
+     * Azure: which storage it is, and what does not work there.
      */
     @Test
     void theConnectionListingCarriesTheNameAndNothingBeyondTheFieldsItDeclares() {
@@ -191,7 +192,16 @@ class McpServerBootE2ETest extends AbstractMcpToolE2ETest {
         assertThat(listed.size()).isEqualTo(1);
         assertThat(listed.get(0).propertyNames())
                 .as("a field beyond these reached the model: %s", payload)
-                .containsExactlyInAnyOrder("id", "name", "endpoint", "bucketPath", "owned", "ownerEmail", "allowed");
+                .containsExactlyInAnyOrder(
+                        "id",
+                        "name",
+                        "storageType",
+                        "endpoint",
+                        "bucketPath",
+                        "owned",
+                        "ownerEmail",
+                        "allowed",
+                        "limits");
         assertThat(listed.get(0).path("name").asString()).isEqualTo("payload-owned");
         assertThat(listed.get(0).path("id").asString()).isEqualTo(connection.toString());
         assertThat(payload)

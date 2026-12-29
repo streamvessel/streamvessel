@@ -557,7 +557,7 @@ class PublicLinkServiceTest {
     }
 
     @Test
-    void anAzureConnectionPublishesAndSaysMcpDoesNotReachIt() {
+    void anAzureConnectionPublishesAndSaysMcpReachesIt() {
         PublicLinkDto onS3 = create("photos/", true, null, null);
         stored(onS3);
         assertThat(service.info(onS3.token(), null).mcp()).isTrue();
@@ -565,6 +565,6 @@ class PublicLinkServiceTest {
         connection.setConnector(Connector.AZURE);
         PublicLinkDto onAzure = create("photos/", true, null, null);
         stored(onAzure);
-        assertThat(service.info(onAzure.token(), null).mcp()).isFalse();
+        assertThat(service.info(onAzure.token(), null).mcp()).isTrue();
     }
 }

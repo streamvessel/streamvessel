@@ -32,8 +32,13 @@ As for S3 (`connection-sharing.md`, `public-links.md`), and:
   `shared/../private/a` would pass the scope check and reach another folder.
 - **An upload-only recipient's part links are always relayed** (`presignPartOfNewFile`): a SAS that writes a
   block can also replace the file.
-- **Others are not told the owner's account or host** in a refusal (`OwnerAccountMask`) or the connection's
-  description. A link signed with an account key does show the account, as an S3 link shows the access key's id.
+- **Others are not told the owner's account or host** in a refusal (`OwnerAccountMask`), the connection's
+  description or `list_connections`. A link signed with an account key does show the account, as an S3 link shows the access key's id.
+
+## AI apps and the assistant
+
+The MCP tools and the assistant work here as on S3; `mcp-server.md` (§ Azure connections) lists what each
+tool does. They get the same links as any caller, so an account key's link names the account.
 
 ## Requests
 
@@ -82,4 +87,4 @@ limits how much one user transfers. An account key avoids the relay.
 
 ## Not supported
 
-Versions (so a share cannot be given history either), automations, log agents, MCP, the assistant, server-side transfers and Entra ID.
+Versions (so a share cannot be given history either), automations, log agents, server-side transfers and Entra ID.

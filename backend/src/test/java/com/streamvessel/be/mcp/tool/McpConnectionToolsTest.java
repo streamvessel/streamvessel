@@ -154,7 +154,7 @@ class McpConnectionToolsTest {
      * reaches.
      */
     @Test
-    void aConnectionThatIsNotS3IsNotListed() {
+    void aConnectionWithNoObjectStorageIsNotListed() {
         User user = authenticateAs(42L);
         S3ConnectionEntity github = entity();
         github.setConnector(Connector.GITHUB);
@@ -162,6 +162,48 @@ class McpConnectionToolsTest {
         when(connectionShareService.findReceived(user)).thenReturn(List.of());
 
         assertThat(tools.listConnections()).isEmpty();
+    }
+
+    @Test
+    void anEntrySaysWhichStorageItIsAndWhatIsDifferentThere() {
+        User user = authenticateAs(42L);
+        S3ConnectionEntity azure = entity();
+        azure.setConnector(Connector.AZURE);
+        when(s3ConnectionService.getConnections(42L)).thenReturn(List.of(entity(), azure));
+        when(connectionShareService.findReceived(user)).thenReturn(List.of());
+
+        assertThat(tools.listConnections())
+                .satisfiesExactly(
+                        s3 -> {
+                            assertThat(s3.storageType()).isEqualTo("s3");
+                            assertThat(s3.limits()).isNull();
+                        },
+                        listed -> {
+                            assertThat(listed.storageType()).isEqualTo("azure");
+                            assertThat(listed.limits()).contains("container", "access tier");
+                            assertThat(listed.endpoint()).isEqualTo("https://s3.example.invalid");
+                        });
+    }
+
+    /** Azure's endpoint names the owner's account. */
+    @Test
+    void theOwnersEndpointOfASharedAzureConnectionIsWithheld() {
+        User user = authenticateAs(42L);
+        S3ConnectionEntity shared = entity();
+        shared.setUserId(99L);
+        shared.setConnector(Connector.AZURE);
+        when(s3ConnectionService.getConnections(42L)).thenReturn(List.of());
+        when(connectionShareService.findReceived(user))
+                .thenReturn(List.of(new SharedConnection(
+                        shared,
+                        "owner@example.invalid",
+                        List.of(),
+                        new Grant(List.of(new ShareScope("bucket", "logs/", SharePermission.READ))))));
+
+        assertThat(tools.listConnections()).singleElement().satisfies(connection -> {
+            assertThat(connection.endpoint()).isNull();
+            assertThat(connection.storageType()).isEqualTo("azure");
+        });
     }
 
     @Test

@@ -87,6 +87,6 @@ class McpCompletionsTest {
     }
 
     private static McpConnection connection(UUID id, String name) {
-        return new McpConnection(id, name, "https://s3.invalid", null, true, null, List.of("LIST", "OPEN"));
+        return new McpConnection(id, name, "s3", "https://s3.invalid", null, true, null, List.of("LIST", "OPEN"), null);
     }
 }

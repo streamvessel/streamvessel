@@ -1,7 +1,7 @@
 import { FilePermission, isAppToken, McpToken, McpTokenKind, McpTokenScope } from '../../../common/service/dto/McpToken';
 import { McpTokenOnMyConnection } from '../../../common/service/mcp/mcp-token-places.service';
 import { tokenStatus } from '../../../common/service/mcp/mcp-token-status';
-import { S3Connection } from '../../service/dto/S3Connection';
+import { Connection } from '../../service/dto/connection';
 import { shareScopeLabel } from '../../common/share-scope';
 import { connectionNameOf, withDimRuns } from './share-row-model';
 
@@ -55,7 +55,7 @@ function placeOf(scope: McpTokenScope): { bucket: string; keyPrefix: string } {
  *     `connections`: one shared with the caller is someone else's to share.
  * @param others the keys of people the caller shared with, on the caller's connections.
  */
-export function toAiShareRows(own: McpToken[], others: McpTokenOnMyConnection[], connections: S3Connection[]): AiShareRow[] {
+export function toAiShareRows(own: McpToken[], others: McpTokenOnMyConnection[], connections: Connection[]): AiShareRow[] {
     const byId = new Map<string, string>();
     for (const connection of connections) {
         if (connection.connectionId) byId.set(connection.connectionId, connection.connectionName);

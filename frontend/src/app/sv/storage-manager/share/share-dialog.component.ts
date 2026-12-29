@@ -9,6 +9,7 @@ import { Observable, Subscription, catchError, filter, forkJoin, map, of, switch
 import { parseBucketPath } from '@stream-vessel/s3-endpoint-kit';
 import { ConnectionScope } from '../common/connection-scope';
 import { ExplorerItem, parentOf } from '../common/explorer-item';
+import { ConnectorId } from '../connectors/connector-id';
 import { ConnectorRegistry } from '../connectors/connector-registry.service';
 import { DynamicS3ConnectionService } from '../service/dynamic-s3-connection.service';
 import { ConnectionShareService } from '../connectors/s3/backend/connection-share.service';
@@ -37,6 +38,8 @@ import { AiAccessPanelComponent } from './ai-access-panel.component';
 export interface ShareConnection {
     connectionId: string;
     connectionName: string;
+    /** Absent means 's3'. */
+    connector?: ConnectorId;
     /** Yours: Invite people and AI apps. Shared with you: AI apps alone. */
     owned: boolean;
     /** `bucket` or `bucket/prefix`: a connection limited to it offers no other place. */
@@ -422,6 +425,7 @@ export class ShareDialogComponent implements OnInit, OnDestroy {
             connectionId: target.connectionId,
             ...(bucket ? { bucket } : {}),
             ...(bucket && keyPrefix ? { keyPrefix } : {}),
+            ...(target.connector ? { connector: target.connector } : {}),
             name: keyPrefix ? keyPrefix.replace(/\/$/, '').split('/').pop()! : bucket || name,
         };
         this.manageAccessData = {

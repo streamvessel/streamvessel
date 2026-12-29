@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.streamvessel.be.repository.entity.Connector;
 import com.streamvessel.be.repository.entity.S3ConnectionEntity;
 import com.streamvessel.be.security.outbound.StorageEndpointPolicy;
 import com.streamvessel.be.service.storage.ClientLeaser;
@@ -228,6 +229,16 @@ class S3ClientProviderTest {
                         .capabilities()
                         .honoursIfMatch())
                 .isFalse();
+    }
+
+    /** What makes a signed upload link create-only; Azure's endpoint is no AWS one. */
+    @Test
+    void anAzureConnectionHonoursIfNoneMatch() {
+        S3ConnectionEntity azure = new S3ConnectionEntity();
+        azure.setConnector(Connector.AZURE);
+        azure.setServiceEndpoint("https://account.blob.core.windows.net");
+
+        assertThat(provider.capabilitiesOf(azure).honoursIfNoneMatch()).isTrue();
     }
 
     // Bucket creation builds its gateway for https://s3.<region>.amazonaws.com and relies on this

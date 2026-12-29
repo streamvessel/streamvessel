@@ -209,6 +209,21 @@ class McpExposureToolsTest {
         verifyNoInteractions(bucketExposureService);
     }
 
+    @Test
+    void anAzureConnectionIsRefusedInWordsThatLeaveTheOtherToolsStanding() {
+        McpTestSecurityContext.authenticate(1L, McpScope.READ);
+        S3ConnectionEntity azure = new S3ConnectionEntity();
+        azure.setConnector(Connector.AZURE);
+        when(s3ConnectionService.getConnection(1L, CONNECTION)).thenReturn(azure);
+
+        assertThatThrownBy(() -> tools.checkBucketExposure(CONNECTION, BUCKET))
+                .isInstanceOf(McpToolException.class)
+                .hasMessageContaining("S3 connections only")
+                .hasMessageNotContaining("none of them apply");
+
+        verifyNoInteractions(bucketExposureService);
+    }
+
     /**
      * A connection shared with the caller, or one that never existed, is not theirs to probe and
      * must answer the same not-found a wrong id would — the REST endpoint's own contract
