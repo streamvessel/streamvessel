@@ -1,7 +1,7 @@
 # Version history — design notes
 
 The owner of a connection sees a file's old versions, reads or downloads one, restores one by
-copying it on top, brings deleted files back, deletes a version for good, and turns versioning on
+copying it on top, brings deleted files back, deletes a version forever, and turns versioning on
 or suspends it. A share recipient does the same where the owner gave the share history. "Version"
 means an S3 `VersionId` and nothing else; an ETag names a revision of the current object. AI apps
 are not built; this note holds what the code relies on.
@@ -15,16 +15,21 @@ are not built; this note holds what the code relies on.
   `FileOperation.PURGE`. Overlapping scopes take the highest history each one allows at its own
   level. Every restore, undelete and purge is recorded in the connection's activity
   (`docs/design-notes/connection-activity.md`); a purge is refused when its row cannot be written.
-- **A share added from a public link, a visitor and a key hold no history.** `toScope` gives a
-  link-added share `NONE`, `ScopedStorageGateway` refuses every version method to a visitor before
-  the key is looked at, and `FilePermissions#neededFor` refuses to map history or purge.
+- **A share added from a public link and a visitor hold no history.** `toScope` gives a
+  link-added share `NONE`, and `ScopedStorageGateway` refuses every version method to a visitor
+  before the key is looked at.
+- **A key holds history only by its own permissions.** See history gives `HISTORY`, Purge history
+  gives `PURGE` (`FilePermissions#neededFor`); `mcp:full` and the four older permissions hold
+  neither. On a shared connection a key reaches history only where the share's History allows it
+  too.
 - **A version listing shows only what the history scopes cover.** Above them, with `delimiter=/`,
   it answers just the folders on the way down; beside them it is 403.
 - **Decide the caller from who is calling, not from the grant.** `S3ClientProvider` passes a
   `ScopedStorageGateway.Caller` (owner, share recipient, public link visitor) to every decorator it
   builds; the masking and the refusal wording follow from it.
-- **An owner's key is always decorated.** A key holding all four permissions holds every operation
-  but `HISTORY` and `PURGE`, so it gets the decorator. An owner's key reaches bucket administration (and, with
+- **An owner's key is decorated unless it holds every operation.** A key holding the four older
+  permissions lacks `HISTORY` and `PURGE`, so it gets the decorator; one holding all six reaches the
+  account as the owner does. An owner's key reaches bucket administration (and, with
   no scope, `createBucket`) only when it holds all of `onCurrentFile`, so a key with fewer
   permissions cannot change a bucket.
 - **A version never travels in a key.** Versioned reads are their own gateway methods
@@ -81,7 +86,7 @@ are not built; this note holds what the code relies on.
   name a delete marker the call removed. Nothing runs on the worker.
 - **Purging the newest entry is not just a purge.** `NewestEntryGuard`: an older entry needs
   HISTORY and PURGE; a latest real version or any `"null"` id also needs DELETE (it rolls the file
-  back, or deletes it for good); a latest delete marker also needs WRITE and REPLACE (it brings the
+  back, or deletes it forever); a latest delete marker also needs WRITE and REPLACE (it brings the
   file back). `V2StorageGateway#deleteObjectVersion` reads the newest entry and checks it against
   the operations it is handed, so the guard holds for an owner, who gets the raw gateway. The
   decorator hands it only what the caller holds at the key. An entry added between the read and
@@ -119,13 +124,34 @@ caller without history there is 403.
 | `GET /api/s3/object/versions/metadata` | The version's metadata, `x-amz-version-id` included |
 | `POST /api/s3/object/versions/restore` with `{key, versionId, expectedCurrentVersionId?, expectedCurrentETag?}` | The new current version and the one it replaced |
 | `POST /api/s3/object/versions/undelete` with `{keys[]}` or `{prefix, keyMarker?}` | `restored`, `nothingToRestore`, `notDeleted`, and with a prefix `nextKeyMarker` |
-| `DELETE /api/s3/object/versions` with `key`, `versionId` | 204; the version or marker is gone for good |
+| `DELETE /api/s3/object/versions` with `key`, `versionId` | 204; the version or marker is gone forever |
 
 The bucket's versioning status is `GET /api/s3/connections/{id}/versioning?bucket=` (owner or
 recipient): `ON`, `SUSPENDED`, `NEVER_ON` or `NOT_SUPPORTED`, and for the owner `canChange`,
 `managedByProvider`, `mfaDelete`, `objectLock`, `oldVersionExpiry` and
 `expireOldVersionsAfterDays`. `POST` on the same route (owner-only, `{enabled,
 expireOldVersionsAfterDays?}`) turns it on or suspends it; there is no way to ask for "never on".
+
+## MCP tools
+
+`McpVersionTools` calls the same `ObjectVersionService` as the routes above, behind no switch but
+MCP's own. Each declares its operations before it reads an argument, and the gateway checks them
+again per key, with the share's History on a shared connection.
+
+| Tool | Operations |
+|---|---|
+| `get_bucket_versioning` | `LIST`; the status, and the most history the key holds in some folder of the bucket |
+| `list_object_versions` | `LIST` + `HISTORY` |
+| `read_object_version`, `create_version_download_link`, `get_object_version_metadata` | `OPEN` + `HISTORY` |
+| `restore_object_version` | `OPEN` + `HISTORY` + `WRITE` + `REPLACE` |
+| `undelete_objects` | `LIST` + `HISTORY` + `WRITE` + `REPLACE`; a `"null"` marker also `DELETE` |
+| `delete_object_version` | `HISTORY` + `PURGE`; the newest entry also what deleting the file needs |
+| `list_connection_activity` | `LIST` + `HISTORY`, the owner's whole-connection key only: the record names who the connection is shared with and what each did, so a key without history gains nothing |
+
+Old versions are read by tools of their own, not by an argument on `read_object`, so a client
+that turns a tool off cannot reach history through another. `undelete_objects` lists each key's
+history to find its markers, so it needs `LIST` too. The mutations keep `destructiveHint=true`
+but `undelete_objects`, which only removes delete markers: a hint cannot depend on the bucket.
 
 ## Why
 

@@ -19,7 +19,7 @@ public record AssistantCaller(Long userId, boolean auditLogEnabled) implements T
 
     @Override
     public FilePermissions filePermissions() {
-        return FilePermissions.ALL;
+        return FilePermissions.ON_CURRENT_FILE;
     }
 
     @Override

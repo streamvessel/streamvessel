@@ -19,7 +19,8 @@ public record McpTokenCaller(
         TokenScopes scopes,
         boolean auditLogEnabled,
         McpTokenKind tokenKind,
-        McpAutomationPermission automations)
+        McpAutomationPermission automations,
+        String tokenName)
         implements ToolCaller {
 
     /** The caller the bearer filter authenticated. */
@@ -31,7 +32,8 @@ public record McpTokenCaller(
                 authentication.getScopes(),
                 authentication.isAuditLogEnabled(),
                 authentication.getKind(),
-                authentication.getAutomations());
+                authentication.getAutomations(),
+                authentication.getTokenName());
     }
 
     @Override

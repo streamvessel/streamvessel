@@ -54,7 +54,7 @@ export class VersioningRequestsService {
         return this.http.post<void>(`${backendBase()}/api/assistant/versioning-requests/${encodeURIComponent(id)}/dismiss`, {});
     }
 
-    /** Suspending: new saves and deletes replace files for good; versions kept so far stay. */
+    /** Suspending: new saves and deletes replace files and keep no copy; versions kept so far stay. */
     suspend(connectionId: string, bucket: string): Observable<BucketVersioningChange> {
         return this.http.post<BucketVersioningChange>(versioningUrl(connectionId), { enabled: false },
             { params: new HttpParams().set('bucket', bucket) })

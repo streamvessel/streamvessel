@@ -36,6 +36,11 @@ public interface ToolCaller {
     /** The token that acted, or null when no token did. Recorded on the audit row. */
     UUID tokenId();
 
+    /** The token's name as the user gave it, or null when no token acted. Recorded on activity rows. */
+    default String tokenName() {
+        return null;
+    }
+
     /** Whether this account records tool calls to {@code audit_log}. */
     boolean auditLogEnabled();
 

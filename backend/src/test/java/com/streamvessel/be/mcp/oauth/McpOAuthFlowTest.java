@@ -409,7 +409,8 @@ class McpOAuthFlowTest {
         // The unit tier has no context path; McpOAuthE2ETest checks the /be form.
         assertThat(metadata.path("resource").asString()).isEqualTo("http://localhost/mcp");
         assertThat(texts(metadata.path("authorization_servers"))).containsExactly("http://localhost");
-        assertThat(texts(metadata.path("scopes_supported"))).containsExactly("mcp:read", "mcp:write", "mcp:full");
+        assertThat(texts(metadata.path("scopes_supported")))
+                .containsExactly("mcp:read", "mcp:write", "mcp:full", "files:history", "files:purge");
         assertThat(texts(metadata.path("bearer_methods_supported"))).containsExactly("header");
         assertThat(metadata.propertyNames())
                 .containsExactlyInAnyOrder(
@@ -1195,6 +1196,32 @@ class McpOAuthFlowTest {
                         "mcp:read", "mcp:write", "mcp:full", "files:list", "files:read", "files:write", "files:delete");
     }
 
+    /** mcp:full is today's four permissions: history is offered only to a client that names it. */
+    @Test
+    void mcpFullOffersNoHistory() throws Exception {
+        String clientId = register(CLAUDE_CALLBACK);
+
+        URI consentPage = consentPage(clientId, CLAUDE_CALLBACK, "h".repeat(43), "mcp:full");
+
+        assertThat(query(consentPage).get("scope").split(" ")).doesNotContain("files:history", "files:purge");
+    }
+
+    @Test
+    void aClientNamingTheHistoryScopesIsOfferedThemAndKeepsOnlyWhatTheUserTicks() throws Exception {
+        String clientId = register(CLAUDE_CALLBACK);
+        String verifier = "p".repeat(43);
+
+        URI consentPage = consentPage(
+                clientId, CLAUDE_CALLBACK, verifier, "mcp:read mcp:write mcp:full files:history files:purge");
+        assertThat(query(consentPage).get("scope").split(" ")).contains("files:history", "files:purge");
+        String code = approve(
+                clientId, query(consentPage).get("state"), "files:list files:read files:history", 30, CLAUDE_CALLBACK);
+        exchange(clientId, code, CLAUDE_CALLBACK, verifier, 200);
+
+        assertThat(onlyGrant().getFilePermissions())
+                .isEqualTo(FilePermissions.of(FilePermission.LIST, FilePermission.OPEN, FilePermission.HISTORY));
+    }
+
     @Test
     void aCodeIsSpentByItsExchangeAndItsReuseKillsWhatItIssued() throws Exception {
         Connection c = connect(CLAUDE_CALLBACK, "mcp:read", 90);
@@ -1460,13 +1487,29 @@ class McpOAuthFlowTest {
         JsonNode registered = json.readTree(response.getContentAsString());
         assertThat(registered.path("scope").asString().split(" "))
                 .containsExactlyInAnyOrder(
-                        "mcp:read", "mcp:write", "mcp:full", "files:list", "files:read", "files:write", "files:delete");
+                        "mcp:read",
+                        "mcp:write",
+                        "mcp:full",
+                        "files:list",
+                        "files:read",
+                        "files:write",
+                        "files:delete",
+                        "files:history",
+                        "files:purge");
         assertThat(registered.path("token_endpoint_auth_method").asString()).isEqualTo("none");
         assertThat(registered.has("client_secret")).isFalse();
         var stored = clients.findByClientId(registered.path("client_id").asString());
         assertThat(stored.getScopes())
                 .containsExactlyInAnyOrder(
-                        "mcp:read", "mcp:write", "mcp:full", "files:list", "files:read", "files:write", "files:delete");
+                        "mcp:read",
+                        "mcp:write",
+                        "mcp:full",
+                        "files:list",
+                        "files:read",
+                        "files:write",
+                        "files:delete",
+                        "files:history",
+                        "files:purge");
     }
 
     @Test
@@ -1571,7 +1614,7 @@ class McpOAuthFlowTest {
         JsonNode issued = exchange(clientId, code, UNLISTED_CALLBACK, verifier, 200);
 
         assertThat(issued.path("scope").asString()).isEqualTo("mcp:full");
-        assertThat(onlyGrant().getFilePermissions()).isEqualTo(FilePermissions.ALL);
+        assertThat(onlyGrant().getFilePermissions()).isEqualTo(FilePermissions.ON_CURRENT_FILE);
     }
 
     /** The consent page is told where this request sends the code, and why it may. */

@@ -13,7 +13,7 @@ const BY_STATUS: Record<BucketVersioningStatus, VersioningReading> = {
     ON: { label: 'On', severity: 'success',
         detail: 'Every save and delete keeps the version before it. Open a file\'s Version history from its menu.' },
     SUSPENDED: { label: 'Suspended', severity: 'warn',
-        detail: 'New saves and deletes replace the file for good. Versions kept before it was suspended are still there.' },
+        detail: 'New saves and deletes replace the file and keep no copy of the old one. Versions kept before it was suspended are still there.' },
     NEVER_ON: { label: 'Off', severity: 'secondary',
         detail: 'This bucket keeps only the current version of each file.' },
     NOT_SUPPORTED: { label: 'Not supported', severity: 'secondary',
@@ -59,6 +59,6 @@ export function unchangeableReason(facts: BucketVersioningFacts | null | undefin
 }
 
 /** The confirmation each change asks: what it costs, and that it cannot be fully undone. */
-export const SUSPEND_WARNING = 'Suspending makes every later save and delete permanent: the file is replaced for good, '
+export const SUSPEND_WARNING = 'Suspending makes every later save and delete permanent: the file is replaced and no copy of the old one is kept, '
     + 'with no version kept. Versions kept so far stay, and still take space. Versioning can be turned on '
     + 'again, but never fully turned off.';

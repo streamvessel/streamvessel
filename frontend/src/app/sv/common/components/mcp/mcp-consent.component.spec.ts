@@ -315,6 +315,50 @@ describe('McpConsentComponent', () => {
             expect(navigator.post).not.toHaveBeenCalled();
         });
 
+        describe('history', () => {
+
+            const HISTORY_ASKED = { ...CONSENT, scope: 'files:list files:read files:history files:purge' };
+
+            it('shows no History choice to an app that did not ask for history', async () => {
+                await open({ ...CONSENT, scope: 'files:list files:read' });
+
+                expect(el('mcp-history')).toBeNull();
+            });
+
+            it('offers the history the app asked for unticked, and sends none unless the user picks it', async () => {
+                await open(HISTORY_ASKED);
+
+                expect(el('mcp-history')).not.toBeNull();
+                expect(component.form.controls.history.value).toBe('NONE');
+                expect(component.form.controls.filePermissions.value).toEqual(['LIST', 'OPEN']);
+                el('mcp-consent-approve')!.click();
+
+                expect(posted().filter(([name]) => name === 'scope'))
+                    .toEqual([['scope', 'files:list'], ['scope', 'files:read']]);
+            });
+
+            it('sends both history scopes once the user picks See and delete forever', async () => {
+                await open(HISTORY_ASKED);
+                component.form.controls.history.setValue('PURGE');
+
+                el('mcp-consent-approve')!.click();
+
+                expect(posted().filter(([name]) => name === 'scope')).toEqual([
+                    ['scope', 'files:list'], ['scope', 'files:read'], ['scope', 'files:history'], ['scope', 'files:purge']
+                ]);
+            });
+
+            it('offers no permanent delete to an app that asked only to see history', async () => {
+                await open({ ...CONSENT, scope: 'files:list files:history' });
+
+                expect(component.historyOptions.map(option => option.value)).toEqual(['NONE', 'SEE']);
+                component.form.controls.history.setValue('PURGE');
+                component.approve();
+
+                expect(navigator.post).not.toHaveBeenCalled();
+            });
+        });
+
         it('approves with one files: scope per permission and the default 90 days', async () => {
             await open({ ...CONSENT, scope: 'mcp:read files:list files:read' });
 
