@@ -16,8 +16,11 @@ const productName = 'Stream Vessel Community';
 // renderer build carries the same three files inside it. Absolute, because electron-builder
 // resolves a relative `from` against the project directory, not directories.app, and skips a
 // missing source with only a log line.
-const licences = ['LICENSE', 'LICENSE_ENTERPRISE', 'NOTICE']
-    .map(name => ({ from: path.join(__dirname, '..', name), to: name }));
+const licences = [
+    { from: path.join(__dirname, '..', 'LICENSE'), to: 'LICENSE' },
+    { from: path.join(__dirname, '..', 'LICENSE_ENTERPRISE'), to: 'LICENSE_ENTERPRISE' },
+    { from: path.join(__dirname, '..', 'NOTICE'), to: 'NOTICE' },
+];
 
 /** @type {import('electron-builder').Configuration} */
 module.exports = {
