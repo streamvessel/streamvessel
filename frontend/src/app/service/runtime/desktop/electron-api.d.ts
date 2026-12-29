@@ -53,7 +53,7 @@ export interface ElectronAPI {
         call(callId: string, op: string, args: unknown): Promise<unknown>;
         cancel(callId: string): void;
         token(rootId: string, relPath: string, lifetime: TokenLifetime): Promise<string>;
-        trash(items: DiskItem[]): Promise<TrashOutcome[]>;
+        trash(items: DiskItem[], forGood?: boolean): Promise<TrashOutcome[]>;
         showInFolder(rootId: string, relPath: string): Promise<void>;
         openWithDefault(rootId: string, relPath: string): Promise<boolean>;
         /** Bytes a call has written so far; returns the unsubscribe. */

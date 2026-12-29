@@ -55,7 +55,7 @@ test.describe('a Zoom connection in the web app', () => {
 
         await page.locator(sel.feRow('Speaker view.mp4')).click({ button: 'right' });
         await expect.soft(page.getByRole('menuitem', { name: 'Delete', exact: true })).toHaveCount(0);
-        await page.getByRole('menuitem', { name: 'Move to trash' }).click();
+        await page.getByRole('menuitem', { name: 'Move to Zoom trash' }).click();
         await sendHeldDelete(page);
 
         await expect.poll(() => mockBackend.zoomTrashed, { timeout: 10_000 }).toEqual([`trash:${UUID}:f-video`]);

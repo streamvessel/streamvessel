@@ -2,6 +2,7 @@ import {
   AfterViewInit,
   Component,
   Input,
+  NgZone,
   OnDestroy,
   OnInit,
   ViewChild,
@@ -43,10 +44,11 @@ export class ItemMenuComponent implements OnInit, AfterViewInit, OnDestroy {
     private heightWatch: ResizeObserver;
     private readonly destroy$ = new Subject<void>();
 
-    constructor(private itemMenuActionService: ItemMenuActionService) {
+    constructor(private itemMenuActionService: ItemMenuActionService, private zone: NgZone) {
     }
 
     ngOnInit() {
+        this.zone.runOutsideAngular(() => document.addEventListener('keydown', this.onKeydown, true));
         this.itemMenu.pipe(takeUntil(this.destroy$)).subscribe(event => {
             this.target = event.browserEvent.currentTarget as HTMLElement;
             if (this.menu.visible) {
@@ -68,11 +70,62 @@ export class ItemMenuComponent implements OnInit, AfterViewInit, OnDestroy {
         this.menu.alignOverlay = () => {
             const target = that.target? that.target : this.target;
             if (that.relativeAlign) DomHandler.relativePosition(that.container, target);
-            else DomHandler.absolutePosition(that.container, target);
+            else {
+                DomHandler.absolutePosition(that.container, target);
+                this.moveOffTarget(that.container, target);
+            }
         }
     }
 
+    /**
+     * Beside the button where the menu fits neither above nor below it: PrimeNG then lays the menu
+     * over the button, with the pointer on whatever entry lands there, Delete included. On a screen
+     * with no room on either side it stays where PrimeNG put it.
+     */
+    private moveOffTarget(menu: HTMLElement, target: HTMLElement): void {
+        const button = target.getBoundingClientRect();
+        // Not the menu's rect: it is still scaled down by its opening animation.
+        const top = parseFloat(menu.style.top) - window.scrollY;
+        const covers = top + menu.offsetHeight > button.top + 1 && top < button.bottom - 1;
+        if (!covers) {
+            return;
+        }
+        const before = button.left - menu.offsetWidth;
+        const room = document.documentElement.clientWidth;
+        const left = button.right + menu.offsetWidth <= room ? button.right : before >= 0 ? before : null;
+        if (left !== null) {
+            menu.style.left = `${left + window.scrollX}px`;
+        }
+    }
+
+    /**
+     * The keys the open menu shows, which the explorer leaves to an open popup. On the document,
+     * and first: the focus moves into the menu only once it has faded in, and PrimeNG would take
+     * Alt+Enter as Enter.
+     */
+    private readonly onKeydown = (event: KeyboardEvent): void => {
+        if (event.isComposing || !this.menu?.visible) {
+            return;
+        }
+        const entry = this.itemMenuActionService.entryForKey(this.shareContextMenuItems, event);
+        // A plain Enter is the highlighted entry's, where there is one.
+        if (!entry || (event.key === 'Enter' && !event.altKey && this.menu.focusedItemInfo().index !== -1)) {
+            return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        // A greyed entry carries no command; the menu stays, saying why.
+        if (event.repeat || !entry.command) {
+            return;
+        }
+        this.zone.run(() => {
+            this.menu.hide(event, true);
+            entry.command({ originalEvent: event, item: entry });
+        });
+    };
+
     ngOnDestroy() {
+        document.removeEventListener('keydown', this.onKeydown, true);
         this.stopWatchingHeight();
         this.destroy$.next();
         this.destroy$.complete();

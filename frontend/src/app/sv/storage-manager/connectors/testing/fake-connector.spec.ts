@@ -15,8 +15,8 @@ describe('fakeConnector', () => {
 
         // Left out on purpose: with both, a relay moves in parts; with saveFromUrl, by link; with
         // holds, a copy between two roots is checked; with removeEmptiedFolders, a moved folder is
-        // removed. A spec asks for any of them.
-        expect(missing).toEqual(['removeEmptiedFolders', 'readRange', 'uploadParts', 'saveFromUrl', 'holds', 'trashTakes', 'showInFolder', 'openWithDefault']);
+        // removed; with deleteForGood, the menu offers Delete permanently. A spec asks for any of them.
+        expect(missing).toEqual(['deleteForGood', 'removeEmptiedFolders', 'readRange', 'uploadParts', 'saveFromUrl', 'holds', 'trashTakes', 'showInFolder', 'openWithDefault']);
     });
 
     it('answers capabilities() and itemCapabilities() without extra stubbing', () => {

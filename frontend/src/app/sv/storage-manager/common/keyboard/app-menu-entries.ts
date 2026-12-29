@@ -5,7 +5,7 @@ import { chordsFor, CommandAction, commandShortcut, KeyChord } from './shortcuts
 type Layout = readonly (CommandAction | '-')[];
 
 const LAYOUT: Readonly<Record<AppMenuEntry['menu'], Layout>> = {
-    file: ['newConnection', '-', 'upload', 'download', '-', 'newFolder', 'rename', 'delete', 'properties'],
+    file: ['newConnection', '-', 'upload', 'download', '-', 'newFolder', 'rename', 'delete', 'deleteForGood', 'properties'],
     edit: ['cut', 'copy', 'paste', '-', 'selectAll', '-', 'copyToPane', 'moveToPane'],
     view: ['refresh', 'search', '-', 'focusPane'],
     help: ['help'],

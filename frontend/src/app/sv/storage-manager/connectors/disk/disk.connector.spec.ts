@@ -73,6 +73,8 @@ class FakeDisk extends LocalDisk {
     /** What the next `trash` answers per item; trashed where absent. */
     trashAnswer: (item: DiskItem) => TrashOutcome = () => ({ outcome: 'trashed' });
     readonly trashCalls: DiskItem[][] = [];
+    /** For each of `trashCalls`, whether it was to skip the bin. */
+    readonly trashedForGood: boolean[] = [];
     picked = '';
     failRename?: DiskFailure;
     removing?: Promise<number>;
@@ -132,8 +134,9 @@ class FakeDisk extends LocalDisk {
     async trashable(items: DiskItem[]): Promise<boolean[]> {
         return items.map(item => this.takes(item));
     }
-    async trash(items: DiskItem[]): Promise<TrashOutcome[]> {
+    async trash(items: DiskItem[], forGood = false): Promise<TrashOutcome[]> {
         this.trashCalls.push(items);
+        this.trashedForGood.push(forGood);
         this.trashMostOpen = Math.max(this.trashMostOpen, ++this.trashOpen);
         await this.trashHeld;
         this.trashOpen--;
@@ -502,6 +505,18 @@ describe('DiskConnector', () => {
             const kept = (results[1] as PromiseRejectedResult).reason;
             expect(kept.message).toBe('Too big for the Recycle Bin, or this drive has none.');
             expect(isUserFacing(kept)).toBe(true);
+        });
+
+        it('asks for a permanent delete in a call of its own, never mixed with the bin\'s', async () => {
+            const disk = new FakeDisk({});
+            const disks = connector(disk);
+            await Promise.all([
+                firstValueFrom(disks.deleteForGood(scope, 'a.txt')),
+                firstValueFrom(disks.delete(scope, 'b.txt')),
+                firstValueFrom(disks.deleteForGood(scope, 'docs/')),
+            ]);
+            expect(disk.trashCalls.map(items => items.map(item => item.path))).toEqual([['b.txt'], ['a.txt', 'docs/']]);
+            expect(disk.trashedForGood).toEqual([false, true]);
         });
 
         it('stops a copy within This PC in the disk process when its subscriber leaves', async () => {

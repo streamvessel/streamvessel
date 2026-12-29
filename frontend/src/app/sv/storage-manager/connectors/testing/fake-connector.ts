@@ -8,7 +8,7 @@ import { ExplorerItem, parentOf, rowFor } from '../../common/explorer-item';
 
 export const CONNECTOR_METHODS = [
     'listRoots', 'createRoot', 'capabilities', 'itemCapabilities', 'openAsFolder', 'viewAs', 'list', 'listItems', 'listItemsPage', 'item', 'ancestors', 'locationAddresses', 'listPaged', 'createFolder',
-    'delete', 'deletePrefix', 'rename', 'restore', 'copy', 'sameBucket', 'upload', 'uploadConcurrency', 'uploadsQueued', 'copiesQueued', 'removeEmptiedFolders', 'releaseBatch', 'releaseAll',
+    'delete', 'deletePrefix', 'deleteForGood', 'rename', 'restore', 'copy', 'sameBucket', 'upload', 'uploadConcurrency', 'uploadsQueued', 'copiesQueued', 'removeEmptiedFolders', 'releaseBatch', 'releaseAll',
     'downloadStream', 'mediaUrl', 'streamingUrl', 'tabUrl', 'saveUrl', 'signsLinks', 'readHead', 'readRange', 'uploadParts', 'saveFromUrl', 'holds', 'trashTakes', 'showInFolder', 'openWithDefault', 'readFile', 'relativeRoot', 'writeFile',
     'diagnoseBrowserRead', 'allowBrowserRead', 'applyCorsRule',
     'getProperties', 'setProperties', 'share', 'shareBatch',
@@ -91,6 +91,7 @@ export function fakeConnector(overrides: Partial<MockedObject<Connector>> = {}):
     // Absent too: only Azure keeps a folder its files have left.
     delete fake.removeEmptiedFolders;
     delete fake.trashTakes;
+    delete fake.deleteForGood;
     delete fake.showInFolder;
     delete fake.openWithDefault;
     Object.assign(fake, overrides);

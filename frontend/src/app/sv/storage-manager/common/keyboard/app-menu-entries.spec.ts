@@ -16,7 +16,7 @@ describe('menuEntries', () => {
     it('lays the commands out in File, Edit, View and Help', () => {
         const entries = menuEntries('other', true);
         const inMenu = (menu: string) => ids(entries.filter(e => e.menu === menu));
-        expect(inMenu('file')).toEqual(['newConnection', 'upload', 'download', 'newFolder', 'rename', 'delete', 'properties']);
+        expect(inMenu('file')).toEqual(['newConnection', 'upload', 'download', 'newFolder', 'rename', 'delete', 'deleteForGood', 'properties']);
         expect(inMenu('edit')).toEqual(['cut', 'copy', 'paste', 'selectAll', 'copyToPane', 'moveToPane']);
         expect(inMenu('view')).toEqual(['refresh', 'search', 'focusPane:1', 'focusPane:2', 'focusPane:3', 'focusPane:4']);
         expect(inMenu('help')).toEqual(['help']);

@@ -30,6 +30,7 @@ describe('actionRefusal', () => {
             connectorCaps: effectiveCapabilities(FAKE_CAPABILITIES, {}),
             held: null,
             destination: { id: 'docs/', level: undefined, name: 'docs', readOnlyReason: '' },
+            deletesForGood: false,
         };
     });
 
@@ -39,6 +40,12 @@ describe('actionRefusal', () => {
             'upload', 'download', 'refresh'] as const) {
             expect(actionRefusal(action, [row(file('a.txt'))], facts), action).toBeNull();
         }
+    });
+
+    it('deletes for good only where the connector has such a delete', () => {
+        expect(actionRefusal('deleteForGood', [row(file('a.txt'))], facts)).toContain('Only items on This PC');
+        facts.deletesForGood = true;
+        expect(actionRefusal('deleteForGood', [row(file('a.txt'))], facts)).toBeNull();
     });
 
     it('refuses quietly without a bucket, except search, which says why', () => {

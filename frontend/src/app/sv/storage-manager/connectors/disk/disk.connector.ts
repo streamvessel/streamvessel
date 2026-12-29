@@ -131,7 +131,7 @@ export class DiskConnector implements Connector {
     private readonly resumePoints = new WalkResumePoints();
 
     /** Deletes asked for in this turn, sent to the Recycle Bin together (`trashSoon`). */
-    private trashQueue: { item: DiskItem; live: boolean; settle: (outcome: TrashOutcome | Error) => void }[] = [];
+    private trashQueue: { item: DiskItem; forGood: boolean; live: boolean; settle: (outcome: TrashOutcome | Error) => void }[] = [];
     /** The last `disk:trash` sent: batches go one after another, each with its dialog. */
     private trashing: Promise<unknown> = Promise.resolve();
 
@@ -435,6 +435,11 @@ export class DiskConnector implements Connector {
         return this.trashed(scope, asFolderKey(diskId(id)));
     }
 
+    /** Past the Recycle Bin, once main's native dialog says yes. */
+    deleteForGood(scope: ConnectionScope, id: string): Observable<unknown> {
+        return this.trashed(scope, diskId(id), true);
+    }
+
     rename(scope: ConnectionScope, id: string, newName: string): Observable<unknown> {
         return defer(() => from(this.disk.rename(scope.rootId, diskId(id), newName))).pipe(
             catchError(error => throwError(() =>
@@ -696,10 +701,11 @@ export class DiskConnector implements Connector {
      * the Recycle Bin at once and asks about what it will not take in one native dialog. Kept is a
      * failure, with main's reason.
      */
-    private trashed(scope: ConnectionScope, path: string): Observable<unknown> {
+    private trashed(scope: ConnectionScope, path: string, forGood = false): Observable<unknown> {
         return new Observable<unknown>(subscriber => {
             const entry = {
                 item: { rootId: scope.rootId, path },
+                forGood,
                 live: true,
                 settle: (outcome: TrashOutcome | Error) => {
                     if (!entry.live) return;
@@ -723,6 +729,13 @@ export class DiskConnector implements Connector {
     private flushTrash(): void {
         const queued = this.trashQueue.filter(entry => entry.live);
         this.trashQueue = [];
+        // Each kind in calls of its own: one dialog never asks about both.
+        for (const forGood of [false, true]) {
+            this.sendTrash(queued.filter(entry => entry.forGood === forGood), forGood);
+        }
+    }
+
+    private sendTrash(queued: typeof this.trashQueue, forGood: boolean): void {
         for (let at = 0; at < queued.length; at += TRASH_BATCH) {
             const batch = queued.slice(at, at + TRASH_BATCH);
             // One after another: a delete of thousands asks about each batch's leftovers in turn,
@@ -731,7 +744,7 @@ export class DiskConnector implements Connector {
                 const live = batch.filter(entry => entry.live);
                 if (!live.length) return;
                 try {
-                    const outcomes = await this.disk.trash(live.map(entry => entry.item));
+                    const outcomes = await this.disk.trash(live.map(entry => entry.item), forGood);
                     live.forEach((entry, i) => entry.settle(outcomes[i] ?? new DiskFailure('EIO', 'The disk service did not answer.')));
                 } catch (error) {
                     live.forEach(entry => entry.settle(error instanceof Error ? error : new Error(String(error))));
