@@ -121,6 +121,16 @@ describe('ExplorerActionsComponent', () => {
         expect(turned).toEqual([true, false]);
     });
 
+    it('says on Azure what Show deleted depends on, since it may list nothing', () => {
+        component.showDeletedChange.subscribe(() => { });
+        component.showDeletedOffered = true;
+        component.versioningUnknown = true;
+        fixture.detectChanges();
+
+        const tooltip = fixture.debugElement.query(By.css('[data-testid="action-show-deleted"]')).injector.get(Tooltip);
+        expect(tooltip.content).toContain('none unless versioning is on for the Azure storage account');
+    });
+
     it('emits search when the search button is clicked, with disabled forwarded', () => {
         const seen: void[] = [];
         component.searchRequested.subscribe(() => seen.push(undefined as void));
