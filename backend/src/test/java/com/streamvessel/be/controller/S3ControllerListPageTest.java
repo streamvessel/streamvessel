@@ -13,11 +13,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.streamvessel.be.controller.dto.ListPageDto;
+import com.streamvessel.be.repository.entity.S3ConnectionEntity;
 import com.streamvessel.be.service.AuthService;
 import com.streamvessel.be.service.BucketExposureService;
 import com.streamvessel.be.service.BucketMetricsService;
 import com.streamvessel.be.service.S3Service;
 import com.streamvessel.be.service.model.ListMode;
+import com.streamvessel.be.service.share.ConnectionAccess;
+import com.streamvessel.be.service.share.upload.ShareUploadService;
 import com.streamvessel.be.service.storage.StorageGateway;
 import java.util.List;
 import java.util.UUID;
@@ -38,10 +41,16 @@ class S3ControllerListPageTest {
         AuthService authService = mock(AuthService.class);
         gateway = mock(StorageGateway.class);
         when(authService.getS3Client(any(), eq("bucket"))).thenReturn(gateway);
+        when(authService.getS3Access(any(), eq("bucket")))
+                .thenReturn(new AuthService.StorageAccess(ConnectionAccess.asOwner(new S3ConnectionEntity()), gateway));
         when(s3Service.listPage(any(), any(), any(), any(), anyInt(), any()))
                 .thenReturn(new ListPageDto(List.of(), null));
         mockMvc = MockMvcBuilders.standaloneSetup(new S3Controller(
-                        s3Service, authService, mock(BucketExposureService.class), mock(BucketMetricsService.class)))
+                        s3Service,
+                        authService,
+                        mock(BucketExposureService.class),
+                        mock(BucketMetricsService.class),
+                        mock(ShareUploadService.class)))
                 .build();
     }
 

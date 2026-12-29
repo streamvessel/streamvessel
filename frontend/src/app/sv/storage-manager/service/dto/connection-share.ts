@@ -43,6 +43,23 @@ export interface ConnectionShare {
     invitationResendAvailableAt?: string | null;
     /** On a grant's own answer only: this grant was due the invitation email and the limit held it back. */
     invitationEmailWithheld?: boolean;
+    /** Upload only: when the newest file the person sent arrived, null before any. Absent on older servers. */
+    lastUploadAt?: string | null;
+}
+
+/** One file an Upload only person sent. Mirrors the server's ShareUploadsDto.UploadedFile. */
+export interface UploadedFile {
+    bucket: string;
+    key: string;
+    /** Null when the storage reported no size. */
+    size: number | null;
+    uploadedAt: string;
+}
+
+/** What an Upload only person sent through one share, newest first, as its owner reads it. */
+export interface ShareUploads {
+    lastUploadAt: string | null;
+    files: UploadedFile[];
 }
 
 /** The backend's errorCode for a Resend refused by the daily email limit. */

@@ -69,6 +69,9 @@ Rules first — what a change must not break. The sections after them carry the 
 - That caller's small-file links are the create-only form, so `upload-links` and `GET
   /object?upload=true` answer the `headers` the PUT must send. The unconditional form needs
   Replace (`UploadOnlyShareE2ETest`).
+- Only what an Upload only recipient sends is recorded (`share_uploads`), and only where Upload
+  only is all they hold at that key: never for the owner, a Read and write share, or a person who
+  can also read the folder. Recording never fails an upload. See "What an Upload only person sent".
 - Owner-only operations 404 for anyone else (not 403 — that would confirm the row exists).
 - Deleting a connection does not delete its shares; listings must skip shares whose connection no
   longer resolves.
@@ -85,6 +88,51 @@ download, no replacing. Where it and `READ` both cover a key the person holds `W
 Recipients are matched by **lower-cased email**, not user id, so a share to an address with no
 account yet still creates the row and its invitation; both simply activate on signup, with no
 binding step. Whether that invitation has been accepted is a separate question — see below.
+
+## What an Upload only person sent
+
+An Upload only person sees nothing in the folder, so the owner is the one who needs to know what
+arrived. `share_uploads` (`V063`, `service/share/upload/`) holds one row per share and key: share
+id, bucket, key, size and when it arrived. One row per key is enough, because the person cannot
+replace a file; a key signed again after the owner removed the file resets its row.
+
+**How a completion is known.** A multipart upload is completed by the backend
+(`POST /object/multipart/complete`), so it is recorded there, its size read with the owner's
+credentials. A single PUT goes from the browser to the storage and never passes through the
+backend, so it is learned in two steps:
+
+1. When the backend signs the person's link (`upload-links`, `GET /object?upload=true`,
+   `upload-link`, the relay links), it writes a waiting row: `signed_at`, `link_expires_at`. The
+   upload links answer `confirmUpload: true` for those keys.
+2. The row is settled when the object is seen with the owner's own credentials (a HEAD). The web
+   app asks for this after a successful PUT (`POST /object/uploaded`), so the owner sees the file at
+   once. If it never asks (a closed tab, a copy through the relay links), the owner's next read of
+   the share's uploads settles up to 20 waiting rows.
+
+Only a key with a waiting row can be settled, and only by an object written after its link was
+signed (5 minutes of clock skew allowed), so a person cannot claim the owner's own file. The
+confirm call answers 204 whatever it found: it says nothing about the keys. A waiting row whose
+object never appears is dropped once its link has expired and an hour has passed, since a PUT may
+still be running when its link expires. A share with 1000 rows waiting signs further links without
+recording them, which bounds what one person can make the backend store.
+
+A HEAD rather than a confirmed ETag is the accepted trade: the owner writing the same key between
+the signing and the person's PUT would be attributed to the person, but the create-only link would
+then refuse the person's PUT, so it takes a race against oneself.
+
+**Reading it.** `GET /api/s3/shares/{shareId}/uploads` is owner-only (404 otherwise): the time of
+the newest file and the 20 newest files, newest first. The share listing's `lastUploadAt` carries
+the same time from settled rows alone, with no storage call, for every Upload only share.
+
+**Revoking drops the records.** They describe what the person sent through that grant, and the
+owner can still open the folder. Changing the share to another level drops them too: what was
+recorded was what the owner could not see, and the person's later uploads are no longer recorded.
+A recipient's decline keeps the share row, so it keeps its records.
+
+No notification is sent when files arrive: the owner reads it in the people list. A digest or a
+badge is a separate change.
+
+MCP tools that write on a shared connection are not recorded yet; only the web routes above are.
 
 ## Enforcement is a decorator, not per-call-site checks
 

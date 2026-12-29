@@ -15,12 +15,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.streamvessel.be.controller.S3Controller;
 import com.streamvessel.be.controller.dto.error.CodedErrorResponse;
+import com.streamvessel.be.repository.entity.S3ConnectionEntity;
 import com.streamvessel.be.service.AuthService;
 import com.streamvessel.be.service.BucketExposureService;
 import com.streamvessel.be.service.BucketMetricsService;
 import com.streamvessel.be.service.RoleSessionOpener;
 import com.streamvessel.be.service.S3Service;
+import com.streamvessel.be.service.share.ConnectionAccess;
 import com.streamvessel.be.service.share.Grant;
+import com.streamvessel.be.service.share.upload.ShareUploadService;
 import com.streamvessel.be.service.storage.RegionMismatch;
 import com.streamvessel.be.service.storage.ScopedStorageGateway;
 import com.streamvessel.be.service.storage.StorageException;
@@ -224,10 +227,16 @@ class StorageExceptionAdviceTest {
         S3Service s3Service = mock(S3Service.class);
         AuthService authService = mock(AuthService.class);
         when(authService.getS3Client(any(), eq("bucket"))).thenReturn(gateway);
+        when(authService.getS3Access(any(), eq("bucket")))
+                .thenReturn(new AuthService.StorageAccess(ConnectionAccess.asOwner(new S3ConnectionEntity()), gateway));
         when(s3Service.getObjectContent(gateway, "bucket", "key"))
                 .thenAnswer(call -> gateway.getObject("bucket", "key"));
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new S3Controller(
-                        s3Service, authService, mock(BucketExposureService.class), mock(BucketMetricsService.class)))
+                        s3Service,
+                        authService,
+                        mock(BucketExposureService.class),
+                        mock(BucketMetricsService.class),
+                        mock(ShareUploadService.class)))
                 .setControllerAdvice(new StorageExceptionAdvice())
                 .build();
 
@@ -243,11 +252,17 @@ class StorageExceptionAdviceTest {
         AuthService authService = mock(AuthService.class);
         StorageGateway gateway = mock(StorageGateway.class);
         when(authService.getS3Client(any(), eq("bucket"))).thenReturn(gateway);
+        when(authService.getS3Access(any(), eq("bucket")))
+                .thenReturn(new AuthService.StorageAccess(ConnectionAccess.asOwner(new S3ConnectionEntity()), gateway));
         when(s3Service.getObjectContent(gateway, "bucket", "key"))
                 .thenThrow(StorageException.service(
                         "AccessDenied", 401, "wrong region", null, new RegionMismatch("us-east-1", "eu-cz-1")));
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new S3Controller(
-                        s3Service, authService, mock(BucketExposureService.class), mock(BucketMetricsService.class)))
+                        s3Service,
+                        authService,
+                        mock(BucketExposureService.class),
+                        mock(BucketMetricsService.class),
+                        mock(ShareUploadService.class)))
                 .setControllerAdvice(new StorageExceptionAdvice())
                 .build();
 

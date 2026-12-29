@@ -46,6 +46,8 @@
                         <ng-container *ngIf="row.acceptedAt"><span data-testid="share-row-accepted">
                             &middot; Accepted {{ row.acceptedAt | date:'mediumDate' }}</span></ng-container>
                     </small>
+                    <!-- What an Upload only person sent: the owner cannot see it by browsing. -->
+                    <div *ngIf="showsUploads(row)"><app-share-uploads [share]="row"></app-share-uploads></div>
                     <small *ngIf="!row.publicLinkId && emailLimitNote(row) as note" class="muted"
                            data-testid="share-row-email-limit">{{ note }} The share stays active.</small>
                     <button *ngIf="canResend(row) && !row.publicLinkId" pButton type="button" label="Resend"

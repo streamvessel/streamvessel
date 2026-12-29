@@ -13,13 +13,16 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.streamvessel.be.repository.entity.S3ConnectionEntity;
 import com.streamvessel.be.repository.entity.SharePermission;
 import com.streamvessel.be.service.AuthService;
 import com.streamvessel.be.service.BucketExposureService;
 import com.streamvessel.be.service.BucketMetricsService;
 import com.streamvessel.be.service.S3Service;
+import com.streamvessel.be.service.share.ConnectionAccess;
 import com.streamvessel.be.service.share.Grant;
 import com.streamvessel.be.service.share.ShareScope;
+import com.streamvessel.be.service.share.upload.ShareUploadService;
 import com.streamvessel.be.service.storage.ScopeDeniedException;
 import com.streamvessel.be.service.storage.ScopedStorageGateway;
 import com.streamvessel.be.service.storage.StorageGateway;
@@ -70,7 +73,8 @@ class S3ControllerUploadLinksTest {
                         new S3Service(),
                         authService,
                         mock(BucketExposureService.class),
-                        mock(BucketMetricsService.class)))
+                        mock(BucketMetricsService.class),
+                        mock(ShareUploadService.class)))
                 .build();
     }
 
@@ -181,6 +185,8 @@ class S3ControllerUploadLinksTest {
 
     private void serve(StorageGateway gateway) {
         when(authService.getS3Client(any(), eq("b"))).thenReturn(gateway);
+        when(authService.getS3Access(any(), eq("b")))
+                .thenReturn(new AuthService.StorageAccess(ConnectionAccess.asOwner(new S3ConnectionEntity()), gateway));
     }
 
     private static Grant teamGrant(SharePermission permission) {

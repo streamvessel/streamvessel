@@ -2,6 +2,7 @@ import type { MockedObject } from 'vitest';
 import { NgZone } from '@angular/core';
 import { fakeAsync, flushMicrotasks, tick } from '@angular/core/testing';
 import { EMPTY, from, lastValueFrom, mergeMap, NEVER, Observable, of, Subject, tap, throwError, toArray } from 'rxjs';
+import { UploadConfirmationService } from './backend/upload-confirmation.service';
 import { FileUploadService } from './file-upload.service';
 import { HttpClient, HttpErrorResponse, HttpEvent, HttpEventType, HttpRequest, HttpResponse } from '@angular/common/http';
 import { S3BackendService } from './backend/s3-backend.service';
@@ -47,6 +48,7 @@ describe('FileUploadService', () => {
     let originAccess: MockedObject<PackagedOriginAccessService>;
     let analytics: MockedObject<AnalyticsService>;
     let zone: NgZone;
+    let confirmations: MockedObject<UploadConfirmationService>;
 
     beforeEach(() => {
         zone = new NgZone({ enableLongStackTrace: false });
@@ -59,11 +61,12 @@ describe('FileUploadService', () => {
         originAccess = spyObj<PackagedOriginAccessService>('PackagedOriginAccessService', ['ensureForTransferUrl']);
         originAccess.ensureForTransferUrl.mockResolvedValue(true);
         analytics = spyObj<AnalyticsService>('AnalyticsService', ['trackMultipartFallback']);
+        confirmations = spyObj<UploadConfirmationService>('UploadConfirmationService', ['confirm']);
         // Default: the batch route 404s, as an older backend's does, so specs stubbing only the
         // single link keep exercising it.
         s3BackendService.getInternalUploadPresignedLinks.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404, statusText: 'Not Found' })));
 
-        svc = new FileUploadService(http, s3BackendService, s3ClientService, credentialsStorageService, hostAccess, multipartUpload, analytics, originAccess, zone, new MultipartPipelineService(new InFlightUploadsService()));
+        svc = new FileUploadService(http, s3BackendService, s3ClientService, credentialsStorageService, hostAccess, multipartUpload, analytics, originAccess, zone, new MultipartPipelineService(new InFlightUploadsService()), confirmations);
     });
 
     // Nothing here may read the file: a Blob slice goes to fetch as it is, which the browser
@@ -272,6 +275,37 @@ describe('FileUploadService', () => {
 
             const sent = vi.mocked(http.request).mock.calls.map(([request]) => request as unknown as HttpRequest<unknown>);
             expect(sent.map(request => request.headers.get('If-None-Match'))).toEqual(['*', '*']);
+        }));
+
+        // An Upload only person's file: the owner sees it once the backend hears the PUT succeeded.
+        it('report a PUT the backend asked to hear about, once it has succeeded', fakeAsync(() => {
+            const files = folderOf(3);
+            s3BackendService.getInternalUploadPresignedLinks.mockImplementation((_scope, keys) => of({
+                links: keys.map((key, i) => ({ key, url: linkOf(key), confirmUpload: i < 2 ? true : undefined })),
+                expiresInMinutes: 60,
+            }));
+            http.request.mockImplementation(((request: HttpRequest<unknown>) => request.url.endsWith('/1.txt')
+                ? throwError(() => new HttpErrorResponse({ status: 412, statusText: 'Precondition Failed' }))
+                : of(new HttpResponse<any>({ status: 200 }))) as any);
+            svc.uploadsQueued(files);
+            zone.run(() => from(files).pipe(mergeMap(file => svc.uploadFileViaPresignedLink(file))).subscribe({ error: () => undefined }));
+            flushMicrotasks();
+            tick(1000);
+
+            expect(confirmations.confirm.mock.calls.map(([, key]) => key)).toEqual(['folder/0.txt']);
+            expect(confirmations.confirm.mock.calls[0][0]).toBe(files[0].storageDescriptor);
+        }));
+
+        it('report a PUT through the single link when it asks', fakeAsync(() => {
+            const file = folderOf(1)[0];
+            s3BackendService.getInternalUploadPresignedLink.mockReturnValue(
+                of({ presignedLink: linkOf(file.key), confirmUpload: true }));
+            http.request.mockReturnValue(of(new HttpResponse<any>({ status: 200 })));
+            zone.run(() => svc.uploadFileViaPresignedLink(file).subscribe());
+            flushMicrotasks();
+            tick(1000);
+
+            expect(confirmations.confirm).toHaveBeenCalledWith(file.storageDescriptor, file.key);
         }));
 
         // The upload queue asks from outside the zone. The links and the PUTs need nothing from it

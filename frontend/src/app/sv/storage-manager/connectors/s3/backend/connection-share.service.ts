@@ -5,7 +5,9 @@ import { tap } from 'rxjs/operators';
 import { AbstractApiService } from '../../../../common/service/abstract-api-service';
 import { AnalyticsService } from '../../../../../service/analytics.service';
 import { SKIP_RETRY } from '../../../../../interceptors/http-context-tokens';
-import { AccessLevel, ConnectionShare, PendingInvitation, ShareRequest } from '../../../service/dto/connection-share';
+import {
+    AccessLevel, ConnectionShare, PendingInvitation, ShareRequest, ShareUploads,
+} from '../../../service/dto/connection-share';
 
 /**
  * Grants of scoped access to a storage connection. Backend-only by nature — there is no local
@@ -44,6 +46,11 @@ export class ConnectionShareService extends AbstractApiService {
     /** Ask for another email about an existing grant. 202 — the send happens afterwards. */
     notify(shareId: string): Observable<void> {
         return this.http.post<void>(`${this.getApiRoute()}/${shareId}/notify`, null, this.noRetry());
+    }
+
+    /** What an Upload only person sent through this share; the owner's alone. */
+    uploads(shareId: string): Observable<ShareUploads> {
+        return this.http.get<ShareUploads>(`${this.getApiRoute()}/${shareId}/uploads`);
     }
 
     pending(): Observable<PendingInvitation[]> {

@@ -93,7 +93,10 @@ indexes `mcp_token_scope` by `connection_id` for the owner's view. `V055` adds `
 one row per user, the place to offer first on the consent screen until `expires_at`; see
 `docs/design-notes/mcp-server.md` § Changing a key's places and § Suggested place. `V056` adds
 `audit_log.caller_kind` (`MCP_TOKEN`, `ASSISTANT`, by name), not backfilled so no statement rewrites
-the table: an older row with a `token_id` was an MCP token's, one without was the signed-in user's.
+the table: an older row with a `token_id` was an MCP token's, one without was the signed-in user's. `V063` adds
+`share_uploads` (`service/share/upload/`), what an Upload only recipient sent: one row per share and
+key, waiting while `uploaded_at` is null; see `docs/design-notes/connection-sharing.md` § What an
+Upload only person sent.
 
 A security feature owns its entity **and** its repository inside its own package — `mcp/token/`,
 `security/client/`. `LoginChallengeEntity`/`LoginChallengeRepository` in `repository/entity/` +

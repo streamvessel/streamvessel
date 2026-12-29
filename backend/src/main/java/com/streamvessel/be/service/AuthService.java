@@ -6,6 +6,7 @@ import com.streamvessel.be.repository.entity.User;
 import com.streamvessel.be.security.PrincipalEmail;
 import com.streamvessel.be.security.client.ClientTokenAuthentication;
 import com.streamvessel.be.service.account.S3ConnectionService;
+import com.streamvessel.be.service.share.ConnectionAccess;
 import com.streamvessel.be.service.share.ConnectionShareService;
 import com.streamvessel.be.service.share.Grant;
 import com.streamvessel.be.service.storage.StorageGateway;
@@ -60,13 +61,21 @@ public class AuthService {
     /** The owner's own gateway, or — for a connection shared with the caller — one narrowed to the
      *  scopes they were granted. 404 when they have no access at all. */
     public StorageGateway getS3Client(UUID connectionId, String bucket) {
+        return getS3Access(connectionId, bucket).gateway();
+    }
+
+    /** As {@link #getS3Client}, with the access it was built from, for a caller that records who acted. */
+    public StorageAccess getS3Access(UUID connectionId, String bucket) {
         if (bucket == null || bucket.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A bucket is required");
         }
         var access = connectionShareService.resolveAccess(getUser(), connectionId);
         // UNRESTRICTED: a session caller carries no second restriction, where an MCP token does.
-        return s3ClientProvider.getStorageGateway(access, Grant.UNRESTRICTED, bucket);
+        return new StorageAccess(access, s3ClientProvider.getStorageGateway(access, Grant.UNRESTRICTED, bucket));
     }
+
+    /** A caller's gateway to one connection and the access that shaped it. */
+    public record StorageAccess(ConnectionAccess access, StorageGateway gateway) {}
 
     /** Owner-only: hands back the connection row itself, resolved by {@code (userId, connectionId)}
      *  rather than through {@link ConnectionShareService}, so it never resolves a share. A

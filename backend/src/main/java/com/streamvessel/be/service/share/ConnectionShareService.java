@@ -13,6 +13,7 @@ import com.streamvessel.be.repository.entity.SharePermission;
 import com.streamvessel.be.repository.entity.ShareRecipientEntity;
 import com.streamvessel.be.repository.entity.User;
 import com.streamvessel.be.service.ConnectorGuard;
+import com.streamvessel.be.service.share.upload.ShareUploadRepository;
 import com.streamvessel.be.util.BucketPath;
 import com.streamvessel.be.util.Emails;
 import java.time.Instant;
@@ -49,6 +50,7 @@ public class ConnectionShareService {
     private final ShareRecipientService shareRecipientService;
     private final ShareInvitationService shareInvitationService;
     private final FeatureSwitches features;
+    private final ShareUploadRepository shareUploadRepository;
 
     /**
      * How {@code user} may reach {@code connectionId} — as owner, or through the scopes shared
@@ -363,6 +365,7 @@ public class ConnectionShareService {
                         .orElseThrow(() -> e);
             }
         }
+        forgetUploadsLeavingUploadOnly(share, permission);
         share.setPermission(permission);
         // A grant over a scope the recipient had added from a public link makes it the owner's own
         // grant: it no longer ends with the link, and like any grant it waits on the invitation.
@@ -422,10 +425,18 @@ public class ConnectionShareService {
         // An upgrade or a no-op on this row cannot lower the effective permission at its own path,
         // so there is nothing a downgrade mail would need this read for.
         Grant before = permission.covers(previous) ? Grant.NONE : beforeGrant(share);
+        forgetUploadsLeavingUploadOnly(share, permission);
         share.setPermission(permission);
         GrantedShare granted = new GrantedShare(
                 connectionShareRepository.save(share), recipientOf(share), InvitationMail.NOT_DUE, acceptedAtOf(share));
         return new PermissionChange(granted, previous, before);
+    }
+
+    /** What an Upload only person sent is kept only while the share is Upload only. */
+    private void forgetUploadsLeavingUploadOnly(ConnectionShareEntity share, SharePermission permission) {
+        if (share.getPermission() == SharePermission.WRITE_ONLY && permission != SharePermission.WRITE_ONLY) {
+            shareUploadRepository.deleteAllByShareId(share.getId());
+        }
     }
 
     private Instant acceptedAtOf(ConnectionShareEntity share) {
@@ -665,6 +676,7 @@ public class ConnectionShareService {
         GrantedShare granted = getGranted(owner, shareId);
         ConnectionShareEntity share = granted.share();
         Grant before = beforeGrant(share);
+        shareUploadRepository.deleteAllByShareId(share.getId());
         connectionShareRepository.delete(share);
         return new Revocation(granted, before);
     }

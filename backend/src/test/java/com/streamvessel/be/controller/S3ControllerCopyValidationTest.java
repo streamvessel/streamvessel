@@ -9,6 +9,7 @@ import com.streamvessel.be.service.AuthService;
 import com.streamvessel.be.service.BucketExposureService;
 import com.streamvessel.be.service.BucketMetricsService;
 import com.streamvessel.be.service.S3Service;
+import com.streamvessel.be.service.share.upload.ShareUploadService;
 import java.util.UUID;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -29,7 +30,11 @@ class S3ControllerCopyValidationTest {
         S3Service s3Service = mock(S3Service.class);
         AuthService authService = mock(AuthService.class);
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new S3Controller(
-                        s3Service, authService, mock(BucketExposureService.class), mock(BucketMetricsService.class)))
+                        s3Service,
+                        authService,
+                        mock(BucketExposureService.class),
+                        mock(BucketMetricsService.class),
+                        mock(ShareUploadService.class)))
                 .build();
 
         mockMvc.perform(post("/api/s3/object/copy")

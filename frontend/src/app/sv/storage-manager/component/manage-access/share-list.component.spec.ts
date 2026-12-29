@@ -4,7 +4,9 @@ import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { By } from '@angular/platform-browser';
 import { Select } from 'primeng/select';
 import { AccessLevel } from '../../service/dto/connection-share';
+import { of } from 'rxjs';
 import { ShareListComponent, ShareRow } from './share-list.component';
+import { ConnectionShareService } from '../../connectors/s3/backend/connection-share.service';
 
 const row = (over: Partial<ShareRow> = {}): ShareRow => ({
     shareId: 's1', connectionId: 'c1', recipientEmail: 'bob@acme.io', bucket: 'media',
@@ -34,6 +36,10 @@ describe('ShareListComponent', () => {
     beforeEach(async () => {
         await TestBed.configureTestingModule({
             imports: [ShareListComponent, NoopAnimationsModule],
+            providers: [{
+                provide: ConnectionShareService,
+                useValue: { uploads: vi.fn(() => of({ lastUploadAt: null, files: [] })) },
+            }],
         }).compileComponents();
 
         fixture = TestBed.createComponent(ShareListComponent);
@@ -314,5 +320,37 @@ describe('ShareListComponent', () => {
 
         expect(fixture.nativeElement.querySelector('[data-testid="share-row-accepted"]')).toBeNull();
         expect(rows()[0].textContent).not.toMatch(/accept/i);
+    });
+    describe('Upload only', () => {
+        const uploadsLine = (index = 0): HTMLElement | null =>
+            rows()[index].querySelector('[data-testid="share-row-uploads"]');
+
+        it('shows when an Upload only person last sent a file', () => {
+            const twoHoursAgo = new Date(Date.now() - 2 * 3_600_000).toISOString();
+            component.shares = [row({ permission: 'WRITE_ONLY', lastUploadAt: twoHoursAgo })];
+            fixture.detectChanges();
+
+            expect(uploadsLine()?.textContent.trim()).toBe('Last upload 2 hours ago');
+        });
+
+        it('says so when nothing has arrived yet', () => {
+            component.shares = [row({ permission: 'WRITE_ONLY', lastUploadAt: null })];
+            fixture.detectChanges();
+
+            expect(uploadsLine()?.textContent.trim()).toBe('No uploads yet');
+        });
+
+        it('shows nothing for a person who can see the folder, or on a server that does not report uploads', () => {
+            component.shares = [
+                row({ permission: 'WRITE', lastUploadAt: null }),
+                row({ shareId: 's2', permission: 'READ', lastUploadAt: null }),
+                row({ shareId: 's3', permission: 'WRITE_ONLY' }),
+            ];
+            fixture.detectChanges();
+
+            expect(uploadsLine(0)).toBeNull();
+            expect(uploadsLine(1)).toBeNull();
+            expect(uploadsLine(2)).toBeNull();
+        });
     });
 });

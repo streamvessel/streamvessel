@@ -34,6 +34,10 @@ import java.util.UUID;
  *
  * <p>{@code publicLinkId} is set on a share the recipient made by adding one of the owner's public
  * links: the owner sees who added it and can remove them like any other share.
+ *
+ * <p>{@code lastUploadAt} is set on an Upload only share once the person has sent a file: when the
+ * newest one arrived. What they sent is the owner's own storage, so it says nothing the owner could
+ * not see by opening the folder.
  */
 public record ConnectionShareDto(
         UUID shareId,
@@ -48,10 +52,19 @@ public record ConnectionShareDto(
         Instant acceptedAt,
         UUID publicLinkId,
         Instant invitationResendAvailableAt,
-        boolean invitationEmailWithheld) {
+        boolean invitationEmailWithheld,
+        Instant lastUploadAt) {
 
     public static ConnectionShareDto fromGranted(
             GrantedShare granted, Optional<Instant> invitationResendAvailableAt, boolean invitationEmailWithheld) {
+        return fromGranted(granted, invitationResendAvailableAt, invitationEmailWithheld, null);
+    }
+
+    public static ConnectionShareDto fromGranted(
+            GrantedShare granted,
+            Optional<Instant> invitationResendAvailableAt,
+            boolean invitationEmailWithheld,
+            Instant lastUploadAt) {
         ConnectionShareEntity share = granted.share();
         ShareRecipientEntity recipient = granted.recipient();
         return new ConnectionShareDto(
@@ -67,7 +80,8 @@ public record ConnectionShareDto(
                 granted.acceptedAt(),
                 share.getPublicLinkId(),
                 invitationResendAvailableAt.orElse(null),
-                invitationEmailWithheld);
+                invitationEmailWithheld,
+                lastUploadAt);
     }
 
     /** SENDING is a transient the owner must never observe: it reads as PENDING before the first

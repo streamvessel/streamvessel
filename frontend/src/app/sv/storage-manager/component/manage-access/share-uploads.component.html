@@ -1,0 +1,30 @@
+<button pButton type="button" class="p-button-link share-uploads-trigger" data-testid="share-row-uploads"
+        [label]="label" [attr.title]="lastUploadTitle || null" aria-haspopup="dialog"
+        [attr.aria-label]="label + '. Show what ' + share.recipientEmail + ' uploaded'"
+        (click)="toggle($event)"></button>
+<p-popover #panel appendTo="body">
+    <div class="share-uploads" data-testid="share-uploads-panel">
+        <div class="share-uploads-heading">Uploaded by {{ share.recipientEmail }}</div>
+        @if (loading && !loaded) {
+            <p class="share-uploads-note" data-testid="share-uploads-loading">Loading&hellip;</p>
+        } @else if (failed) {
+            <p class="share-uploads-error" data-testid="share-uploads-error">
+                Could not load the uploads.
+                <button pButton type="button" class="p-button-text p-button-sm" label="Try again"
+                        data-testid="share-uploads-retry" (click)="load()"></button>
+            </p>
+        } @else if (files.length === 0) {
+            <p class="share-uploads-note" data-testid="share-uploads-empty">Nothing has arrived yet.</p>
+        } @else {
+            <ul class="share-uploads-files">
+                @for (file of files; track file.bucket + '/' + file.key) {
+                    <li data-testid="share-uploads-file" [attr.title]="titleOf(file)">
+                        <span class="share-uploads-name">{{ nameOf(file) }}</span>
+                        <small class="share-uploads-detail">{{ detailOf(file) }}</small>
+                    </li>
+                }
+            </ul>
+            <p class="share-uploads-note">Newest first. Open the shared folder to see everything.</p>
+        }
+    </div>
+</p-popover>

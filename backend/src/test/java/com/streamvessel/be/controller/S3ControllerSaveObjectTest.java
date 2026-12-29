@@ -17,10 +17,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.streamvessel.be.controller.advice.StorageExceptionAdvice;
+import com.streamvessel.be.repository.entity.S3ConnectionEntity;
 import com.streamvessel.be.service.AuthService;
 import com.streamvessel.be.service.BucketExposureService;
 import com.streamvessel.be.service.BucketMetricsService;
 import com.streamvessel.be.service.S3Service;
+import com.streamvessel.be.service.share.ConnectionAccess;
+import com.streamvessel.be.service.share.upload.ShareUploadService;
 import com.streamvessel.be.service.storage.ObjectAttributes;
 import com.streamvessel.be.service.storage.ObjectMeta;
 import com.streamvessel.be.service.storage.ProviderCapabilities;
@@ -54,12 +57,15 @@ class S3ControllerSaveObjectTest {
     @BeforeEach
     void setUp() {
         when(authService.getS3Client(any(), eq("bucket"))).thenReturn(gateway);
+        when(authService.getS3Access(any(), eq("bucket")))
+                .thenReturn(new AuthService.StorageAccess(ConnectionAccess.asOwner(new S3ConnectionEntity()), gateway));
         when(gateway.capabilities()).thenReturn(ProviderCapabilities.of(Provider.AWS));
         mockMvc = MockMvcBuilders.standaloneSetup(new S3Controller(
                         new S3Service(),
                         authService,
                         mock(BucketExposureService.class),
-                        mock(BucketMetricsService.class)))
+                        mock(BucketMetricsService.class),
+                        mock(ShareUploadService.class)))
                 .setControllerAdvice(new StorageExceptionAdvice())
                 .build();
     }

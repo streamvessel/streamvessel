@@ -29,11 +29,14 @@ import com.streamvessel.be.service.BucketExposureService;
 import com.streamvessel.be.service.BucketMetricsService;
 import com.streamvessel.be.service.S3Service;
 import com.streamvessel.be.service.model.ListMode;
+import com.streamvessel.be.service.share.upload.ShareUploadService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.beans.PropertyEditorSupport;
 import java.io.InputStream;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.SneakyThrows;
@@ -70,6 +73,7 @@ public class S3Controller {
     private final AuthService authService;
     private final BucketExposureService bucketExposureService;
     private final BucketMetricsService bucketMetricsService;
+    private final ShareUploadService shareUploadService;
 
     /** {@code mode} binds from its lower-case wire name only; anything else is a 400. */
     @InitBinder("mode")
@@ -120,15 +124,20 @@ public class S3Controller {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "expirationMinutes must be between 1 and " + MAX_LINK_MINUTES);
         }
-        var s3 = authService.getS3Client(connectionId, bucket);
+        var storage = authService.getS3Access(connectionId, bucket);
+        var s3 = storage.gateway();
         if (internal) {
             if (upload) {
                 int uploadMinutes = s3Service.internalUploadLinkMinutes(s3);
                 var put = s3Service.getPresignedUploadLink(s3, bucket, key, uploadMinutes);
+                boolean confirm = shareUploadService
+                        .linksSigned(storage.access(), bucket, List.of(key), uploadMinutes)
+                        .contains(key);
                 return new PresignedLinkDto(
                         put.url(),
                         PresignedLinkDto.shortened(uploadMinutes, S3Service.INTERNAL_PUT_LINK_MINUTES),
-                        put.headers().isEmpty() ? null : put.headers());
+                        put.headers().isEmpty() ? null : put.headers(),
+                        confirm ? Boolean.TRUE : null);
             }
             int downloadMinutes = s3Service.internalDownloadLinkMinutes(s3);
             String link = inline
@@ -147,17 +156,44 @@ public class S3Controller {
             @RequestParam String bucket,
             @RequestParam String key,
             @RequestBody(required = false) UploadLinkRequest request) {
-        var s3 = authService.getS3Client(connectionId, bucket);
+        var storage = authService.getS3Access(connectionId, bucket);
         var attributes = (request == null ? new UploadLinkRequest() : request).toAttributes();
-        return s3Service.getPresignedUploadLinkInternal(s3, bucket, key, attributes);
+        UploadLinkDto link = s3Service.getPresignedUploadLinkInternal(storage.gateway(), bucket, key, attributes);
+        shareUploadService.linksSigned(
+                storage.access(),
+                bucket,
+                List.of(key),
+                Objects.requireNonNullElse(link.expiresInMinutes(), S3Service.INTERNAL_PUT_LINK_MINUTES));
+        return link;
     }
 
     /** {@code GET /object?internal=true&upload=true} for many keys of one upload batch at once. */
     @PostMapping("/object/upload-links")
     public UploadLinksDto createUploadLinks(
             @RequestParam UUID connectionId, @RequestParam String bucket, @RequestBody UploadLinksRequest request) {
-        var s3 = authService.getS3Client(connectionId, bucket);
-        return s3Service.getPresignedUploadLinksInternal(s3, bucket, request.getKeys());
+        var storage = authService.getS3Access(connectionId, bucket);
+        UploadLinksDto signed = s3Service.getPresignedUploadLinksInternal(storage.gateway(), bucket, request.getKeys());
+        Set<String> confirm =
+                shareUploadService.linksSigned(storage.access(), bucket, request.getKeys(), signed.expiresInMinutes());
+        return confirm.isEmpty() ? signed : signed.confirming(confirm);
+    }
+
+    /**
+     * The web app's word that single PUTs through links marked {@code confirmUpload} succeeded, so
+     * the owner sees them at once. 204 whatever was found: the answer says nothing about the keys.
+     */
+    @PostMapping("/object/uploaded")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void confirmUploads(
+            @RequestParam UUID connectionId, @RequestParam String bucket, @RequestBody UploadLinksRequest request) {
+        List<String> keys = request.getKeys();
+        if (keys == null || keys.isEmpty() || keys.size() > S3Service.MAX_KEYS_PER_UPLOAD_LINKS_REQUEST) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "keys must hold 1 to " + S3Service.MAX_KEYS_PER_UPLOAD_LINKS_REQUEST + " keys");
+        }
+        var storage = authService.getS3Access(connectionId, bucket);
+        shareUploadService.confirmed(storage.access(), bucket, keys);
     }
 
     @PostMapping("/object/relay-links")
@@ -169,8 +205,9 @@ public class S3Controller {
             @RequestParam String bucket,
             @RequestParam String key) {
         var source = authService.getS3Client(sourceConnectionId, sourceBucket);
-        var destination = authService.getS3Client(connectionId, bucket);
-        var links = s3Service.relayLinks(source, sourceBucket, sourceKey, destination, bucket, key);
+        var destination = authService.getS3Access(connectionId, bucket);
+        var links = s3Service.relayLinks(source, sourceBucket, sourceKey, destination.gateway(), bucket, key);
+        shareUploadService.linksSigned(destination.access(), bucket, List.of(key), links.expiresInMinutes());
         return RelayLinksDto.of(links, links.expiresInMinutes());
     }
 
@@ -183,8 +220,13 @@ public class S3Controller {
             @RequestParam String bucket,
             @RequestBody RelayLinksBatchRequest request) {
         var source = authService.getS3Client(sourceConnectionId, sourceBucket);
-        var destination = authService.getS3Client(connectionId, bucket);
-        var relays = s3Service.relayLinks(source, sourceBucket, destination, bucket, request.getObjects());
+        var destination = authService.getS3Access(connectionId, bucket);
+        var relays = s3Service.relayLinks(source, sourceBucket, destination.gateway(), bucket, request.getObjects());
+        shareUploadService.linksSigned(
+                destination.access(),
+                bucket,
+                relays.stream().map(relay -> relay.object().key()).toList(),
+                relays.getFirst().links().expiresInMinutes());
         return new RelayLinksBatchDto(
                 relays.stream().map(RelayLinksBatchDto.Relay::of).toList(),
                 relays.getFirst().links().expiresInMinutes());
@@ -219,8 +261,11 @@ public class S3Controller {
             @RequestParam String key,
             @RequestParam String uploadId,
             @RequestBody CompleteMultipartUploadRequest request) {
-        var s3 = authService.getS3Client(connectionId, bucket);
-        return s3Service.completeMultipartUpload(s3, bucket, key, uploadId, request.toParts());
+        var storage = authService.getS3Access(connectionId, bucket);
+        S3ObjectBrief completed =
+                s3Service.completeMultipartUpload(storage.gateway(), bucket, key, uploadId, request.toParts());
+        shareUploadService.multipartCompleted(storage.access(), bucket, key);
+        return completed;
     }
 
     @DeleteMapping("/object/multipart")

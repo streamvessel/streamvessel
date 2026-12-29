@@ -4,6 +4,7 @@ import com.streamvessel.be.controller.dto.settings.ConnectionShareDto;
 import com.streamvessel.be.controller.dto.settings.PendingShareDto;
 import com.streamvessel.be.controller.dto.settings.PermissionUpdate;
 import com.streamvessel.be.controller.dto.settings.ShareRequest;
+import com.streamvessel.be.controller.dto.settings.ShareUploadsDto;
 import com.streamvessel.be.service.AuthService;
 import com.streamvessel.be.service.share.ConnectionShareService;
 import com.streamvessel.be.service.share.GrantedShare;
@@ -11,8 +12,11 @@ import com.streamvessel.be.service.share.InvitationMail;
 import com.streamvessel.be.service.share.PermissionChange;
 import com.streamvessel.be.service.share.Revocation;
 import com.streamvessel.be.service.share.ShareNotificationService;
+import com.streamvessel.be.service.share.upload.ShareUploadService;
 import jakarta.validation.Valid;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -40,6 +44,7 @@ public class ConnectionShareController {
     private final AuthService authService;
     private final ConnectionShareService connectionShareService;
     private final ShareNotificationService shareNotificationService;
+    private final ShareUploadService shareUploadService;
 
     /** Grants one scope. Re-sharing a scope the recipient already holds updates its level. */
     @PostMapping
@@ -107,10 +112,25 @@ public class ConnectionShareController {
     @GetMapping
     public List<ConnectionShareDto> granted(@RequestParam(required = false) UUID connectionId) {
         var owner = authService.getUser();
-        return connectionShareService.findGranted(owner, connectionId).stream()
-                .map(granted -> ConnectionShareDto.fromGranted(
-                        granted, connectionShareService.invitationResendAvailableAt(granted), false))
+        List<GrantedShare> granted = connectionShareService.findGranted(owner, connectionId);
+        Map<UUID, Instant> lastUploads = shareUploadService.lastUploads(
+                granted.stream().map(GrantedShare::share).toList());
+        return granted.stream()
+                .map(share -> ConnectionShareDto.fromGranted(
+                        share,
+                        connectionShareService.invitationResendAvailableAt(share),
+                        false,
+                        lastUploads.get(share.share().getId())))
                 .toList();
+    }
+
+    /**
+     * What an Upload only person sent through this share: the newest files and when the last one
+     * arrived. Owner-only; 404 for anyone else, as for every other owner-only share call.
+     */
+    @GetMapping("/{shareId}/uploads")
+    public ShareUploadsDto uploads(@PathVariable UUID shareId) {
+        return ShareUploadsDto.of(shareUploadService.uploadsFor(authService.getUser(), shareId));
     }
 
     /**
@@ -132,7 +152,12 @@ public class ConnectionShareController {
                     .ifPresent(shareNotificationService::notifyOnChange));
         }
         return ConnectionShareDto.fromGranted(
-                change.granted(), connectionShareService.invitationResendAvailableAt(change.granted()), false);
+                change.granted(),
+                connectionShareService.invitationResendAvailableAt(change.granted()),
+                false,
+                shareUploadService
+                        .lastUploads(List.of(change.granted().share()))
+                        .get(change.granted().share().getId()));
     }
 
     @DeleteMapping("/{shareId}")

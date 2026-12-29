@@ -1824,6 +1824,74 @@
         "tags" : [ "Objects" ]
       }
     },
+    "/api/s3/object/uploaded" : {
+      "post" : {
+        "description" : "For 1 to 100 keys whose upload link carried confirmUpload: an Upload only person's files, which the connection's owner then sees at once. Answers 204 whatever was found; a key never signed for the caller is ignored.",
+        "operationId" : "confirmUploads",
+        "parameters" : [ {
+          "description" : "The caller's own connection, or one shared with them",
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Bucket name; blank is a 400 before any storage call",
+          "in" : "query",
+          "name" : "bucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UploadLinksRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/BadRequest"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/SecretKeyUnreadable"
+          },
+          "422" : {
+            "$ref" : "#/components/responses/ProviderRefused"
+          },
+          "429" : {
+            "$ref" : "#/components/responses/ProviderThrottled"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/StorageFailed"
+          },
+          "502" : {
+            "$ref" : "#/components/responses/NoAnswer"
+          }
+        },
+        "summary" : "Report single PUTs that succeeded",
+        "tags" : [ "Objects" ]
+      }
+    },
     "/api/s3/object/versions" : {
       "delete" : {
         "description" : "Cannot be undone. Purging the file's newest entry changes the current file, which the caller's other permissions must also allow.",
@@ -3280,6 +3348,9 @@
       "PresignedLinkDto" : {
         "type" : "object",
         "properties" : {
+          "confirmUpload" : {
+            "type" : "boolean"
+          },
           "expirationMinutes" : {
             "type" : "integer",
             "format" : "int32",
@@ -3583,6 +3654,9 @@
       "UploadLink" : {
         "type" : "object",
         "properties" : {
+          "confirmUpload" : {
+            "type" : "boolean"
+          },
           "headers" : {
             "type" : "object",
             "additionalProperties" : {
@@ -3597,7 +3671,7 @@
             "description" : "Presigned S3 URL: PUT the file's bytes to it"
           }
         },
-        "required" : [ "headers", "key", "url" ]
+        "required" : [ "confirmUpload", "headers", "key", "url" ]
       },
       "UploadLinkDto" : {
         "type" : "object",
