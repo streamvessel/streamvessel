@@ -1,6 +1,8 @@
 import type { DiskEntry, DiskPage } from '../../shared/disk';
 import type { DiskFailure } from './disk-ops';
 import type { Place } from './disk-paths';
+import type { ReadHead, ReadRequest } from './disk-reads';
+import type { TrashVerdict } from './recycle-bin';
 
 /** What main sends the disk process: an operation on absolute paths, or a cancel. */
 export type DiskRequest =
@@ -9,12 +11,26 @@ export type DiskRequest =
     | { id: number; op: 'page.next'; args: { cursor: string } }
     | { id: number; op: 'page.close'; args: { cursor: string } }
     | { id: number; op: 'stat'; args: { path: string } }
+    /** An `svfile:` response: the head comes back as the answer, the body on the port sent with it. */
+    | { id: number; op: 'read.open'; args: ReadRequest }
+    | { id: number; op: 'mkdir'; args: { path: string } }
+    | { id: number; op: 'rename'; args: { from: string; to: string } }
+    | { id: number; op: 'copy'; args: { from: string; to: string; move: boolean } }
+    | { id: number; op: 'saveUrl'; args: { url: string; to: string } }
+    | { id: number; op: 'copyFromPath'; args: { from: string; to: string } }
+    | { id: number; op: 'writeBytes'; args: { to: string; bytes: Uint8Array; mark: boolean } }
+    | { id: number; op: 'writeStream'; args: { to: string; mark: boolean } }
+    | { id: number; op: 'writeChunk'; args: { stream: number; bytes: Uint8Array; end: boolean } }
+    | { id: number; op: 'remove'; args: { paths: string[] } }
+    | { id: number; op: 'removeEmptied'; args: { paths: string[] } }
+    | { id: number; op: 'binCheck'; args: { paths: string[] } }
     | { cancel: number };
 
-/** What the disk process answers: a result or a failure. */
+/** What the disk process answers: a result or a failure, and on the way, bytes written. */
 export type DiskReply =
     | { id: number; value: unknown }
-    | { id: number; error: DiskFailure };
+    | { id: number; error: DiskFailure }
+    | { id: number; progress: number };
 
 export type HostedOp = Exclude<DiskRequest, { cancel: number }>;
 
@@ -27,11 +43,24 @@ export interface DiskResults {
     'page.next': DiskPage;
     'page.close': void;
     stat: DiskEntry | null;
+    'read.open': ReadHead;
+    mkdir: void;
+    rename: void;
+    copy: { size: number };
+    saveUrl: { size: number };
+    copyFromPath: { size: number };
+    writeBytes: { size: number };
+    writeStream: { size: number };
+    writeChunk: void;
+    remove: (string | undefined)[];
+    removeEmptied: number;
+    binCheck: TrashVerdict[];
 }
 
 /** The part of Electron's `UtilityProcess` the host uses. */
 export interface DiskChild {
-    postMessage(message: DiskRequest): void;
+    /** `transfer` hands the child a port: Electron's `MessagePortMain`. */
+    postMessage(message: DiskRequest, transfer?: unknown[]): void;
     on(event: 'message', listener: (message: DiskReply) => void): unknown;
     on(event: 'exit', listener: (code: number) => void): unknown;
 }
@@ -50,6 +79,7 @@ export const RESTARTED = 'The disk service restarted. Try again.';
 interface Pending {
     resolve(value: unknown): void;
     reject(error: Error): void;
+    onProgress?(bytes: number): void;
 }
 
 /**
@@ -66,13 +96,16 @@ export class DiskHost {
     constructor(private readonly fork: () => DiskChild) {
     }
 
-    /** Starts `request` and names it, so `cancel` can stop it. */
-    start<K extends keyof DiskArgs>(op: K, args: DiskArgs[K]): { id: number; result: Promise<DiskResults[K]> } {
+    /** Starts `request` and names it, so `cancel` can stop it. `transfer` goes with it to the child. */
+    start<K extends keyof DiskArgs>(op: K, args: DiskArgs[K], transfer?: unknown[],
+                                    onProgress?: (bytes: number) => void): { id: number; result: Promise<DiskResults[K]> } {
         const id = ++this.serial;
         const result = new Promise<DiskResults[K]>((resolve, reject) => {
-            this.pending.set(id, { resolve, reject });
+            this.pending.set(id, { resolve, reject, onProgress });
         });
-        this.process().postMessage({ id, op, args } as unknown as DiskRequest);
+        const message = { id, op, args } as unknown as DiskRequest;
+        if (transfer?.length) this.process().postMessage(message, transfer);
+        else this.process().postMessage(message);
         return { id, result };
     }
 
@@ -111,6 +144,10 @@ export class DiskHost {
     private settle(reply: DiskReply): void {
         const held = this.pending.get(reply.id);
         if (!held) return;
+        if ('progress' in reply) {
+            held.onProgress?.(reply.progress);
+            return;
+        }
         this.pending.delete(reply.id);
         if ('error' in reply) held.reject(new DiskError(reply.error.code, reply.error.message));
         else held.resolve(reply.value);

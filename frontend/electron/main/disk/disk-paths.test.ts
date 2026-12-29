@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { isCanonicalRelPath, locate, placesOf, rootPath } from './disk-paths';
+import { isCanonicalRelPath, locate, pathHolds, placesOf, rootPath } from './disk-paths';
 
 describe('disk ids', () => {
     it('admits forward-slash paths under the root, a folder with its slash, and the root itself', () => {
@@ -39,5 +39,18 @@ describe('disk ids', () => {
             return `/p/${name}`;
         });
         assert.deepEqual(places.map(p => p.id), ['home', 'desktop', 'documents', 'downloads', 'pictures', 'videos']);
+    });
+});
+
+describe('pathHolds', () => {
+    it('holds itself and what lies below it, folding case where Windows does', () => {
+        assert.equal(pathHolds('C:\\Users\\ann', 'c:\\users\\ann\\Documents\\Backup', 'win32'), true);
+        assert.equal(pathHolds('C:\\Users\\ann\\', 'C:\\Users\\ann', 'win32'), true);
+        assert.equal(pathHolds('C:\\', 'C:\\Users', 'win32'), true);
+        assert.equal(pathHolds('C:\\Users\\ann', 'C:\\Users\\anna', 'win32'), false);
+        assert.equal(pathHolds('D:\\', 'C:\\Users', 'win32'), false);
+        assert.equal(pathHolds('/home/u', '/home/U/x', 'linux'), false);
+        assert.equal(pathHolds('/home/u', '/home/u/x', 'linux'), true);
+        assert.equal(pathHolds('/', '/home', 'linux'), true);
     });
 });

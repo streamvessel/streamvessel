@@ -9,7 +9,7 @@
 
 <ng-template #bucketRow let-option>
     <span class="bucket-option">
-        <span class="bucket-option-name">{{ option?.name }}</span>
+        <span class="bucket-option-name">{{ option?.label ?? option?.name }}</span>
         <p-tag *ngIf="option?.exposure && exposureBadge[option.exposure] as badge" data-testid="bucket-exposure-badge"
                [attr.data-verdict]="option.exposure" [severity]="badge.severity" [value]="badge.label" [icon]="badge.icon"
                [pTooltip]="badge.tooltip" tooltipPosition="top" styleClass="bucket-exposure-badge"></p-tag>

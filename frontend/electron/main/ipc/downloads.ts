@@ -114,7 +114,7 @@ export async function writeNew(source: string | Uint8Array, target: string, fetc
     return written;
 }
 
-function countBytes(onBytes: (read: number) => void): Transform {
+export function countBytes(onBytes: (read: number) => void): Transform {
     let read = 0;
     return new Transform({
         transform(chunk: Uint8Array, _encoding, done) {

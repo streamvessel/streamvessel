@@ -125,6 +125,12 @@ function registerAll(ipcMain: FakeIpcMain, effects: Effects, refusals: string[])
         tokens: new ReadTokens(),
         places: () => [{ id: 'home', path: '/nonexistent' }],
         platform: 'linux',
+        shell: {
+            trashItem: async () => { effects.calls.push('trashItem'); },
+            showItemInFolder: () => { effects.calls.push('showItemInFolder'); },
+            openPath: async () => { effects.calls.push('openPath'); return ''; },
+        },
+        ask: async () => { effects.calls.push('dialog'); return { response: 1 }; },
     });
 }
 
@@ -145,10 +151,13 @@ const ARGS: Record<string, unknown[]> = {
     [Channels.DiskCall]: ['call-1', 'stat', { rootId: 'home', path: 'a.txt' }],
     [Channels.DiskToken]: ['home', 'a.txt', 'fetch'],
     [Channels.DiskCancel]: ['call-1'],
+    [Channels.DiskTrash]: [[{ rootId: 'home', path: 'a.txt' }]],
+    [Channels.DiskShowInFolder]: ['home', 'a.txt'],
+    [Channels.DiskOpenWithDefault]: ['home', 'a.txt'],
 };
 
 /** The channels main sends to the page rather than answers on. */
-const TO_THE_PAGE = new Set<string>([Channels.StorageChanged, Channels.UpdaterStatus, Channels.MenuCommand, Channels.DefaultAppProgress]);
+const TO_THE_PAGE = new Set<string>([Channels.StorageChanged, Channels.UpdaterStatus, Channels.MenuCommand, Channels.DefaultAppProgress, Channels.DiskProgress]);
 
 describe('guardIpcMain with rendererCaller, over every handler', () => {
     let ipcMain: FakeIpcMain;

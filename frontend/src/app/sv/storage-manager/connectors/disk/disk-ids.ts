@@ -6,6 +6,13 @@ export const THIS_PC_ID = 'this-pc';
 /** What the connection is called on screen. */
 export const THIS_PC_NAME = 'This PC';
 
+/** What a root of This PC is called on screen: `home` is Home, `drive-c` is Drive C:. */
+export function diskRootLabel(rootId: string): string {
+    const drive = /^drive-([a-z])$/.exec(rootId);
+    if (drive) { return `Drive ${drive[1].toUpperCase()}:`; }
+    return rootId ? rootId[0].toUpperCase() + rootId.slice(1) : rootId;
+}
+
 /** `.`, `..`, and either written with `%2e`. */
 const DOTS = /^(\.|%2e){1,2}$/i;
 
