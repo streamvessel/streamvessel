@@ -17,6 +17,7 @@ self-hosted server can switch some features off; the
 |---|---|---|---|
 | AWS S3, Cloudflare R2, Backblaze B2, Wasabi, DigitalOcean Spaces, MinIO, Ceph | Yes | Yes | Yes |
 | Any other S3-compatible endpoint | Yes | Yes | Yes |
+| Azure Blob Storage | Soon | Soon | Soon |
 | WebDAV: Nextcloud, ownCloud, a NAS or another server | Soon | Yes | Yes |
 | This PC: your computer's own files | No | No | Yes |
 | Zoom and Webex recordings | Yes | Account | Soon |

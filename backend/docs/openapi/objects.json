@@ -3444,6 +3444,10 @@
       "PresignedPartDto" : {
         "type" : "object",
         "properties" : {
+          "eTag" : {
+            "type" : "string",
+            "description" : "Present only where the storage answers a part's PUT with no ETag (Azure): report this one"
+          },
           "partNumber" : {
             "type" : "integer",
             "format" : "int32"

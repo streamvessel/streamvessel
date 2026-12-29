@@ -9,7 +9,7 @@ import { normaliseBaseUrl } from './webdav-connection.service';
 import { davError, encodeDavPath } from './webdav-bytes';
 import { installWebDavFetchPolicy } from './webdav-multistatus';
 import { userFacing } from '../../../../service/user-facing-error';
-import { webDavHost, webDavOrigins } from './webdav-origins';
+import { hostOf, hostOrigins } from '../host-origins';
 import { isLocalAddress } from '../../../../utils/local-address';
 
 /** A base URL we will not send Basic credentials to. */
@@ -183,9 +183,9 @@ export class WebDavClientService {
     }
 
     /** The grant this connection needs. Kept as a method so callers holding the service
-     *  need not reach past it; the logic itself is pure and lives in webdav-origins.ts. */
+     *  need not reach past it; the logic itself is pure and lives in host-origins.ts. */
     originsFor(baseUrl: string): string[] {
-        return webDavOrigins(baseUrl);
+        return hostOrigins(baseUrl);
     }
 
     /**
@@ -202,7 +202,7 @@ export class WebDavClientService {
      * the selector's Allow-access button. Both call ensureOrigins themselves.
      */
     private async assertGrant(baseUrl: string): Promise<void> {
-        const host = webDavHost(baseUrl);
+        const host = hostOf(baseUrl);
         if (!await this.hostAccess.originsGranted(this.originsFor(baseUrl))) {
             // Must be this type: AppMessagesService recognises it to say "Allow access to
             // <host> and try again", and the two-pane Explorer replaces anything it does

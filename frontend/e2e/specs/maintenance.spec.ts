@@ -142,6 +142,12 @@ test.describe('Maintenance: unfinished uploads on a connection this device holds
 
             // Hash navigation keeps the app, and its pipeline, alive.
             await extensionPage.goto(`chrome-extension://${extensionId}/index.html#/s3-connections`);
+            // The panel follows, over the row's buttons in this small window: move it up by its title.
+            const title = (await extensionPage.locator('.sv-progress-dialog .p-dialog-title').boundingBox())!;
+            await extensionPage.mouse.move(title.x + 20, title.y + title.height / 2);
+            await extensionPage.mouse.down();
+            await extensionPage.mouse.move(title.x + 20, 40, { steps: 5 });
+            await extensionPage.mouse.up();
             await extensionPage.locator(sel.connectionRowMaintenance).first().click();
             await extensionPage.locator(`${sel.maintenanceBucketRow}[data-bucket="${MINISTACK_DEFAULT_BUCKET}"]`).click();
             const live = extensionPage.locator(sel.unfinishedUploadRow, { has: extensionPage.getByText('live.bin') });

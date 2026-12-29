@@ -68,7 +68,7 @@ export class FileOpeningComponent implements OnDestroy {
     inTab(event: ObjectViewEvent): void {
         const { storageDescriptor: scope, key } = event;
         const connector = this.connectors.for(scope);
-        const tab = mayHaveOwnLink(connector, key) ? window.open('', '_blank') : null;
+        const tab = mayHaveOwnLink(connector, scope, key) ? window.open('', '_blank') : null;
         this.links.add(tabLink(connector, scope, key).subscribe({
             next: link => {
                 if (!link) {

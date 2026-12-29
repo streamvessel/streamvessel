@@ -2,7 +2,7 @@ import { ConnectionScope, onAccount } from '../common/connection-scope';
 import { ExplorerItem, parentOf } from '../common/explorer-item';
 import { baseName } from '../common/file-types';
 import { EffectiveCapabilities } from '../connectors/capabilities';
-import { ConnectionBase, ConnectionTypeEnum } from '../service/dto/connection';
+import { AzureBlobConnection, ConnectionBase, ConnectionTypeEnum } from '../service/dto/connection';
 import { ServerFeatures, Visibility } from '../../../service/server-config/server-features.service';
 import { FeaturesService } from '../../../service/features.service';
 import { loginAvailable } from '../../../service/login-availability';
@@ -37,7 +37,8 @@ export interface ShareContext {
     public: Visibility;
     /** AI apps: an account is possible here and the server runs MCP (`aiAppsAvailable`). Absent is off. */
     ai?: boolean;
-    connection?: Pick<ConnectionBase, 'connectionName' | 'owned' | 'ownerEmail' | 'type'>;
+    connection?: Pick<ConnectionBase, 'connectionName' | 'owned' | 'ownerEmail' | 'type' | 'connector'>
+        & Pick<Partial<AzureBlobConnection>, 'auth'>;
 }
 
 /** People and public links that already reach the item. */
@@ -50,7 +51,7 @@ export interface ExistingAccess {
     aiExact?: boolean;
 }
 
-/** Only S3 signs a direct link, and only an S3 connection the backend reads can be invited to or published. */
+/** S3 and Azure sign direct links; the same two, kept on the account, can be invited to or published. */
 function signsLinks(ctx: Pick<ShareContext, 'capabilities'>): boolean {
     return ctx.capabilities.share === 'presigned';
 }
@@ -167,7 +168,10 @@ function ownershipBlock(ctx: ShareContext, doing: string): { reason: string; fix
     }
     if (connection?.type === ConnectionTypeEnum.local) {
         return {
-            reason: `This connection is saved on this device. Move it to your account to ${doing}.`,
+            // Only S3 connections move: an Azure one is added again, with its secret.
+            reason: connection.connector === 'azure'
+                ? `This connection is saved on this device. Add it to your account as well to ${doing}.`
+                : `This connection is saved on this device. Move it to your account to ${doing}.`,
             fix: { kind: 'connections', label: 'Open Connections' },
         };
     }
@@ -211,6 +215,17 @@ function publicState(ctx: ShareContext): ShareMethodState {
 
 function presignedState(ctx: ShareContext): ShareMethodState {
     const files = ctx.items.filter(i => !i.isFolder).length;
+    // The server has a way round for a connection on the account (its own links); a device has none.
+    if (files > 0 && ctx.connection?.connector === 'azure' && ctx.connection.type === ConnectionTypeEnum.local
+        && ctx.connection.auth === 'sas') {
+        return {
+            method: 'presigned', available: false,
+            reason: 'This connection uses a SAS token, which can’t sign a link to one file. The link would have to carry '
+                + 'the token itself, and with it everything the token opens. Connect with the account key instead, or '
+                + 'add this storage to your account.',
+            fix: { kind: 'connections', label: 'Open Connections' },
+        };
+    }
     if (files > 0) { return { method: 'presigned', available: true }; }
     return {
         method: 'presigned', available: false,
@@ -284,5 +299,7 @@ export function firstMethod(states: readonly ShareMethodState[], items: readonly
     const preferred: ShareMethod[] = items.length === 1 && items[0].isFolder
         ? ['people', 'public', 'presigned']
         : items.length === 1 ? ['public', 'presigned', 'people'] : ['presigned', 'public', 'people'];
-    return preferred.find(m => usable(states, m)) ?? states[0]?.method ?? 'presigned';
+    // Nothing works: a file opens on its link, the one way a device connection could have had.
+    const fallback = items.some(i => !i.isFolder) ? states.find(s => s.method === 'presigned') : undefined;
+    return preferred.find(m => usable(states, m)) ?? (fallback ?? states[0])?.method ?? 'presigned';
 }

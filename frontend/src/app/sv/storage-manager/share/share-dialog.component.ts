@@ -74,7 +74,7 @@ const METHOD_TEXT: Record<ShareMethod, { name: string; icon: string; description
     public: { name: 'Public link', icon: 'sv-icon sv-icon-globe', counted: ['public link', 'public links'],
         description: 'A Stream Vessel page anyone with the link can open. No account needed. Revoke anytime.' },
     presigned: { name: 'Pre-signed', icon: 'sv-icon sv-icon-link', counted: ['pre-signed link', 'pre-signed links'],
-        description: 'A direct download link from your bucket. Up to 7 days. Can’t be revoked.' },
+        description: 'A download link to the file itself. Up to 7 days. Can’t be revoked.' },
     ai: { name: 'AI apps', icon: 'sv-icon sv-icon-sparkles', counted: ['AI app', 'AI apps'],
         description: 'Give an AI app such as Claude Code or ChatGPT access to this folder.' },
 };
@@ -341,7 +341,7 @@ export class ShareDialogComponent implements OnInit, OnDestroy {
             : (scope.canManageAccess
                 ? this.connections.getConnection(scope.connectionId)
                 : this.types.typeOf(scope.connectionId).pipe(switchMap(type => type === ConnectionTypeEnum.local
-                    ? this.connections.getConnection(scope.connectionId)
+                    ? this.connections.getDeviceConnection(scope.connectionId)
                     : this.connections.getConnections(true).pipe(map(list => list.find(c => c.connectionId === scope.connectionId))))))
                 .pipe(catchError(() => of(undefined)));
         // People the owner invited, for a file as for a folder: an invite to its folder reaches it.

@@ -187,7 +187,10 @@ public class S3ConnectionDto {
         S3ConnectionDto dto = new S3ConnectionDto();
         dto.setConnectionId(connection.getId());
         dto.setConnector(Connector.orDefault(connection.getConnector()));
-        dto.setServiceEndpoint(connection.getServiceEndpoint());
+        // Azure's endpoint names the owner's account, so it is withheld like the access key.
+        if (connection.getConnector() != Connector.AZURE) {
+            dto.setServiceEndpoint(connection.getServiceEndpoint());
+        }
         dto.setConnectionName(connection.getConnectionName());
         // Reported, not withheld: a recipient's browser talks to S3 directly too, so whether the
         // owner configured bucket CORS decides whether their uploads work. They still cannot

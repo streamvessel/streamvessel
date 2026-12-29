@@ -57,6 +57,15 @@ export const CONNECTION_TYPES: { [K in ConnectionConnectorId]: ConnectionTypeInf
         // Typed, not signed in: the address and app password go stale and need Edit.
         editable: true, reauthorizes: false, maintenance: false,
     },
+    azure: {
+        label: 'Azure Blob Storage', tag: 'Azure',
+        blurb: 'A storage account\'s containers, with a SAS token or the account key.',
+        setup: 'form', places: [ConnectionTypeEnum.local, ConnectionTypeEnum.cloud],
+        offered: server => server.buildVisibility('AZURE_BLOB'),
+        endpoint: c => hostOf(c.endpoint),
+        account: c => c.accountName,
+        editable: true, reauthorizes: false, maintenance: false,
+    },
     github: {
         label: 'GitHub', tag: 'GitHub',
         blurb: 'Browse the repositories you can reach, by signing in to GitHub.',

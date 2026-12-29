@@ -8,6 +8,8 @@ import { ConnectionScope } from '../../common/connection-scope';
 export interface PresignedPart {
     partNumber: number;
     url: string;
+    /** What to report for the part where the storage answers its PUT with no ETag (Azure). */
+    eTag?: string;
 }
 
 /** One entry of the completion manifest. `eTag` is the wire name the backend pins. */

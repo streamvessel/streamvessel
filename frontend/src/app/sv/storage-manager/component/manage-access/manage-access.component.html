@@ -21,8 +21,8 @@
     </div>
 
     <p *ngIf="embedded" class="muted mt-0 mb-1" data-testid="share-embedded-scope">
-        They get <code>s3://{{ pathValue }}</code> and everything in it under <b>Shared with me</b>, where
-        search, copy and MCP work. They sign in to Stream Vessel to open it.
+        They get <code>{{ scheme }}{{ pathValue }}</code> and everything in it under <b>Shared with me</b>, where
+        {{ connector === 'azure' ? 'search and copy work' : 'search, copy and MCP work' }}. They sign in to Stream Vessel to open it.
     </p>
 
     <label class="block mb-1" for="recipientEmail">{{ embedded ? 'Email address' : 'Who' }}</label>
@@ -75,17 +75,17 @@
     </div>
 
     <p-inputGroup *ngIf="!embedded && scopeMode !== 'connection'">
-        <p-inputGroupAddon>s3://</p-inputGroupAddon>
+        <p-inputGroupAddon *ngIf="scheme">{{ scheme }}</p-inputGroupAddon>
         <p-select *ngIf="!bucketsUnavailable" [options]="buckets" [(ngModel)]="bucket"
-                    [ngModelOptions]="{standalone: true}" placeholder="Choose a bucket"
+                    [ngModelOptions]="{standalone: true}" [placeholder]="'Choose a ' + rootNoun"
                     styleClass="w-full" class="scope-bucket" data-testid="share-bucket"></p-select>
         <input *ngIf="bucketsUnavailable" pInputText class="scope-bucket" [(ngModel)]="bucket" [ngModelOptions]="{standalone: true}"
-               placeholder="bucket"/>
+               [placeholder]="rootNoun"/>
         <input *ngIf="scopeMode === 'folder'" pInputText class="scope-prefix" [(ngModel)]="prefix" [ngModelOptions]="{standalone: true}"
                placeholder="prefix/" data-testid="share-prefix"/>
     </p-inputGroup>
 
-    <small class="muted" *ngIf="scopeMode === 'connection'">Every bucket, including ones created later.<ng-container
+    <small class="muted" *ngIf="scopeMode === 'connection'">Every {{ rootNoun }}, including ones created later.<ng-container
         *ngIf="form.controls.permission.value === 'WRITE_ONLY'"> Usually you’d pick one folder for this.</ng-container></small>
 
     <div id="recipientEmail-errors" role="alert">
@@ -161,7 +161,7 @@
     Nobody with access matches “{{ peopleFilter.trim() }}”.
 </p>
 <div [class.share-people-scroll]="embedded && (showAllPeople || peopleFilter.trim())">
-    <app-share-list *ngIf="listedShares.length > 0" [shares]="listedShares" [busyShareIds]="busyShareIds"
+    <app-share-list *ngIf="listedShares.length > 0" [shares]="listedShares" [connector]="connector" [busyShareIds]="busyShareIds"
                     [highlightShareId]="highlightShareId"
                     (changePermission)="changePermission($event.share, $event.permission)"
                     (changeHistory)="changeHistory($event.share, $event.history)"

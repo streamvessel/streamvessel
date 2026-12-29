@@ -52,6 +52,15 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
+  # Start with `docker compose --profile azure up -d azurite`. The tests read their version from this tag.
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite:3.38.0
+    profiles: [ "azure" ]
+    command: azurite-blob --blobHost 0.0.0.0 --skipApiVersionCheck
+    ports:
+      - "10000:10000"
+    network_mode: bridge
+
   nginx-proxy:
     image: nginx:1.31-alpine
     ports:

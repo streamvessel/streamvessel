@@ -9,8 +9,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { SelectChangeEvent } from "primeng/select";
 import { Popover } from 'primeng/popover';
 import { S3StateService } from "../../service/s3-state.service";
-import { Connection, isS3Connection, isShareableConnection, isWebDavConnection } from "../../service/dto/connection";
-import { webDavGrantReason, webDavHost, webDavOrigins } from "../../connectors/webdav/webdav-origins";
+import { Connection, isAzureBlobConnection, isS3Connection, isShareableConnection, isWebDavConnection } from "../../service/dto/connection";
+import { hostGrantReason, hostOf, hostOrigins } from "../../connectors/host-origins";
 import { ConnectionScope } from "../../common/connection-scope";
 import { ConnectionListing, DynamicS3ConnectionService } from "../../service/dynamic-s3-connection.service";
 import { ExplorerPanesService } from "../../service/explorer-panes.service";
@@ -141,6 +141,7 @@ export class BucketSelectorComponent implements OnInit {
         drive: { one: 'folder', many: 'folders' },
         github: { one: 'repository', many: 'repositories' },
         webdav: { one: 'folder', many: 'folders' },
+        azure: { one: 'container', many: 'containers' },
         zoom: { one: 'user', many: 'users' },
         webex: { one: 'user', many: 'users' },
         disk: { one: 'place', many: 'places' },
@@ -607,10 +608,12 @@ export class BucketSelectorComponent implements OnInit {
     }
 
     private resolveConnectionThenLoad(connectionId: string, generation: number): void {
-        // Only an S3 connection can be scoped to a bucket path, and getConnection answers
-        // for S3 alone — a connector without keys is read from the listing already held.
+        // Only an S3 connection or an account's Azure one, which the backend keeps as an S3 row,
+        // can be scoped to a bucket path, and getConnection answers for those alone. Any other
+        // connector is read from the listing already held.
         const known = this.connections?.find(c => c.connectionId === connectionId);
-        if (known && !isS3Connection(known)) {
+        if (known && !isS3Connection(known)
+            && !(isAzureBlobConnection(known) && known.type === ConnectionTypeEnum.cloud)) {
             this.setAccess(known);
             this.loadBuckets(connectionId, known.connector, generation);
             return;
@@ -726,14 +729,14 @@ export class BucketSelectorComponent implements OnInit {
      * "Allow access ... and try again" and has no button to do it with.
      */
     private async granted(connection: Connection, prompt: boolean): Promise<boolean> {
-        if (isS3Connection(connection)) {
+        if (isS3Connection(connection) || isAzureBlobConnection(connection)) {
             return prompt ? this.hostAccess.ensureFor(connection) : this.hostAccess.isGranted(connection);
         }
         if (isWebDavConnection(connection)) {
-            const origins = webDavOrigins(connection.baseUrl);
+            const origins = hostOrigins(connection.baseUrl);
             return prompt
-                ? this.hostAccess.ensureOrigins(webDavHost(connection.baseUrl), origins,
-                                                webDavGrantReason(connection.baseUrl))
+                ? this.hostAccess.ensureOrigins(hostOf(connection.baseUrl), origins,
+                                                hostGrantReason(connection.baseUrl))
                 : this.hostAccess.originsGranted(origins);
         }
         return true;
@@ -780,6 +783,16 @@ export class BucketSelectorComponent implements OnInit {
         this.analyticsService.trackExplorerBucketSelected();
         this.stateService.saveBucket(this.connection, event.value);
         this.emitStorage(this.connection, this.bucket);
+    }
+
+    /**
+     * Picking the root already open closes the dialog too: PrimeNG emits no change for it. Enter is
+     * `picked` when it left the list closed; the same key opens it.
+     */
+    keepBucket(event: Event, picked = !!(event.target as HTMLElement).closest('[role="option"][aria-selected="true"]')): void {
+        if (picked && this.bucket) {
+            this.pickerVisible = false;
+        }
     }
 
     @ViewChild('rootList') private rootList?: Popover;

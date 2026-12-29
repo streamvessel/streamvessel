@@ -64,6 +64,18 @@ class MultipartBodyFilterTest {
     }
 
     @Test
+    void aFileOnItsWayToAzure_passesWithItsTypeInTheHeaderAlone() throws Exception {
+        MockHttpServletRequest request = multipart("/azure/blob/token");
+        request.setMethod("PUT");
+
+        new MultipartBodyFilter().doFilter(request, response, chain);
+
+        HttpServletRequest passedOn = (HttpServletRequest) chain.getRequest();
+        assertThat(passedOn.getContentType()).isNull();
+        assertThat(passedOn.getHeader("Content-Type")).startsWith("multipart/form-data");
+    }
+
+    @Test
     void errorPage_seesNoMultipartBody() throws Exception {
         MockHttpServletRequest request = multipart("/error");
         request.setDispatcherType(DispatcherType.ERROR);

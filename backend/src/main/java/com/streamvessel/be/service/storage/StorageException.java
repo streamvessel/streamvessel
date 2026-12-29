@@ -1,5 +1,6 @@
 package com.streamvessel.be.service.storage;
 
+import java.util.List;
 import java.util.function.Supplier;
 import org.springframework.core.NestedExceptionUtils;
 
@@ -60,6 +61,9 @@ public class StorageException extends RuntimeException {
     private final FailedService failedService;
     /** On an STS failure, whether the user named the STS endpoint, so a host that never answered is theirs to fix. */
     private final boolean stsEndpointNamed;
+
+    /** Masked for anyone but the owner. Azure's account name has no form to recognise, unlike an AWS account id. */
+    private List<String> ownerNames = List.of();
 
     private StorageException(
             Kind kind,
@@ -138,6 +142,13 @@ public class StorageException extends RuntimeException {
         return copy(getMessage(), providerMessage, getCause(), ownerAccountMasked, FailedService.STS, stsEndpointNamed);
     }
 
+    public StorageException namingOwner(List<String> ownerNames) {
+        StorageException named =
+                copy(getMessage(), providerMessage, getCause(), ownerAccountMasked, failedService, stsEndpointNamed);
+        named.ownerNames = List.copyOf(ownerNames);
+        return named;
+    }
+
     public FailedService getFailedService() {
         return failedService;
     }
@@ -153,7 +164,7 @@ public class StorageException extends RuntimeException {
             boolean ownerAccountMasked,
             FailedService failedService,
             boolean stsEndpointNamed) {
-        return new StorageException(
+        StorageException copy = new StorageException(
                 kind,
                 errorCode,
                 statusCode,
@@ -165,6 +176,8 @@ public class StorageException extends RuntimeException {
                 ownerAccountMasked,
                 failedService,
                 stsEndpointNamed);
+        copy.ownerNames = ownerNames;
+        return copy;
     }
 
     /** Set when the provider refused the request for its signing region; null on every other failure. */
@@ -241,8 +254,8 @@ public class StorageException extends RuntimeException {
             return this;
         }
         return copy(
-                OwnerAccountMask.mask(getMessage()),
-                OwnerAccountMask.mask(providerMessage),
+                OwnerAccountMask.mask(getMessage(), ownerNames),
+                OwnerAccountMask.mask(providerMessage, ownerNames),
                 this,
                 true,
                 failedService,

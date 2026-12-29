@@ -1,5 +1,5 @@
 <div class="presigned-panel" data-testid="bulk-share-dialog">
-    <p class="m-0 text-600">One direct download link per file, signed by your bucket. Anyone with a link can download
+    <p class="m-0 text-600">One download link per file, and nothing else in the folder. Anyone with a link can download
         that file until it expires.</p>
     @if (skippedFolders) {
         <p class="m-0 text-600 text-sm" data-testid="bulk-share-skipped">
@@ -35,7 +35,7 @@
                     <button pButton type="button" label="Stop" class="p-button-text p-button-sm" (click)="stop()"
                             data-testid="bulk-share-stop"></button>
                 } @else if (signedUntil) {
-                    <span class="text-600 text-sm">Until {{ signedUntil | date: dateFormat }}</span>
+                    <span class="text-600 text-sm" data-testid="bulk-share-until">Until {{ signedUntil | date: dateFormat }}</span>
                 }
             </div>
             <p-progressBar [value]="progress" [showValue]="false" appProgressLabel="Links signed"
