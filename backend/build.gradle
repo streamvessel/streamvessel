@@ -138,7 +138,7 @@ dependencies {
 	// version), but its POM still pulls the pre-2.0 `org.testcontainers:junit-jupiter`
 	// coordinate (renamed to `testcontainers-junit-jupiter` in TC 2.0) and pins an old
 	// JUnit 5. Exclude both so the Boot-4.1-managed TC 2.0 + JUnit 6 win.
-	testImplementation('org.ministack:testcontainers-ministack:0.1.5') {
+	testImplementation('org.ministack:testcontainers-ministack:0.1.6') {
 		exclude group: 'org.testcontainers', module: 'junit-jupiter'
 		exclude group: 'org.junit.jupiter', module: 'junit-jupiter'
 	}
