@@ -98,11 +98,15 @@ test('a phone opens the assistant from the bottom strip over the whole page, and
 test('a card stacks its choices with the safe one last, and a place it links peeks while the card stays answerable', async ({ page, mockBackend }) => {
     const connectionId = await openExplorer(page, mockBackend);
     let answered: { confirmationId: string; choice: string } | null = null;
-    mockBackend.assistant.answer = (run, index) => {
-        if (index === 0) return { events: confirmAnswer(run, deleteCard(connectionId)) };
-        answered = toolResult(run);
-        return { events: textAnswer(run, 'Left it alone.') };
-    };
+    // The first run asks; the one that carries the answer records it.
+    const turns = [
+        (run: MockAssistantRun['body']) => ({ events: confirmAnswer(run, deleteCard(connectionId)) }),
+        (run: MockAssistantRun['body']) => {
+            answered = toolResult(run);
+            return { events: textAnswer(run, 'Left it alone.') };
+        },
+    ];
+    mockBackend.assistant.answer = (run, index) => turns[Math.min(index, turns.length - 1)](run);
     const chat = await openSheet(page);
     await ask(chat, 'Delete old/a.txt');
     const card = chat.getByTestId('confirm-change-card');
