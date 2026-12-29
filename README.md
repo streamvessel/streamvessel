@@ -4,13 +4,15 @@
 
 Stream Vessel is a workspace for the files in your own storage. Connect S3-compatible storage, or a
 WebDAV server such as Nextcloud or a NAS. Browse, open, edit and move what is there. Share it with
-people, give AI clients controlled access, query your logs, and archive your Webex recordings. It
-runs as a web app, a Chrome extension and a Windows desktop app; the [table below](#ways-to-run-it)
-shows what each one can do.
+people, give AI clients controlled access, query your logs, and archive your Webex recordings, with
+Zoom coming soon. It runs as a web app, a Chrome extension and a Windows desktop app; the
+[table below](#ways-to-run-it) shows what each one can do.
 
 Stream Vessel does not store your files. Uploads and downloads go directly between your device and
 your storage. [Where your files go](#where-your-files-go) lists the few cases where a server passes
 file contents on.
+
+![Two panes side by side, each on its own storage connection](docs/images/explorer.png)
 
 ## Ways to run it
 
@@ -23,6 +25,7 @@ file contents on.
 | **WebDAV** | No | Yes | Yes |
 | **Invites, public links, AI access** | Yes | With an account | No |
 | **Webex recordings** | Yes | With an account | No |
+| **Zoom recordings** | Coming soon | Coming soon | Coming soon |
 
 The extension and the desktop app talk to your storage straight from your machine, so they work
 without any Stream Vessel server. To use an account in the extension, sign in to app.streamvessel.com
@@ -30,10 +33,14 @@ or to your own server.
 
 ## Features
 
+This is the short list. [All features](docs/features.md) goes through them by category and says where
+each one works.
+
 ### Browse and move files
 
 - **Side-by-side panes.** Open several places at once and drag files between them, also between
-  different providers. You can undo a move or a rename for a few seconds.
+  different providers. You can undo a move, a rename or a delete for a few
+  seconds.
 - **Whole folders.** Upload, download, copy, move or delete a folder with everything in it. When a
   name is taken, choose Replace, Skip or Keep both.
 - **WebDAV.** Connect Nextcloud, ownCloud, a NAS or any other WebDAV server. *Extension and desktop
@@ -50,6 +57,8 @@ or to your own server.
   queries run on your device.
 - **Compare.** See the differences between any two text files, even from different connections.
 
+![The log viewer with a chart of requests, warnings and errors over an hour](docs/images/log-viewer.png)
+
 ### Share files and give access
 
 *Invites, public links and AI access need an account and an S3 connection saved in it. They are not
@@ -64,6 +73,10 @@ in the desktop app.*
   files without seeing your keys. Each access token has its own permissions, can be limited to the
   folders you choose, and expires. An activity log shows what each client did.
 
+| Invite people | Connect AI apps |
+|---|---|
+| ![Inviting people to a folder with an access level](docs/images/share-people.png) | ![Creating a key that lets Claude Code read one folder](docs/images/share-ai-apps.png) |
+
 ### Look after your buckets
 
 *S3 connections only.*
@@ -73,11 +86,14 @@ in the desktop app.*
 - **Maintenance.** See which buckets strangers can read, how much each one holds, and which unfinished
   uploads you are still paying for.
 
-### Archive Webex recordings
+![The version history of a file, with an older version open and ready to restore](docs/images/version-history.png)
+
+### Archive Webex and Zoom recordings
 
 Browse your Webex meeting recordings and copy them to your S3 storage automatically. *Web app and
 extension, with an account. On your own server, you first
-[register a Webex integration](backend/docs/configuration.md).*
+[register a Webex integration](backend/docs/configuration.md).* The same for Zoom is coming soon: the
+apps show it, but you cannot connect it yet.
 
 ## Where your files go
 
@@ -102,8 +118,8 @@ run. The **official edition**, from the Chrome Web Store, the
 Microsoft Store and app.streamvessel.com, is the same product with the parts only our hosted
 service needs, such as analytics, and with Google Drive set up.
 
-Both editions also contain the **Enterprise features**: everyone's Webex recordings through one
-company-wide connection, and a branded install for a storage provider, with the provider's own
+Both editions also contain the **Enterprise features**: everyone's Webex recordings (Zoom is
+coming soon) through one company-wide connection, and a branded install for a storage provider, with the provider's own
 sign-in. They are off until a server turns them on with `APP_ENTERPRISE_ENABLED=true`, and they have
 [a license of their own](#license).
 
