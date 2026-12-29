@@ -210,7 +210,7 @@ export class S3ConnectionsComponent implements OnInit {
 
     /** The Share dialog on the connection, asking Where: the whole of it or one bucket. */
     onShare(connection: Connection): void {
-        if (!isS3Connection(connection) || !connection.connectionId) { return; }
+        if (!isObjectStorage(connection) || !connection.connectionId) { return; }
         const owned = connection.owned !== false;
         const ref = this.shareDialog.openForConnection({
             connectionId: connection.connectionId,
