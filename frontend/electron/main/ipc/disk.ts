@@ -24,13 +24,11 @@ export interface DiskDeps {
     /** Home and the known folders, read on every call: a test moves Home with `app.setPath`. */
     places(): Place[];
     platform: string;
-    /** The folders pinned to This PC, roots after the drives; the page names each by its id alone. */
     pins: DiskPins;
-    /** Main's own folder picker; undefined when the person cancels it. */
+    /** Main's own folder picker; undefined when cancelled. */
     pickFolder(): Promise<string | undefined>;
-    /** The folders the page's panes show, watched for a change made outside the app. */
     watches: FolderWatches;
-    /** Starts the OS's own drag of these files and folders from the page that asked (`webContents.startDrag`). */
+    /** `webContents.startDrag` on the page that asked. */
     dragOut(sender: DiskCaller, files: string[]): void;
     /** Electron's `shell` and a native dialog, reached when a call needs them. */
     shell: {
@@ -61,10 +59,9 @@ const SHELL_NAME = 'Windows cannot open this name. Rename it first.';
  * - `disk:cancel(callId)`: stops a call, which then rejects.
  * - `disk:token(rootId, relPath, lifetime)`: an `svfile:` URL for one file, after the disk process
  *   saw a file there. Tokens die with the page that minted them.
- * - `disk:pins()`, `disk:pin()`, `disk:unpin(id)`: the pinned folders, by id and name. A pin is added
- *   only through main's own folder picker, so the page never names a path to pin.
+ * - `disk:pins()`, `disk:pin()`, `disk:unpin(id)`: pins by id and name, added only through main's picker.
  * - `disk:watch(rootId, relPath)`, `disk:unwatch(id)`: a folder a pane shows, told on `disk:changed`.
- * - `disk:dragOut(items)`: a row drag the page hands to the OS, by root and id; main finds the paths.
+ * - `disk:dragOut(items)`: an OS drag of these rows; main finds the paths.
  */
 
 export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
@@ -95,11 +92,11 @@ export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
         });
     };
 
-    /** Every root a call may name: Home, the known folders, the drives and the pins. */
     const roots = (): Place[] => [...deps.places(), ...deps.pins.places()];
 
-    const where = (rootId: unknown, relPath: unknown): string => {
-        const base = typeof rootId === 'string' ? rootPath(rootId, roots(), deps.platform) : undefined;
+    /** `known`: the roots, read once by a caller that resolves many items. */
+    const where = (rootId: unknown, relPath: unknown, known = roots()): string => {
+        const base = typeof rootId === 'string' ? rootPath(rootId, known, deps.platform) : undefined;
         if (base === undefined) refuse('There is no such place on this computer.');
         if (!isCanonicalRelPath(relPath)) refuse('That is not a path on this computer.');
         return resolveIn(base, relPath, deps.platform);
@@ -130,8 +127,8 @@ export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
      * A path the shell is given: on Windows it drops a name's trailing dot or space, which Node
      * keeps, so the shell would open or trash another file than the one checked.
      */
-    const forShell = (rootId: unknown, relPath: unknown): string => {
-        const file = where(rootId, relPath);
+    const forShell = (rootId: unknown, relPath: unknown, known = roots()): string => {
+        const file = where(rootId, relPath, known);
         if (deps.platform === 'win32' && windowsPathProblem(relPath as string)) {
             throw new DiskError('EBADNAME', SHELL_NAME);
         }
@@ -141,10 +138,11 @@ export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
     /** What a delete names, each a path the shell may be given, or the refusal of a name it would misread. */
     const toTrash = (items: unknown): (string | DiskError)[] => {
         if (!Array.isArray(items) || items.length === 0 || items.length > TRASH_BATCH) refuse('Name what to delete.');
+        const known = roots();
         return (items as DiskItem[]).map(item => {
             if (!item || item.path === '') refuse('A place on this computer cannot be deleted.');
             try {
-                return forShell(item.rootId, item.path);
+                return forShell(item.rootId, item.path, known);
             } catch (error) {
                 if (error instanceof DiskError && error.code === 'EBADNAME') return error;
                 throw error;
@@ -168,8 +166,7 @@ export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
             return pathHolds(where(a.rootId, a.path), where(a.innerRootId, a.innerPath), deps.platform);
         }
         if (op === 'roots') {
-            // The disk process looks at each place; a pin is listed unread, after the drives, since
-            // one on a share that is down would hold the whole dropdown.
+            // Pins are listed unread, after the drives: a share that is down would stall the list.
             watch(sender);
             const listed = await deps.host.call('roots', { places: deps.places() });
             return [...listed, ...deps.pins.places().map(pin => pin.id)];
@@ -344,16 +341,17 @@ export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
         if (typeof id === 'string') deps.watches.stop(sender.id, id);
     });
 
-    // Fire and forget, as Electron's own drag-out example: the OS drag must start while the button
-    // is still down, and a refusal has no one to tell (the page has already cancelled its own drag).
+    // Fire and forget: the OS drag must start while the button is down, and the page has already
+    // cancelled its own, so a refusal has no one to tell.
     ipc.on(Channels.DiskDragOut, ({ sender }: { sender: DiskCaller }, items: unknown) => {
         let files: string[];
         try {
             if (!Array.isArray(items) || items.length === 0 || items.length > TRASH_BATCH) refuse('Name what to drag.');
+            const known = roots();
             files = (items as DiskItem[]).map(item => {
-                // A place itself is not dragged out: a drop would copy the whole of Home or a drive.
+                // A drop would copy the whole of Home or a drive.
                 if (!item || item.path === '') refuse('A place on this computer cannot be dragged.');
-                return forShell(item.rootId, item.path);
+                return forShell(item.rootId, item.path, known);
             });
         } catch {
             return;

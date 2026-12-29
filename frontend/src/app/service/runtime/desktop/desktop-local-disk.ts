@@ -179,9 +179,8 @@ export class DesktopLocalDisk extends LocalDisk {
 
     dragOut(items: DiskItem[]): boolean {
         const api = window.electronAPI?.disk;
-        if (!api?.dragOut || items.length === 0) return false;
-        api.dragOut(items.map(({ rootId, path }) => ({ rootId, path })));
-        return true;
+        api?.dragOut(items);
+        return !!api;
     }
 
     /** One listener for every watched folder, by watch id. */

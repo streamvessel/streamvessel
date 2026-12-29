@@ -7,7 +7,7 @@
     </span>
 </ng-template>
 
-<!-- `inList`: an option of a list, where a pinned folder offers Unpin; not the closed dropdown's label. -->
+<!-- `inList`: an open list's row, where a pin offers Unpin. -->
 <ng-template #bucketRow let-option let-inList="inList">
     <span class="bucket-option">
         <i *ngIf="option?.pinned" class="sv-icon sv-icon-pin bucket-option-pin" data-testid="bucket-pin-icon"

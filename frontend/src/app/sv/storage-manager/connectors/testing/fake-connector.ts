@@ -88,14 +88,13 @@ export function fakeConnector(overrides: Partial<MockedObject<Connector>> = {}):
     // Absent too: a destination that fetches a link itself is This PC's alone.
     delete fake.saveFromUrl;
     delete fake.holds;
-    // Absent too: a folder moved whole by one call is This PC's alone, and every folder spec walks.
+    // Absent too: This PC's alone.
     delete fake.moveFolder;
     // Absent too: only Azure keeps a folder its files have left.
     delete fake.removeEmptiedFolders;
     delete fake.trashTakes;
     delete fake.showInFolder;
     delete fake.openWithDefault;
-    // Absent too: pins and a folder watch are This PC's alone.
     delete fake.pinFolder;
     delete fake.isPinnedRoot;
     delete fake.unpinRoot;

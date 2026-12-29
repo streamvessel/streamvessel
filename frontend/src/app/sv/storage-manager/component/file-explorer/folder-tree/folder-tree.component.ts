@@ -220,8 +220,7 @@ export class FolderTreeComponent implements OnChanges, AfterViewInit, OnDestroy 
         this.nodes = [root];
         this.selected = root;
         await this.loadChildren(root);
-        // Read again once listed: a root whose name the connector learns with its first listing
-        // (a folder pinned to This PC, restored before the roots were listed) is named by then.
+        // Read again: a pin restored before the roots were listed is named only by now.
         root.label = root.data.name = scopeRootLabel(sd);
         this.loading = false;
     }

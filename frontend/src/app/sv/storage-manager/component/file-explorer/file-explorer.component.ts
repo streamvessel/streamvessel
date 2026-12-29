@@ -356,16 +356,12 @@ export class FileExplorerComponent implements OnInit, AfterViewInit, OnDestroy {
             this.nameSegments();
         });
 
-        // The folder on screen, watched where the connector can (This PC): a change made outside
-        // the app re-lists it, quietly and throttled as a transfer's reloads are. That folder only,
-        // never the tree's: a new folder or a new pane stops the old watch.
+        // Re-lists the folder on screen when something outside the app changes it (This PC): one
+        // watch per pane, that folder only.
         combineLatest([this.nav.storageDescriptor$, this.nav.prefix$]).pipe(
-            map(([sd, prefix]) => ({ sd, prefix, connector: sd?.rootId ? this.storage.for(sd) : undefined })),
-            distinctUntilChanged((a, b) => a.connector === b.connector && a.prefix === b.prefix
-                && a.sd?.connectionId === b.sd?.connectionId && a.sd?.rootId === b.sd?.rootId),
-            switchMap(({ sd, prefix, connector }) => connector?.watchFolder
-                ? connector.watchFolder(sd, prefix).pipe(catchError(() => EMPTY))
-                : EMPTY),
+            distinctUntilChanged(([a, aPrefix], [b, bPrefix]) => aPrefix === bPrefix && sameStorage(a, b)),
+            switchMap(([sd, prefix]) => (sd?.rootId && this.storage.for(sd).watchFolder?.(sd, prefix)
+                .pipe(catchError(() => EMPTY))) || EMPTY),
             takeUntilDestroyed(this.destroyRef),
         ).subscribe(() => this.reloadRequest$.next());
 

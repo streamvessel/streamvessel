@@ -163,9 +163,8 @@ export class FileDropAreaDirective implements OnInit, OnDestroy {
             event.preventDefault();
             return;
         }
-        // Files on this computer are dragged by the OS, so Explorer or another program can take
-        // them: the page's own drag is cancelled, and a drop back into the app arrives as the OS's
-        // files, a copy (`Connector.dragOut`). Moving them stays with Cut and Paste.
+        // This PC: the OS drags the files, so other programs can take them. A drop back in arrives
+        // as the OS's files, a copy; moving stays with Cut and Paste.
         if (this.connectors.for(this.storageDescriptor).dragOut?.(this.storageDescriptor, itemsToDrag)) {
             event.preventDefault();
             event.stopPropagation();

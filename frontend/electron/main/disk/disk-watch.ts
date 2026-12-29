@@ -1,6 +1,8 @@
 import { execFile } from 'child_process';
 import fs from 'fs';
 import { randomUUID } from 'crypto';
+import type { RunProgram } from './disk-ops';
+import { driveOf } from './recycle-bin';
 
 /** How long a folder is quiet before the page is told it changed: one re-list per burst of changes. */
 export const WATCH_QUIET_MS = 500;
@@ -28,11 +30,9 @@ interface Watch {
 }
 
 /**
- * The folders the page's panes show, watched so a change made outside the app (Explorer, another
- * program) re-lists the pane. Each is one folder, never what lies below it, and never one on a
- * network drive, where a watch costs the server a connection each and reports little. A change is
- * told `WATCH_QUIET_MS` after the last of a burst, by its watch id alone: the page lists the folder
- * again through its own calls. A page's watches end with it.
+ * The folder each pane shows, watched (not recursively) for changes made outside the app. Network
+ * drives are skipped: each watch costs the server a connection. A burst is told once, by watch id,
+ * `WATCH_QUIET_MS` after its last change. A page's watches end with it.
  */
 export class FolderWatches {
     private readonly watches = new Map<string, Watch>();
@@ -90,16 +90,13 @@ export class FolderWatches {
     }
 }
 
-/**
- * Whether a folder is on a network drive: a share (`\\host\…`) always; on Windows a drive letter
- * when `fsutil fsinfo drivetype` calls it remote, asked once per letter. Elsewhere none is.
- */
-export function networkCheck(platform: string, run: (command: string, args: string[]) => Promise<string>): (folder: string) => Promise<boolean> {
+/** A share always counts as network; on Windows a drive letter is asked of `fsutil` once. */
+export function networkCheck(platform: string, run: RunProgram): (folder: string) => Promise<boolean> {
     const letters = new Map<string, Promise<boolean>>();
     return async folder => {
         if (platform !== 'win32') return false;
         if (folder.startsWith('\\\\') || folder.startsWith('//')) return true;
-        const letter = /^([A-Za-z]):/.exec(folder)?.[1].toUpperCase();
+        const letter = driveOf(folder)?.[0];
         if (!letter) return true;
         let remote = letters.get(letter);
         if (remote === undefined) {
@@ -112,7 +109,7 @@ export function networkCheck(platform: string, run: (command: string, args: stri
 }
 
 export function realWatchDeps(platform: string): WatchDeps {
-    const run = (command: string, args: string[]) => new Promise<string>((resolve, reject) =>
+    const run: RunProgram = (command, args) => new Promise<string>((resolve, reject) =>
         execFile(command, args, { timeout: 5000, windowsHide: true }, (error, stdout) => error ? reject(error) : resolve(String(stdout))));
     return {
         watch: (folder, changed, failed) => {

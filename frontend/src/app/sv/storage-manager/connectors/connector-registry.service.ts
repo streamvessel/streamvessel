@@ -19,11 +19,8 @@ export class ConnectorRegistry {
     constructor(private injector: Injector) {
     }
 
-    // A drag payload's `connector` is dropped at parse (explorer-drag-payload.ts): the drop
-    // takes it from the pane the drag left, or else from the connection as this device saved it
-    // (`FileCopyMoveService.savedSourceConnector`). This PC is saved nowhere, so its connector
-    // alone is allow-listed in the parse. Drive has no pane — it is only ever a transfer
-    // destination — so nothing can drag to it.
+    // A drag payload's `connector` is dropped at parse, This PC's alone kept (explorer-drag-payload.ts).
+    // Drive has no pane, so nothing drags to it.
     register(id: ConnectorId, type: Type<Connector>): void {
         this.types.set(id, type);
     }

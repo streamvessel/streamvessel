@@ -31,8 +31,7 @@ export function parseExplorerDragPayload(raw: string): ExplorerDragPayload | nul
     }
     return {
         // `connector` is dropped unless allow-listed: it decides which connector reads the items.
-        // The copy finds a stored connection's from its record (`savedSourceConnector`); This PC
-        // is stored nowhere, so its own is kept, for This PC alone, or a drag out of it would be read as S3.
+        // This PC is saved nowhere, so its connector is kept; the others come from the saved connection.
         source: {
             connectionId: source.connectionId,
             rootId: source.rootId,

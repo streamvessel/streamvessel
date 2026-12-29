@@ -2,13 +2,10 @@ import fs from 'fs';
 import path from 'path';
 import { randomBytes } from 'crypto';
 import type { DiskPin } from '../../shared/disk';
-import type { Place } from './disk-paths';
+import { pathHolds, Place } from './disk-paths';
 
-/** A pinned folder: the root id the page names, and where it is, which only main ever reads. */
-export interface Pin {
-    id: string;
-    path: string;
-}
+/** A pinned folder: the page knows its id; only main reads its path. */
+export type Pin = Place;
 
 /** Most folders one person pins; past it, Add a folder… refuses. */
 export const MAX_PINS = 50;
@@ -21,10 +18,8 @@ export function isPinId(id: unknown): id is string {
 }
 
 /**
- * Whether `folder` is a path a pin may hold: absolute and climbing nowhere. On Windows a drive's
- * path, or a share (`\\host\share\…`), which is why pins exist: a share reaches This PC no other way.
- * A device path (`\\?\`, `\\.\`) is refused. Only a folder the person picked in main's own dialog
- * is ever added, so a share is one they chose; the check holds for the pins file read back too.
+ * Absolute, with no `..`. On Windows a drive path or a share (pins are how a share reaches This PC);
+ * device paths (`\\?\`, `\\.\`) are refused. Also checks the pins file as it is read back.
  */
 export function isPinnablePath(folder: unknown, platform: string): folder is string {
     if (typeof folder !== 'string' || folder.length === 0 || folder.length > 32_000 || folder.includes('\0')) return false;
@@ -42,15 +37,6 @@ export function pinName(folder: string, platform: string): string {
     const p = platform === 'win32' ? path.win32 : path.posix;
     const trimmed = folder.length > p.parse(folder).root.length ? folder.replace(/[\\/]+$/, '') : folder;
     return p.basename(trimmed) || trimmed;
-}
-
-function sameFolder(a: string, b: string, platform: string): boolean {
-    const p = platform === 'win32' ? path.win32 : path.posix;
-    const fold = (value: string) => {
-        const plain = p.normalize(value).replace(/[\\/]+$/, '');
-        return platform === 'win32' || platform === 'darwin' ? plain.toLowerCase() : plain;
-    };
-    return fold(a) === fold(b);
 }
 
 /** The file system calls the pins need, so a test can hold them in memory. */
@@ -77,9 +63,8 @@ export const realPinsFiles: PinsFiles = {
 };
 
 /**
- * The folders pinned to This PC, kept by main in a file of its own under `userData`. The page
- * names a pin by its id alone and never sees or sends its path: the page's own store
- * (`storage.json`, which the page writes) would let a page plant a path, so pins are not kept there.
+ * The folders pinned to This PC, in main's own file under `userData`, not in `storage.json`: the
+ * page writes that one, and could plant a path in it. The page only ever sees ids and names.
  */
 export class DiskPins {
     private pins: Pin[];
@@ -89,21 +74,20 @@ export class DiskPins {
         this.pins = this.load();
     }
 
-    /** The pins as roots `where` resolves, after Home, the known folders and the drives. */
-    places(): Place[] {
-        return this.pins.map(pin => ({ id: pin.id, path: pin.path }));
+    /** The pins as roots, after Home, the known folders and the drives. */
+    places(): readonly Place[] {
+        return this.pins;
     }
 
-    /** What the page is told of each pin: its id and its folder's name, never its path. */
     list(): DiskPin[] {
-        return this.pins.map(pin => ({ id: pin.id, name: pinName(pin.path, this.platform) }));
+        return this.pins.map(pin => this.shown(pin));
     }
 
     /** Pins a folder the person picked; one already pinned answers its own pin. */
     add(folder: string): DiskPin {
         if (!isPinnablePath(folder, this.platform)) throw new Error('That folder cannot be pinned.');
-        const known = this.pins.find(pin => sameFolder(pin.path, folder, this.platform));
-        if (known) return { id: known.id, name: pinName(known.path, this.platform) };
+        const known = this.pins.find(pin => pathHolds(pin.path, folder, this.platform) && pathHolds(folder, pin.path, this.platform));
+        if (known) return this.shown(known);
         if (this.pins.length >= MAX_PINS) throw new Error(`At most ${MAX_PINS} folders can be pinned.`);
         let id: string;
         do {
@@ -111,7 +95,7 @@ export class DiskPins {
         } while (this.pins.some(pin => pin.id === id));
         this.pins = [...this.pins, { id, path: folder }];
         this.save();
-        return { id, name: pinName(folder, this.platform) };
+        return this.shown({ id, path: folder });
     }
 
     /** Whether there was such a pin. The folder itself is left as it is. */
@@ -123,7 +107,7 @@ export class DiskPins {
         return true;
     }
 
-    /** A pin the file holds that is not one this would add is dropped, as is a file that is no list. */
+    /** Drops entries `add` would refuse; a malformed file reads as no pins. */
     private load(): Pin[] {
         const text = this.files.read(this.file);
         if (!text) return [];
@@ -135,6 +119,10 @@ export class DiskPins {
         } catch {
             return [];
         }
+    }
+
+    private shown(pin: Pin): DiskPin {
+        return { id: pin.id, name: pinName(pin.path, this.platform) };
     }
 
     private save(): void {

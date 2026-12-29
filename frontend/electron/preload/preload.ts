@@ -159,15 +159,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
             ipcRenderer.invoke(DISK_SHOW_IN_FOLDER, rootId, relPath),
         openWithDefault: (rootId: string, relPath: string): Promise<boolean> =>
             ipcRenderer.invoke(DISK_OPEN_WITH_DEFAULT, rootId, relPath),
-        /** The pinned folders, by root id and name; never a path. */
         pins: (): Promise<unknown> => ipcRenderer.invoke(DISK_PINS),
-        /** Main's own folder picker; the pin it made, or undefined when cancelled. Takes no path. */
         pin: (): Promise<unknown> => ipcRenderer.invoke(DISK_PIN),
         unpin: (id: string): Promise<void> => ipcRenderer.invoke(DISK_UNPIN, id),
-        /** A folder a pane shows, watched until `unwatch`; undefined for one that is not watched. */
         watch: (rootId: string, relPath: string): Promise<string | undefined> => ipcRenderer.invoke(DISK_WATCH, rootId, relPath),
         unwatch: (id: string): void => ipcRenderer.send(DISK_UNWATCH, id),
-        /** Hands a row drag to the OS, by root and id: main finds the paths and starts the drag. */
         dragOut: (items: { rootId: string; path: string }[]): void => ipcRenderer.send(DISK_DRAG_OUT, items),
         /** A watched folder changed; returns the unsubscribe. */
         onChanged: (listener: (id: string) => void): (() => void) => {

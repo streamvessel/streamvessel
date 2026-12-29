@@ -323,7 +323,7 @@ export class FileCopyMoveService {
             return null;
         }
         // One connection per batch (the gathering key), so one look-up names the connector for all.
-        const connector = (await this.savedSourceConnector(descriptors[0])).sourceStorageDescriptor.connector;
+        const connector = await this.sourceConnectorOf(descriptors[0]);
         const resolved = connector
             ? descriptors.map(descriptor => ({
                 ...descriptor,
@@ -427,21 +427,17 @@ export class FileCopyMoveService {
     }
 
     /**
-     * `withSourceConnector`, and where no pane here shows the source (a drop from another tab or
-     * window, whose panes are its own), the connector of the connection as this device saved it:
-     * the drag is never asked. A connection not saved here is an account's, which is S3.
+     * The source's connector, from a pane here, or for a drop from another window (whose panes are
+     * its own) from the connection as this device saved it: never from the drag. Unsaved means S3.
      */
-    private async savedSourceConnector(descriptor: CopyMoveFileDescriptor): Promise<CopyMoveFileDescriptor> {
-        const fromPane = this.withSourceConnector(descriptor);
-        const source = fromPane.sourceStorageDescriptor;
+    private async sourceConnectorOf(descriptor: CopyMoveFileDescriptor): Promise<ConnectionScope['connector']> {
+        const source = this.withSourceConnector(descriptor).sourceStorageDescriptor;
         if (source.connector) {
-            return fromPane;
+            return source.connector;
         }
         const saved = await firstValueFrom(this.connections.getDeviceConnection(source.connectionId), { defaultValue: undefined })
             .catch((): undefined => undefined);
-        return saved?.connector
-            ? { ...fromPane, sourceStorageDescriptor: { ...source, connector: saved.connector } }
-            : fromPane;
+        return saved?.connector;
     }
 
     private destinationChain(
@@ -1220,7 +1216,7 @@ export class FileCopyMoveService {
                 tap(page => this.announceCopies(copyMoveFileDescriptor, page.files)),
                 mergeMap(page => page.files),
             );
-            // A folder moved whole lists nothing: the listing ends, and the batch settles with it.
+            // Moved whole: nothing to walk.
             return this.movedWhole(copyMoveFileDescriptor).pipe(switchMap(moved => moved ? EMPTY : walk$));
         }
         const file = {
@@ -1235,12 +1231,7 @@ export class FileCopyMoveService {
         });
     }
 
-    /**
-     * A folder moved by one call of its connector's (`moveFolder`), consulted before the walk as
-     * Rename consults `rename`: only a move within one connection, through one connector that has
-     * it. True once it moved, its rows published as one object's; false, with nothing changed,
-     * where it must be walked (the connector found a folder there to merge into, or another drive).
-     */
+    /** `Connector.moveFolder`, asked before the walk for a move within one connection. */
     private movedWhole(descriptor: CopyMoveFileDescriptor): Observable<boolean> {
         const source = descriptor.sourceStorageDescriptor;
         const destination = descriptor.destinationStorageDescriptor;

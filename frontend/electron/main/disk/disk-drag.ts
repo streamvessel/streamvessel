@@ -1,4 +1,4 @@
-/** The part of Electron these need: the page's `startDrag`, and icons to drag with. */
+/** Icons for a drag, from Electron. */
 export interface DragDeps<I extends DragIcon = DragIcon> {
     /** The OS's icon for a file, as Explorer shows it (`app.getFileIcon`). */
     fileIcon(file: string): Promise<I>;
@@ -15,17 +15,10 @@ export interface Dragger<I extends DragIcon = DragIcon> {
     startDrag(item: { file: string; files?: string[]; icon: I }): void;
 }
 
-/**
- * How long the OS may take to give the first file's icon. The drag waits on it, and it must
- * start while the button is still down.
- */
+/** The drag must start while the button is down, so the OS's icon is waited on this long at most. */
 export const ICON_WAIT_MS = 150;
 
-/**
- * Starts the OS's own drag of `files` from `contents`, so they can be dropped on Explorer, the
- * desktop or another program, which copies them. Electron refuses an empty icon, so the OS's icon
- * for the first file is used, or a plain one when there is none in time.
- */
+/** Starts the OS drag of `files`. Electron refuses an empty icon, so a plain one stands in. */
 export async function startOsDrag<I extends DragIcon>(contents: Dragger<I>, files: string[], deps: DragDeps<I>): Promise<void> {
     if (files.length === 0) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -36,8 +29,11 @@ export async function startOsDrag<I extends DragIcon>(contents: Dragger<I>, file
     contents.startDrag({ file: files[0], files, icon: icon && !icon.isEmpty() ? icon : deps.plainIcon() });
 }
 
-/** A 32-pixel square in a mid grey with an opaque border, as raw BGRA for `nativeImage.createFromBitmap`. */
-export function plainIconBitmap(size = 32): Buffer {
+export const PLAIN_ICON_SIZE = 32;
+
+/** A grey square, as raw BGRA for `nativeImage.createFromBitmap`. */
+export function plainIconBitmap(): Buffer {
+    const size = PLAIN_ICON_SIZE;
     const bitmap = Buffer.alloc(size * size * 4);
     for (let y = 0; y < size; y++) {
         for (let x = 0; x < size; x++) {

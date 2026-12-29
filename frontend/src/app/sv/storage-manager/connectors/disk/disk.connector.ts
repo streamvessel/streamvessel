@@ -32,7 +32,7 @@ import { readHeadToBlob, readToBlob } from '../../common/read-to-blob';
 import { SourceChangedError } from '../../service/multipart-errors';
 import { userFacing } from '../../../../service/user-facing-error';
 import { DiskEntry, DiskFailure, DiskItem, DiskPage, LocalDisk, TrashOutcome } from '../../../../service/runtime/local-disk';
-import { diskId, forgetPinName, hiddenInViews, isPinNameKnown, isPinRootId, rememberPinNames } from './disk-ids';
+import { addPinNames, diskId, forgetPinName, hiddenInViews, isPinNameKnown, isPinRootId, setPinNames } from './disk-ids';
 import {
     ARCHIVE_READ_ONLY, ArchivePath, archiveKindOf, archiveRootId, archiveSegmentLabel, isArchivePath,
     isLoneFileKind, splitArchivePath,
@@ -40,8 +40,7 @@ import {
 import { ArchiveError, ArchiveIndex } from '../../common/archive/archive-index';
 import { ArchiveBytes, ArchiveReaderService } from '../archive/archive-reader.service';
 import { archiveFile, archiveFilesUnder, archiveItem, archiveListing } from '../archive/archive-listing';
-import { ARCHIVE_ENTRY_CAPABILITIES, fileArchiveKind, readOnlyArchive } from '../archive/archive-entries';
-import { getFileNameFromPath } from '../../common/key-path';
+import { ARCHIVE_ENTRY_CAPABILITIES, ArchiveSpanReader, fileArchiveKind, readOnlyArchive, withArchiveIndex } from '../archive/archive-entries';
 import { mimeOf } from '../../common/file-types';
 import { isFetchableLink, SourceLinkRefused } from '../../common/fetchable-link';
 
@@ -114,18 +113,10 @@ function parsePageToken(token: string): { shown: number; cursor: string } {
     return { shown, cursor: token.slice(at + 1) };
 }
 
-/**
- * The disk path an id names, or a refusal. An id inside an archive (`a.zip!/x`) names no path on
- * this computer: it is answered from the archive's bytes, and nothing about it reaches main. Every
- * call but the archive-aware reads goes through here, so a write into an archive fails closed.
- */
+/** An archive entry (`a.zip!/x`) has no disk path: refusing it here makes every write into one fail closed. */
 function onDisk(id: string): string {
     if (isArchivePath(id)) { throw new ArchiveError(ARCHIVE_READ_ONLY); }
     return diskId(id);
-}
-
-function isAbort(error: unknown): boolean {
-    return (error as { name?: string })?.name === 'AbortError';
 }
 
 /** The rows of one disk page under `folder`, as a listing gives them. */
@@ -182,30 +173,26 @@ export class DiskConnector implements Connector {
         return isArchivePath(item.id) ? ARCHIVE_ENTRY_CAPABILITIES : {};
     }
 
-    /**
-     * A zip or tar opens as the folder of its contents, read from the file in place, as S3 reads
-     * one (`docs/design-notes/archives.md`). A lone .gz or .zst opens as the file it holds, through
-     * `withLoneFileViews`, which the registry wraps this connector in.
-     */
+    /** Zip and tar open as folders; a lone .gz or .zst is `withLoneFileViews`'s. */
     openAsFolder(item: ExplorerItem): string | undefined {
         const kind = fileArchiveKind(item);
         return kind && !isLoneFileKind(kind) ? archiveRootId(item.id) : undefined;
     }
 
-    /** Home, the known folders, the drives, then the pins, whose names are remembered for the labels. */
+    /** Home, the known folders, the drives, then the pins, whose names the labels read. */
     listRoots(_connectionId: string): Observable<string[]> {
         return this.ask(async () => {
             const [roots, pins] = await Promise.all([this.disk.roots(), this.disk.pins()]);
-            rememberPinNames(pins);
+            setPinNames(pins);
+            this.pinNamesRead = undefined;
             return roots;
         });
     }
 
-    /** Main's own folder picker: the page names no path, and is told the pin's id and name. */
     pinFolder(_connectionId: string): Observable<string | undefined> {
         return this.ask(async () => {
             const pin = await this.disk.pin();
-            if (pin) { rememberPinNames([pin], false); }
+            if (pin) { addPinNames([pin]); }
             return pin?.id;
         });
     }
@@ -221,11 +208,7 @@ export class DiskConnector implements Connector {
         });
     }
 
-    /**
-     * The folder a pane shows, watched by main (never what lies below it, never on a network drive):
-     * emits in the zone, once a burst of changes made outside the app is over. Nothing inside an
-     * archive is watched; its file is, by the folder that holds it.
-     */
+    /** Emits in the zone. Nothing inside an archive is watched; the folder holding it is. */
     watchFolder(scope: ConnectionScope, folderId: string): Observable<void> {
         if (isArchivePath(folderId ?? '')) { return EMPTY; }
         return new Observable<void>(subscriber => {
@@ -524,8 +507,7 @@ export class DiskConnector implements Connector {
         const inArchive = splitArchivePath(id);
         if (inArchive) {
             return this.archiveEntry(scope, inArchive).pipe(
-                switchMap(stream => readToBlob(stream)),
-                switchMap(blob => blob.arrayBuffer()),
+                switchMap(stream => new Response(stream).arrayBuffer()),
                 map(buffer => ({ bytes: new Uint8Array(buffer) })),
                 this.explain(), this.perObject());
         }
@@ -562,14 +544,12 @@ export class DiskConnector implements Connector {
 
     /** To the Recycle Bin, with every other delete asked for in this turn. */
     delete(scope: ConnectionScope, id: string): Observable<unknown> {
-        if (isArchivePath(id)) { return readOnlyArchive(); }
-        return this.trashed(scope, onDisk(id));
+        return defer(() => this.trashed(scope, onDisk(id)));
     }
 
     /** One call: the folder goes to the Recycle Bin whole, or is kept whole. */
     deletePrefix(scope: ConnectionScope, id: string): Observable<unknown> {
-        if (isArchivePath(id)) { return readOnlyArchive(); }
-        return this.trashed(scope, asFolderKey(onDisk(id)));
+        return defer(() => this.trashed(scope, asFolderKey(onDisk(id))));
     }
 
     rename(scope: ConnectionScope, id: string, newName: string): Observable<unknown> {
@@ -642,11 +622,12 @@ export class DiskConnector implements Connector {
 
     /** Asked before a delete shows Undo: the bin's check, as the delete itself will run it. */
     trashTakes(scope: ConnectionScope, ids: readonly string[]): Observable<boolean[]> {
-        if (ids.some(isArchivePath)) { return readOnlyArchive(); }
-        const items = ids.map(id => ({ rootId: scope.rootId, path: onDisk(id) }));
-        const batches: Promise<boolean[]>[] = [];
-        for (let at = 0; at < items.length; at += TRASH_BATCH) batches.push(this.disk.trashable(items.slice(at, at + TRASH_BATCH)));
-        return defer(() => from(Promise.all(batches).then(answers => answers.flat()))).pipe(this.explain());
+        return defer(() => {
+            const items = ids.map(id => ({ rootId: scope.rootId, path: onDisk(id) }));
+            const batches: Promise<boolean[]>[] = [];
+            for (let at = 0; at < items.length; at += TRASH_BATCH) batches.push(this.disk.trashable(items.slice(at, at + TRASH_BATCH)));
+            return from(Promise.all(batches).then(answers => answers.flat())).pipe(this.explain());
+        });
     }
 
     /** Two roots of This PC can name one place: Documents lies under Home, Home under drive C. */
@@ -677,33 +658,35 @@ export class DiskConnector implements Connector {
      * marked as downloaded. A key ending in `/` is a folder.
      */
     upload(scope: ConnectionScope, file: UploadingFile, onProgress?: UploadProgress): Observable<UploadOutcome> {
-        if (isArchivePath(file.key)) { return readOnlyArchive(); }
-        const body = file.fileHandle.file;
-        const key = onDisk(file.key);
-        const total = body.size;
-        const report = (loaded: number) => onProgress?.(loaded, total);
-        return this.abortable<unknown>(signal => {
-            report(0);
-            if (key.endsWith('/')) return this.disk.mkdir(scope.rootId, key);
-            return this.disk.isOnDisk(body)
-                ? this.disk.copyFromFile(body, scope.rootId, key, report, signal)
-                : this.disk.writeBlob(scope.rootId, key, body, true, report, signal);
-        }).pipe(
-            map((): UploadOutcome => {
-                report(total);
-                return { status: 'completed', loaded: total, total, uploadingFile: file };
-            }),
-            this.explain(), outsideZoneToSubscriber(this.zone));
+        return defer(() => {
+            const body = file.fileHandle.file;
+            const key = onDisk(file.key);
+            const total = body.size;
+            const report = (loaded: number) => onProgress?.(loaded, total);
+            return this.abortable<unknown>(signal => {
+                report(0);
+                if (key.endsWith('/')) return this.disk.mkdir(scope.rootId, key);
+                return this.disk.isOnDisk(body)
+                    ? this.disk.copyFromFile(body, scope.rootId, key, report, signal)
+                    : this.disk.writeBlob(scope.rootId, key, body, true, report, signal);
+            }).pipe(
+                map((): UploadOutcome => {
+                    report(total);
+                    return { status: 'completed', loaded: total, total, uploadingFile: file };
+                }),
+                this.explain(), outsideZoneToSubscriber(this.zone));
+        });
     }
 
     /** The editor's Save: the whole file, replaced at once; any downloaded-file mark it had stays. */
     writeFile(scope: ConnectionScope, id: string, body: Blob, _ext?: string): Observable<WrittenFile> {
-        if (isArchivePath(id)) { return readOnlyArchive(); }
-        const key = onDisk(id);
-        return defer(() => from(body.arrayBuffer())).pipe(
-            switchMap(buffer => from(this.disk.writeBytes(scope.rootId, key, new Uint8Array(buffer), false))),
-            map(({ size }) => this.writtenRow(scope, key, size) as WrittenFile),
-            this.explain(), this.perObject());
+        return defer(() => {
+            const key = onDisk(id);
+            return from(body.arrayBuffer()).pipe(
+                switchMap(buffer => from(this.disk.writeBytes(scope.rootId, key, new Uint8Array(buffer), false))),
+                map(({ size }) => this.writtenRow(scope, key, size) as WrittenFile),
+                this.explain(), this.perObject());
+        });
     }
 
     /** Shows the item in Explorer; for a file inside an archive, the archive. */
@@ -711,17 +694,11 @@ export class DiskConnector implements Connector {
         return this.ask(() => this.disk.showInFolder(scope.rootId, onDisk(splitArchivePath(id)?.archiveKey ?? id)));
     }
 
-    /**
-     * Hands a drag of these rows to the OS (main finds their paths), so another program can take
-     * them; a drop back into the app arrives as the OS's files, a copy. Rows inside an archive have
-     * no path of their own, so a drag holding one stays the page's own, and a place itself (a root
-     * folder) is never dragged out.
-     */
+    /** Rows inside an archive have no path, and a root is never dragged out. */
     dragOut(scope: ConnectionScope, items: readonly ExplorerItem[]): boolean {
-        if (items.length === 0 || items.some(item => isArchivePath(item.id) || onDisk(item.id) === '')) {
-            return false;
-        }
-        return this.disk.dragOut(items.map(item => ({ rootId: scope.rootId, path: onDisk(item.id) })));
+        const paths = items.map(item => isArchivePath(item.id) ? '' : diskId(item.id));
+        if (paths.length === 0 || paths.includes('')) { return false; }
+        return this.disk.dragOut(paths.map(path => ({ rootId: scope.rootId, path })));
     }
 
     /** Opens the item with its default program; main asks first for anything that could run. */
@@ -788,19 +765,13 @@ export class DiskConnector implements Connector {
     releaseAll(): void {
     }
 
-    /** The read of the pins' names under way, shared by the calls that wait for it. */
+    /** One read of the pins' names, kept until the roots are listed again. */
     private pinNamesRead?: Promise<void>;
 
-    /**
-     * A pin's name, read from main before a pane on it is first labelled: a pane restored on a pin
-     * lists it before any root listing has told the page what the pins are called. Nothing for any
-     * other root, or a pin whose name is known; a failed read leaves the label as "Pinned folder".
-     */
+    /** A pane restored on a pin can list before the roots do, so the pins' names are read first. */
     private knowPinName(rootId: string): Promise<void> {
         if (!isPinRootId(rootId) || isPinNameKnown(rootId)) { return Promise.resolve(); }
-        this.pinNamesRead ??= this.disk.pins()
-            .then(pins => rememberPinNames(pins, false), () => undefined)
-            .finally(() => { this.pinNamesRead = undefined; });
+        this.pinNamesRead ??= this.disk.pins().then(addPinNames, () => undefined);
         return this.pinNamesRead;
     }
 
@@ -919,57 +890,25 @@ export class DiskConnector implements Connector {
         }
     }
 
-    /**
-     * Runs work over the archive's bytes, read through one-fetch tokens: a span with a Range
-     * header, `'whole'` with none. Main serves only the archive file itself, so nothing inside it
-     * is ever named to main. Unsubscribing before the work settles (leaving a folder mid-listing)
-     * aborts the reads it started; a stream handed out after it settles belongs to its reader.
-     */
-    private withBytes<T>(scope: ConnectionScope, path: ArchivePath,
-                         work: (bytes: ArchiveBytes, signal: AbortSignal) => T | Promise<T>): Observable<T> {
-        return new Observable<T>(subscriber => {
-            const abort = new AbortController();
-            const key = onDisk(path.archiveKey);
-            const bytes: ArchiveBytes = span => firstValueFrom(
-                this.fetched(scope, key, span === 'whole' ? undefined : rangeHeader(span), abort.signal))
-                .then(response => {
-                    // A 200 to a ranged read would be the whole file read as the span: never mixed in.
-                    if (span !== 'whole' && response.status !== 206 && response.body) {
-                        void response.body.cancel();
-                        throw new DiskFailure('EIO', 'This file could not be read.');
-                    }
-                    return response.body ?? new ReadableStream<Uint8Array>({ start: controller => controller.close() });
-                });
-            let settled = false;
-            Promise.resolve().then(() => work(bytes, abort.signal)).then(value => {
-                settled = true;
-                subscriber.next(value);
-                subscriber.complete();
-            }, error => {
-                settled = true;
-                subscriber.error(error);
+    /** Main only ever serves the archive's own file; an id inside it never reaches main. */
+    private archiveReader(scope: ConnectionScope, path: ArchivePath): ArchiveSpanReader {
+        return (span, signal) => firstValueFrom(
+            this.fetched(scope, onDisk(path.archiveKey), span === 'whole' ? undefined : rangeHeader(span), signal))
+            .then(response => {
+                // A 200 to a ranged read would be the whole file read as the span: never mixed in.
+                if (span !== 'whole' && response.status !== 206 && response.body) {
+                    void response.body.cancel();
+                    throw new DiskFailure('EIO', 'This file could not be read.');
+                }
+                return response.body ?? new ReadableStream<Uint8Array>({ start: controller => controller.close() });
             });
-            return () => {
-                if (!settled) { abort.abort(); }
-            };
-        });
     }
 
-    /** Work over the archive's index, read once and cached by the reader. */
     private withArchive<T>(scope: ConnectionScope, path: ArchivePath,
                            work: (index: ArchiveIndex, bytes: ArchiveBytes) => T | Promise<T>): Observable<T> {
-        const cacheKey = JSON.stringify([scope.connectionId, scope.rootId, path.archiveKey]);
         const kind = archiveKindOf(path.archiveKey);
         if (!kind) { return readOnlyArchive('This is not an archive.'); }
-        const name = getFileNameFromPath(path.archiveKey);
-        return this.withBytes(scope, path, (bytes, signal) => this.archives
-            .index(cacheKey, kind, bytes, name)
-            // The index is shared: a build another caller started, and then abandoned, fails with
-            // its abort. The failed build has left the cache, so this caller builds its own.
-            .catch(error => isAbort(error) && !signal.aborted
-                ? this.archives.index(cacheKey, kind, bytes, name)
-                : Promise.reject(error))
-            .then(index => work(index, bytes)));
+        return withArchiveIndex(this.archives, scope, path.archiveKey, kind, this.archiveReader(scope, path), work);
     }
 
     /** One entry's uncompressed bytes. */

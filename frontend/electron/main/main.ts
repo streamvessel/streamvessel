@@ -22,7 +22,7 @@ import { startedByAppImageUpdate, waitForInstanceLock } from './instance-lock';
 import { diskSwitchOn } from './disk/disk-switch';
 import { binOf } from './disk/recycle-bin';
 import { startDisk } from './disk/start-disk';
-import { plainIconBitmap, startOsDrag } from './disk/disk-drag';
+import { PLAIN_ICON_SIZE, plainIconBitmap, startOsDrag } from './disk/disk-drag';
 import { SVFILE_PRIVILEGED } from './disk/svfile-protocol';
 import { DISK_JOURNAL_ARG } from '../shared/disk';
 
@@ -157,10 +157,10 @@ function start(): void {
                             const picked = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
                             return picked.canceled ? undefined : picked.filePaths[0];
                         },
-                        // The sender is the page's own WebContents: the registrar answers no other.
+                        // The registrar's senders are WebContents.
                         dragOut: (sender, files) => void startOsDrag<Electron.NativeImage>(sender as unknown as Electron.WebContents, files, {
                             fileIcon: file => app.getFileIcon(file, { size: 'normal' }),
-                            plainIcon: () => nativeImage.createFromBitmap(plainIconBitmap(), { width: 32, height: 32 }),
+                            plainIcon: () => nativeImage.createFromBitmap(plainIconBitmap(), { width: PLAIN_ICON_SIZE, height: PLAIN_ICON_SIZE }),
                         }),
                     });
                     log.info('[disk] This PC is served');

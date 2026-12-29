@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { DragIcon, ICON_WAIT_MS, plainIconBitmap, startOsDrag } from './disk-drag';
+import { DragIcon, ICON_WAIT_MS, PLAIN_ICON_SIZE, plainIconBitmap, startOsDrag } from './disk-drag';
 
 class Icon implements DragIcon {
     constructor(readonly name: string, private empty = false) { }
@@ -44,9 +44,9 @@ describe('startOsDrag', () => {
         assert.equal(gone.started.length + none.started.length, 0);
     });
 
-    it('makes a plain icon Electron accepts: 32 by 32 pixels, four bytes each, none of it blank', () => {
+    it('makes a plain icon Electron accepts: four bytes a pixel, none of it blank', () => {
         const bitmap = plainIconBitmap();
-        assert.equal(bitmap.length, 32 * 32 * 4);
+        assert.equal(bitmap.length, PLAIN_ICON_SIZE * PLAIN_ICON_SIZE * 4);
         assert.ok(bitmap.some(byte => byte !== 0));
     });
 });

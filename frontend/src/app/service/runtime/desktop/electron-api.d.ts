@@ -1,5 +1,5 @@
 import type { UpdateCheckOutcome } from '../update-channel';
-import type { DiskItem, TokenLifetime, TrashOutcome } from '../local-disk';
+import type { DiskItem, DiskPin, TokenLifetime, TrashOutcome } from '../local-disk';
 
 export interface ElectronAPI {
     storage: {
@@ -56,15 +56,12 @@ export interface ElectronAPI {
         trash(items: DiskItem[]): Promise<TrashOutcome[]>;
         showInFolder(rootId: string, relPath: string): Promise<void>;
         openWithDefault(rootId: string, relPath: string): Promise<boolean>;
-        /** The pinned folders (`DiskPin` in electron/shared/disk.ts); never a path. */
-        pins(): Promise<{ id: string; name: string }[]>;
-        /** Main's own folder picker: the pin it made, or undefined when cancelled. */
-        pin(): Promise<{ id: string; name: string } | undefined>;
+        pins(): Promise<DiskPin[]>;
+        pin(): Promise<DiskPin | undefined>;
         unpin(id: string): Promise<void>;
         watch(rootId: string, relPath: string): Promise<string | undefined>;
         unwatch(id: string): void;
-        /** Hands a row drag to the OS: main finds each item's path and starts the drag. */
-        dragOut(items: { rootId: string; path: string }[]): void;
+        dragOut(items: DiskItem[]): void;
         onChanged(listener: (id: string) => void): () => void;
         /** Bytes a call has written so far; returns the unsubscribe. */
         onProgress(listener: (callId: string, bytes: number) => void): () => void;

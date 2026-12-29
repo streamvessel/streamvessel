@@ -6,17 +6,21 @@ export const THIS_PC_ID = 'this-pc';
 /** What the connection is called on screen. */
 export const THIS_PC_NAME = 'This PC';
 
-/** A folder pinned to This PC (`pin-…`, main's `disk-pins.ts`): a root named by its id alone. */
+/** A folder pinned to This PC (`pin-…`, main's `disk-pins.ts`). */
 export function isPinRootId(rootId: string): boolean {
     return /^pin-[a-z0-9]{10}$/.test(rootId);
 }
 
-/** What each pin is called, by root id, as main last listed them: a pin's name is its folder's. */
+/** Each pin's folder name, by root id, as main last listed them. */
 const pinNames = new Map<string, string>();
 
-/** Remembers what the pins are called, as listed; one no longer listed is forgotten. */
-export function rememberPinNames(pins: readonly { id: string; name: string }[], replace = true): void {
-    if (replace) { pinNames.clear(); }
+/** The pins' names as main lists them all; one no longer listed is forgotten. */
+export function setPinNames(pins: readonly { id: string; name: string }[]): void {
+    pinNames.clear();
+    addPinNames(pins);
+}
+
+export function addPinNames(pins: readonly { id: string; name: string }[]): void {
     pins.forEach(pin => pinNames.set(pin.id, pin.name));
 }
 

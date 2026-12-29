@@ -37,7 +37,7 @@ import {
 import { ArchiveError, ArchiveIndex } from '../../common/archive/archive-index';
 import { ArchiveBytes, ArchiveReaderService } from '../archive/archive-reader.service';
 import { archiveFile, archiveFilesUnder, archiveItem, archiveListing } from '../archive/archive-listing';
-import { ARCHIVE_ENTRY_CAPABILITIES, fileArchiveKind, readOnlyArchive } from '../archive/archive-entries';
+import { ARCHIVE_ENTRY_CAPABILITIES, ArchiveSpanReader, fileArchiveKind, readOnlyArchive, withArchiveBytes, withArchiveIndex } from '../archive/archive-entries';
 import { readHeadToBlob, readToBlob } from '../../common/read-to-blob';
 import { callInsideZone, outsideZone } from '../../../../utils/zone';
 import { getFileNameFromPath } from '../../common/key-path';
@@ -87,10 +87,6 @@ const DELETED_CAPABILITIES: ItemCapabilities = Object.freeze({
 
 /** How many pages of a folder's current sub-folders one Show deleted page reads, at most. */
 const LIVE_FOLDER_PAGES = 5;
-
-function isAbort(error: unknown): boolean {
-    return (error as { name?: string })?.name === 'AbortError';
-}
 
 /**
  * The AWS partition a connection's buckets are named in, or undefined where it is not AWS's S3. A
@@ -594,55 +590,28 @@ export class S3Connector implements Connector {
     }
 
     /**
-     * Runs work over the archive's bytes, unsubscribed from any zone: each public caller adds
-     * `outsideZone` once, at the top, because reading and inflating an entry is a task per network
-     * chunk. The reads themselves are made inside, since on an account connection each starts with
-     * a backend call.
-     *
-     * Unsubscribing before the work settles — leaving a folder mid-listing — stops the reads it
-     * started, which for a tar is a stream of the whole archive. A stream handed out after it
-     * settles belongs to its reader, which cancels it on its own.
+     * Reads the archive file, unsubscribed from any zone: each public caller adds `outsideZone` once,
+     * at the top, because reading and inflating an entry is a task per network chunk. The reads are
+     * made inside, since on an account connection each starts with a backend call.
      */
-    private withBytes<T>(scope: ConnectionScope, path: ArchivePath,
-                         work: (bytes: ArchiveBytes, signal: AbortSignal) => T | Promise<T>): Observable<T> {
-        return new Observable<T>(subscriber => {
-            const abort = new AbortController();
-            const bytes: ArchiveBytes = span => firstValueFrom(
-                (span === 'whole'
-                    ? this.s3.getObjectStream(scope, path.archiveKey) as Observable<ReadableStream<Uint8Array>>
-                    : this.s3.getObjectRange(scope, path.archiveKey, span)
-                ).pipe(callInsideZone(this.zone)))
-                .then(stream => stream.pipeThrough(new TransformStream<Uint8Array, Uint8Array>(),
-                    { signal: abort.signal }));
-            let settled = false;
-            Promise.resolve().then(() => work(bytes, abort.signal)).then(value => {
-                settled = true;
-                subscriber.next(value);
-                subscriber.complete();
-            }, error => {
-                settled = true;
-                subscriber.error(error);
-            });
-            return () => {
-                if (!settled) { abort.abort(); }
-            };
-        });
+    private archiveReader(scope: ConnectionScope, path: ArchivePath): ArchiveSpanReader {
+        return (span, signal) => firstValueFrom(
+            (span === 'whole'
+                ? this.s3.getObjectStream(scope, path.archiveKey) as Observable<ReadableStream<Uint8Array>>
+                : this.s3.getObjectRange(scope, path.archiveKey, span)
+            ).pipe(callInsideZone(this.zone)))
+            .then(stream => stream.pipeThrough(new TransformStream<Uint8Array, Uint8Array>(), { signal }));
     }
 
-    /** Work over the archive's index, read once and cached by the reader. */
+    private withBytes<T>(scope: ConnectionScope, path: ArchivePath,
+                         work: (bytes: ArchiveBytes, signal: AbortSignal) => T | Promise<T>): Observable<T> {
+        return withArchiveBytes(this.archiveReader(scope, path), work);
+    }
+
     private withArchive<T>(scope: ConnectionScope, path: ArchivePath,
                            work: (index: ArchiveIndex, bytes: ArchiveBytes) => T | Promise<T>): Observable<T> {
-        const cacheKey = JSON.stringify([scope.connectionId, scope.rootId, path.archiveKey]);
-        const kind = archiveKindOf(path.archiveKey)!;
-        const name = getFileNameFromPath(path.archiveKey);
-        return this.withBytes(scope, path, (bytes, signal) => this.archives
-            .index(cacheKey, kind, bytes, name)
-            // The index is shared: a build another caller started, and then abandoned, fails with
-            // its abort. The failed build has left the cache, so this caller builds its own.
-            .catch(error => isAbort(error) && !signal.aborted
-                ? this.archives.index(cacheKey, kind, bytes, name)
-                : Promise.reject(error))
-            .then(index => work(index, bytes)));
+        return withArchiveIndex(this.archives, scope, path.archiveKey, archiveKindOf(path.archiveKey)!,
+            this.archiveReader(scope, path), work);
     }
 
     /** One entry's uncompressed bytes. A .gz or .zst holds one file under its own name, so opening it

@@ -6,7 +6,7 @@ import { pipeline } from 'stream/promises';
 import type { ReadableStream as WebReadableStream } from 'stream/web';
 import { BinLimits, GONE, TrashCandidate, TrashVerdict, verdictOf } from './recycle-bin';
 import type { RunProgram } from './disk-ops';
-import { foldsCase } from './disk-paths';
+import { foldsCase, pathHolds } from './disk-paths';
 import { countBytes } from '../ipc/downloads';
 
 /** What the disk process fetches a link with: Electron's `net.fetch` there, Node's in the tests. */
@@ -28,10 +28,7 @@ const ZONE_MARK = '[ZoneTransfer]\r\nZoneId=3\r\n';
 const NAME_MAX = 255;
 /** A temporary file nothing has written to for this long was left by a write that never ended. */
 const STALE_TEMP_MS = 60 * 60 * 1000;
-/**
- * Why a folder's one rename failed with nothing changed, so the walk moves it file by file: another
- * drive, a name that appeared at the target, or Windows refusing it (a file held open inside).
- */
+/** Rename failures that changed nothing, so the folder is walked file by file instead. */
 const WALK_INSTEAD = new Set(['EXDEV', 'EEXIST', 'ENOTEMPTY', 'EPERM', 'EACCES', 'EBUSY']);
 
 /** What the journal holds a temporary file's path in: one file per write, named by its random tail. */
@@ -207,20 +204,13 @@ export class DiskWrites {
     }
 
     /**
-     * A folder moved whole by one `fs.rename`, where one can do it. Never a merge: a folder (or
-     * anything) already at `to` is left to the page's walk, which settles each file by the
-     * preflight's answers. Across drives (`EXDEV`), or where Windows refuses the rename (a file held
-     * open inside, a folder it may not rename), nothing was changed either, and the walk moves what
-     * it can and names what it cannot.
+     * One `fs.rename` where it can do the move. Never a merge: anything already at `to`, or a refused
+     * rename (`WALK_INSTEAD`), answers `moved: false` with nothing changed, and the page walks it.
      */
     async moveFolder(from: string, to: string): Promise<{ moved: boolean }> {
         const own = await fs.lstat(from);
         if (!own.isDirectory()) throw coded('ENOTDIR', 'This is not a folder.');
-        // Into itself: the page refuses it first; a rename would fail, or nest the folder in itself.
-        const inside = path.relative(from, to);
-        if (inside === '' || (!inside.startsWith('..') && !path.isAbsolute(inside))) {
-            throw coded('EINVAL', 'A folder cannot be moved into itself.');
-        }
+        if (pathHolds(from, to, this.platform)) throw coded('EINVAL', 'A folder cannot be moved into itself.');
         if (await fs.lstat(to).then(() => true, () => false)) return { moved: false };
         await fs.mkdir(path.dirname(to), { recursive: true });
         try {

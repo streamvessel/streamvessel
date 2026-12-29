@@ -165,11 +165,8 @@ export interface Connector {
     rename?(scope: ConnectionScope, id: string, newName: string): Observable<unknown>;
 
     /**
-     * Present where a folder moves within one connection in one step (This PC: one rename on a
-     * drive). A move consults it before it walks a folder, as Rename consults `rename`: true when
-     * the folder moved whole to `destinationId` (a folder id, ending `/`), false where it could not,
-     * with nothing changed, and the walk then moves it file by file. Never merges into a folder
-     * already at `destinationId`: that is the walk's. Emits once.
+     * Moves a folder whole in one step where it can (This PC: one rename), asked before the walk.
+     * False, with nothing changed, where it cannot; the walk then moves it. Never merges. Emits once.
      */
     moveFolder?(source: ConnectionScope, id: string, destination: ConnectionScope, destinationId: string): Observable<boolean>;
 
@@ -369,32 +366,21 @@ export interface Connector {
     /** Opens the item with the computer's default program; false where the person declined. Absent likewise. */
     openWithDefault?(scope: ConnectionScope, id: string): Observable<boolean>;
 
-    /**
-     * Adds a folder the person picks in the computer's own dialog as a root of its own (This PC's
-     * pins), the root's id once added, undefined when they cancel. Takes no path: the page never names
-     * one. Absent where roots are not the person's to add this way. Emits once.
-     */
+    /** Adds a root the person picks in the OS dialog (This PC's pins); undefined if cancelled. Takes no path. */
     pinFolder?(connectionId: string): Observable<string | undefined>;
 
-    /** Whether a root is one `pinFolder` added, which `unpinRoot` takes away. Absent likewise. */
+    /** Whether a root is one `pinFolder` added. */
     isPinnedRoot?(rootId: string): boolean;
 
-    /** Takes a pinned root away; what it holds is left as it is. Absent likewise. Emits once. */
+    /** Takes a pinned root away; the folder itself stays. */
     unpinRoot?(connectionId: string, rootId: string): Observable<void>;
 
-    /**
-     * Emits whenever the folder a pane shows was changed from outside the app (another program),
-     * once a burst of changes is over, so the pane lists it again. That folder only, never what lies
-     * below it. Never completes; unsubscribing stops the watch. Absent where nothing can be watched.
-     */
+    /** Emits after each burst of outside changes to this folder (not below it). Unsubscribe to stop. */
     watchFolder?(scope: ConnectionScope, folderId: string): Observable<void>;
 
     /**
-     * Hands a drag of these rows to the OS, from the `dragstart` that began it, so they can be
-     * dropped on another program, which copies them. True when it started one: the caller then
-     * cancels the page's own drag, and a drop back into the app arrives as the OS's files. False
-     * for rows the OS cannot take (inside an archive), which keep the page's own drag. Absent where
-     * there are no files on this computer.
+     * Starts an OS drag of these rows from `dragstart`, so another program can take them. True when
+     * it started one, and the caller cancels its own; false for rows the OS cannot take.
      */
     dragOut?(scope: ConnectionScope, items: readonly ExplorerItem[]): boolean;
 

@@ -93,10 +93,7 @@ export abstract class LocalDisk {
     abstract copy(rootId: string, path: string, toRootId: string, toPath: string, move: boolean,
                   onBytes?: OnDiskBytes, signal?: AbortSignal): Promise<{ size: number }>;
 
-    /**
-     * A folder (`path` and `toPath` ending `/`) moved whole within This PC by one rename: false where
-     * it cannot be (another drive, a folder already at `toPath`), with nothing changed.
-     */
+    /** `Connector.moveFolder`: one rename; false, with nothing changed, where it cannot be. */
     abstract moveFolder(rootId: string, path: string, toRootId: string, toPath: string): Promise<boolean>;
 
     /** Fetches an http(s) link in the disk process and writes it; no byte passes the page. */
@@ -141,23 +138,15 @@ export abstract class LocalDisk {
     /** The pinned folders, roots listed after the drives. */
     abstract pins(): Promise<DiskPin[]>;
 
-    /** Asks main to show its folder picker and pin what is picked; undefined when cancelled. Takes no path. */
+    /** Main's folder picker; undefined when cancelled. Takes no path. */
     abstract pin(): Promise<DiskPin | undefined>;
 
     /** Unpins; the folder itself is left as it is. */
     abstract unpin(id: string): Promise<void>;
 
-    /**
-     * Watches one folder (`path` ending `/`, or `''` the root) for a change made outside the app,
-     * calling `changed` once a burst of them is over. Resolves to the stop; for a folder main does not
-     * watch (a network drive) the stop does nothing and `changed` is never called.
-     */
+    /** Calls `changed` after each burst of outside changes to the folder. Resolves to the stop (a no-op on a network drive). */
     abstract watch(rootId: string, path: string, changed: () => void): Promise<() => void>;
 
-    /**
-     * Hands a row drag to the OS, by root and id: main finds the paths and starts the drag, which
-     * Explorer, the desktop or another program can take. Called from the page's `dragstart`, which
-     * the caller then cancels; false where there is no OS drag to start, and the page keeps its own.
-     */
+    /** Starts an OS drag of these items, from `dragstart`; false where none starts, and the page keeps its own. */
     abstract dragOut(items: DiskItem[]): boolean;
 }

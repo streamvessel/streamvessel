@@ -33,11 +33,7 @@ export interface DiskCalls {
     rename: { args: { rootId: string; path: string; newName: string }; result: void };
     /** Within This PC. A folder's entry (`path` ending `/`) makes the folder. */
     copy: { args: { rootId: string; path: string; toRootId: string; toPath: string; move: boolean }; result: { size: number } };
-    /**
-     * A folder (`path` and `toPath` ending `/`) moved whole within This PC by one rename. `moved` is
-     * false where it cannot be (another drive, a folder already at `toPath`, a file held open in
-     * it): nothing was changed, and the page walks it file by file instead.
-     */
+    /** One rename; `moved: false`, with nothing changed, where it cannot be (see `Connector.moveFolder`). */
     moveFolder: { args: { rootId: string; path: string; toRootId: string; toPath: string }; result: { moved: boolean } };
     /** Fetches an http(s) link in the disk process and writes it, marked as downloaded. */
     saveUrl: { args: { url: string; rootId: string; path: string }; result: { size: number } };
@@ -72,10 +68,7 @@ export type DiskOp = keyof DiskCalls;
 export const DISK_OPS: readonly DiskOp[] = ['roots', 'page.open', 'page.next', 'page.close', 'stat',
     'mkdir', 'rename', 'copy', 'moveFolder', 'saveUrl', 'copyFromPath', 'writeBytes', 'writeStream', 'writeChunk', 'removeEmptied', 'holds', 'trashable'];
 
-/**
- * A folder pinned to This PC, as the page is told of it: a root id (`pin-…`) and its folder's name
- * to show. Never its path, which only main reads (`main/disk/disk-pins.ts`).
- */
+/** A pin as the page sees it: root id and folder name, never its path. */
 export interface DiskPin {
     id: string;
     name: string;

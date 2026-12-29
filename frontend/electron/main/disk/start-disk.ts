@@ -18,7 +18,7 @@ export interface StartDiskDeps {
     platform: string;
     shell: DiskDeps['shell'];
     ask: DiskDeps['ask'];
-    /** Where the pinned folders are kept, under `userData`: never in the page's own store. */
+    /** Under `userData`, never in the page's own store. */
     pinsFile: string;
     pickFolder: DiskDeps['pickFolder'];
     dragOut: DiskDeps['dragOut'];

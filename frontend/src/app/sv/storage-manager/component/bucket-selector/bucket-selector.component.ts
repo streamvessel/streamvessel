@@ -23,7 +23,6 @@ import { PlacePermission } from '../../common/access-level';
 import { FeaturesService } from '../../../../service/features.service';
 import { ConnectorRegistry } from '../../connectors/connector-registry.service';
 import { Connector } from '../../connectors/connector';
-import { isUserFacing } from '../../../../service/user-facing-error';
 import { ConnectorId, DEFAULT_CONNECTOR } from '../../connectors/connector-id';
 import { schemeFor } from '../../connectors/connector-scheme';
 import { MessageService } from 'primeng/api';
@@ -36,6 +35,7 @@ import { githubEnabled } from '../../../../service/github-enabled';
 import { GitHubConnectDialogService } from '../github-connect/github-connect-dialog.service';
 import { MaintenanceResultStore, storedVerdict, touches } from '../../service/maintenance-result.store';
 import { ExposureVerdict } from '../../service/dto/bucket-exposure';
+import { permissionMessage } from '../../../../service/app-messages.service';
 import { EXPOSURE_BADGE } from '../../common/exposure-wording';
 import { CreateBucketDialogService } from '../create-bucket/create-bucket-dialog.service';
 import { CreatedBucket } from '../../service/dto/CreatedBucket';
@@ -50,10 +50,12 @@ import { ConnectionEditor } from '../s3-connections/connection-editor';
 /** Numbers each selector's toast key: two panes show two selectors. */
 let corsToasts = 0;
 
-/** What a failed pin or unpin says: the disk's own words where it gave some. */
 function pinFailure(error: unknown): string {
-    return isUserFacing(error) ? (error as Error).message : 'Try again.';
+    return permissionMessage(error) ?? 'Try again.';
 }
+
+/** `exposure`: the last stored exposure reading. `pinned`: a folder pinned to This PC (offers Unpin). */
+type BucketOption = { name: string; label?: string; exposure?: ExposureVerdict; pinned?: boolean };
 
 @Component({
     selector: 'app-bucket-selector',
@@ -92,9 +94,7 @@ export class BucketSelectorComponent implements OnInit {
 
     private connectionList: Connection[];
     private marksKinds = false;
-    /** `exposure` is the last stored exposure reading, when Maintenance has one for the bucket.
-     *  `pinned`: a folder pinned to This PC, listed after the drives, which Unpin takes away. */
-    buckets: { name: string; label?: string; exposure?: ExposureVerdict; pinned?: boolean }[];
+    buckets: BucketOption[];
     readonly exposureBadge = EXPOSURE_BADGE;
 
     connection: any;
@@ -399,7 +399,7 @@ export class BucketSelectorComponent implements OnInit {
         return !this.bucketsLoading && this.rootsListed && !!this.pinner;
     }
 
-    /** Main shows its own folder picker; the folder picked opens as a root of its own, after the drives. */
+    /** Pins a folder the person picks in main's dialog, and opens it. */
     pinFolder(): void {
         const connectionId = this.connection;
         const pinner = this.pinner;
@@ -420,8 +420,8 @@ export class BucketSelectorComponent implements OnInit {
         });
     }
 
-    /** Unpin on a pinned row: the row goes, and a pane on it moves to the first root. The folder stays. */
-    unpin(option: { name: string; label?: string }, event: Event): void {
+    /** A pane on the pin moves to the first root; the folder itself stays. */
+    unpin(option: BucketOption, event: Event): void {
         event.stopPropagation();
         event.preventDefault();
         const connectionId = this.connection;
@@ -487,7 +487,7 @@ export class BucketSelectorComponent implements OnInit {
     }
 
     /** The bucket the dropdown currently shows, with its badge. */
-    get selectedBucketOption(): { name: string; label?: string; exposure?: ExposureVerdict; pinned?: boolean } | undefined {
+    get selectedBucketOption(): BucketOption | undefined {
         return this.buckets?.find(option => option.name === this.bucket);
     }
 
@@ -914,8 +914,7 @@ export class BucketSelectorComponent implements OnInit {
                     const pins = this.registry.for({ connectionId, rootId: '', connector });
                     this.buckets = buckets.map(name => {
                         const label = rootLabelOf(connector, name);
-                        const pinned = pins.isPinnedRoot?.(name) ? { pinned: true } : {};
-                        return label === name ? { name, ...pinned } : { name, label, ...pinned };
+                        return { name, ...(label !== name ? { label } : {}), ...(pins.isPinnedRoot?.(name) ? { pinned: true } : {}) };
                     });
                     for (const waiting of this.namesAwaitingListing.splice(0)) {
                         if (waiting.connectionId === connectionId) {
