@@ -1,5 +1,5 @@
 import { Injectable, NgZone } from '@angular/core';
-import { catchError, concatMap, defer, finalize, forkJoin, from, map, Observable, of, reduce, share, switchMap } from 'rxjs';
+import { bufferCount, catchError, concatMap, defer, finalize, forkJoin, from, map, Observable, of, reduce, share, switchMap } from 'rxjs';
 import { normaliseEndpoint } from './azure-endpoint';
 import { blobAddresses, AzureBlobConnector, foldersByDepth } from './azure-blob.connector';
 import { Connector, FolderListing, FolderPage, ListOptions, PageOptions, QueuedCopy } from '../connector';
@@ -151,14 +151,10 @@ export class AzureConnector implements Connector {
 
     /** Deepest first across the requests too: a folder goes only once those in it have. */
     removeEmptiedFolders(scope: ConnectionScope, folders: readonly string[]): Observable<readonly string[]> {
-        const deepestFirst = foldersByDepth(folders).flat();
-        const requests: string[][] = [];
-        for (let at = 0; at < deepestFirst.length; at += EMPTIED_FOLDERS_PER_REQUEST) {
-            requests.push(deepestFirst.slice(at, at + EMPTIED_FOLDERS_PER_REQUEST));
-        }
         return this.either(scope.connectionId,
             () => this.device.removeEmptiedFolders(scope, folders),
-            () => from(requests).pipe(
+            () => from(foldersByDepth(folders).flat()).pipe(
+                bufferCount(EMPTIED_FOLDERS_PER_REQUEST),
                 concatMap(request => this.emptiedFolders.remove(scope, request)),
                 reduce((kept, more) => [...kept, ...more], [] as string[])));
     }

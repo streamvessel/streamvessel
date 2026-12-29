@@ -323,16 +323,11 @@ export class AzureBlobConnector implements Connector {
         }
         const kept: string[] = [];
         for (const level of levels) {
-            let next = 0;
-            const worker = async () => {
-                while (next < level.length) {
-                    const folder = level[next++];
-                    if (!await this.isGoneOnceEmpty(scope, folder)) {
-                        kept.push(folder);
-                    }
+            await this.sideBySide(level, async folder => {
+                if (!await this.isGoneOnceEmpty(scope, folder)) {
+                    kept.push(folder);
                 }
-            };
-            await Promise.all(Array.from({ length: Math.min(DELETE_CONCURRENCY, level.length) }, worker));
+            });
         }
         return kept;
     }
@@ -372,24 +367,32 @@ export class AzureBlobConnector implements Connector {
         const gone: string[] = [];
         const refused: { key: string; status: number; code?: string }[] = [];
         let noAnswer: unknown;
-        let next = 0;
-        const worker = async () => {
-            while (next < keys.length && !noAnswer) {
-                const key = keys[next++];
-                try {
-                    await this.deleteBlob(scope, key);
-                    gone.push(key);
-                } catch (error) {
-                    if (error instanceof AzureBlobError) {
-                        refused.push({ key, status: error.status, code: error.code });
-                    } else {
-                        noAnswer ??= error;
-                    }
+        await this.sideBySide(keys, async key => {
+            if (noAnswer) {
+                return;
+            }
+            try {
+                await this.deleteBlob(scope, key);
+                gone.push(key);
+            } catch (error) {
+                if (error instanceof AzureBlobError) {
+                    refused.push({ key, status: error.status, code: error.code });
+                } else {
+                    noAnswer ??= error;
                 }
             }
-        };
-        await Promise.all(Array.from({ length: Math.min(DELETE_CONCURRENCY, keys.length) }, worker));
+        });
         return { gone, refused, noAnswer };
+    }
+
+    private async sideBySide(names: readonly string[], work: (name: string) => Promise<void>): Promise<void> {
+        let next = 0;
+        const worker = async () => {
+            while (next < names.length) {
+                await work(names[next++]);
+            }
+        };
+        await Promise.all(Array.from({ length: Math.min(DELETE_CONCURRENCY, names.length) }, worker));
     }
 
     sameBucket(a: ConnectionScope, b: ConnectionScope): Observable<boolean> {

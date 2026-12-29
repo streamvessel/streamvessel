@@ -486,7 +486,8 @@ export class FileCopyMoveService {
                 entry.release();
             }
             // Taken now: a Stop from here on has nothing left of this folder to settle.
-            const moving = this.takeFolderInFlight(copyMoveFileDescriptor);
+            const moving = this.foldersInFlight.get(copyMoveFileDescriptor);
+            this.foldersInFlight.delete(copyMoveFileDescriptor);
             const settled = (removed: boolean) => {
                 this.folderSettled(copyMoveFileDescriptor, moving, !!listed && removed);
                 resolve(!!listed && jobsOk);
@@ -1143,12 +1144,6 @@ export class FileCopyMoveService {
             entryIsFolder: false,
             entry: { row: fileEntry(descriptor.sourceStorageDescriptor, parentId, s3Object), gone: true },
         });
-    }
-
-    private takeFolderInFlight(descriptor: CopyMoveFileDescriptor): MovingFolder | undefined {
-        const moving = this.foldersInFlight.get(descriptor);
-        this.foldersInFlight.delete(descriptor);
-        return moving;
     }
 
     /**

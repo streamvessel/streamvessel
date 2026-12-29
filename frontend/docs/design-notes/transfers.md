@@ -137,6 +137,8 @@ hierarchical namespace), `FileCopyMoveService` has the connector remove it (`Con
   was not copied, so it is not named. A loose file's folder is never named.
 - **It asks when the folder's objects have settled, after a Stop, and after a retry.** The connector keeps every
   folder that still holds something: a file that failed, was skipped or stopped, or arrived meanwhile.
+- **A Stop can leave an emptied folder behind** on an account connection: a move the server had already begun may
+  finish after the folder was asked for, and nothing asks again.
 - **The source side is published after the removal**, so no view lists the folder in between. It is named gone only
   when the storage did not keep it. A failed removal does not fail the move.
 - It is not done on `releaseBatch`, as This PC does (`this-pc.md`): a batch does not say which folder was moved, so
