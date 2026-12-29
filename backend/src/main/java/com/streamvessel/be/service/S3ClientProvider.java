@@ -404,7 +404,7 @@ public class S3ClientProvider {
     /** With the caller's own timeouts on every call. */
     private StorageGateway rawGateway(S3ConnectionEntity connection, ClientTimeouts timeouts) {
         if (isAzure(connection)) {
-            // The Azure client makes one attempt per call, so the attempt's limit is the call's.
+            // The Azure client's limit is for each attempt, not for the whole call.
             Duration attempt = timeouts.apiCallAttemptTimeout();
             ClientTimeouts perCall = new ClientTimeouts(attempt, attempt);
             return azureGateway(accountOf(connection), connection.getId(), perCall, perCall);
