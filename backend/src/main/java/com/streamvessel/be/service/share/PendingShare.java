@@ -1,6 +1,7 @@
 package com.streamvessel.be.service.share;
 
 import com.streamvessel.be.repository.PendingShareRow;
+import com.streamvessel.be.repository.entity.Connector;
 import java.util.List;
 import java.util.UUID;
 
@@ -11,4 +12,9 @@ import java.util.UUID;
  * accepted share.
  */
 public record PendingShare(
-        UUID connectionId, String ownerEmail, String connectionName, Grant grant, List<PendingShareRow> rows) {}
+        UUID connectionId,
+        Connector connector,
+        String ownerEmail,
+        String connectionName,
+        Grant grant,
+        List<PendingShareRow> rows) {}

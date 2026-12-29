@@ -12,11 +12,11 @@ import com.streamvessel.be.repository.ConnectionShareRepository;
 import com.streamvessel.be.repository.PublicLinkAddCount;
 import com.streamvessel.be.repository.S3ConnectionRepository;
 import com.streamvessel.be.repository.entity.ConnectionShareEntity;
-import com.streamvessel.be.repository.entity.Connector;
 import com.streamvessel.be.repository.entity.S3ConnectionEntity;
 import com.streamvessel.be.repository.entity.SharePermission;
 import com.streamvessel.be.repository.entity.User;
 import com.streamvessel.be.security.EncryptorService;
+import com.streamvessel.be.service.ConnectorGuard;
 import com.streamvessel.be.service.S3ClientProvider;
 import com.streamvessel.be.service.S3Service;
 import com.streamvessel.be.service.account.S3ConnectionService;
@@ -54,7 +54,7 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * Public links: an owner's file or folder, readable by anyone holding the URL. Only the owner of a
  * connection may publish from it (a recipient of a shared connection would be publishing someone
- * else's data), and only an S3 connection, the one kind the backend reads through a gateway.
+ * else's data), and only an S3 or an Azure one, the kinds the backend reads through a gateway.
  *
  * A visitor never gets a wider gateway than the link: a folder link reads through a READ grant on
  * its prefix, intersected with the connection's own scope, and a file link only ever presigns its
@@ -89,10 +89,7 @@ public class PublicLinkService {
 
     public PublicLinkDto create(User owner, CreatePublicLinkRequest request) {
         S3ConnectionEntity connection = s3ConnectionService.getConnection(owner.getId(), request.connectionId());
-        if (connection.getConnector() != Connector.S3) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "Public links are available on S3 connections only");
-        }
+        ConnectorGuard.requireObjectStorage(connection);
         String key = request.folder() ? KeyPrefixes.toFolderPrefix(request.key()) : request.key();
         if (key.length() > ShareScope.MAX_KEY_PREFIX_LENGTH) {
             throw new ResponseStatusException(
@@ -259,14 +256,13 @@ public class PublicLinkService {
     public PublicLinkInfoDto info(String token, String grant) {
         PublicLink link = find(token);
         if (link.hasPassword() && !grantValid(link, grant)) {
-            return new PublicLinkInfoDto(null, link.isFolder(), null, null, link.getExpiresAt(), true);
+            return new PublicLinkInfoDto(null, link.isFolder(), null, null, link.getExpiresAt(), true, null);
         }
         Long size = null;
         Instant lastModified = null;
-        if (link.isFolder()) {
-            connectionOf(link);
-        } else {
-            var meta = s3Service.getObjectMetadata(open(link).gateway(), link.getBucket(), link.getObjectKey());
+        S3ConnectionEntity connection = connectionOf(link);
+        if (!link.isFolder()) {
+            var meta = s3Service.getObjectMetadata(gatewayOf(link, connection), link.getBucket(), link.getObjectKey());
             size = meta.contentLength();
             lastModified = meta.lastModified();
         }
@@ -276,7 +272,8 @@ public class PublicLinkService {
                 size,
                 lastModified,
                 link.getExpiresAt(),
-                false);
+                false,
+                ConnectorGuard.isS3(connection));
     }
 
     /** Trades the password for a grant to send back as {@code X-Link-Grant}. */
@@ -410,10 +407,13 @@ public class PublicLinkService {
      * connection is gone, or changed hands, is not found.
      */
     private Opened open(PublicLink link) {
-        S3ConnectionEntity connection = connectionOf(link);
+        return new Opened(link, gatewayOf(link, connectionOf(link)));
+    }
+
+    private StorageGateway gatewayOf(PublicLink link, S3ConnectionEntity connection) {
         String prefix = link.isFolder() ? link.getObjectKey() : "";
         Grant linkGrant = new Grant(List.of(new ShareScope(link.getBucket(), prefix, SharePermission.READ)));
-        return new Opened(link, s3ClientProvider.getVisitorGateway(connection, linkGrant));
+        return s3ClientProvider.getVisitorGateway(connection, linkGrant);
     }
 
     private S3ConnectionEntity connectionOf(PublicLink link) {

@@ -149,6 +149,7 @@ import { ConnectionActivityComponent } from './storage-manager/component/connect
 import { ConnectionActivityDialogService } from './storage-manager/component/connection-activity/connection-activity-dialog.service';
 import { NearViewportDirective } from './common/components/mcp/audit-log/near-viewport.directive';
 import { WebDavConnectionComponent } from './storage-manager/component/webdav-connection/webdav-connection.component';
+import { AzureBlobConnectionComponent } from './storage-manager/component/azure-blob-connection/azure-blob-connection.component';
 import { GitHubConnectDialogService } from './storage-manager/component/github-connect/github-connect-dialog.service';
 import { HostUnreachableComponent } from './storage-manager/component/s3-local-connection/host-unreachable.component';
 import { AssumeRoleSectionComponent } from './storage-manager/component/assume-role-section/assume-role-section.component';
@@ -206,6 +207,7 @@ import { S3Connector } from './storage-manager/connectors/s3/s3.connector';
 import { DriveConnector } from './storage-manager/connectors/drive/drive.connector';
 import { GitHubConnector } from './storage-manager/connectors/github/github.connector';
 import { WebDavConnector } from './storage-manager/connectors/webdav/webdav.connector';
+import { AzureConnector } from './storage-manager/connectors/azure/azure.connector';
 import { DiskConnector } from './storage-manager/connectors/disk/disk.connector';
 import { ZoomConnector } from './storage-manager/connectors/zoom/zoom.connector';
 import { WebexConnector } from './storage-manager/connectors/webex/webex.connector';
@@ -304,6 +306,7 @@ import { CorsPauseComponent, CorsPausePrompt } from './storage-manager/common/co
         RecordingsArchiveComponent,
         ConnectionActivityComponent,
         WebDavConnectionComponent,
+        AzureBlobConnectionComponent,
         AddConnectionComponent,
         HostUnreachableComponent,
         AssumeRoleSectionComponent,
@@ -458,6 +461,7 @@ export class SvModule {
         registry.register('drive', DriveConnector);
         registry.register('github', GitHubConnector);
         registry.register('webdav', WebDavConnector);
+        registry.register('azure', AzureConnector);
         registry.register('zoom', ZoomConnector);
         registry.register('webex', WebexConnector);
         registry.register('disk', DiskConnector);

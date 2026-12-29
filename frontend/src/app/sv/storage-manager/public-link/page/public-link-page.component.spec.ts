@@ -260,6 +260,14 @@ describe('PublicLinkPageComponent', () => {
             expect(page().lockedActions.map(action => action.id)).toEqual(['search', 'copy']);
         });
 
+        it('leaves Use with MCP out on a folder MCP does not reach', () => {
+            api.info.mockReturnValue(of(info({ mcp: false })));
+            TestBed.inject(ServerConfigStateService).set(configServing({ sharing: true, publicLinks: true, mcp: true }));
+            fixture.detectChanges();
+
+            expect(page().lockedActions.map(action => action.id)).toEqual(['search', 'copy']);
+        });
+
         it('shows nothing locked to a signed-in visitor', () => {
             auth.signedIn$.next(true);
             fixture.detectChanges();

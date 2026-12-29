@@ -1,6 +1,6 @@
 import { ExplorerItem } from '../../common/explorer-item';
 import { DAY } from './log-sql';
-import { distrustUpload, dateWindow, filesSpan, fileTime, folderWindow, logFile, logFileBelow, looksLikeLog, selectLogFiles, uploadsClustered, sniffFormat, } from './log-files';
+import { azureRecordLines, distrustUpload, dateWindow, filesSpan, fileTime, folderWindow, logFile, logFileBelow, looksLikeLog, selectLogFiles, uploadsClustered, sniffFormat, } from './log-files';
 
 function item(name: string, lastModified?: string, folder = 'logs'): ExplorerItem {
     return { id: `${folder}/${name}`, parentId: `${folder}/`, name, displayPath: `${folder}/${name}`, isFolder: false,
@@ -36,6 +36,33 @@ describe('looksLikeLog', () => {
             'archive_143201.1234.7dq1a9mnSya3bFotoErfxl.json', 'archive_143201.1234.7dq1a9mnSya3bFotoErfxl.json.xz']) {
             expect(looksLikeLog(name), name).toBe(false);
         }
+    });
+});
+
+describe('Azure Monitor archives', () => {
+    const HOUR_DIR = 'resourceId=/SUBSCRIPTIONS/S/RESOURCEGROUPS/G/PROVIDERS/MICROSOFT.KEYVAULT/VAULTS/V/y=2026/m=12/d=24/h=08/m=00';
+
+    it('takes their names, and no other bare .json', () => {
+        for (const name of ['PT1H.json', 'PT05M.json', 'PT05M_1.json']) {
+            expect(looksLikeLog(name), name).toBe(true);
+        }
+        for (const name of ['PT.json', 'PT1H.txt', 'PT1H.json.bak', 'reportPT1H.json']) {
+            expect(looksLikeLog(name), name).toBe(false);
+        }
+    });
+
+    it('places a file by the hour its folders name', () => {
+        expect(logFile(item('PT1H.json', undefined, HOUR_DIR))).toEqual(expect.objectContaining(
+            { start: Date.UTC(2026, 11, 24, 8), end: Date.UTC(2026, 11, 24, 9) - 1, placedBy: 'path' }));
+    });
+
+    it('turns a flow log\'s one document into lines, and leaves lines and other files alone', () => {
+        const read = (name: string, text: string) => new TextDecoder().decode(azureRecordLines(name, new TextEncoder().encode(text)));
+
+        expect(read('PT1H.json', '{"records": [{"a":1},\n {"a":2}]}')).toBe('{"a":1}\n{"a":2}');
+        expect(read('PT1H.json', '{"a":1}\n{"a":2}\n')).toBe('{"a":1}\n{"a":2}\n');
+        expect(read('PT1H.json', '{"records":[1]}\n{"records":[2]}')).toBe('{"records":[1]}\n{"records":[2]}');
+        expect(read('app.jsonl', '{"records":[{"a":1}]}')).toBe('{"records":[{"a":1}]}');
     });
 });
 

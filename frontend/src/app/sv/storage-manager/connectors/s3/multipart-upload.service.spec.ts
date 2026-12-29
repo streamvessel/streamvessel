@@ -103,6 +103,20 @@ describe('MultipartUploadService', () => {
         http.verify();
     }));
 
+    // Azure answers a block's PUT with no ETag, so the backend sends one with the link.
+    it('completes with the ETag that came with the link where the storage answers none', fakeAsync(() => {
+        backend.presignUploadParts.mockImplementation((_sd, _key, _id, numbers: number[]) => of(numbers.map(partNumber =>
+            ({ partNumber, url: `http://s3.test/part/${partNumber}`, eTag: `block-${partNumber}` }))));
+        const file = makeUploadingFile(THREE_PARTS);
+        service.upload(file).subscribe();
+        tick();
+        [1, 2, 3].forEach(number => flushPart(number, null));
+        tick(200);
+
+        expect(backend.completeMultipartUpload).toHaveBeenCalledWith(file.storageDescriptor, 'big.bin', 'u-1',
+            [1, 2, 3].map(partNumber => ({ partNumber, eTag: `block-${partNumber}` })));
+    }));
+
     // file_upload_failed reports how far a multipart upload got.
     it('tallies on the file the parts that landed', fakeAsync(() => {
         const file = makeUploadingFile(THREE_PARTS);

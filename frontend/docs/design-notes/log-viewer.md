@@ -4,10 +4,12 @@ How logs are read, loaded, queried and drawn in the browser.
 
 "View as log" (a file named like a log: `.log`, `.jsonl`, `.ndjson`, rotated `.log.1`, any of
 them `.gz` or `.zst`, Cloudflare Logpush's `<start>_<end>_<hash>.log.gz` and Datadog's log archives,
-`archive_<HHmmss>.<n>.<id>.json.zst` or `.json.gz`, never any other `.json`; zstd is decoded by
+`archive_<HHmmss>.<n>.<id>.json.zst` or `.json.gz`, and Azure Monitor's `PT1H.json` and `PT05M.json`,
+never any other `.json`; zstd is decoded by
 `fzstd`, `import()`ed on first use, since no browser's `DecompressionStream` reads it) and "View logs" (a folder, read two
 levels down, which is where a Logpush dataset keeps its `YYYYMMDD/` batches and a Datadog archive
-its `dt=…/hour=…/` files; it lists at most 400 folders, depth first and last-named first, so a long dated layout loads its newest days) open
+its `dt=…/hour=…/` files; it lists at most 400 folders, depth first and last-named first, so a long dated layout loads its newest days;
+an Azure Monitor archive is the exception, below) open
 `LogViewerComponent` (`file-actions/log-viewer/`). It reads each file through the connector
 (`downloadStream`, on `viewAs` for a `.gz` or `.zst`, so it gets the same decompression and
 `Content-Encoding` handling as View), loads the bytes into DuckDB-wasm in a worker of its own, and
@@ -32,6 +34,10 @@ file whose read or insert failed stays in it and is set aside (`setAside`): no r
 until the user presses Retry (`retryFailed`), which is what keeps a broken file from being re-read by
 every wider range.
 
+An Azure Monitor archive (`resourceId=/…/y=/m=/d=/h=/m=/PT1H.json`) sits a dozen folders down, so the walk
+follows it to the end, newest folder first across all resources (`walkRank`), or one resource would take the
+whole budget. A flow log is one `{"records": [...]}` document, which `azureRecordLines` turns into lines.
+
 Which files a range covers comes from each file's span (`logFileBelow`, `log-files.ts`), in order
 of trust:
 
@@ -40,7 +46,8 @@ of trust:
    last). A day or an hour is a stretch of its own. A minute or second only marks an edge of the
    file (logback stamps its start, ALB its end), so it counts as the hour on either side. A lone
    `-12` after a dashed day is logback's index, not an hour.
-3. Folders laid out by date (`2026/10/20/14/`, `dt=2026-10-20/hour=14/`, `20261020/`). The deepest
+3. Folders laid out by date (`2026/10/20/14/`, `y=2026/m=10/d=20/h=14/`,
+   `dt=2026-10-20/hour=14/`, `20261020/`). The deepest
    date wins across layouts, ties going to the plainer one. A date that ends above the folder the
    viewer opened is when it was put away (`backups/2023-05-01/logs/`) and is ignored; one that runs
    into it, as `2026/` opened over `10/20/`, counts.

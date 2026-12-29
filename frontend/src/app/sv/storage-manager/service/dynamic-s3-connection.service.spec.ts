@@ -423,6 +423,14 @@ describe('DynamicS3ConnectionService', () => {
         }));
     });
 
+    it('reads a device connection whichever connector owns it, without asking the account', async () => {
+        const device = { connectionId: 'd', connector: 'azure', type: ConnectionTypeEnum.local } as any;
+        localConnectionService.getConnections.mockReturnValue(of([device]));
+        expect(await firstValueFrom(service.getDeviceConnection('d'))).toBe(device);
+        expect(await firstValueFrom(service.getDeviceConnection('gone'))).toBeUndefined();
+        expect(backendConnectionService.getConnections).not.toHaveBeenCalled();
+    });
+
     describe('getConnections on a packaged client', () => {
         const device = { ...localConnection, connectionId: 'dev-1', connectionName: 'on this device' };
         const account = { ...cloudConnection, connectionId: 'acct-1', connectionName: 'in the account' };

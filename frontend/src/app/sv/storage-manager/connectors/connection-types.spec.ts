@@ -17,14 +17,14 @@ describe('CONNECTION_TYPES', () => {
     afterEach(() => (environment as any).github = savedGithub);
 
     it('offers S3, WebDAV, GitHub, Zoom and Webex, and never Drive', () => {
-        expect(addableTypes(serverFeatures(new FeaturesService()))).toEqual(['s3', 'webdav', 'github', 'zoom', 'webex']);
+        expect(addableTypes(serverFeatures(new FeaturesService()))).toEqual(['s3', 'webdav', 'azure', 'github', 'zoom', 'webex']);
     });
 
     it('leaves out a tile whose flag is off, and one the server switched off', () => {
         expect(addableTypes(flags(['WEBEX']))).toEqual(['s3', 'webex']);
         const soon = { isEnabled: () => false, state: () => 'coming-soon' } as unknown as FeaturesService;
         expect(addableTypes(serverFeatures(soon, configServing({ zoom: { personal: true }, webex: false }))))
-            .toEqual(['s3', 'webdav', 'github', 'zoom']);
+            .toEqual(['s3', 'webdav', 'azure', 'github', 'zoom']);
     });
 
     it('turns Webex on with its own flag, on the account only and never on desktop', () => {
@@ -80,6 +80,7 @@ describe('CONNECTION_TYPES', () => {
         expect(placesFor('webdav', both)).toEqual([ConnectionTypeEnum.local]);
         expect(placesFor('github', both)).toEqual([ConnectionTypeEnum.local]);
         expect(placesFor('s3', both)).toEqual(both);
+        expect(placesFor('azure', both)).toEqual(both);
         expect(placesFor('s3', [ConnectionTypeEnum.cloud])).toEqual([ConnectionTypeEnum.cloud]);
     });
 

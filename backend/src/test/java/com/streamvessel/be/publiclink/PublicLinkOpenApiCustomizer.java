@@ -75,7 +75,7 @@ public class PublicLinkOpenApiCustomizer implements OpenApiCustomizer, Operation
 
     /** Fields the service writes as an explicit null; Jackson keeps nulls, so absent is not enough. */
     private static final Map<String, List<String>> NULLABLE = Map.of(
-            "PublicLinkInfoDto", List.of("name", "size", "lastModified", "expiresAt"),
+            "PublicLinkInfoDto", List.of("name", "size", "lastModified", "expiresAt", "mcp"),
             "PublicItemDto", List.of("size", "lastModified"),
             "PublicListPageDto", List.of("nextContinuationToken"),
             "PublicLinkDto", List.of("expiresAt"),
