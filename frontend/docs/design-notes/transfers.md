@@ -128,6 +128,20 @@ most 4 passes for 5 files or 100, against 2 per file before), `file-copy-move.se
 within a connector and 3 relayed) and with `pnpm run e2e:bench`, which times uploads and a folder copy
 (`FOLDER_COPY_BENCH_CASES`) and whose `BENCH_PROFILE=<dir>` writes a CPU profile per case.
 
+## Folders a move emptied
+
+A folder moves object by object. Where the storage keeps the folder after its last object has left (Azure with a
+hierarchical namespace), `FileCopyMoveService` has the connector remove it (`Connector.removeEmptiedFolders`).
+
+- **It names only folders an object moved out of**, up to the moved folder. A folder that was empty before the move
+  was not copied, so it is not named. A loose file's folder is never named.
+- **It asks when the folder's objects have settled, after a Stop, and after a retry.** The connector keeps every
+  folder that still holds something: a file that failed, was skipped or stopped, or arrived meanwhile.
+- **The source side is published after the removal**, so no view lists the folder in between. It is named gone only
+  when the storage did not keep it. A failed removal does not fail the move.
+- It is not done on `releaseBatch`, as This PC does (`this-pc.md`): a batch does not say which folder was moved, so
+  a loose file's folder could go too.
+
 ## Upload and relay links are signed a hundred at a time
 
 On web, a small file's single PUT takes its link from a `BatchedLinkSource` per batch, which signs

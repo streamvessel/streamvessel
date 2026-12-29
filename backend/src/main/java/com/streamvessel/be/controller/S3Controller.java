@@ -5,6 +5,8 @@ import com.streamvessel.be.controller.dto.BucketMetricsDto;
 import com.streamvessel.be.controller.dto.BucketSizeChunkDto;
 import com.streamvessel.be.controller.dto.CompleteMultipartUploadRequest;
 import com.streamvessel.be.controller.dto.CreateMultipartUploadRequest;
+import com.streamvessel.be.controller.dto.EmptiedFoldersDto;
+import com.streamvessel.be.controller.dto.EmptiedFoldersRequest;
 import com.streamvessel.be.controller.dto.FolderDeletePageDto;
 import com.streamvessel.be.controller.dto.ListPageDto;
 import com.streamvessel.be.controller.dto.MoveCopyObjectRequest;
@@ -332,6 +334,16 @@ public class S3Controller {
         }
         return s3Service.deleteFolderPage(
                 authService.getS3Client(connectionId, bucket), bucket, keyPrefix, continuationToken);
+    }
+
+    /** After a move: removes the folders its files left, where the storage keeps an emptied folder. */
+    @PostMapping("/object/folder/emptied")
+    public EmptiedFoldersDto deleteEmptiedFolders(
+            @RequestParam UUID connectionId,
+            @RequestParam String bucket,
+            @Valid @RequestBody EmptiedFoldersRequest request) {
+        var s3 = authService.getS3Client(connectionId, bucket);
+        return new EmptiedFoldersDto(s3Service.deleteEmptiedFolders(s3, bucket, request.folders()));
     }
 
     @GetMapping(

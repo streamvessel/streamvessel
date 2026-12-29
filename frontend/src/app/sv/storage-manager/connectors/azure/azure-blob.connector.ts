@@ -56,7 +56,8 @@ const AZURE_CAPABILITIES: ConnectorCapabilities = Object.freeze({
     search: 'client-walk',
     write: true,
     editProperties: false,
-    // A virtual directory is only its blobs, like an S3 prefix; New folder leaves a marker.
+    // A virtual directory is only its blobs, like an S3 prefix; New folder leaves a marker. A real one is
+    // removed once a move has emptied it (`removeEmptiedFolders`).
     emptyFoldersVanish: true,
     stopFolderDelete: true,
 });
@@ -73,6 +74,18 @@ export function blobAddresses(endpoint: string, scope: ConnectionScope, folderId
 
 function isDirectory(head: Response): boolean {
     return head.headers.get('x-ms-meta-hdi_isfolder')?.toLowerCase() === 'true';
+}
+
+/** Levels of folders or directories, the deepest level first. */
+export function foldersByDepth(names: readonly string[]): string[][] {
+    const levels = new Map<number, string[]>();
+    for (const name of names) {
+        const depth = name.split('/').length;
+        const level = levels.get(depth) ?? [];
+        level.push(name);
+        levels.set(depth, level);
+    }
+    return [...levels].sort(([a], [b]) => b - a).map(([, level]) => level);
 }
 
 function sleep(ms: number): Promise<void> {
@@ -287,15 +300,70 @@ export class AzureBlobConnector implements Connector {
         if (own && isDirectory(own)) {
             directories.push(bare);
         }
-        const depth = (name: string) => name.split('/').length;
-        for (const level of [...new Set(directories.map(depth))].sort((a, b) => b - a)) {
+        for (const level of foldersByDepth(directories)) {
             // One that still holds something keeps it: a file refused above, or written meanwhile.
-            await remove(directories.filter(name => depth(name) === level), true);
+            await remove(level, true);
         }
         if (errors.length) {
             throw new PartialDeleteError(deleted, errors);
         }
         return deleted;
+    }
+
+    removeEmptiedFolders(scope: ConnectionScope, folders: readonly string[]): Observable<readonly string[]> {
+        return defer(() => from(this.removeEmptied(scope, folders))).pipe(outsideZone(this.zone));
+    }
+
+    private async removeEmptied(scope: ConnectionScope, folders: readonly string[]): Promise<string[]> {
+        const levels = foldersByDepth(folders);
+        const moved = levels.at(-1)?.[0];
+        // One request settles it for an account without directories, or a folder already gone.
+        if (!moved || !await this.directoryEtag(scope, moved)) {
+            return [];
+        }
+        const kept: string[] = [];
+        for (const level of levels) {
+            let next = 0;
+            const worker = async () => {
+                while (next < level.length) {
+                    const folder = level[next++];
+                    if (!await this.isGoneOnceEmpty(scope, folder)) {
+                        kept.push(folder);
+                    }
+                }
+            };
+            await Promise.all(Array.from({ length: Math.min(DELETE_CONCURRENCY, level.length) }, worker));
+        }
+        return kept;
+    }
+
+    /**
+     * Azure refuses to delete a directory that holds anything, so nothing is listed first. `If-Match` keeps
+     * a file written under the directory's name since.
+     */
+    private async isGoneOnceEmpty(scope: ConnectionScope, folder: string): Promise<boolean> {
+        try {
+            const etag = await this.directoryEtag(scope, folder);
+            if (etag) {
+                await this.client.send(scope.connectionId, {
+                    method: 'DELETE', container: scope.rootId, blob: folder.replace(/\/$/, ''),
+                    headers: { 'if-match': etag },
+                });
+            }
+            return true;
+        } catch (error) {
+            if (error instanceof AzureBlobError && error.status < 500) {
+                return error.status === 404;
+            }
+            throw error;
+        }
+    }
+
+    /** Azure names a resource type only on an account with directories, where the refusal above holds. */
+    private async directoryEtag(scope: ConnectionScope, folder: string): Promise<string | undefined> {
+        const head = await this.head(scope, folder.replace(/\/$/, ''));
+        return head?.headers.get('x-ms-resource-type')?.toLowerCase() === 'directory'
+            ? head.headers.get('etag') ?? undefined : undefined;
     }
 
     private async deleteEach(scope: ConnectionScope, keys: string[]): Promise<{

@@ -192,6 +192,26 @@ class S3ServiceRefusedKeyTest {
         verify(gw).deleteEmptyFolders("b", "bulk/", "second");
     }
 
+    /** A share may reach below a moved folder without covering it. */
+    @Test
+    void onlyEmptiedFoldersTheCallerFullyHoldsAreRemoved() {
+        when(gw.permissionAt("b", "a/")).thenReturn(null);
+        when(gw.permissionAt("b", "a/mine/")).thenReturn(SharePermission.FULL);
+        when(gw.deleteEmptiedFolders("b", List.of("a/mine/"))).thenReturn(List.of("a/mine/"));
+
+        assertThat(s3Service.deleteEmptiedFolders(gw, "b", List.of("a/", "a/mine/")))
+                .containsExactly("a/", "a/mine/");
+    }
+
+    /** Without its folder name the address would be the whole bucket's. */
+    @Test
+    void anEmptiedFolderMustBeNamedAsAFolder() {
+        for (String notAFolder : List.of("", "/", "a", "//")) {
+            assertThatThrownBy(() -> s3Service.deleteEmptiedFolders(gw, "b", List.of("a/", notAFolder)))
+                    .isInstanceOf(ResponseStatusException.class);
+        }
+    }
+
     /** A provider that ignores StartAfter answers the same refused page forever. */
     @Test
     void aPageThatEndsWhereItStartedEndsTheWalk() {

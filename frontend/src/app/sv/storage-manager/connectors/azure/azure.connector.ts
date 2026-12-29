@@ -1,12 +1,13 @@
 import { Injectable, NgZone } from '@angular/core';
-import { catchError, defer, finalize, forkJoin, map, Observable, of, share, switchMap } from 'rxjs';
+import { catchError, concatMap, defer, finalize, forkJoin, from, map, Observable, of, reduce, share, switchMap } from 'rxjs';
 import { normaliseEndpoint } from './azure-endpoint';
-import { blobAddresses, AzureBlobConnector } from './azure-blob.connector';
+import { blobAddresses, AzureBlobConnector, foldersByDepth } from './azure-blob.connector';
 import { Connector, FolderListing, FolderPage, ListOptions, PageOptions, QueuedCopy } from '../connector';
 import { ConnectorCapabilities, ItemCapabilities } from '../capabilities';
 import { LocationAddresses } from '../location-addresses';
 import { relayCopy } from '../relay-copy';
 import { S3Connector } from '../s3/s3.connector';
+import { AzureEmptiedFoldersService } from './azure-emptied-folders.service';
 import { UploadOutcome, UploadProgress } from '../upload-progress';
 import { ConnectionScope, onAccount } from '../../common/connection-scope';
 import { AllowReadOutcome, BrowserReadDiagnosis } from '../../common/cors-remedy/read-diagnosis';
@@ -30,6 +31,9 @@ import { StoredFile, WrittenFile } from '../../service/dto/stored-file';
 import { UnfinishedUpload, UnfinishedUploadParts } from '../../service/dto/unfinished-upload';
 import { UploadingFile } from '../../service/dto/uploading-file';
 
+/** Two calls to Azure for each, so one request stays short. */
+const EMPTIED_FOLDERS_PER_REQUEST = 500;
+
 /**
  * Serves a device connection through `AzureBlobConnector` and an account one through `S3Connector`. Asked per
  * call: a scope from a drag or a link does not say which.
@@ -43,6 +47,7 @@ export class AzureConnector implements Connector {
                 private account: S3Connector,
                 private types: ConnectionTypeResolver,
                 private connections: DynamicS3ConnectionService,
+                private emptiedFolders: AzureEmptiedFoldersService,
                 private zone: NgZone) {
     }
 
@@ -142,6 +147,20 @@ export class AzureConnector implements Connector {
     copiesQueued(scope: ConnectionScope, destination: ConnectionScope, batchId: string,
                  copies: readonly QueuedCopy[]): void {
         this.account.copiesQueued(scope, destination, batchId, copies);
+    }
+
+    /** Deepest first across the requests too: a folder goes only once those in it have. */
+    removeEmptiedFolders(scope: ConnectionScope, folders: readonly string[]): Observable<readonly string[]> {
+        const deepestFirst = foldersByDepth(folders).flat();
+        const requests: string[][] = [];
+        for (let at = 0; at < deepestFirst.length; at += EMPTIED_FOLDERS_PER_REQUEST) {
+            requests.push(deepestFirst.slice(at, at + EMPTIED_FOLDERS_PER_REQUEST));
+        }
+        return this.either(scope.connectionId,
+            () => this.device.removeEmptiedFolders(scope, folders),
+            () => from(requests).pipe(
+                concatMap(request => this.emptiedFolders.remove(scope, request)),
+                reduce((kept, more) => [...kept, ...more], [] as string[])));
     }
 
     releaseBatch(batchId: string): void {
