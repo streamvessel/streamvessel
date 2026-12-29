@@ -27,7 +27,7 @@ class FakeDisk extends LocalDisk {
     private cursors = new Map<string, { entries: DiskEntry[]; at: number }>();
     private next = 0;
 
-    constructor(private folders: Record<string, DiskEntry[]>, private pageSize = 1000) {
+    constructor(readonly folders: Record<string, DiskEntry[]>, private pageSize = 1000) {
         super();
     }
 
@@ -439,6 +439,10 @@ describe('DiskConnector', () => {
             expect(disks.dragOut(scope, [row('')])).toBe(false);
             expect(disks.dragOut(scope, [])).toBe(false);
             expect(disk.draggedOut).toEqual([]);
+            // Main would refuse these, and no drag would start at all.
+            expect(disks.dragOut(scope, [row('report.')])).toBe(false);
+            expect(disks.dragOut(scope, [row('old /a.txt')])).toBe(false);
+            expect(disks.dragOut(scope, Array.from({ length: 1001 }, (_, i) => row(`f${i}`)))).toBe(false);
             // The archive's own file is a file on this computer.
             expect(disks.dragOut(scope, [row('in/a.zip')])).toBe(true);
         });
@@ -494,6 +498,19 @@ describe('DiskConnector', () => {
             expect(ranges.every(range => range?.startsWith('bytes='))).toBe(true);
             expect(disk.tokens.every(([root, path, lifetime]) => root === 'home' && path === 'in/a.zip' && lifetime === 'fetch')).toBe(true);
             expect(disk.opened).toEqual([]);
+        });
+
+        it('reads the archive again once another program rewrites it', async () => {
+            served = await zipped();
+            const disk = new FakeDisk({ 'in/': [{ name: 'a.zip', kind: 'file', size: served.length, modified: 1 }] });
+            const disks = connector(disk);
+            const names = async () => (await firstValueFrom(disks.listItemsPage(scope, 'in/a.zip!/'))).rows.map(row => row.name);
+            expect(await names()).toEqual(['docs', 'top.txt']);
+
+            served = await makeZip([{ name: 'new.txt', content: 'new' }]);
+            expect(await names()).toEqual(['docs', 'top.txt']);
+            disk.folders['in/'] = [{ name: 'a.zip', kind: 'file', size: served.length, modified: 2 }];
+            expect(await names()).toEqual(['new.txt']);
         });
 
         it('reads an entry, stored or deflated, for a viewer, the editor and a head', async () => {

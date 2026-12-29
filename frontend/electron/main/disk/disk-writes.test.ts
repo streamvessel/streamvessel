@@ -159,6 +159,13 @@ describe('DiskWrites', () => {
         assert.deepEqual(await fs.readdir(at('archive', 'photos')), ['b.jpg']);
     });
 
+    it('leaves a link to a folder to the walk', async () => {
+        await fs.mkdir(at('photos'));
+        await fs.symlink(at('photos'), at('link'), 'junction');
+        assert.deepEqual(await writes.moveFolder(at('link'), at('moved')), { moved: false });
+        assert.deepEqual((await fs.readdir(dir)).sort(), ['link', 'photos']);
+    });
+
     it('refuses to move a folder into itself, and a file as a folder', async () => {
         await fs.mkdir(at('photos'));
         await fs.writeFile(at('a.txt'), 'a');

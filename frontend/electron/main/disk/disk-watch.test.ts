@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { Closable, FolderWatches, MAX_WATCHES_PER_PAGE, networkCheck, WATCH_QUIET_MS } from './disk-watch';
+import { Closable, FolderWatches, MAX_WATCHES_PER_PAGE, networkCheck, POLL_MS, pollingWatch, WATCH_QUIET_MS } from './disk-watch';
 
 function harness(network = (_folder: string) => false) {
     const opened: { folder: string; changed: () => void; failed: () => void; closed: boolean }[] = [];
@@ -70,8 +70,9 @@ describe('folder watches', () => {
     it('calls a share or a remote drive letter a network folder on Windows, asking once per letter', async () => {
         const asked: string[] = [];
         const check = networkCheck('win32', async (_command, args) => {
-            asked.push(args[2]);
-            return args[2] === 'Z:' ? 'Z: - Remote/Network Drive' : 'C: - Fixed Drive';
+            const letter = /'(.:)'/.exec(args[3])![1];
+            asked.push(letter);
+            return letter === 'Z:' ? 'Network\r\n' : 'Fixed\r\n';
         });
         assert.equal(await check('\\\\nas\\team'), true);
         assert.equal(await check('Z:\\work'), true);
@@ -79,7 +80,35 @@ describe('folder watches', () => {
         assert.equal(await check('C:\\Users\\u'), false);
         assert.deepEqual(asked, ['Z:', 'C:']);
         assert.equal(await networkCheck('linux', async () => '')('/home/u'), false);
-        const failing = networkCheck('win32', async () => { throw new Error('no fsutil'); });
+        const failing = networkCheck('win32', async () => { throw new Error('no PowerShell'); });
         assert.equal(await failing('D:\\'), true, 'a drive whose type cannot be read is left unwatched');
+    });
+
+    it('polls a folder on Windows: tells a change of its modified time, fails once it is gone', async () => {
+        let mtime = 1;
+        let tick: () => void = () => undefined;
+        let cleared = false;
+        let changes = 0;
+        let failures = 0;
+        const settle = () => new Promise(resolve => setImmediate(resolve));
+        const watch = pollingWatch('C:\\work', () => changes++, () => failures++, {
+            mtime: async () => { if (mtime < 0) throw new Error('gone'); return mtime; },
+            setInterval: (run, ms) => { assert.equal(ms, POLL_MS); tick = run; return 7; },
+            clearInterval: handle => { cleared = handle === 7; },
+        });
+        await settle();
+        tick(); await settle();
+        assert.equal(changes, 0, 'the first look only reads the time');
+        mtime = 2;
+        tick(); await settle();
+        assert.equal(changes, 1);
+        mtime = -1;
+        tick(); await settle();
+        assert.equal(failures, 1);
+        watch.close();
+        assert.ok(cleared);
+        mtime = 3;
+        tick(); await settle();
+        assert.equal(changes, 1, 'nothing is told once closed');
     });
 });

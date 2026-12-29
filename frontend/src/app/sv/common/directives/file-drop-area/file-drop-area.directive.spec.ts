@@ -338,6 +338,37 @@ describe('FileDropAreaDirective.onNodeDragStart', () => {
             expect(event.preventDefault).not.toHaveBeenCalled();
             expect(event.dataTransfer.setData).toHaveBeenCalledWith(EXPLORER_DRAG_TYPE, expect.any(String));
         });
+
+        it('refuses its own drag out dropped back onto a dragged folder or the one it came from', () => {
+            const connector = fakeConnector();
+            connector.dragOut = vi.fn().mockReturnValue(true);
+            const dragOut = () => {
+                const source = newDirective(undefined, undefined, fakeRegistry(connector));
+                source.storageDescriptor = SOURCE;
+                source.item = folderItem('a/proj/');
+                source.draggedItems = [];
+                source.onNodeDragStart({ dataTransfer: { setData: vi.fn() }, preventDefault: vi.fn(), stopPropagation: vi.fn() } as any);
+            };
+            const ontoItself = (path: string[], names = ['proj'], storage = SOURCE) => {
+                const target = makeDirective(path);
+                target.storageDescriptor = storage;
+                return (target as any).ownDragOutOntoItself(itemsOf(...names.map(name => ({ name, isDirectory: true, isFile: false }))));
+            };
+
+            dragOut();
+            expect(ontoItself(['', 'a/', 'a/proj/', 'a/proj/src/'])).toBe(true);
+            dragOut();
+            expect(ontoItself(['', 'a/'])).toBe(true);
+            dragOut();
+            expect(ontoItself(['', 'b/'])).toBe(false);
+            dragOut();
+            expect(ontoItself(['', 'a/proj/'], ['other'])).toBe(false);
+            dragOut();
+            expect(ontoItself(['', 'a/proj/'], ['proj'], OTHER_BUCKET)).toBe(false);
+            dragOut();
+            document.dispatchEvent(new Event('pointerdown'));
+            expect(ontoItself(['', 'a/proj/'])).toBe(false);
+        });
     });
 });
 

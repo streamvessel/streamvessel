@@ -2752,6 +2752,15 @@ describe('FileCopyMoveService — a folder moved whole', () => {
         expect(disk.copy).toHaveBeenCalledWith(home, expect.objectContaining({ key: 'photos/a.jpg' }), 'documents', 'archive/photos/a.jpg', true, documents, expect.anything());
     });
 
+    it('walks it where the one-step move fails', async () => {
+        const { disk, svc } = setUp(true);
+        disk.moveFolder = vi.fn(() => throwError(() => new Error('This is no longer on this computer.')));
+
+        expect(await svc.copyMove(move())).toBe(true);
+
+        expect(disk.copy).toHaveBeenCalledWith(home, expect.objectContaining({ key: 'photos/a.jpg' }), 'documents', 'archive/photos/a.jpg', true, documents, expect.anything());
+    });
+
     it('is never asked for a copy, or a move into another connection', async () => {
         const { disk, svc } = setUp(true);
 

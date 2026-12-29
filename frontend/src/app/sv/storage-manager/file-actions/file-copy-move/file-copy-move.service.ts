@@ -1231,7 +1231,7 @@ export class FileCopyMoveService {
         });
     }
 
-    /** `Connector.moveFolder`, asked before the walk for a move within one connection. */
+    /** `Connector.moveFolder`, asked before the walk for a move within one connection. A failure walks it instead. */
     private movedWhole(descriptor: CopyMoveFileDescriptor): Observable<boolean> {
         const source = descriptor.sourceStorageDescriptor;
         const destination = descriptor.destinationStorageDescriptor;
@@ -1245,6 +1245,7 @@ export class FileCopyMoveService {
         const destinationId = `${absoluteDestinationPrefix(descriptor.destinationPrefix)}${name}/`;
         return connector.moveFolder(source, item.id, destination, destinationId).pipe(
             take(1),
+            catchError(() => of(false)),
             tap(moved => {
                 if (moved) {
                     this.folderMovedWhole(descriptor, name);

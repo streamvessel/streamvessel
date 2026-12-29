@@ -204,11 +204,13 @@ export class DiskWrites {
     }
 
     /**
-     * One `fs.rename` where it can do the move. Never a merge: anything already at `to`, or a refused
-     * rename (`WALK_INSTEAD`), answers `moved: false` with nothing changed, and the page walks it.
+     * One `fs.rename` where it can do the move. Never a merge: anything already at `to`, a link or
+     * junction, or a refused rename (`WALK_INSTEAD`) answers `moved: false` with nothing changed,
+     * and the page walks it.
      */
     async moveFolder(from: string, to: string): Promise<{ moved: boolean }> {
         const own = await fs.lstat(from);
+        if (own.isSymbolicLink()) return { moved: false };
         if (!own.isDirectory()) throw coded('ENOTDIR', 'This is not a folder.');
         if (pathHolds(from, to, this.platform)) throw coded('EINVAL', 'A folder cannot be moved into itself.');
         if (await fs.lstat(to).then(() => true, () => false)) return { moved: false };

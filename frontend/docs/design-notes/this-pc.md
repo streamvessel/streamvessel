@@ -70,7 +70,8 @@ path under it (`disk-ids.ts`), so `rootPrefix` is never set. Rules that are load
   each pane of the two-pane view shows, never the tree's nodes or the tree-table, and never one on a
   network drive. Main tells the page 500 ms after the last change of a burst, and the pane re-lists
   quietly, as a transfer's reloads do (`reloadRequest$`). A write of the app's own is seen too, which
-  costs one more quiet listing.
+  costs one more quiet listing. On Windows the folder is polled, never held open: an open watch
+  stops Windows renaming any folder above it, in the app or in Explorer (`electron/README.md`).
 - **Dragging a This PC row copies it, always.** The OS drags it (`Connector.dragOut`,
   `FileDropAreaDirective`), so Explorer, the desktop or another program can take it, and the page's
   own drag is cancelled. A drop back into the app, onto This PC or any other pane, arrives as the

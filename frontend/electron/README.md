@@ -91,10 +91,12 @@ call resolves a pin as it does a place, and `roots` lists the pins without readi
 that is down does not hold the list.
 
 `disk:watch` (`main/disk/disk-watch.ts`) watches the one folder a pane shows, never what lies
-below it, with `fs.watch` in main, and sends `disk:changed` with the watch's id `WATCH_QUIET_MS`
-(500 ms) after the last change of a burst; the page lists the folder again through its own calls.
-A share, or a drive letter `fsutil fsinfo drivetype` calls remote, is not watched. `disk:unwatch`
-ends one, and a page that reloads or closes ends all of its own.
+below it, and sends `disk:changed` with the watch's id `WATCH_QUIET_MS` (500 ms) after the last
+change of a burst; the page lists the folder again through its own calls. It is `fs.watch`, except on
+Windows, where a watch holds the folder open and Windows then refuses to rename any folder above it:
+there the folder's modified time is read every `POLL_MS` (2 s), which catches a file added, removed
+or renamed. A share, or a drive letter .NET's `DriveInfo` does not call fixed or removable, is not
+watched. `disk:unwatch` ends one, and a page that reloads or closes ends all of its own.
 
 `disk:dragOut` hands a row drag to the OS (`main/disk/disk-drag.ts`): the page sends the rows' roots
 and ids from its `dragstart`, which it cancels; main resolves each as it does a delete's (no place

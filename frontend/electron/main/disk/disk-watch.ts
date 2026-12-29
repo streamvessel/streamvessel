@@ -90,7 +90,10 @@ export class FolderWatches {
     }
 }
 
-/** A share always counts as network; on Windows a drive letter is asked of `fsutil` once. */
+/**
+ * A share always counts as network. On Windows a drive letter is asked once, as .NET's `DriveType`
+ * enum name, where `fsutil` would answer in the system's language.
+ */
 export function networkCheck(platform: string, run: RunProgram): (folder: string) => Promise<boolean> {
     const letters = new Map<string, Promise<boolean>>();
     return async folder => {
@@ -101,11 +104,38 @@ export function networkCheck(platform: string, run: RunProgram): (folder: string
         let remote = letters.get(letter);
         if (remote === undefined) {
             // A drive whose type cannot be read is left unwatched: failing closed costs a refresh.
-            remote = run('fsutil', ['fsinfo', 'drivetype', `${letter}:`]).then(out => /remote|network/i.test(out), () => true);
+            remote = run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `[System.IO.DriveInfo]::new('${letter}:').DriveType`])
+                .then(out => out.trim() !== 'Fixed' && out.trim() !== 'Removable', () => true);
             letters.set(letter, remote);
         }
         return remote;
     };
+}
+
+/** How often Windows looks at a watched folder. */
+export const POLL_MS = 2000;
+
+/**
+ * On Windows a watch holds the folder open, and Windows then refuses to rename or move any folder
+ * above it, in the app or in Explorer. So there the folder's modified time is read every `POLL_MS`:
+ * it changes when a file in it is added, removed or renamed (not when one is rewritten in place).
+ */
+export function pollingWatch(
+    folder: string, changed: () => void, failed: () => void,
+    deps: { mtime(folder: string): Promise<number>; setInterval(run: () => void, ms: number): unknown; clearInterval(handle: unknown): void },
+): Closable {
+    let last: number | undefined;
+    let closed = false;
+    const look = () => deps.mtime(folder).then(mtime => {
+        if (closed) return;
+        if (last !== undefined && mtime !== last) changed();
+        last = mtime;
+    }, () => {
+        if (!closed) failed();
+    });
+    void look();
+    const handle = deps.setInterval(() => void look(), POLL_MS);
+    return { close: () => { closed = true; deps.clearInterval(handle); } };
 }
 
 export function realWatchDeps(platform: string): WatchDeps {
@@ -113,6 +143,13 @@ export function realWatchDeps(platform: string): WatchDeps {
         execFile(command, args, { timeout: 5000, windowsHide: true }, (error, stdout) => error ? reject(error) : resolve(String(stdout))));
     return {
         watch: (folder, changed, failed) => {
+            if (platform === 'win32') {
+                return pollingWatch(folder, changed, failed, {
+                    mtime: async at => (await fs.promises.stat(at)).mtimeMs,
+                    setInterval: (look, ms) => setInterval(look, ms),
+                    clearInterval: handle => clearInterval(handle as ReturnType<typeof setInterval>),
+                });
+            }
             const watcher = fs.watch(folder, { recursive: false, persistent: false }, () => changed());
             watcher.on('error', () => failed());
             return watcher;

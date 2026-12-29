@@ -65,7 +65,7 @@ const DISK_CAPABILITIES: ConnectorCapabilities = Object.freeze({
 /** Every row, the listed folder's included: what Windows refuses fails per file, with its words. */
 const STAMP: PlacePermission = 'FULL';
 
-/** Most items one call to the Recycle Bin takes, as main accepts (`TRASH_BATCH`). */
+/** Most items one call to the Recycle Bin, or one drag out, takes, as main accepts (`TRASH_BATCH`). */
 const TRASH_BATCH = 1000;
 
 
@@ -697,7 +697,9 @@ export class DiskConnector implements Connector {
     /** Rows inside an archive have no path, and a root is never dragged out. */
     dragOut(scope: ConnectionScope, items: readonly ExplorerItem[]): boolean {
         const paths = items.map(item => isArchivePath(item.id) ? '' : diskId(item.id));
-        if (paths.length === 0 || paths.includes('')) { return false; }
+        // Main refuses these without a word, as it does for a delete (`forShell`), so none would start.
+        const refused = (path: string) => path === '' || /[. ](\/|$)/.test(path);
+        if (paths.length === 0 || paths.length > TRASH_BATCH || paths.some(refused)) { return false; }
         return this.disk.dragOut(paths.map(path => ({ rootId: scope.rootId, path })));
     }
 
@@ -908,7 +910,10 @@ export class DiskConnector implements Connector {
                            work: (index: ArchiveIndex, bytes: ArchiveBytes) => T | Promise<T>): Observable<T> {
         const kind = archiveKindOf(path.archiveKey);
         if (!kind) { return readOnlyArchive('This is not an archive.'); }
-        return withArchiveIndex(this.archives, scope, path.archiveKey, kind, this.archiveReader(scope, path), work);
+        // Another program can rewrite the file while it is browsed: its size and time key the index.
+        return from(this.disk.stat(scope.rootId, onDisk(path.archiveKey))).pipe(
+            switchMap(entry => withArchiveIndex(this.archives, scope, path.archiveKey, kind, this.archiveReader(scope, path), work,
+                `${entry?.size}:${entry?.modified}`)));
     }
 
     /** One entry's uncompressed bytes. */

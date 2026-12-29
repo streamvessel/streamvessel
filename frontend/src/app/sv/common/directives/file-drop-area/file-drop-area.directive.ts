@@ -50,6 +50,12 @@ const NO_ROW_DRAG_SELECTOR = '[data-no-row-drag]';
 /** What a drop target wears while something is dragged over it; its colour follows the scheme. */
 export const DRAG_OVER_CLASS = 'drag-over';
 
+/**
+ * The rows this window last handed to the OS to drag, until the next press. A drop of them back
+ * onto themselves arrives as plain OS files, so it is refused here, as the page's own drag is.
+ */
+let draggedOut: { source: StorageRef; items: readonly ExplorerItem[] } | undefined;
+
 @Directive({
     selector: '[appFileDropArea]',
     standalone: false
@@ -168,6 +174,8 @@ export class FileDropAreaDirective implements OnInit, OnDestroy {
         if (this.connectors.for(this.storageDescriptor).dragOut?.(this.storageDescriptor, itemsToDrag)) {
             event.preventDefault();
             event.stopPropagation();
+            draggedOut = { source: this.storageDescriptor, items: itemsToDrag };
+            document.addEventListener('pointerdown', () => draggedOut = undefined, { once: true, capture: true });
             return;
         }
 
@@ -325,7 +333,7 @@ export class FileDropAreaDirective implements OnInit, OnDestroy {
             return;
         }
         // Only an OS file drag carries files; a text drag would hand over an empty drop.
-        if (Array.from(event.dataTransfer.types).includes('Files')) {
+        if (Array.from(event.dataTransfer.types).includes('Files') && !this.ownDragOutOntoItself(event.dataTransfer.items)) {
             this.processDroppedDataTransferItems(event.dataTransfer.items as DataTransferItemList);
         }
     }
@@ -423,6 +431,17 @@ export class FileDropAreaDirective implements OnInit, OnDestroy {
             // After the reads it started are counted, so the count never touches 0 mid-folder.
             this.readEnded();
         }, () => this.readEnded());
+    }
+
+    /** This window's own drag out, dropped onto a dragged folder or the folder it came from: refused silently. */
+    private ownDragOutOntoItself(items: DataTransferItemList): boolean {
+        const own = draggedOut;
+        draggedOut = undefined;
+        if (!own || !sameStorage(own.source, this.storageDescriptor) || this.dropTargetPath.length === 0) { return false; }
+        const dropped = Array.from(items).map(item => item.webkitGetAsEntry?.()?.name).sort();
+        const dragged = own.items.map(item => item.name).sort();
+        return dropped.length === dragged.length && dropped.every((name, i) => name === dragged[i])
+            && own.items.some(item => refuseTransfer(item, this.dropTargetPath) !== null);
     }
 
     private preventAndStop(event: Event): void {

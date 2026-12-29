@@ -56,14 +56,16 @@ export function withArchiveBytes<T>(read: ArchiveSpanReader,
 }
 
 /**
- * Work over an archive's index, read once and cached by the reader. The index is shared: a build
+ * Work over an archive's index, read once and cached by the reader under `version` too, where the
+ * caller can tell one (a local file's size and time), so a rewritten archive is read again. The index is shared: a build
  * another caller started and then abandoned fails with its abort and leaves the cache, so this
  * caller builds its own.
  */
 export function withArchiveIndex<T>(archives: ArchiveReaderService, scope: ConnectionScope, archiveKey: string,
                                     kind: ArchiveKind, read: ArchiveSpanReader,
-                                    work: (index: ArchiveIndex, bytes: ArchiveBytes) => T | Promise<T>): Observable<T> {
-    const cacheKey = JSON.stringify([scope.connectionId, scope.rootId, archiveKey]);
+                                    work: (index: ArchiveIndex, bytes: ArchiveBytes) => T | Promise<T>,
+                                    version?: string): Observable<T> {
+    const cacheKey = JSON.stringify([scope.connectionId, scope.rootId, archiveKey, ...(version === undefined ? [] : [version])]);
     const name = getFileNameFromPath(archiveKey);
     return withArchiveBytes(read, (bytes, signal) => archives.index(cacheKey, kind, bytes, name)
         .catch(error => isAbort(error) && !signal.aborted
