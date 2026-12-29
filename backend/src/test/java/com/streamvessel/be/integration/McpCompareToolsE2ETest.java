@@ -95,7 +95,7 @@ class McpCompareToolsE2ETest extends AbstractMcpToolE2ETest {
 
     @Test
     void anOldVersionComparesAgainstTheCurrentFileWithSeeHistory() {
-        try (McpSyncClient client = connect(key(FilePermission.OPEN, FilePermission.HISTORY))) {
+        try (McpSyncClient client = connect(key(FilePermission.LIST, FilePermission.OPEN, FilePermission.HISTORY))) {
             client.initialize();
             JsonNode history = jsonOf(call(
                     client,
