@@ -92,7 +92,7 @@ function registerAll(ipcMain: FakeIpcMain, effects: Effects, refusals: string[])
     };
 
     registerStorageHandlers(kv as any, guarded, noWindows);
-    registerUpdaterHandlers(updater as any, guarded, noWindows, 60_000);
+    registerUpdaterHandlers(updater as any, guarded, noWindows, 60_000, 'linux');
     registerProbeHandlers(guarded, (async () => { effects.calls.push('probe fetch'); throw new Error('no'); }) as any);
     registerDownloadsHandlers(
         guarded,
