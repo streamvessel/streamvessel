@@ -26,7 +26,16 @@ public class AzureRelayLinks {
 
     /** {@link AzureRelayTicket}, under short names: a blob's name alone can fill half an address. */
     private record Sealed(
-            UUID id, String s, AzureRelayTicket.Action a, String c, String b, long e, String d, String t, String k) {}
+            UUID id,
+            String s,
+            AzureRelayTicket.Action a,
+            String c,
+            String b,
+            long e,
+            String d,
+            String t,
+            String k,
+            String v) {}
 
     /** @param storage {@link #storageOf} the account the link was made for */
     record Opened(UUID connectionId, String storage, AzureRelayTicket ticket) {}
@@ -61,7 +70,8 @@ public class AzureRelayLinks {
                 ticket.expiresAt().getEpochSecond(),
                 ticket.contentDisposition(),
                 ticket.contentType(),
-                ticket.blockId());
+                ticket.blockId(),
+                ticket.versionId());
         return encryptor
                 .encrypt(JSON.writeValueAsString(sealed), SALT)
                 .substring(ENVELOPE.length())
@@ -82,7 +92,8 @@ public class AzureRelayLinks {
                             Instant.ofEpochSecond(sealed.e()),
                             sealed.d(),
                             sealed.t(),
-                            sealed.k())));
+                            sealed.k(),
+                            sealed.v())));
         } catch (SecretDecryptionException | JacksonException notOurs) {
             return Optional.empty();
         }

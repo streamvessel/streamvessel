@@ -492,9 +492,9 @@ export class S3ConnectionsComponent implements OnInit {
             && connectionTypeOf(connection).maintenance && connection.owned !== false;
     }
 
-    /** An account S3 connection the user owns: activity is about old versions, which only S3 keeps. */
+    /** An account S3 or Azure connection the user owns: activity is about old versions. */
     offersActivity(connection: Connection): boolean {
-        return isShareableConnection(connection) && isS3Connection(connection) && !!connection.connectionId && !this.turnedOff(connection);
+        return isShareableConnection(connection) && !!connection.connectionId && !this.turnedOff(connection);
     }
 
     onActivity(connection: Connection): void {

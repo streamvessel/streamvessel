@@ -4,11 +4,12 @@ import type { HistoryAccess } from '../../common/history-access';
 /**
  * A bucket's versioning as the server's `GET /api/s3/connections/{id}/versioning` answers it.
  * `NEVER_ON` and `SUSPENDED` differ: a bucket that was ever versioned keeps its old versions.
+ * `NOT_REPORTED` is Azure's: it tells no one whether an account keeps versions, only a file's history does.
  */
-export type BucketVersioningStatus = 'ON' | 'SUSPENDED' | 'NEVER_ON' | 'NOT_SUPPORTED';
+export type BucketVersioningStatus = 'ON' | 'SUSPENDED' | 'NEVER_ON' | 'NOT_SUPPORTED' | 'NOT_REPORTED';
 
 /**
- * One version of one file, by its storage key and S3 VersionId. A version travels as this, beside
+ * One version of one file, by its storage key and the storage's version id. A version travels as this, beside
  * the item's id, never inside it.
  */
 export interface VersionRef {
@@ -17,7 +18,7 @@ export interface VersionRef {
     versionId: string;
 }
 
-/** The version id S3 gives a file written while the bucket was not versioning. */
+/** The version id S3 gives a file written while the bucket was not versioning. Azure gives none: it is called this here. */
 export const NULL_VERSION_ID = 'null';
 
 /** One entry in a file's history: a version, or a deletion (a delete marker, which has no content). */
@@ -82,8 +83,8 @@ export function currentOf(versions: readonly ObjectVersion[]): ObjectVersion | u
     return versions.find(isCurrent);
 }
 
-/** Archive classes cannot be read or copied without a Glacier restore, which this app never offers. */
-const ARCHIVED_CLASSES = new Set(['GLACIER', 'DEEP_ARCHIVE']);
+/** Archive classes, and Azure's Archive tier, cannot be read or copied until restored, which this app never offers. */
+const ARCHIVED_CLASSES = new Set(['GLACIER', 'DEEP_ARCHIVE', 'Archive']);
 
 export function isArchivedClass(storageClass: string | undefined): boolean {
     return !!storageClass && ARCHIVED_CLASSES.has(storageClass);
@@ -124,5 +125,7 @@ export interface UndeleteResult {
     nothingToRestore: string[];
     /** Not deleted: already back, or never deleted. */
     notDeleted: string[];
+    /** Azure: the newest version is in the Archive tier, which cannot be copied back. */
+    archived?: string[];
     nextKeyMarker?: string;
 }

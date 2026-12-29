@@ -384,9 +384,11 @@ export class DeleteObjectService {
                 }
                 this.messageService.add({ severity: 'success', summary: `Restored ${item.name}`, life: 3000 });
             },
-            error: error => this.messageService.add({
-                severity: 'error', summary: summarizeError(error, `Could not restore ${item.name}`),
-            }),
+            error: error => {
+                // Some of the folder's files may be back.
+                if (!fromTrash && item.isFolder) { this.publishFolderChanged(scope, item); }
+                this.messageService.add({ severity: 'error', summary: summarizeError(error, `Could not restore ${item.name}`) });
+            },
         });
     }
 
@@ -524,12 +526,14 @@ export class DeleteObjectService {
     private publishItemRestored(scope: ConnectionScope, item: ExplorerItem): void {
         this.page.now();
         this.bucketSearch.invalidate(scope.connectionId, scope.rootId);
-        const ref = storageRef(scope);
         const { deleted: _deleted, ...row } = item;
-        this.changesSubject.next({ storage: ref, parentId: item.parentId, entryIsFolder: item.isFolder, entry: { row } });
-        if (item.isFolder) {
-            this.changesSubject.next({ storage: ref, parentId: item.id, entryIsFolder: false });
-        }
+        this.changesSubject.next({ storage: storageRef(scope), parentId: item.parentId, entryIsFolder: item.isFolder, entry: { row } });
+        if (item.isFolder) { this.publishFolderChanged(scope, item); }
+    }
+
+    private publishFolderChanged(scope: ConnectionScope, folder: ExplorerItem): void {
+        this.page.now();
+        this.changesSubject.next({ storage: storageRef(scope), parentId: folder.id, entryIsFolder: false });
     }
 
     /**

@@ -435,8 +435,8 @@ class AzureStorageGatewayIT {
         write("v", "current");
 
         assertThat(refused(() -> gateway.copyObject(container, "v", "1", container, "w", null, null, null))
-                        .isNotImplemented())
-                .isTrue();
+                        .getStatusCode())
+                .isEqualTo(400);
         assertThatThrownBy(() -> gateway.getObjectVersion(container, "v", "1")).isInstanceOf(StorageException.class);
         assertThat(gateway.copyObject(container, "v", null, container, "w", null, null, null)
                         .eTag())

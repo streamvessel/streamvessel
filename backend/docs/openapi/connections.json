@@ -713,7 +713,7 @@
           },
           "status" : {
             "type" : "string",
-            "enum" : [ "ON", "SUSPENDED", "NEVER_ON", "NOT_SUPPORTED" ]
+            "enum" : [ "ON", "SUSPENDED", "NEVER_ON", "NOT_SUPPORTED", "NOT_REPORTED" ]
           }
         }
       },
@@ -742,7 +742,7 @@
           },
           "status" : {
             "type" : "string",
-            "enum" : [ "ON", "SUSPENDED", "NEVER_ON", "NOT_SUPPORTED" ]
+            "enum" : [ "ON", "SUSPENDED", "NEVER_ON", "NOT_SUPPORTED", "NOT_REPORTED" ]
           }
         }
       },

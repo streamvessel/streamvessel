@@ -1,7 +1,7 @@
 # Zoom connector — design notes
 
 Zoom cloud recordings as an account connection: browse, move to Zoom's trash, and archive to the
-user's S3 on a schedule. Code: `com.streamvessel.be.zoom`; API: `ZoomController` over the shared
+user's S3 or Azure storage on a schedule. Code: `com.streamvessel.be.zoom`; API: `ZoomController` over the shared
 `RecordingController`. The archive is shared with Webex: its rules are in
 `docs/design-notes/recording-archive.md`.
 

@@ -1,20 +1,22 @@
 import { Component, Injector, OnDestroy, OnInit, ChangeDetectionStrategy, signal, Type } from '@angular/core';
 import { DynamicDialogConfig, DynamicDialogRef } from 'primeng/dynamicdialog';
 import { Observable, Subscription } from 'rxjs';
-import { Connection, isS3Connection, ConnectionTypeEnum, RecordingsConnection } from '../../service/dto/connection';
+import { AzureBlobConnection, Connection, isShareableConnection, RecordingsConnection } from '../../service/dto/connection';
 import { S3Connection } from '../../service/dto/S3Connection';
 import {
     ArchiveAfterCopy, ArchiveRule, ArchiveRunStatus, ArchiveSettings, RecordingFileKind, RecordingsApiService,
 } from '../../connectors/recordings/recordings-api';
 import { recordingsProvider, RecordingsProvider } from '../recordings-provider';
 import { ArchiveScope, COMPANY_RECORDINGS } from '../../../../extension-points/company-recordings';
+import { DEFAULT_CONNECTOR } from '../../connectors/connector-id';
+import { rootNoun } from '../../connectors/connector-scheme';
 import { ConnectorRegistry } from '../../connectors/connector-registry.service';
 import { AppMessagesService, summarizeError } from '../../../../service/app-messages.service';
 
 /** The archive of a recordings connection, Zoom's or Webex's: its connector picks the provider. */
 export interface RecordingsArchiveData {
     connection: RecordingsConnection;
-    /** The connections listed beside it; the owned account S3 ones are the destinations. */
+    /** The connections listed beside it; the owned S3 and Azure ones on the account are the destinations. */
     connections: readonly Connection[];
 }
 
@@ -43,10 +45,11 @@ const RUN_OUTCOMES: Record<ArchiveRunStatus, string> = {
     OK: 'everything copied', PARTIAL: 'some files failed', FAILED: 'nothing could be copied', RUNNING: 'copying now',
 };
 
-/** Where an archive can write: an S3 connection on the account that the user owns. */
-export function archiveDestinations(connections: readonly Connection[]): S3Connection[] {
-    return connections.filter((c): c is S3Connection =>
-        isS3Connection(c) && c.type === ConnectionTypeEnum.cloud && c.owned !== false);
+type ArchiveDestination = S3Connection | AzureBlobConnection;
+
+/** Where an archive can write: the connections that can be shared. */
+export function archiveDestinations(connections: readonly Connection[]): ArchiveDestination[] {
+    return connections.filter(isShareableConnection);
 }
 
 /** `yyyy-MM-dd`, the value a date input takes, in the reader's own calendar. */
@@ -67,7 +70,7 @@ export class RecordingsArchiveComponent implements OnInit, OnDestroy {
     readonly connection: RecordingsConnection;
     readonly provider: RecordingsProvider;
     readonly company: boolean;
-    readonly destinations: S3Connection[];
+    readonly destinations: ArchiveDestination[];
     readonly kindOptions: { kind: RecordingFileKind; label: string }[];
     readonly intervals = ARCHIVE_INTERVALS;
     /** The usual delays, plus a saved rule's other one. */
@@ -232,17 +235,27 @@ export class RecordingsArchiveComponent implements OnInit, OnDestroy {
         }
         const saved = keepSaved ? this.destinationBucket : '';
         this.bucketsLoading = true;
-        this.bucketsRead = this.registry.for({ connectionId: id, rootId: '', connector: 's3' }).listRoots(id).subscribe({
+        this.bucketsRead = this.registry.for({ connectionId: id, rootId: '', connector: this.destination?.connector ?? DEFAULT_CONNECTOR })
+            .listRoots(id).subscribe({
             next: buckets => {
                 this.bucketsLoading = false;
                 this.buckets = saved && !buckets.includes(saved) ? [saved, ...buckets] : buckets;
             },
             error: () => {
                 this.bucketsLoading = false;
-                this.bucketsError = 'Could not list that connection\'s buckets.';
+                this.bucketsError = `Could not list that connection's ${this.root}s.`;
                 this.buckets = saved ? [saved] : [];
             },
         });
+    }
+
+    private get destination(): ArchiveDestination | undefined {
+        return this.destinations.find(d => d.connectionId === this.destinationConnectionId);
+    }
+
+    /** What the chosen connection calls its bucket. */
+    get root(): 'bucket' | 'container' {
+        return rootNoun(this.destination?.connector);
     }
 
     /** A provider that removes whole recordings (Webex) needs every kind copied while they are trashed or deleted. */
@@ -353,7 +366,7 @@ export class RecordingsArchiveComponent implements OnInit, OnDestroy {
     }
 
     get destinationLabel(): string {
-        return this.destinationBucket ? `${this.destinationBucket}/${this.destinationPrefix.trim()}` : 'your bucket';
+        return this.destinationBucket ? `${this.destinationBucket}/${this.destinationPrefix.trim()}` : `your ${this.root}`;
     }
 
     get examplePath(): string {

@@ -22,6 +22,7 @@ import com.streamvessel.be.controller.dto.UndeleteResultDto;
 import com.streamvessel.be.service.S3Service;
 import com.streamvessel.be.service.storage.DeleteMarkerNotLatestException;
 import com.streamvessel.be.service.storage.FileOperation;
+import com.streamvessel.be.service.storage.NewestVersionArchivedException;
 import com.streamvessel.be.service.storage.ObjectMeta;
 import com.streamvessel.be.service.storage.ObjectVersion;
 import com.streamvessel.be.service.storage.ObjectVersionPage;
@@ -65,6 +66,18 @@ class ObjectVersionUndeleteTest {
 
     private UndeleteResultDto undeleteKeys(String... keys) {
         return service.undelete(gw, ACTOR, BUCKET, new UndeleteRequest(List.of(keys), null, null));
+    }
+
+    @Test
+    void aFileWhoseNewestVersionIsArchivedStopsNoOther() {
+        history("a.txt", marker("a.txt", "m", true), version("a.txt", "v", false));
+        history("b.txt", marker("b.txt", "m", true), version("b.txt", "v", false));
+        doThrow(new NewestVersionArchivedException("a.txt")).when(gw).removeDeleteMarker(BUCKET, "a.txt", "m");
+
+        UndeleteResultDto result = undeleteKeys("a.txt", "b.txt");
+
+        assertThat(result.archived()).containsExactly("a.txt");
+        assertThat(result.restored()).containsExactly("b.txt");
     }
 
     @Test
@@ -128,6 +141,23 @@ class ObjectVersionUndeleteTest {
     }
 
     @Test
+    void aFileWithNoHistoryLeftHasNothingToRestore() {
+        history("a.txt");
+
+        assertThat(undeleteKeys("a.txt").nothingToRestore()).containsExactly("a.txt");
+    }
+
+    @Test
+    void aFailureIsReportedAfterRecordingWhatCameBack() {
+        history("a.txt", marker("a.txt", "m1", true), version("a.txt", "v1", false));
+        history("b.txt", marker("b.txt", "m2", true), version("b.txt", "v2", false));
+        doThrow(new IllegalStateException("broken")).when(gw).removeDeleteMarker(BUCKET, "b.txt", "m2");
+
+        assertThatThrownBy(() -> undeleteKeys("a.txt", "b.txt")).hasMessage("broken");
+        verify(activity).recordDone(ACTOR, ConnectionActivityAction.UNDELETE, BUCKET, "a.txt", null, null);
+    }
+
+    @Test
     void aLowerMarkerThatIsNoLongerNewestLeavesTheFileRestored() {
         history("a.txt", marker("a.txt", "m2", true), marker("a.txt", "m1", false), version("a.txt", "v2", false));
         doThrow(new DeleteMarkerNotLatestException("a.txt")).when(gw).removeDeleteMarker(BUCKET, "a.txt", "m1");
@@ -162,13 +192,29 @@ class ObjectVersionUndeleteTest {
                         List.of(),
                         "docs/b.txt",
                         "v5"));
-        history("docs/a.txt", marker("docs/a.txt", "m1", true), version("docs/a.txt", "v1", false));
 
         UndeleteResultDto result = service.undelete(gw, ACTOR, BUCKET, new UndeleteRequest(null, "docs/", null));
 
         assertThat(result.restored()).containsExactly("docs/a.txt");
         assertThat(result.nextKeyMarker()).isEqualTo("docs/b.txt");
-        verify(gw, never()).listKeyVersionsPage(eq(BUCKET), eq("docs/b.txt"), anyInt(), any(), any());
+        verify(gw, never()).listKeyVersionsPage(any(), any(), anyInt(), any(), any());
+    }
+
+    @Test
+    void aFileWhoseVersionIsPastThePrefixPageIsReadOnItsOwn() {
+        when(gw.listVersionsPage(eq(BUCKET), eq("docs/"), isNull(), anyInt(), isNull(), isNull()))
+                .thenReturn(new ObjectVersionPage(
+                        List.of(marker("docs/a.txt", "m2", true)), List.of(), "docs/a.txt", "m2"));
+        history(
+                "docs/a.txt",
+                marker("docs/a.txt", "m2", true),
+                marker("docs/a.txt", "m1", false),
+                version("docs/a.txt", "v1", false));
+
+        UndeleteResultDto result = service.undelete(gw, ACTOR, BUCKET, new UndeleteRequest(null, "docs/", null));
+
+        assertThat(result.restored()).containsExactly("docs/a.txt");
+        verify(gw).removeDeleteMarker(BUCKET, "docs/a.txt", "m1");
     }
 
     @Test

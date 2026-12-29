@@ -6,5 +6,7 @@ public enum BucketVersioning {
     SUSPENDED,
     NEVER_ON,
     /** The provider answered 501 to the versioning call. Only the service reports this. */
-    NOT_SUPPORTED
+    NOT_SUPPORTED,
+    /** The storage may keep versions but will not say whether it does: Azure sets it on the account. */
+    NOT_REPORTED
 }

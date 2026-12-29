@@ -3,6 +3,7 @@ package com.streamvessel.be.service.storage.azure;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -36,8 +37,9 @@ public sealed interface AzureCredential {
                 return Optional.empty();
             }
             try {
-                return Optional.of(Instant.parse(expiry.length() == 10 ? expiry + "T00:00:00Z" : expiry));
-            } catch (DateTimeParseException shorterForm) {
+                return Optional.of(OffsetDateTime.parse(expiry.length() == 10 ? expiry + "T00:00Z" : expiry)
+                        .toInstant());
+            } catch (DateTimeParseException unreadable) {
                 return Optional.empty();
             }
         }

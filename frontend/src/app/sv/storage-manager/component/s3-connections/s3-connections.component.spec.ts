@@ -281,14 +281,14 @@ describe('S3ConnectionsComponent', () => {
 
         const button = () => fixture.nativeElement.querySelectorAll('[data-testid="connection-row-activity"]') as NodeListOf<HTMLElement>;
 
-        it('is offered on an account S3 connection the user owns only', () => {
+        it('is offered on an account S3 or Azure connection the user owns only', () => {
             expect(component.offersActivity(cloud)).toBe(true);
             expect(component.offersActivity(device)).toBe(false);
             expect(component.offersActivity(legacy)).toBe(false);
             expect(component.offersActivity({ ...cloud, owned: false })).toBe(false);
             expect(component.offersActivity(shared)).toBe(false);
             expect(component.offersActivity(webdavRow())).toBe(false);
-            expect(component.offersActivity({ ...cloud, connector: 'azure' } as unknown as S3Connection)).toBe(false);
+            expect(component.offersActivity({ ...cloud, connector: 'azure' } as unknown as S3Connection)).toBe(true);
             expect(component.offersActivity({ ...cloud, connector: 'zoom' } as unknown as S3Connection)).toBe(false);
         });
 
@@ -2202,6 +2202,13 @@ describe('S3ConnectionsComponent', () => {
             expect(shareDialog.openForConnection).toHaveBeenCalledWith(
                 { connectionId: 'c2', connectionName: 'Press', owned: false, bucketPath: 'brand/press' });
             expect(shares.list).not.toHaveBeenCalled();
+        });
+
+        it('opens the Share dialog on an Azure connection', () => {
+            component.onShare({ connectionId: 'z1', connectionName: 'Blobs', connector: 'azure', type: ConnectionTypeEnum.cloud,
+                owned: true } as unknown as S3Connection);
+            expect(shareDialog.openForConnection).toHaveBeenCalledWith(
+                { connectionId: 'z1', connectionName: 'Blobs', connector: 'azure', owned: true });
         });
 
         it('draws one Share… on each row, wired to the dialog', () => {
