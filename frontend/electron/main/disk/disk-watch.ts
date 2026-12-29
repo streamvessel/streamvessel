@@ -15,8 +15,11 @@ export interface Closable {
 }
 
 export interface WatchDeps {
-    /** A non-recursive watch of one folder: `changed` on any event in it, `failed` once it can watch no more. */
-    watch(folder: string, changed: () => void, failed: () => void): Closable;
+    /**
+     * A non-recursive watch of one folder: `changed` on any event in it, `failed` once it can watch
+     * no more. `since`: when the page asked, so a change made before the watch was open is told too.
+     */
+    watch(folder: string, changed: () => void, failed: () => void, since: number): Closable;
     /** Whether `folder` is on a network drive, which is never watched. */
     isNetwork(folder: string): Promise<boolean>;
     setTimeout(run: () => void, ms: number): unknown;
@@ -42,6 +45,8 @@ export class FolderWatches {
 
     /** The watch's id, or undefined for a folder that is not watched (a network drive, one gone). */
     async start(page: number, folder: string, told: (id: string) => void): Promise<string | undefined> {
+        // The page has just listed it; a second of slack for the file system's clock.
+        const since = Date.now() - 1000;
         if (await this.deps.isNetwork(folder)) return undefined;
         const id = randomUUID();
         const changed = () => {
@@ -55,7 +60,7 @@ export class FolderWatches {
         };
         let closable: Closable;
         try {
-            closable = this.deps.watch(folder, changed, () => this.stop(page, id));
+            closable = this.deps.watch(folder, changed, () => this.stop(page, id), since);
         } catch {
             return undefined;
         }
@@ -121,14 +126,14 @@ export const POLL_MS = 2000;
  * it changes when a file in it is added, removed or renamed (not when one is rewritten in place).
  */
 export function pollingWatch(
-    folder: string, changed: () => void, failed: () => void,
+    folder: string, changed: () => void, failed: () => void, since: number,
     deps: { mtime(folder: string): Promise<number>; setInterval(run: () => void, ms: number): unknown; clearInterval(handle: unknown): void },
 ): Closable {
     let last: number | undefined;
     let closed = false;
     const look = () => deps.mtime(folder).then(mtime => {
         if (closed) return;
-        if (last !== undefined && mtime !== last) changed();
+        if (last === undefined ? mtime > since : mtime !== last) changed();
         last = mtime;
     }, () => {
         if (!closed) failed();
@@ -142,9 +147,9 @@ export function realWatchDeps(platform: string): WatchDeps {
     const run: RunProgram = (command, args) => new Promise<string>((resolve, reject) =>
         execFile(command, args, { timeout: 5000, windowsHide: true }, (error, stdout) => error ? reject(error) : resolve(String(stdout))));
     return {
-        watch: (folder, changed, failed) => {
+        watch: (folder, changed, failed, since) => {
             if (platform === 'win32') {
-                return pollingWatch(folder, changed, failed, {
+                return pollingWatch(folder, changed, failed, since, {
                     mtime: async at => (await fs.promises.stat(at)).mtimeMs,
                     setInterval: (look, ms) => setInterval(look, ms),
                     clearInterval: handle => clearInterval(handle as ReturnType<typeof setInterval>),

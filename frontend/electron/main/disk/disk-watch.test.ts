@@ -91,14 +91,14 @@ describe('folder watches', () => {
         let changes = 0;
         let failures = 0;
         const settle = () => new Promise(resolve => setImmediate(resolve));
-        const watch = pollingWatch('C:\\work', () => changes++, () => failures++, {
+        const watch = pollingWatch('C:\\work', () => changes++, () => failures++, 1, {
             mtime: async () => { if (mtime < 0) throw new Error('gone'); return mtime; },
             setInterval: (run, ms) => { assert.equal(ms, POLL_MS); tick = run; return 7; },
             clearInterval: handle => { cleared = handle === 7; },
         });
         await settle();
         tick(); await settle();
-        assert.equal(changes, 0, 'the first look only reads the time');
+        assert.equal(changes, 0, 'the first look only reads the time, where nothing changed since the page asked');
         mtime = 2;
         tick(); await settle();
         assert.equal(changes, 1);
@@ -110,5 +110,12 @@ describe('folder watches', () => {
         mtime = 3;
         tick(); await settle();
         assert.equal(changes, 1, 'nothing is told once closed');
+
+        let late = 0;
+        pollingWatch('C:\\work', () => late++, () => undefined, 5, {
+            mtime: async () => 6, setInterval: () => 0, clearInterval: () => undefined,
+        });
+        await settle();
+        assert.equal(late, 1, 'a change made after the page asked, but before the first look, is told');
     });
 });
