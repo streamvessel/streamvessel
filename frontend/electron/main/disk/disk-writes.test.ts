@@ -91,6 +91,16 @@ describe('DiskWrites', () => {
         await assert.rejects(writes.writeChunk(7, text('late'), true), { code: 'ESTREAM' });
     });
 
+    it('ends a streamed write cancelled before its first chunk is written, leaving nothing', async () => {
+        const abort = new AbortController();
+        const written = writes.writeStream(9, at('early.txt'), false, undefined, abort.signal);
+        // Cancelled while the write still makes its folder and temporary file.
+        abort.abort();
+        await Promise.all([assert.rejects(written), assert.rejects(writes.writeChunk(9, new Uint8Array([1]), false))]);
+        await assert.rejects(fs.stat(at('early.txt')));
+        assert.deepEqual(await leftovers(), []);
+    });
+
     it('leaves nothing where a streamed write is cancelled, and refuses its waiting chunk', async () => {
         const abort = new AbortController();
         const written = writes.writeStream(8, at('c.txt'), false, undefined, abort.signal);
@@ -144,10 +154,13 @@ describe('DiskWrites', () => {
         assert.equal(await fs.readFile(at('Report.txt'), 'utf8'), 'r');
     });
 
-    it('refuses a change of case onto another file, where a folder keeps case', async () => {
+    it('refuses a change of case onto another file, where a folder keeps case', async t => {
         const folding = new DiskWrites('win32', noPrograms, fetchFrom({}));
         await fs.writeFile(at('report.txt'), 'mine');
         await fs.writeFile(at('Report.txt'), 'theirs');
+        // On NTFS (and default APFS) the second write found the first: there is one file, and
+        // its change of case is the test above.
+        if ((await fs.readdir(dir)).length !== 2) return t.skip('this folder folds case');
         await assert.rejects(folding.rename(at('report.txt'), at('Report.txt')), { code: 'EEXIST' });
         assert.equal(await fs.readFile(at('Report.txt'), 'utf8'), 'theirs');
     });

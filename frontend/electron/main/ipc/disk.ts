@@ -55,6 +55,8 @@ const SHELL_NAME = 'Windows cannot open this name. Rename it first.';
 
 export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
     const calls = new Map<string, number>();
+    /** Which of `calls` are a `writeStream`: a chunk is taken for those alone. */
+    const streams = new Set<string>();
     const watched = new Set<number>();
     const callKey = (sender: DiskCaller, callId: unknown) => `${sender.id}:${String(callId)}`;
     // One `disk:trash` at a time, so two batches never show their native dialogs at once.
@@ -209,11 +211,13 @@ export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
             case 'writeStream':
                 started = deps.host.start('writeStream', { to: target(a.rootId, a.path), mark: a.mark !== false },
                     undefined, progressTo(sender, callId));
+                streams.add(key);
                 break;
             case 'writeChunk': {
                 if (!(a.bytes instanceof Uint8Array) || a.bytes.byteLength > WRITE_CHUNK_BYTES) refuse('There are no bytes to write.');
                 // Only this page's own running write: a stream is named by the page's call id.
-                const stream = calls.get(callKey(sender, a.stream));
+                const streamKey = callKey(sender, a.stream);
+                const stream = streams.has(streamKey) ? calls.get(streamKey) : undefined;
                 if (stream === undefined) refuse('That write has ended.');
                 started = deps.host.start('writeChunk', { stream, bytes: a.bytes, end: a.end === true });
                 break;
@@ -238,6 +242,7 @@ export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
             return await started.result;
         } finally {
             calls.delete(key);
+            streams.delete(key);
         }
     });
 

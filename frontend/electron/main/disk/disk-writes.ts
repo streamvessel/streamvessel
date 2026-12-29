@@ -77,6 +77,8 @@ class ChunkSink {
         clearTimeout(this.timer);
         const abort = () => this.fail(signal?.reason ?? coded('ECANCELED', 'Cancelled.'));
         signal?.addEventListener('abort', abort, { once: true });
+        // A cancel during the steps before this one fired no listener: seen here, or never.
+        if (signal?.aborted) abort();
         try {
             for (;;) {
                 if (this.failure !== undefined) throw this.failure;

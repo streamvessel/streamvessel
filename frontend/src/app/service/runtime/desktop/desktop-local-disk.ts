@@ -90,24 +90,36 @@ export class DesktopLocalDisk extends LocalDisk {
      */
     async writeBlob(rootId: string, path: string, blob: Blob, mark: boolean, onBytes?: OnDiskBytes,
                     signal?: AbortSignal): Promise<{ size: number }> {
+        // The caller's cancel, or a chunk that could not be read or sent, ends the stream.
+        const ending = new AbortController();
+        const forward = () => ending.abort(signal?.reason);
+        signal?.addEventListener('abort', forward, { once: true });
+        if (signal?.aborted) forward();
         let stream = '';
         // `tracked` sends synchronously, so the stream's id is known before the first chunk.
         const written = this.tracked<{ size: number }>((api, id) => {
             stream = id;
             return api.call(id, 'writeStream', { rootId, path, mark });
-        }, signal, onBytes);
+        }, ending.signal, onBytes);
         const feeding = (async () => {
             for (let at = 0; ; at += WRITE_CHUNK_BYTES) {
-                signal?.throwIfAborted();
+                ending.signal.throwIfAborted();
                 const bytes = new Uint8Array(await blob.slice(at, at + WRITE_CHUNK_BYTES).arrayBuffer());
                 const end = at + WRITE_CHUNK_BYTES >= blob.size;
                 await this.call('writeChunk', { stream, bytes, end });
                 if (end) return;
             }
-        })();
-        // Either failing ends the other: the disk process refuses the chunks of a stream that failed.
-        const [result] = await Promise.all([written, feeding]);
-        return result;
+        })().catch(error => {
+            ending.abort(error);
+            throw error;
+        });
+        // The stream failing ends the feeding too: the disk process refuses its later chunks.
+        try {
+            const [result] = await Promise.all([written, feeding]);
+            return result;
+        } finally {
+            signal?.removeEventListener('abort', forward);
+        }
     }
 
     writeBytes(rootId: string, path: string, bytes: Uint8Array, mark: boolean, signal?: AbortSignal): Promise<{ size: number }> {
