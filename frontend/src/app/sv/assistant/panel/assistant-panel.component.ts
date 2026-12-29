@@ -1,4 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, ViewEncapsulation } from '@angular/core';
+import {
+    afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, Injector, Optional,
+    ViewEncapsulation,
+} from '@angular/core';
+import { AssistantSheet } from '../assistant-sheet.service';
 import type { AssistantPanelView } from '../assistant-panel-entry';
 import { AssistantContextService, AssistantPlace } from './assistant-context.service';
 import { AssistantPanelState } from './assistant-panel-state.service';
@@ -47,9 +51,17 @@ export class AssistantPanelComponent implements AssistantPanelView {
         protected state: AssistantPanelState,
         private context: AssistantContextService,
         private chat: AssistantChat,
+        private host: ElementRef<HTMLElement>,
+        private injector: Injector,
+        // The explorer shell's; absent where the panel is made alone.
+        @Optional() private sheet: AssistantSheet | null,
+        destroyRef: DestroyRef,
     ) {
         context.refresh();
         state.loadAiServices();
+        // The button that opens a hidden chat says what it is doing.
+        effect(() => sheet?.activity.set(chat.awaitingAnswer() ? 'waiting' : chat.running() ? 'answering' : null));
+        destroyRef.onDestroy(() => sheet?.activity.set(null));
     }
 
     sampleExplorer(treeTable: boolean): void {
@@ -63,6 +75,15 @@ export class AssistantPanelComponent implements AssistantPanelView {
 
     toggleSettings(): void {
         this.state.view.update(view => view === 'settings' ? 'chat' : 'settings');
+        // On a phone the header changes under the finger: into settings the heading is read, back out the cog has the focus.
+        if (!this.sheet?.narrow()) return;
+        const settings = this.state.view() === 'settings';
+        afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(settings
+            ? '[data-sheet-heading]' : '[data-testid="assistant-settings-toggle"] button')?.focus(), { injector: this.injector });
+    }
+
+    closeSheet(): void {
+        this.sheet?.close();
     }
 
     openSettings(): void {

@@ -1,4 +1,5 @@
-import { Injectable, Injector } from '@angular/core';
+import { Injectable, Injector, Optional } from '@angular/core';
+import { AssistantSheet } from '../../assistant-sheet.service';
 import { FolderOpener } from '../../../storage-manager/service/folder-opener.service';
 import { ExplorerPanesService } from '../../../storage-manager/service/explorer-panes.service';
 import { AppMessagesService } from '../../../../service/app-messages.service';
@@ -16,7 +17,9 @@ export const NO_ROOM = 'No room for another pane: opened it in this one.';
 export class AssistantPlaces {
 
     // FolderOpener is resolved on the first click: it brings the explorer's state, which the chat never needs until then.
-    constructor(private injector: Injector, private messages: AppMessagesService) {
+    constructor(private injector: Injector, private messages: AppMessagesService,
+                // The explorer shell's; absent where the panel is made alone.
+                @Optional() private sheet: AssistantSheet | null) {
     }
 
     /**
@@ -26,6 +29,8 @@ export class AssistantPlaces {
     open(place: Place, inNewPane = false, view = false): void {
         // A new pane needs room beside the others (the shell's cap): without it the focused pane shows the place, and says so.
         const noRoom = inNewPane && !this.injector.get(ExplorerPanesService).canAdd;
+        // On a phone the sheet covers the pane: it steps aside, before the pane pushes its own history entry.
+        this.sheet?.peek();
         this.injector.get(FolderOpener).open(place.connectionId, place.bucket, placeFolder(place),
             { includeShared: true, pane: inNewPane ? 'new' : 'focused', reveal: { id: place.prefix ? placeFolder(place) : place.path, view } })
             .subscribe({

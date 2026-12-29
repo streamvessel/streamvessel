@@ -1,10 +1,13 @@
 <div class="assistant-dock-edge" [appResizeEdge]="'left'" [target]="host" label="Resize the assistant"
      [min]="minWidth" [max]="maxWidth" (resized)="keepWidth($event)" (resetSize)="resetWidth()"
      data-testid="assistant-dock-edge"></div>
-<div class="assistant-dock-header">
-    <span class="assistant-dock-title"><i class="pi pi-sparkles"></i> Assistant</span>
+<!-- On a phone the panel's own head takes its place once it is there. -->
+<div class="assistant-dock-header" [class.has-panel]="!loading && !failed">
+    <p-button icon="pi pi-arrow-left" [text]="true" [rounded]="true" ariaLabel="Back to files"
+              styleClass="assistant-dock-back" (onClick)="closeRequested.emit()"></p-button>
+    <span class="assistant-dock-title" tabindex="-1" data-dock-heading><i class="pi pi-sparkles"></i> Assistant</span>
     <p-button icon="pi pi-times" [text]="true" [rounded]="true" size="small" ariaLabel="Close the assistant"
-              data-testid="assistant-close" (onClick)="closeRequested.emit()"></p-button>
+              styleClass="assistant-dock-close" data-testid="assistant-close" (onClick)="closeRequested.emit()"></p-button>
 </div>
 <div class="assistant-dock-body">
     <p-progressSpinner *ngIf="loading" styleClass="assistant-dock-spinner" strokeWidth="4"

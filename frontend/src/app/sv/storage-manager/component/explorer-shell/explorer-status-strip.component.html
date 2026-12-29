@@ -4,7 +4,7 @@
       data-testid="explorer-selection-announcement">{{ selectionCount > 0 ? selectionCount + ' selected' : '' }}</span>
 
 <div class="explorer-status-strip" data-testid="explorer-status-strip"
-     *ngIf="selectionCount > 0 || contents">
+     *ngIf="shown || selectionCount > 0 || contents">
     <div class="selection-status" *ngIf="selectionCount > 0">
         <i class="sv-icon sv-icon-square-check" aria-hidden="true"></i>
         <span data-testid="explorer-selection-count">{{ selectionCount }} selected</span>
@@ -18,4 +18,6 @@
         <button pButton type="button" label="Clear" class="p-button-text p-button-sm"
                 data-testid="clipboard-strip-clear" (click)="clear()"></button>
     </div>
+
+    <div class="status-end"><ng-content select="[stripEnd]"></ng-content></div>
 </div>

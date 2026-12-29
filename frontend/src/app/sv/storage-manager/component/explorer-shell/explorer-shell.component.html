@@ -38,6 +38,7 @@
 
     <div class="explorer-body">
         <div class="explorer-panes" [class.panes-scroll]="panes.renderedPanes.length > 1"
+             [attr.inert]="sheetCovers ? '' : null"
              #paneRow *ngIf="paneRowReady">
             <ng-container *ngFor="let pane of panes.renderedPanes; let i = index; trackBy: paneId">
                 <div *ngIf="i > 0" class="pane-gutter" data-testid="pane-gutter"
@@ -60,12 +61,30 @@
                                    (descriptorChange)="panes.setDescriptor(pane.id, $event)"></app-explorer-pane>
             </ng-container>
         </div>
-        <app-assistant-dock *ngIf="assistantOpened" [hidden]="!assistantOpen" [open]="assistantOpen"
+        <app-assistant-dock *ngIf="assistantShown && sheet.opened()" [hidden]="!assistantOpen" [open]="assistantOpen"
                             [treeTable]="renderedView === 'tree-table'"
-                            (closeRequested)="toggleAssistant()"></app-assistant-dock>
+                            (closeRequested)="sheet.close()"></app-assistant-dock>
     </div>
 
-    <app-explorer-status-strip [selectionCount]="selectionCount"></app-explorer-status-strip>
+    <!-- On a phone the strip opens the assistant, and while it peeks at a place, returns to it. -->
+    <app-explorer-status-strip [selectionCount]="selectionCount" [shown]="isNarrow && assistantShown"
+                               [attr.inert]="sheetCovers ? '' : null">
+        <button *ngIf="isNarrow && assistantShown && sheet.mode() === 'peek'" stripEnd type="button"
+                class="assistant-strip-return" data-testid="assistant-strip-return" (click)="sheet.returnToChat()">
+            <i class="pi pi-sparkles" aria-hidden="true"></i>
+            <span class="assistant-strip-return-text">
+                <span class="assistant-strip-return-label">Back to assistant</span>
+                <span *ngIf="sheet.activity() as activity" class="assistant-strip-activity" data-testid="assistant-strip-activity">
+                    {{ activity === 'answering' ? 'Answering…' : 'Waiting for your answer' }}</span>
+            </span>
+        </button>
+        <p-button *ngIf="isNarrow && assistantShown && sheet.mode() !== 'peek'" stripEnd icon="pi pi-sparkles"
+                  label="Assistant" [text]="true" styleClass="assistant-strip-toggle"
+                  data-testid="assistant-strip-toggle" [attr.data-activity]="sheet.activity()"
+                  [ariaLabel]="sheet.activity() === 'answering' ? 'Assistant, answering'
+                      : sheet.activity() === 'waiting' ? 'Assistant, waiting for your answer' : 'Assistant'"
+                  (onClick)="sheet.open()"></p-button>
+    </app-explorer-status-strip>
 
     <app-file-downloader></app-file-downloader>
     <p-confirmDialog></p-confirmDialog>

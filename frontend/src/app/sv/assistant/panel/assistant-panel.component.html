@@ -1,9 +1,22 @@
-<div class="assistant-head">
-    <div class="assistant-context" data-testid="assistant-context" [attr.data-state]="place().state" [title]="line()">
-        <i class="pi pi-database" aria-hidden="true"></i>
-        <span class="assistant-context-place">{{ line() }}</span>
-        <span *ngIf="selected() > 0" class="assistant-context-selection" data-testid="assistant-context-selection">
-            · {{ selected().toLocaleString() }} selected</span>
+<!-- On a phone this is the sheet's one header: the way back, the title over what the assistant works on, and its actions. -->
+<div class="assistant-head" [class.is-settings]="state.view() === 'settings'">
+    <p-button *ngIf="state.view() !== 'settings'; else settingsBack" icon="pi pi-arrow-left" [text]="true" [rounded]="true"
+              styleClass="assistant-sheet-only assistant-head-back" ariaLabel="Back to files"
+              data-testid="assistant-sheet-close" (onClick)="closeSheet()"></p-button>
+    <ng-template #settingsBack>
+        <p-button icon="pi pi-arrow-left" [text]="true" [rounded]="true" styleClass="assistant-sheet-only assistant-head-back"
+                  ariaLabel="Back to assistant" data-testid="assistant-settings-back" (onClick)="toggleSettings()"></p-button>
+    </ng-template>
+    <div class="assistant-head-text">
+        <h2 class="assistant-sheet-only assistant-sheet-title" tabindex="-1" data-sheet-heading
+            data-testid="assistant-sheet-title">{{ state.view() === 'settings' ? 'Settings' : 'Assistant' }}</h2>
+        <div class="assistant-context" data-testid="assistant-context" [attr.data-state]="place().state" [title]="line()"
+             [attr.aria-label]="'Assistant works on: ' + line() + (selected() > 0 ? ', ' + selected() + ' selected' : '')">
+            <i class="pi pi-database" aria-hidden="true"></i>
+            <span class="assistant-context-place">{{ line() }}</span>
+            <span *ngIf="selected() > 0" class="assistant-context-selection" data-testid="assistant-context-selection">
+                · {{ selected().toLocaleString() }} selected</span>
+        </div>
     </div>
     <div class="assistant-head-actions">
         <p-select *ngIf="chooseService()" [options]="serviceOptions()" optionLabel="label" optionValue="value"

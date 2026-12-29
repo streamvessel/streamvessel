@@ -13,6 +13,7 @@ import { ExplorerToolbarSlotRegistry } from '../../service/explorer-toolbar-slot
 import { ExplorerPane, ExplorerPanesService, MIN_PANE_WIDTH, NewPaneRoom } from '../../service/explorer-panes.service';
 import { dragWeights, toShares, widthsWithNewPane } from './pane-weights';
 import { NewBucketOffers } from '../../service/new-bucket-offers';
+import { AssistantSheet } from '../../../assistant/assistant-sheet.service';
 
 const PANE_NUDGE = 32;
 
@@ -34,7 +35,7 @@ const PANE_GUTTER = 7;
     styleUrls: ['./explorer-shell.component.scss'],
     standalone: false,
     changeDetection: ChangeDetectionStrategy.Eager,
-    providers: [NewBucketOffers],
+    providers: [NewBucketOffers, AssistantSheet],
 })
 export class ExplorerShellComponent implements OnInit, OnDestroy {
 
@@ -96,9 +97,14 @@ export class ExplorerShellComponent implements OnInit, OnDestroy {
                 private host: ElementRef<HTMLElement>,
                 private zone: NgZone,
                 private destroyRef: DestroyRef,
-                private serverFeatures: ServerFeatures) {
+                private serverFeatures: ServerFeatures,
+                // Public: read directly by the template.
+                public sheet: AssistantSheet) {
         // Held by the service, since a pane is also added from outside the shell (`showAt`).
         this.panes.roomForNewPane = () => this.roomForNewPane();
+        // Closed on a phone, by its arrow or by Back, the focus goes back to the button that opens it, once it is drawn.
+        this.sheet.closedNarrow = () => setTimeout(() => this.host.nativeElement
+            .querySelector<HTMLElement>('[data-testid="assistant-strip-toggle"] button')?.focus());
     }
 
     /** Whether the toolbar offers the assistant: read at each check, as the server's answer can change. */
@@ -106,13 +112,18 @@ export class ExplorerShellComponent implements OnInit, OnDestroy {
         return this.serverFeatures.shown('assistant');
     }
 
-    /** The assistant's panel, kept once opened so closing and reopening it keeps the conversation. */
-    assistantOpened = false;
-    assistantOpen = false;
+    /** The assistant's panel is kept once opened (`AssistantSheet.opened`), so closing and reopening it keeps the conversation. */
+    get assistantOpen(): boolean {
+        return this.sheet.mode() === 'open';
+    }
+
+    /** On a phone the sheet covers the explorer, which takes no focus or touch under it. */
+    get sheetCovers(): boolean {
+        return this.isNarrow && this.assistantOpen;
+    }
 
     toggleAssistant(): void {
-        this.assistantOpen = !this.assistantOpen;
-        this.assistantOpened ||= this.assistantOpen;
+        this.sheet.toggle();
     }
 
     // Decided once, at mount: a shell opened narrow starts on the tree-table and no
@@ -199,6 +210,7 @@ export class ExplorerShellComponent implements OnInit, OnDestroy {
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe(isNarrow => {
                 this.isNarrow = isNarrow;
+                this.sheet.setNarrow(isNarrow);
                 // Null-until-sampled on purpose: `??=` here would re-arm the forcing
                 // on every resize after a manual toggle, re-introducing the swap.
                 if (this.openedNarrow === null) {
@@ -206,6 +218,8 @@ export class ExplorerShellComponent implements OnInit, OnDestroy {
                 }
                 this.applyCap();
             });
+        // After the width is known: a reload onto a peek entry peeks only on a phone.
+        this.sheet.attach();
 
         // Held in a field rather than piped into the outlet with `async`: that
         // form re-creates the embedded view on change detection, and the churn

@@ -25,6 +25,8 @@ export class AssistantSheet implements OnDestroy {
     readonly opened = signal(false);
     readonly activity = signal<AssistantActivity>(null);
     readonly narrow = signal(false);
+    /** Called when the sheet closes on a phone, by its arrow or by Back: the focus goes back to what opened it. */
+    closedNarrow: () => void = () => undefined;
 
     private generation = 0;
     /** The marker of the entry the page stands on, as last pushed or popped. */
@@ -75,7 +77,7 @@ export class AssistantSheet implements OnDestroy {
 
     close(): void {
         const onChat = this.liveMarker() === 'chat';
-        this.mode.set('closed');
+        this.setClosed();
         this.generation++;
         // Off the entry this opening pushed, so the history does not grow with each opening.
         if (onChat) this.location.back();
@@ -108,9 +110,15 @@ export class AssistantSheet implements OnDestroy {
         if (marker) {
             this.show(marker);
         } else if (left === 'chat' && this.mode() === 'open') {
-            this.mode.set('closed');
+            this.setClosed();
             this.generation++;
         }
+    }
+
+    private setClosed(): void {
+        const was = this.mode();
+        this.mode.set('closed');
+        if (was === 'open' && this.narrow()) this.closedNarrow();
     }
 
     private show(marker: Marker): void {

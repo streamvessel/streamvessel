@@ -17,19 +17,51 @@
     display: none;
 }
 
-// Narrow, a dock beside the panes is too thin to use: it covers them, and its × returns to them.
+:host ::ng-deep .assistant-dock-back {
+    display: none;
+}
+
+// On a phone a dock beside the panes is too thin to use: it is a sheet over the whole page, the
+// app's top bar too, sized to the visual viewport (`--sv-sheet-*`, which the keyboard shrinks), over
+// the top bar's 997 and under PrimeNG's overlays, so its selects and the viewer open above it.
 @media (max-width: 767.98px) {
     :host {
-        position: absolute;
-        inset: 0;
-        z-index: 1;
+        position: fixed;
+        top: var(--sv-sheet-top, 0);
+        left: 0;
+        right: 0;
+        height: var(--sv-sheet-height, 100dvh);
+        z-index: 999;
         max-width: none;
         border-left: 0;
+        overscroll-behavior: contain;
     }
 
-    .assistant-dock-edge {
+    .assistant-dock-edge,
+    :host ::ng-deep .assistant-dock-close {
         display: none;
     }
+
+    :host ::ng-deep .assistant-dock-back {
+        display: inline-flex;
+        width: 2.75rem;
+        height: 2.75rem;
+    }
+
+    .assistant-dock-header {
+        justify-content: flex-start;
+        gap: 0.25rem;
+        min-height: 3.25rem;
+        padding: 0.25rem;
+
+        &.has-panel {
+            display: none;
+        }
+    }
+}
+
+.assistant-dock-title:focus {
+    outline: none;
 }
 
 // Over the dock's border: drag it, or focus it and use the arrow keys; a double-click goes back to the default.
