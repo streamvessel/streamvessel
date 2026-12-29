@@ -27,6 +27,7 @@ import org.springframework.test.context.DynamicPropertySource;
 class WebAppE2ETest extends AbstractPostgresIT {
 
     private static final String INDEX = "<!doctype html><title>web app</title>";
+    private static final String VIEWER = "<!doctype html><title>viewer</title>";
     private static final Path WEB_APP = webApp();
 
     @LocalServerPort
@@ -56,6 +57,8 @@ class WebAppE2ETest extends AbstractPostgresIT {
             Files.createDirectories(dir.resolve("media"));
             Files.writeString(dir.resolve("main-ABC123.js"), "console.log('app')");
             Files.writeString(dir.resolve("media/logo.svg"), "<svg/>");
+            Files.createDirectories(dir.resolve("assets/pdf-viewer"));
+            Files.writeString(dir.resolve("assets/pdf-viewer/viewer.html"), VIEWER);
             return dir;
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -83,6 +86,20 @@ class WebAppE2ETest extends AbstractPostgresIT {
                 .contentType(containsString("javascript"))
                 .body(equalTo("console.log('app')"));
         app().when().get("/media/logo.svg").then().statusCode(200).contentType(containsString("image/svg+xml"));
+    }
+
+    /** The viewers show these pages in an iframe; another site must not frame any of the app. */
+    @Test
+    void onlyTheAppItselfMayFrameItsPages() {
+        app().when()
+                .get("/assets/pdf-viewer/viewer.html")
+                .then()
+                .statusCode(200)
+                .header("X-Frame-Options", "SAMEORIGIN")
+                .body(equalTo(VIEWER));
+        for (String path : new String[] {"/", "/sv/explorer/42"}) {
+            app().when().get(path).then().statusCode(200).header("X-Frame-Options", "SAMEORIGIN");
+        }
     }
 
     @Test
