@@ -18,6 +18,7 @@ self-hosted server can switch some features off; the
 | AWS S3, Cloudflare R2, Backblaze B2, Wasabi, DigitalOcean Spaces, MinIO, Ceph | Yes | Yes | Yes |
 | Any other S3-compatible endpoint | Yes | Yes | Yes |
 | WebDAV: Nextcloud, ownCloud, a NAS or another server | Soon | Yes | Yes |
+| This PC: your computer's own files | No | No | Yes |
 | Zoom and Webex recordings | Yes | Account | Soon |
 | Google Drive: import files from it and send files to it, without browsing it | Official edition | Official edition | No |
 
@@ -48,6 +49,9 @@ On your own server, recordings also need
 | Download a whole folder | Chrome and Edge | Yes | Yes | All |
 | Search by name in a bucket or folder | Yes | Yes | Yes | S3, WebDAV |
 | Use F5 to F8 to copy, move, create a folder and delete | No | No | Yes | S3, WebDAV |
+
+In the desktop app you can also copy, move, rename and edit files on This PC. Deleted files go to the
+Recycle Bin.
 
 ## Open and edit files
 

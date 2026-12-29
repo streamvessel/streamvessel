@@ -34,6 +34,7 @@ file contents on.
 | **Where connections are saved** | On the server, secret keys encrypted | In the browser, or in your account | On your computer, encrypted by the OS |
 | **S3-compatible storage** (AWS S3, Cloudflare R2, Backblaze B2, Wasabi, DigitalOcean Spaces, MinIO, Ceph and others) | Yes | Yes | Yes |
 | **WebDAV** | No | Yes | Yes |
+| **This PC**, your computer's own files | No | No | Yes |
 | **Invites, public links, AI access** | Yes | With an account | No |
 | **Zoom and Webex recordings** | Yes | With an account | No |
 
@@ -55,6 +56,8 @@ each one works.
   name is taken, choose Replace, Skip or Keep both.
 - **WebDAV.** Connect Nextcloud, ownCloud, a NAS or any other WebDAV server. *Extension and desktop
   app only.*
+- **This PC.** Browse your computer's own files beside your storage, and copy between the two.
+  *Desktop app only.*
 - **Google Drive.** Import files from Drive into your storage, or send files to Drive. You cannot
   browse Drive as a connection. *Web app and extension, official edition only.*
 
