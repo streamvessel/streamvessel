@@ -133,8 +133,9 @@ for (const place of ['device', 'account'] as const) {
         ]);
         const tar = makeTar([{ name: 'a/one.txt', content: 'one' }, { name: 'two.txt', content: 'two' }]);
 
-        it('opens a zip or tar as a folder, and nothing else', () => {
-            for (const name of ['a.zip', 'a.jar', 'a.tar', 'a.tar.gz', 'a.tar.zst']) {
+        it('opens every archive format as a folder, and nothing else', () => {
+            for (const name of ['a.zip', 'a.jar', 'a.war', 'a.ear', 'a.aar', 'a.apk', 'a.whl', 'a.nupkg', 'a.vsix', 'a.xpi',
+                                'a.tar', 'a.tar.gz', 'a.tgz', 'a.tar.zst', 'a.tzst']) {
                 expect(connector.openAsFolder(row(`team/${name}`)), name).toBe(`team/${name}!/`);
             }
             for (const item of [row('team/a.txt'), row('team/a.log.gz'), row('team/a.zip/', true), row('team/a.zip!/b.zip')]) {
