@@ -12,6 +12,7 @@ describe('storage class notes', () => {
         it('is Cloudflare R2 or Google Cloud Storage on their own hosts', () => {
             expect(notedProviderOf('0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com')).toBe('r2');
             expect(notedProviderOf('https://storage.googleapis.com')).toBe('google');
+            expect(notedProviderOf('https://s3.fr-par.scw.cloud')).toBe('scaleway');
         });
 
         it('is none for any other host, which keeps the general line', () => {
@@ -19,6 +20,7 @@ describe('storage class notes', () => {
             expect(notedProviderOf('s3.us-west-004.backblazeb2.com')).toBeNull();
             expect(notedProviderOf('storage.googleapis.com.example.test')).toBeNull();
             expect(notedProviderOf('notamazonaws.com')).toBeNull();
+            expect(notedProviderOf('s3.fr-par.scw.cloud.example.test')).toBeNull();
         });
     });
 
@@ -93,10 +95,20 @@ describe('storage class notes', () => {
             + 'but Google charges each time it is read, and for a minimum time stored.');
     });
 
+    // Source: https://github.com/scaleway/docs-content/blob/main/pages/object-storage/storage-classes/understanding-glacier.mdx
+    // "Objects in the Glacier class remain listed in your bucket, but you must restore them before you can download them."
+    // The class's S3 name, from understanding-storage-classes.mdx in the same folder: "| Glacier | `GLACIER` |".
+    // Endpoints, from pages/object-storage/concepts/glossary.mdx: "https://s3.fr-par.scw.cloud/".
+    // Neither page states a restore charge or a minimum storage duration, so the note claims neither.
+    it('Scaleway GLACIER must be restored before it can be downloaded', () => {
+        expect(storageClassNote('scaleway', 'GLACIER')).toBe('On Scaleway, a file in GLACIER must be restored before it can be downloaded.');
+    });
+
     it('has no note for a pair nobody checked, or no provider, or no class', () => {
         expect(storageClassNote('r2', 'GLACIER')).toBeNull();
         expect(storageClassNote('aws', 'STANDARD')).toBeNull();
         expect(storageClassNote('google', 'GLACIER')).toBeNull();
+        expect(storageClassNote('scaleway', 'ONEZONE_IA')).toBeNull();
         expect(storageClassNote(null, 'GLACIER')).toBeNull();
         expect(storageClassNote('aws', null)).toBeNull();
     });
