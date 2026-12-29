@@ -300,6 +300,27 @@ describe('BucketSelectorComponent', () => {
             expect(emitted).toEqual(['home']);
         });
 
+        it('takes an unpinned folder out of the other pane too, which moves off it', async () => {
+            await listed(['home', 'pin-abcdefghij']);
+            const other = TestBed.createComponent(BucketSelectorComponent).componentInstance;
+            other.connection = 'this-pc';
+            (other as any).loadBuckets('this-pc', undefined, (other as any).beginRootListing());
+            await new Promise(resolve => setTimeout(resolve));
+            other.bucket = 'pin-abcdefghij';
+            const emitted: string[] = [];
+            other.bucketSelect.subscribe(scope => emitted.push(scope.rootId));
+            connector.unpinRoot.mockReturnValue(of(undefined));
+
+            component.unpin({ name: 'pin-abcdefghij' }, new MouseEvent('click'));
+            expect(other.buckets.map(option => option.name)).toEqual(['home']);
+            expect(emitted).toEqual(['home']);
+
+            connector.pinFolder.mockReturnValue(of('pin-klmnopqrst'));
+            component.pinFolder();
+            expect(other.buckets.map(option => option.name)).toEqual(['home', 'pin-klmnopqrst']);
+            expect(other.bucket, 'the other pane stays where it is').toBe('home');
+        });
+
         it('says why a pin failed, in the disk\'s words', async () => {
             await listed(['home']);
             connector.pinFolder.mockReturnValue(throwError(() => userFacing(new Error('At most 50 folders can be pinned.'))));

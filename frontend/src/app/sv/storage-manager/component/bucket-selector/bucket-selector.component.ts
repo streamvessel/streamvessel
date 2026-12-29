@@ -3,7 +3,7 @@ import { turnedOffOnServer, turnedOffOnServerNow } from '../../connectors/connec
 import { ConnectionTypeEnum } from '../../service/dto/connection';
 import { maintenanceFor } from '../../../../service/maintenance-enabled';
 import { ServerFeatures } from '../../../../service/server-config/server-features.service';
-import { forkJoin, from } from 'rxjs';
+import { forkJoin, from, Subject } from 'rxjs';
 import { filter, skip } from 'rxjs/operators';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { SelectChangeEvent } from "primeng/select";
@@ -53,6 +53,9 @@ let corsToasts = 0;
 function pinFailure(error: unknown): string {
     return permissionMessage(error) ?? 'Try again.';
 }
+
+/** A pin added or removed in one selector, which every selector of the window follows (two panes). */
+const pinsChanged = new Subject<{ connectionId: string; added?: BucketOption; removed?: string }>();
 
 /** `exposure`: the last stored exposure reading. `pinned`: a folder pinned to This PC (offers Unpin). */
 type BucketOption = { name: string; label?: string; exposure?: ExposureVerdict; pinned?: boolean };
@@ -275,6 +278,8 @@ export class BucketSelectorComponent implements OnInit {
                 private bucketListChanges: BucketListChanges,
                 private newBucketOffers: NewBucketOffers) {
         this.destroyRef.onDestroy(() => this.newBucketOffers.withdraw(this));
+        pinsChanged.pipe(filter(change => change.connectionId === this.connection), takeUntilDestroyed(this.destroyRef))
+            .subscribe(({ connectionId, added, removed }) => added ? this.knowPin(added) : this.forgetPin(connectionId, removed!));
     }
 
     /** Only once the buckets are listed: a refused grant or a failed listing leaves a host the
@@ -407,8 +412,7 @@ export class BucketSelectorComponent implements OnInit {
         pinner.pinFolder(connectionId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
             next: id => {
                 if (!id || connectionId !== this.connection) { return; }
-                const option = { name: id, label: rootLabelOf(this.connector, id), pinned: true };
-                this.buckets = [...(this.buckets ?? []).filter(known => known.name !== id), option];
+                pinsChanged.next({ connectionId, added: { name: id, label: rootLabelOf(this.connector, id), pinned: true } });
                 this.pickerVisible = false;
                 this.bucket = id;
                 this.stateService.saveBucket(connectionId, id);
@@ -428,19 +432,25 @@ export class BucketSelectorComponent implements OnInit {
         const pinner = this.pinner;
         if (!pinner) { return; }
         pinner.unpinRoot(connectionId, option.name).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-            next: () => {
-                if (connectionId !== this.connection) { return; }
-                this.buckets = (this.buckets ?? []).filter(known => known.name !== option.name);
-                if (this.bucket === option.name) {
-                    this.bucket = this.buckets[0]?.name ?? '';
-                    this.stateService.saveBucket(connectionId, this.bucket);
-                    this.emitStorage(connectionId, this.bucket);
-                }
-            },
+            next: () => pinsChanged.next({ connectionId, removed: option.name }),
             error: error => this.messageService.add({
                 severity: 'error', summary: `Could not unpin ${option.label ?? option.name}`, detail: pinFailure(error), life: 8000,
             }),
         });
+    }
+
+    private knowPin(option: BucketOption): void {
+        if (!this.rootsListed) { return; }
+        this.buckets = [...(this.buckets ?? []).filter(known => known.name !== option.name), option];
+    }
+
+    private forgetPin(connectionId: string, id: string): void {
+        this.buckets = (this.buckets ?? []).filter(known => known.name !== id);
+        if (this.bucket === id) {
+            this.bucket = this.buckets[0]?.name ?? '';
+            this.stateService.saveBucket(connectionId, this.bucket);
+            this.emitStorage(connectionId, this.bucket);
+        }
     }
 
     /** The bucket-created toast's Try CORS again. */

@@ -2718,8 +2718,16 @@ describe('FileCopyMoveService — a folder moved whole', () => {
 
     it('moves it by one call, walks nothing, and draws it where it landed and gone where it left', async () => {
         const { disk, changes, progress, svc } = setUp(true);
+        const results: FileTransferResult[] = [];
+        svc.result$.subscribe(result => results.push(result));
 
         expect(await svc.copyMove(move())).toBe(true);
+
+        // The tree-table hears arrivals on result$ alone.
+        expect(results).toEqual([expect.objectContaining({
+            destinationObject: expect.objectContaining({ key: 'archive/photos/' }), moved: true,
+            destination: { connectionId: 'this-pc', rootId: 'documents' },
+        })]);
 
         expect(disk.moveFolder).toHaveBeenCalledWith(home, 'photos/', documents, 'archive/photos/');
         expect(disk.listPaged).not.toHaveBeenCalled();

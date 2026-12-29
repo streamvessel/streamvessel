@@ -1271,6 +1271,12 @@ export class FileCopyMoveService {
                 entryIsFolder: true,
                 entry: { row: folderEntry(descriptor.destinationStorageDescriptor, parentId, name, undefined) },
             });
+            // The tree-table hears arrivals here alone: the folder lands as its marker.
+            this.resultSubject.next({
+                sourceObject: { key: item.id, bucket: source.rootId, size: 0 } as S3Object,
+                destinationObject: { key: `${parentId}${name}/`, bucket: destination.rootId, size: 0 } as S3Object,
+                moved: true, source, destination,
+            });
             this.publishSourceChange(descriptor, true);
         });
         if (!descriptor.rename) {
