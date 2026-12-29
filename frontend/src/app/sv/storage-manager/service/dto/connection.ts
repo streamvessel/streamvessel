@@ -1,6 +1,7 @@
 import type { S3Connection } from './S3Connection';
 import { ConnectorId, DEFAULT_CONNECTOR } from '../../connectors/connector-id';
 import { AccessLevel, SharedScope } from './connection-share';
+import type { HistoryAccess } from '../../common/history-access';
 import type { WebDavProviderId } from '../../connectors/webdav/webdav-providers';
 
 export enum ConnectionTypeEnum {
@@ -24,6 +25,9 @@ export interface ConnectionBase {
     /** The highest level held anywhere on the connection. FULL for an owner.
      *  Never the basis of an access decision. */
     permission?: AccessLevel;
+    /** On a connection shared with the caller, the most history held anywhere on it. Absent for
+     *  an owner, and from a backend older than shared history. Never the basis of an access decision. */
+    history?: HistoryAccess;
 }
 
 export interface DriveConnection extends ConnectionBase {

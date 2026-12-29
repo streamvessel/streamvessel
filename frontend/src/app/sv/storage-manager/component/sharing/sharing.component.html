@@ -115,6 +115,7 @@
                                 [selectable]="true" [(selection)]="selection"
                                 (personClicked)="selectPerson($event)"
                                 (changePermission)="changePermission($event.share, $event.permission)"
+                                (changeHistory)="changeHistory($event.share, $event.history)"
                                 (revoke)="revoke($event)" (resend)="resend($event)"></app-share-list>
             }
 

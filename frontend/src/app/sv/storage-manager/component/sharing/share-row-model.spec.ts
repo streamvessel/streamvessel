@@ -14,6 +14,17 @@ const connection = (over: Partial<S3Connection> = {}): S3Connection => ({
 });
 
 describe('toSharingRows', () => {
+    it('badges the rows that hold history, and no row from a backend that sends none', () => {
+        const rows = toSharingRows([
+            share({ shareId: 'a', recipientEmail: 'a@acme.io', history: 'NONE' }),
+            share({ shareId: 'b', recipientEmail: 'b@acme.io', history: 'SEE' }),
+            share({ shareId: 'c', recipientEmail: 'c@acme.io', permission: 'FULL', history: 'PURGE' }),
+            share({ shareId: 'd', recipientEmail: 'd@acme.io' }),
+        ], [connection()]);
+        expect(rows.map(row => row.historyBadge?.label ?? null))
+            .toEqual([null, 'History', 'History, delete for good', null]);
+    });
+
     it('joins a share to its connection name', () => {
         const rows = toSharingRows([share()], [connection()]);
         expect(rows[0].connectionName).toBe('Acme production');

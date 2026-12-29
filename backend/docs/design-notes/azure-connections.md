@@ -72,4 +72,4 @@ limits how much one user transfers. An account key avoids the relay.
 
 ## Not supported
 
-Versions, automations, archive destinations, log agents, MCP, the assistant, server-side transfers and Entra ID.
+Versions (so a share cannot be given history either), automations, archive destinations, log agents, MCP, the assistant, server-side transfers and Entra ID.

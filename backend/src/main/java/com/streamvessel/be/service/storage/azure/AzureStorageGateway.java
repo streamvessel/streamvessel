@@ -1,6 +1,7 @@
 package com.streamvessel.be.service.storage.azure;
 
 import com.streamvessel.be.controller.dto.S3ObjectBrief;
+import com.streamvessel.be.repository.entity.HistoryAccess;
 import com.streamvessel.be.repository.entity.SharePermission;
 import com.streamvessel.be.service.storage.BucketInfo;
 import com.streamvessel.be.service.storage.BucketVersioning;
@@ -910,6 +911,21 @@ public class AzureStorageGateway implements StorageGateway {
     @Override
     public void removeDeleteMarker(String bucket, String key, String markerVersionId) {
         throw noVersions();
+    }
+
+    @Override
+    public void requireMayRemoveDeleteMarker(String bucket, String key, String markerVersionId) {
+        throw noVersions();
+    }
+
+    @Override
+    public void requireMayPurge(String bucket, String key) {
+        throw noVersions();
+    }
+
+    @Override
+    public HistoryAccess historyAt(String bucket, String key) {
+        return HistoryAccess.NONE;
     }
 
     @Override

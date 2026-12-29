@@ -1,6 +1,5 @@
 package com.streamvessel.be.mcp.token;
 
-import com.streamvessel.be.repository.entity.SharePermission;
 import com.streamvessel.be.service.share.Grant;
 import com.streamvessel.be.service.share.ShareScope;
 import java.util.List;
@@ -22,7 +21,7 @@ public record TokenScopes(Map<UUID, Grant> byConnection) {
     public static final TokenScopes UNRESTRICTED = new TokenScopes(Map.of());
 
     /**
-     * Rows into grants. Each says only where, so it is a FULL scope: what the token may do there is
+     * Rows into grants. Each says only where, so it is a {@link ShareScope#place}: what the token may do there is
      * its {@link FilePermissions}, applied beside the grant because no share level can express a set
      * such as write-only.
      */
@@ -35,8 +34,7 @@ public record TokenScopes(Map<UUID, Grant> byConnection) {
                         McpTokenScope::getConnectionId,
                         Collectors.collectingAndThen(
                                 Collectors.mapping(
-                                        row -> new ShareScope(
-                                                row.getBucket(), row.getKeyPrefix(), SharePermission.FULL),
+                                        row -> ShareScope.place(row.getBucket(), row.getKeyPrefix()),
                                         Collectors.toList()),
                                 Grant::new))));
     }

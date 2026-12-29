@@ -4,6 +4,9 @@
 // tight under the buttons and a wide gap after it.
 form .field { margin-bottom: 0.25rem; }
 .level-caption { margin-top: 0.5rem; }
+// A purge cannot be undone, so its consequence reads in the warning tone, not the muted one.
+.history-consequence { color: var(--p-warn-strong-color); }
+:host ::ng-deep .share-history-select { min-width: 16rem; max-width: 100%; }
 
 /*
  * PrimeNG sizes each p-inputGroup member `width: 1%`, the dropdown's inner .p-select included,

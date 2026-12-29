@@ -42,6 +42,31 @@
         <small class="muted block level-caption" *ngIf="mergeNote as note" data-testid="share-merge-note">{{ note }}</small>
     </div>
 
+    <div class="field" *ngIf="historyShown" data-testid="share-history-field">
+        <label class="block mb-1" for="share-history">History</label>
+        <p-select *ngIf="form.controls.permission.value !== 'WRITE_ONLY'" inputId="share-history"
+                  formControlName="history" [options]="historyChoices" optionLabel="label" optionValue="value"
+                  appendTo="body" styleClass="share-history-select" data-testid="share-history">
+            <ng-template let-option pTemplate="item">
+                <div class="history-option">
+                    <span>{{ option.label }}</span>
+                    <small *ngIf="option.detail" class="history-option-detail">{{ option.detail }}</small>
+                </div>
+            </ng-template>
+        </p-select>
+        <!-- Greyed, not hidden: another level would offer history. -->
+        <p-select *ngIf="form.controls.permission.value === 'WRITE_ONLY'" inputId="share-history"
+                  [options]="historyChoices" optionLabel="label" optionValue="value" ngModel="NONE"
+                  [ngModelOptions]="{standalone: true}" [disabled]="true" styleClass="share-history-select"
+                  aria-describedby="share-history-reason" data-testid="share-history"></p-select>
+        <small class="muted block level-caption" id="share-history-reason"
+               *ngIf="form.controls.permission.value === 'WRITE_ONLY'"
+               data-testid="share-history-reason">{{ uploadOnlyHistoryReason }}</small>
+        <small class="block level-caption history-consequence"
+               *ngIf="form.controls.permission.value !== 'WRITE_ONLY' && form.controls.history.value === 'PURGE'"
+               data-testid="share-history-consequence">{{ purgeConsequence }}</small>
+    </div>
+
     <div class="field" *ngIf="!embedded">
         <span class="block mb-1" id="scopeModeLabel">What they get</span>
         <p-selectButton [options]="scopeModes" [(ngModel)]="scopeMode" [ngModelOptions]="{standalone: true}"
@@ -139,6 +164,7 @@
     <app-share-list *ngIf="listedShares.length > 0" [shares]="listedShares" [connector]="connector" [busyShareIds]="busyShareIds"
                     [highlightShareId]="highlightShareId"
                     (changePermission)="changePermission($event.share, $event.permission)"
+                    (changeHistory)="changeHistory($event.share, $event.history)"
                     (revoke)="revoke($event)" (resend)="resend($event)"></app-share-list>
 </div>
 <div class="share-people-more" *ngIf="embedded && (hiddenPeople || visibleShares.length > 0)">

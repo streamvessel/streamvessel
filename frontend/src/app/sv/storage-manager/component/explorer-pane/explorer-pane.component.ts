@@ -96,7 +96,8 @@ export class ExplorerPaneComponent implements OnChanges {
             && sd?.accountConnection === current?.accountConnection
             && sd?.editableConnection === current?.editableConnection
             && sd?.editableScope === current?.editableScope
-            && sd?.ownsConnection === current?.ownsConnection)) {
+            && sd?.ownsConnection === current?.ownsConnection
+            && sd?.history === current?.history)) {
             return;
         }
         this.nav.setStorageDescriptor(sd);

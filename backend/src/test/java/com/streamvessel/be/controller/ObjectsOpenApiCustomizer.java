@@ -4,6 +4,8 @@ import static com.streamvessel.be.config.OpenApiGroups.CLIENT_TOKEN;
 import static com.streamvessel.be.config.OpenApiGroups.SESSION;
 import static java.util.Map.entry;
 
+import com.streamvessel.be.activity.ConnectionActivityController;
+import com.streamvessel.be.activity.ConnectionActivityService;
 import com.streamvessel.be.config.OpenApiGroups;
 import com.streamvessel.be.controller.dto.BucketMetricsErrorResponse;
 import com.streamvessel.be.controller.dto.MultipartUploadErrorResponse;
@@ -60,6 +62,7 @@ public class ObjectsOpenApiCustomizer implements OpenApiCustomizer, OperationCus
     private static final String MULTIPART = "Multipart upload";
     private static final String MAINTENANCE = "Maintenance";
     private static final String VERSIONS = "Version history";
+    private static final String ACTIVITY = "Connection activity";
 
     /** The error responses a call can answer with, by status. */
     private enum Errors {
@@ -323,9 +326,21 @@ public class ObjectsOpenApiCustomizer implements OpenApiCustomizer, OperationCus
                             VERSIONS,
                             "Delete one version or delete marker for good",
                             "Cannot be undone. Purging the file's newest entry changes the current file, which"
-                                    + " the caller's other permissions must also allow.",
+                                    + " the caller's other permissions must also allow. Recorded in the"
+                                    + " connection's activity first: when that cannot be written, 503 and nothing"
+                                    + " is deleted.",
                             null,
-                            Errors.STORAGE))));
+                            Errors.STORAGE)),
+            entry(
+                    "connectionActivity",
+                    new Call(
+                            ACTIVITY,
+                            "What happened to a connection's history, newest first",
+                            "Restores, undeletes, permanent deletes, versioning turned on or suspended, and a"
+                                    + " share's History changed, by whoever made them. The connection's owner only;"
+                                    + " anyone else gets 404. Pass nextBefore back as before until it is null.",
+                            null,
+                            Errors.OWNED))));
 
     private static final Map<String, String> PARAMETERS = Map.ofEntries(
             entry("connectionId", "The caller's own connection, or one shared with them"),
@@ -365,6 +380,11 @@ public class ObjectsOpenApiCustomizer implements OpenApiCustomizer, OperationCus
                     "The ETag of the revision the caller read; the write happens only if the object is still that"
                             + " revision. Absent writes unconditionally"));
 
+    private static final Map<String, String> ACTIVITY_PARAMETERS = Map.of(
+            "connectionId", "One of the caller's own connections",
+            "before", "The previous page's nextBefore; absent for the newest page",
+            "limit", "Most rows one page holds; 50 when absent");
+
     private static final Map<String, Integer> MAXIMUMS =
             Map.of("limit", S3Service.MAX_PAGE_SIZE, "expirationMinutes", S3Controller.MAX_LINK_MINUTES);
 
@@ -398,7 +418,8 @@ public class ObjectsOpenApiCustomizer implements OpenApiCustomizer, OperationCus
 
     /** A renamed or added handler would otherwise lose its description, or have none, silently. */
     private static Map<String, Call> checked(Map<String, Call> calls) {
-        Set<String> handlers = Stream.of(S3Controller.class, ObjectVersionController.class)
+        Set<String> handlers = Stream.of(
+                        S3Controller.class, ObjectVersionController.class, ConnectionActivityController.class)
                 .flatMap(controller -> Arrays.stream(controller.getDeclaredMethods()))
                 .filter(method -> AnnotatedElementUtils.hasAnnotation(method, RequestMapping.class))
                 .map(java.lang.reflect.Method::getName)
@@ -449,6 +470,16 @@ public class ObjectsOpenApiCustomizer implements OpenApiCustomizer, OperationCus
                 "prefix".equals(name)
                         ? Objects.requireNonNull(call.prefix(), "No prefix description for " + call.summary())
                         : PARAMETERS.get(name));
+        if (call.tag().equals(ACTIVITY)) {
+            parameter.setDescription(ACTIVITY_PARAMETERS.get(name));
+            if ("limit".equals(name)) {
+                parameter
+                        .getSchema()
+                        .minimum(BigDecimal.ONE)
+                        .maximum(BigDecimal.valueOf(ConnectionActivityService.PAGE_SIZE));
+            }
+            return;
+        }
         Integer maximum = MAXIMUMS.get(name);
         if (maximum != null) {
             parameter.getSchema().minimum(BigDecimal.ONE).maximum(BigDecimal.valueOf(maximum));
@@ -469,7 +500,10 @@ public class ObjectsOpenApiCustomizer implements OpenApiCustomizer, OperationCus
                         .description("Uploads over S3's 5 GiB single-PUT cap: parts go browser to S3 on presigned"
                                 + " UploadPart URLs"),
                 new Tag().name(MAINTENANCE).description("The Maintenance page's reads"),
-                new Tag().name(VERSIONS).description("A file's old versions, for the connection's owner")));
+                new Tag()
+                        .name(VERSIONS)
+                        .description("A file's old versions, for the owner and for a share with history"),
+                new Tag().name(ACTIVITY).description("The owner's record of changes to a connection's history")));
 
         components.addSchemas(
                 "ListMode",

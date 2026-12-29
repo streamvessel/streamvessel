@@ -122,7 +122,7 @@ export class BucketSelectorComponent implements OnInit {
     private readonly connectionEditor = inject(ConnectionEditor);
     private readonly panes = inject(ExplorerPanesService, { optional: true });
     private access: Pick<ConnectionScope, 'permission' | 'canManageAccess' | 'accountConnection' | 'provider' | 'editableScope'
-        | 'editableConnection' | 'ownerEmail' | 'ownsConnection'> = { canManageAccess: false };
+        | 'editableConnection' | 'ownerEmail' | 'ownsConnection' | 'history'> = { canManageAccess: false };
 
     /** The picked connection is an S3 one of the user's own, whose connector adds roots. Scoped
      *  is decided later, by the record, so `canCreateBucket` adds it. */
@@ -220,6 +220,7 @@ export class BucketSelectorComponent implements OnInit {
             // device connection carries none and is always the user's own.
             ownsConnection: !!connection && (connection.type === ConnectionTypeEnum.cloud
                 ? connection.owned === true : connection.owned !== false),
+            history: connection && connection.owned === false ? connection.history : undefined,
         };
     }
 

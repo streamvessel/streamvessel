@@ -1,5 +1,8 @@
 import { BucketVersioningFacts } from '../../service/dto/object-version';
-import { deleteVersionOffered, restorableNote, showDeletedOffered, undeleteOffered } from './version-history-access';
+import {
+    deleteVersionOffered, historyAt, historyOffered, historyRefusal, purgeRefusal, restorableNote, restoreRefusal,
+    showDeletedOffered, undeleteOffered,
+} from './version-history-access';
 
 describe('version history access', () => {
     const owner = { connectionId: 'c1', rootId: 'b', ownsConnection: true };
@@ -40,5 +43,52 @@ describe('version history access', () => {
         expect(restorableNote(owner, { ...on, status: 'NEVER_ON' })).toBeNull();
         expect(restorableNote(recipient, on)).toBeNull();
         expect(restorableNote(owner, undefined)).toBeNull();
+    });
+
+    describe('a share\'s History', () => {
+        const shared = { connectionId: 'c1', rootId: 'b', accountConnection: true, ownsConnection: false };
+        const file = { history: undefined, permission: undefined };
+
+        it('is what the share holds, the file\'s own answer first; the owner holds everything', () => {
+            expect(historyAt(owner)).toBe('PURGE');
+            expect(historyAt(shared)).toBe('NONE');
+            expect(historyAt({ ...shared, history: 'SEE' })).toBe('SEE');
+            expect(historyAt({ ...shared, history: 'SEE' }, { history: 'NONE' })).toBe('NONE');
+            expect(historyAt({ ...shared, history: 'NONE' }, { history: 'PURGE' })).toBe('PURGE');
+        });
+
+        it('offers history and Show deleted to a recipient whose share holds it', () => {
+            expect(historyOffered({ ...shared, history: 'SEE' })).toBe(true);
+            expect(historyOffered(shared)).toBe(false);
+            expect(showDeletedOffered({ ...shared, history: 'SEE' }, on)).toBe(true);
+            expect(restorableNote({ ...shared, history: 'SEE' }, on)).toBe('Deleted files can be restored from Show deleted.');
+            // Never inside a version's own view, nor on another connector.
+            expect(historyOffered({ ...owner, version: { key: 'a', versionId: 'v', label: 'x' } })).toBe(false);
+            expect(historyOffered({ ...owner, connector: 'drive' })).toBe(false);
+        });
+
+        it('greys the entry with a reason only where a share could give history', () => {
+            expect(historyRefusal(shared)).toBe('The owner has not shared this file\'s history with you');
+            expect(historyRefusal({ ...shared, history: 'SEE' })).toBe('');
+            expect(historyRefusal(owner)).toBe('');
+            // A device record is the user's own or nobody's to grant.
+            expect(historyRefusal(recipient)).toBe('');
+        });
+
+        it('restores only with history and Read and write there', () => {
+            const seen = { ...shared, history: 'SEE' as const };
+            expect(restoreRefusal(seen, { ...file, permission: 'WRITE' })).toBe('');
+            expect(restoreRefusal(seen, { ...file, permission: 'FULL' })).toBe('');
+            expect(restoreRefusal(seen, { ...file, permission: 'READ' })).toBe('Restoring needs read and write access');
+            expect(restoreRefusal({ ...shared, permission: 'READ', history: 'SEE' }, file)).toBe('Restoring needs read and write access');
+            expect(restoreRefusal(shared, { ...file, permission: 'FULL' })).toBe('The owner has not shared this file\'s history with you');
+            expect(restoreRefusal(owner, file)).toBe('');
+        });
+
+        it('deletes a version for good only with the purge choice', () => {
+            expect(purgeRefusal({ ...shared, history: 'SEE' }, file)).not.toBe('');
+            expect(purgeRefusal({ ...shared, history: 'PURGE' }, file)).toBe('');
+            expect(purgeRefusal(owner, file)).toBe('');
+        });
     });
 });

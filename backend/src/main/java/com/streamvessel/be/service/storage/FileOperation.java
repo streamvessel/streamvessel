@@ -18,10 +18,10 @@ public enum FileOperation {
     /** Overwrite an existing file, or edit its metadata. */
     REPLACE,
     DELETE,
-    /** See a file's old versions: list them, read one, copy one. Only the connection's owner holds it. */
+    /** See a file's old versions: list them, read one, copy one. A share holds it when its History allows. */
     HISTORY,
     /**
-     * Permanently delete one version or delete marker. Only the connection's owner holds it. Purging
+     * Permanently delete one version or delete marker. A Full share holds it only with the purge choice. Purging
      * a key's newest entry also needs what that does to the file: see {@link NewestEntryGuard}.
      */
     PURGE;

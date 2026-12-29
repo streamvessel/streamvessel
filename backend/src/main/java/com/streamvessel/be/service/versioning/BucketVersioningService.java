@@ -1,5 +1,8 @@
 package com.streamvessel.be.service.versioning;
 
+import com.streamvessel.be.activity.ConnectionActivityAction;
+import com.streamvessel.be.activity.ConnectionActivityRecorder;
+import com.streamvessel.be.activity.ConnectionActor;
 import com.streamvessel.be.controller.dto.BucketVersioningChangeDto;
 import com.streamvessel.be.controller.dto.BucketVersioningDto;
 import com.streamvessel.be.controller.dto.BucketVersioningRequest;
@@ -41,6 +44,7 @@ public class BucketVersioningService {
     private final S3ConnectionService s3ConnectionService;
     private final S3ClientProvider s3ClientProvider;
     private final ApplicationEventPublisher events;
+    private final ConnectionActivityRecorder activity;
 
     public BucketVersioningDto read(ConnectionAccess access, String bucket) {
         requireBucket(bucket);
@@ -150,6 +154,13 @@ public class BucketVersioningService {
         } catch (StorageException e) {
             throw e.isNotImplemented() ? new VersioningNotSupportedException(e) : e;
         }
+        activity.recordDone(
+                ConnectionActor.owner(connectionId, userId),
+                enabled ? ConnectionActivityAction.VERSIONING_TURNED_ON : ConnectionActivityAction.VERSIONING_SUSPENDED,
+                bucket,
+                null,
+                null,
+                null);
         if (!enabled) {
             return new BucketVersioningChangeDto(BucketVersioning.SUSPENDED, OldVersionExpiry.UNCHANGED, null, null);
         }

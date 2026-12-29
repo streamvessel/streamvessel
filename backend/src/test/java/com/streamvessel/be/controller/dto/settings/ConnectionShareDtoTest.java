@@ -37,6 +37,8 @@ class ConnectionShareDtoTest {
             "bucket",
             "keyPrefix",
             "permission",
+            // What the owner set, as the level is.
+            "history",
             "createdAt",
             // Our own sending history, not a fact about the recipient.
             "notifiedAt",

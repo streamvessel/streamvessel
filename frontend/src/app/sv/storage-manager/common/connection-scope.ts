@@ -1,3 +1,4 @@
+import type { HistoryAccess } from './history-access';
 import { ProviderId } from '@stream-vessel/s3-endpoint-kit';
 import { ConnectorId } from '../connectors/connector-id';
 import { PlacePermission } from './access-level';
@@ -34,6 +35,9 @@ export interface ConnectionScope extends StorageRef {
     /** The user owns this connection: a device record, or an account one not shared with them.
      *  Absent is not owned. Client-only. */
     ownsConnection?: boolean;
+    /** On a connection shared with the user, the most history they hold anywhere on it; a row's
+     *  own `ExplorerItem.history` says more. Absent for an owner and from an older backend. Client-only. */
+    history?: HistoryAccess;
     /** The S3 provider, for naming it in an error. Client-only, like `permission`. */
     provider?: ProviderId;
     /** The user may edit this connection, and its bucket path names this root: editing it is how to change the root. Client-only. */

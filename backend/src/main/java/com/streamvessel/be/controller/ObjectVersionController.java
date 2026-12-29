@@ -27,7 +27,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * A file's version history, on its own paths so the current-object routes never take a version.
- * Only the connection's owner gets past the gateway; see docs/design-notes/versioning.md.
+ * The owner, and a recipient whose share has history, get past the gateway; see
+ * docs/design-notes/versioning.md.
  */
 @RestController
 @RequestMapping(S3Controller.BASE + ObjectVersionController.PATH)
@@ -98,27 +99,27 @@ public class ObjectVersionController {
             @RequestParam UUID connectionId,
             @RequestParam String bucket,
             @Valid @RequestBody VersionRestoreRequest request) {
-        var s3 = authService.getS3Client(connectionId, bucket);
-        return objectVersionService.restore(s3, bucket, request);
+        var acting = authService.getActingS3Client(connectionId, bucket);
+        return objectVersionService.restore(acting.gateway(), acting.actor(), bucket, request);
     }
 
     /** Brings deleted files back: named keys, or one page of a prefix per call. */
     @PostMapping("/undelete")
     public UndeleteResultDto undelete(
             @RequestParam UUID connectionId, @RequestParam String bucket, @Valid @RequestBody UndeleteRequest request) {
-        var s3 = authService.getS3Client(connectionId, bucket);
-        return objectVersionService.undelete(s3, bucket, request);
+        var acting = authService.getActingS3Client(connectionId, bucket);
+        return objectVersionService.undelete(acting.gateway(), acting.actor(), bucket, request);
     }
 
-    /** Deletes one version or delete marker for good. */
+    /** Deletes one version or delete marker for good; refused with 503 when it cannot be recorded first. */
     @DeleteMapping
     public ResponseEntity<Void> deleteVersion(
             @RequestParam UUID connectionId,
             @RequestParam String bucket,
             @RequestParam String key,
             @RequestParam String versionId) {
-        var s3 = authService.getS3Client(connectionId, bucket);
-        objectVersionService.purge(s3, bucket, key, versionId);
+        var acting = authService.getActingS3Client(connectionId, bucket);
+        objectVersionService.purge(acting.gateway(), acting.actor(), bucket, key, versionId);
         return ResponseEntity.noContent().build();
     }
 }

@@ -210,7 +210,10 @@ public class S3Service {
     }
 
     private static List<S3ObjectBrief> withPermissions(StorageGateway gw, String bucket, List<S3ObjectBrief> rows) {
-        rows.forEach(row -> row.setPermission(gw.permissionAt(bucket, row.getKey())));
+        rows.forEach(row -> {
+            row.setPermission(gw.permissionAt(bucket, row.getKey()));
+            row.setHistory(gw.historyAt(bucket, row.getKey()));
+        });
         return rows;
     }
 

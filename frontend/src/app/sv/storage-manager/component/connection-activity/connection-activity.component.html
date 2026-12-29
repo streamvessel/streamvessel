@@ -1,0 +1,101 @@
+<div class="p-hidden-accessible" aria-live="polite" data-testid="connection-activity-announcer">{{ announcement }}</div>
+
+<div class="connection-activity" data-testid="connection-activity">
+    <p *ngIf="state !== 'unavailable'" class="mt-0 mb-3 text-color-secondary line-height-3">
+        Restores, deleted files brought back, versions deleted for good, versioning and sharing changes, newest first.
+    </p>
+
+    <div *ngIf="state === 'unavailable'" class="audit-log-empty" data-testid="connection-activity-unavailable">
+        <i class="pi pi-history audit-log-empty-icon" aria-hidden="true"></i>
+        <h3 class="m-0">Activity is not available for this connection</h3>
+        <p class="m-0 text-color-secondary">
+            Only the connection's owner can see it, on a server that records it.
+        </p>
+    </div>
+
+    <div *ngIf="state === 'loading'" class="audit-log-skeleton" data-testid="connection-activity-loading" aria-busy="true">
+        <div *ngFor="let row of skeletonRows" class="audit-log-skeleton-row">
+            <p-skeleton width="4.5rem" height="1rem"></p-skeleton>
+            <p-skeleton width="7rem" height="1rem"></p-skeleton>
+            <p-skeleton height="1rem" styleClass="flex-1"></p-skeleton>
+        </div>
+    </div>
+
+    <div *ngIf="state === 'error'" class="audit-log-empty" data-testid="connection-activity-error">
+        <i class="pi pi-exclamation-triangle audit-log-empty-icon audit-log-error-icon" aria-hidden="true"></i>
+        <h3 class="m-0">Couldn't load the activity</h3>
+        <p class="m-0 text-color-secondary">{{ errorText }}</p>
+        <button pButton type="button" label="Try again" icon="pi pi-refresh" data-testid="connection-activity-retry"
+                (click)="reload()"></button>
+    </div>
+
+    <div *ngIf="state === 'ready' && !rows.length" class="audit-log-empty" data-testid="connection-activity-empty">
+        <i class="pi pi-history audit-log-empty-icon" aria-hidden="true"></i>
+        <h3 class="m-0">Nothing has happened here yet</h3>
+        <p class="m-0 text-color-secondary">
+            When you or someone you shared with restores a file or changes versioning, it shows up here.
+        </p>
+    </div>
+
+    <ng-container *ngIf="state === 'ready' && rows.length">
+        <p-table [value]="rows" styleClass="p-datatable-sm connection-activity-table" data-testid="connection-activity-table">
+            <ng-template pTemplate="header">
+                <tr>
+                    <th class="audit-col-time">Time</th>
+                    <th class="activity-col-who">Who</th>
+                    <th>What</th>
+                </tr>
+            </ng-template>
+            <ng-template pTemplate="body" let-item>
+                <ng-container *ngIf="asRow(item) as row">
+                    <tr *ngIf="dayStart(row) as heading" class="audit-log-day" data-testid="connection-activity-day">
+                        <td colspan="3">{{ heading }}</td>
+                    </tr>
+                    <tr class="connection-activity-row" data-testid="connection-activity-row">
+                        <td class="audit-col-time" data-label="Time" [title]="row.fullTime">
+                            <span class="audit-log-clock">{{ row.time }}</span>
+                            <span class="audit-log-ago">{{ row.ago }}</span>
+                        </td>
+                        <td class="activity-col-who" data-label="Who" data-testid="connection-activity-who">
+                            <span class="font-medium" [class.activity-gone]="row.actorGone">{{ row.actor }}</span>
+                            <span *ngIf="row.actorDetail" class="activity-note">{{ row.actorDetail }}</span>
+                            <span *ngIf="row.channel" class="activity-note" data-testid="connection-activity-channel">
+                                <i class="pi pi-sparkles" aria-hidden="true"></i> {{ row.channel }}
+                            </span>
+                        </td>
+                        <td data-label="What" class="activity-col-what">
+                            <span class="activity-headline">
+                                <span class="activity-sentence" data-testid="connection-activity-what">{{ row.sentence }}</span>
+                                <p-tag *ngIf="row.outcome" [severity]="row.outcome.severity" [value]="row.outcome.label"
+                                       data-testid="connection-activity-outcome"></p-tag>
+                            </span>
+                            <span *ngIf="row.detail" class="activity-detail" [title]="row.detailTitle"
+                                  data-testid="connection-activity-detail">{{ row.detail }}</span>
+                            <span *ngIf="row.outcome" class="activity-outcome-hint"
+                                  [class.activity-outcome-hint-warn]="row.outcome.severity === 'warn'"
+                                  data-testid="connection-activity-outcome-hint">{{ row.outcome.hint }}</span>
+                        </td>
+                    </tr>
+                </ng-container>
+            </ng-template>
+        </p-table>
+
+        <div class="audit-log-footer" (appNearViewport)="nearEnd()" [margin]="600" [recheck]="rows.length">
+            <span class="text-color-secondary text-sm" data-testid="connection-activity-count">
+                {{ rows.length }} {{ rows.length === 1 ? 'entry' : 'entries' }}{{ nextBefore !== null ? ' so far' : '' }}
+            </span>
+            <ng-container *ngIf="nextBefore !== null; else everything">
+                <button pButton type="button" [label]="loadMoreFailed ? 'Try again' : 'Load more'"
+                        [icon]="loadingMore ? 'pi pi-spin pi-spinner' : (loadMoreFailed ? 'pi pi-refresh' : 'pi pi-angle-down')"
+                        class="p-button-outlined p-button-sm" data-testid="connection-activity-more"
+                        [attr.aria-busy]="loadingMore" (click)="loadMore()"></button>
+                <small *ngIf="loadMoreFailed" class="p-error" data-testid="connection-activity-more-failed">
+                    Couldn't load more entries.
+                </small>
+            </ng-container>
+            <ng-template #everything>
+                <span class="text-color-secondary text-sm" data-testid="connection-activity-end">That's everything.</span>
+            </ng-template>
+        </div>
+    </ng-container>
+</div>

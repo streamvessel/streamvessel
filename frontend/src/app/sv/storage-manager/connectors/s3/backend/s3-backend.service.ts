@@ -98,7 +98,11 @@ function versionCursorParams(cursor: VersionCursor | undefined): Record<string, 
 /** A version page's entries, and the cursor to its next page if it has one. */
 function versionPageOf(page: WireVersionPage): { entries: ObjectVersion[]; next?: VersionCursor } {
     return {
-        entries: page.versions.map(version => withoutNulls(version) as ObjectVersion),
+        // A null level is "may see it, do nothing", as on a listed file; every other null is absent.
+        entries: page.versions.map(version => ({
+            ...withoutNulls(version),
+            ...(version.permission === null ? { permission: 'NONE' as const } : {}),
+        }) as ObjectVersion),
         ...(page.nextKeyMarker
             ? { next: { keyMarker: page.nextKeyMarker, ...(page.nextVersionIdMarker ? { versionIdMarker: page.nextVersionIdMarker } : {}) } }
             : {}),
@@ -740,14 +744,16 @@ export class S3BackendService extends AbstractApiService implements S3Service{
 
     /**
      * The status with the owner's facts. A backend older than them answers the status alone, which
-     * reads as `deletedFiles: false`, so the app leaves out what that backend cannot do.
+     * reads as `deletedFiles: false`, so the app leaves out what that backend cannot do. A share's
+     * recipient never gets the owner's facts; a backend that tells them their history
+     * (`ConnectionScope.history`) lists and restores deleted files too.
      */
     getBucketVersioningFacts(storageDescriptor: ConnectionScope): Observable<BucketVersioningFacts> {
         const url = `${this.getApiRoute()}/connections/${encodeURIComponent(storageDescriptor.connectionId)}/versioning`;
         return this.http.get<Wire<Omit<BucketVersioningFacts, 'deletedFiles'>>>(url, { params: { bucket: storageDescriptor.rootId } })
             .pipe(map(answer => {
                 const facts = withoutNulls(answer) as Omit<BucketVersioningFacts, 'deletedFiles'>;
-                const deletedFiles = typeof facts.canChange === 'boolean';
+                const deletedFiles = typeof facts.canChange === 'boolean' || storageDescriptor.history !== undefined;
                 return { ...facts, canChange: facts.canChange === true, deletedFiles };
             }));
     }

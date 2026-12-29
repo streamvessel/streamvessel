@@ -20,7 +20,8 @@ import { ConnectionShareService } from '../../connectors/s3/backend/connection-s
 import { DynamicS3ConnectionService } from '../../service/dynamic-s3-connection.service';
 import { AccountService } from '../../../common/service/account.service';
 import { AccessLevel, buildShareRequest, ConnectionShare, isInvitationResendLimit, MAX_KEY_PREFIX_LENGTH, normalizedPrefixLength, revokeSucceeded, scopeKey, scopeKeyOf } from '../../service/dto/connection-share';
-import { LEVEL_OPTIONS, levelLabel, strongerLevel } from '../../common/access-level';
+import { carriesHistory, clampHistory, historyAtLevel, HISTORY_PURGE_CONSEQUENCE, HISTORY_UPLOAD_ONLY_REASON, historyLabel, historyOptions, LEVEL_OPTIONS, levelLabel, strongerLevel } from '../../common/access-level';
+import { HistoryAccess, keepsHistory } from '../../common/history-access';
 import { addTrailingSlashIfStringIsNotEmpty } from '../../common/key-path';
 import { isInvite, shareReaches, shareScopeLabel } from '../../common/share-scope';
 import { ConnectorId } from '../../connectors/connector-id';
@@ -176,7 +177,31 @@ export class ManageAccessComponent implements OnInit {
         recipientEmail: ['', [Validators.required, Validators.email, Validators.maxLength(255),
             (c: AbstractControl) => this.selfShareValidator(c)]],
         permission: ['READ' as AccessLevel, Validators.required],
+        history: ['NONE' as HistoryAccess],
     });
+
+    readonly purgeConsequence = HISTORY_PURGE_CONSEQUENCE;
+    readonly uploadOnlyHistoryReason = HISTORY_UPLOAD_ONLY_REASON;
+    /** The History choices for the level picked, rebuilt only when the level changes. */
+    historyChoices = historyOptions('READ');
+
+    /**
+     * The History select shows once this backend is known to take a share's history: its install
+     * config says so (so a connection's first invite has it too), a row of this list names it, or
+     * any share answer this session did. An older backend does none of these, and then no history
+     * is sent at all.
+     */
+    get historyShown(): boolean {
+        return keepsHistory(this.connector) && (!!this.serverFeatures.servesShareHistory()
+            || carriesHistory(this._shares) || !!this.shareService.servesHistory());
+    }
+
+    /** The history a grant sends: none at all for a backend that does not know it. */
+    private get historyToSend(): HistoryAccess | undefined {
+        if (!this.historyShown) return undefined;
+        const { permission, history } = this.form.getRawValue();
+        return clampHistory(permission, history);
+    }
 
     /** Leading slashes and nothing else — deliberately no trim. The server applies this same
      *  anchored strip and no other normalisation, so anything extra here is a divergence the
@@ -267,6 +292,14 @@ export class ManageAccessComponent implements OnInit {
     }
 
     ngOnInit(): void {
+        // A lowered level lowers its history with it, as the backend does: Full's purge becomes
+        // Read and write's See, and Upload only holds none.
+        this.form.controls.permission.valueChanges.subscribe(level => {
+            if (!level) return;
+            this.historyChoices = historyOptions(level);
+            const clamped = clampHistory(level, this.form.controls.history.value);
+            if (clamped !== this.form.controls.history.value) this.form.controls.history.setValue(clamped);
+        });
         const { connectionId, prefillPath } = this.dialogData;
         // Outside the fetch: the folder the owner right-clicked is already in hand, and a failed
         // connection lookup must not silently drop them back to "Whole connection".
@@ -442,6 +475,7 @@ export class ManageAccessComponent implements OnInit {
         this.scopeError = this.scopeInvalid();
         if (this.scopeError) return;
         const { recipientEmail, permission } = this.form.getRawValue();
+        const history = this.historyToSend;
         const path = this.pathValue;
 
         // The server upserts on (connection, recipient, bucket, prefix): re-granting a scope
@@ -452,29 +486,52 @@ export class ManageAccessComponent implements OnInit {
         const existing = this.shares.find(s =>
             s.recipientEmail.trim().toLowerCase() === email && scopeKeyOf(s) === key);
 
-        if (existing && existing.permission === permission) {
+        const existingHistory = clampHistory(existing?.permission ?? permission, existing?.history);
+        const sameHistory = history === undefined || existingHistory === history;
+        if (existing && existing.permission === permission && sameHistory) {
             this.alreadyHasAccess = true;
             return;
         }
+        if (existing && existing.permission === permission) {
+            this.confirmationService.confirm({
+                header: 'Change existing access?',
+                icon: 'pi pi-exclamation-triangle',
+                message: `${existing.recipientEmail} already has “${levelLabel(permission)}” on `
+                    + `${this.scopeLabel(existing)} with “${historyLabel(permission, existingHistory)}”. `
+                    + `Sharing again with “${historyLabel(permission, history)}” will replace it.`,
+                acceptLabel: 'Change history',
+                accept: () => this.grant(recipientEmail, path, permission, history),
+            });
+            return;
+        }
         if (existing) {
+            // An untouched History keeps what the share has, as far as the new level allows.
+            const sent = history === undefined || this.form.controls.history.dirty
+                ? history
+                : clampHistory(permission, existing.history);
+            const keptHistory = clampHistory(permission, existing.history);
+            const historyNote = sent === undefined || sent === keptHistory
+                ? ''
+                : ` Its history changes to “${historyLabel(permission, sent)}”.`;
             this.confirmationService.confirm({
                 header: 'Change existing access?',
                 icon: 'pi pi-exclamation-triangle',
                 message: `${existing.recipientEmail} already has “${levelLabel(existing.permission)}” on `
-                    + `${this.scopeLabel(existing)}. Sharing again with “${levelLabel(permission)}” will replace it.`,
+                    + `${this.scopeLabel(existing)}. Sharing again with “${levelLabel(permission)}” will replace it.`
+                    + historyNote,
                 acceptLabel: `Change to ${levelLabel(permission)}`,
-                accept: () => this.grant(recipientEmail, path, permission),
+                accept: () => this.grant(recipientEmail, path, permission, sent),
             });
             return;
         }
-        this.grant(recipientEmail, path, permission);
+        this.grant(recipientEmail, path, permission, history);
     }
 
-    private grant(recipientEmail: string, path: string, permission: AccessLevel): void {
+    private grant(recipientEmail: string, path: string, permission: AccessLevel, history?: HistoryAccess): void {
         this.submitting = true;
         this.actionFailed = false;
         const generation = this.connectionGeneration;
-        this.shareService.grant(buildShareRequest(this.selectedConnectionId, recipientEmail, path, permission))
+        this.shareService.grant(buildShareRequest(this.selectedConnectionId, recipientEmail, path, permission, history))
             .subscribe({
                 next: granted => {
                     // Cleared before the guard: a switch mid-flight must not wedge the button.
@@ -502,8 +559,14 @@ export class ManageAccessComponent implements OnInit {
             });
     }
 
+    /** A row that names its history sends it lowered to the new level, so the PUT says what the row will hold. */
     changePermission(share: ConnectionShare, permission: AccessLevel): void {
-        this.rowAction(share, this.shareService.updatePermission(share.shareId, permission));
+        this.rowAction(share, this.shareService.updatePermission(
+            share.shareId, permission, historyAtLevel(permission, share.history)));
+    }
+
+    changeHistory(share: ConnectionShare, history: HistoryAccess): void {
+        this.rowAction(share, this.shareService.updatePermission(share.shareId, share.permission, history));
     }
 
     revoke(share: ConnectionShare): void {

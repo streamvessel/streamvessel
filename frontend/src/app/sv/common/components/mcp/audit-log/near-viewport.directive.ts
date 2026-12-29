@@ -3,7 +3,8 @@ import {
 } from '@angular/core';
 
 /**
- * Emits when its element comes within `margin` px below the visible area. Observes outside the
+ * Emits when its element comes within `margin` px below the visible area: that of the nearest
+ * ancestor that scrolls, such as a dialog's content, else the window. Observes outside the
  * Angular zone; only an emission enters it. An observer reports changes only, so a new `recheck`
  * value observes again to report an element still in view.
  */
@@ -27,7 +28,7 @@ export class NearViewportDirective implements OnInit, OnChanges, OnDestroy {
                 if (entries.some(entry => entry.isIntersecting)) {
                     this.zone.run(() => this.appNearViewport.emit());
                 }
-            }, { rootMargin: `0px 0px ${this.margin()}px 0px` });
+            }, { root: scrollingAncestor(this.element.nativeElement), rootMargin: `0px 0px ${this.margin()}px 0px` });
             this.observer.observe(this.element.nativeElement);
         });
     }
@@ -41,4 +42,14 @@ export class NearViewportDirective implements OnInit, OnChanges, OnDestroy {
     ngOnDestroy(): void {
         this.observer?.disconnect();
     }
+}
+
+/** The nearest ancestor whose content scrolls, or null for the window. Inside one, an element
+ *  below its visible area is clipped, so the window alone would never see it come near. */
+function scrollingAncestor(element: HTMLElement): HTMLElement | null {
+    for (let parent = element.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+        const overflow = getComputedStyle(parent).overflowY;
+        if (overflow === 'auto' || overflow === 'scroll') return parent;
+    }
+    return null;
 }
