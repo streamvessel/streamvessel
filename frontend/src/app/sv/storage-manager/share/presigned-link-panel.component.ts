@@ -7,6 +7,7 @@ import { ConnectorRegistry } from '../connectors/connector-registry.service';
 import { ClipboardService } from '../../../service/clipboard.service';
 import { summarizeError } from '../../../service/app-messages.service';
 import { DEFAULT_PRESIGN_SECONDS, PRESIGN_DURATIONS } from './presign-durations';
+import { aboutLinks, shorterThanAsked } from './presigned-wording';
 
 /**
  * Pre-signed link for one file. One request, so unlike the several-files panel it signs as soon
@@ -34,22 +35,27 @@ export class PresignedLinkPanelComponent implements OnInit {
     link = '';
     error = '';
     generating = false;
+    shorter = '';
+    about = '';
 
     private readonly requests = new Subject<number>();
 
     ngOnInit(): void {
+        this.about = aboutLinks(this.storageDescriptor.connector);
         this.requests.pipe(
-            tap(() => { this.generating = true; this.error = ''; this.link = ''; }),
+            tap(() => { this.generating = true; this.error = ''; this.link = ''; this.shorter = ''; }),
             switchMap(seconds => this.connectors.for(this.storageDescriptor)
                 .share(this.storageDescriptor, this.item.id, seconds).pipe(
-                    map(({ presignedLink }) => ({ link: presignedLink, error: '' })),
-                    catchError(err => of({ link: '', error: summarizeError(err, 'The link could not be signed') })),
+                    map(signed => ({ link: signed.presignedLink, error: '', shorter: shorterThanAsked(signed) })),
+                    catchError(err => of({ link: '', error: summarizeError(err, 'The link could not be signed'), shorter: '' })),
                 )),
             takeUntilDestroyed(this.destroyRef),
-        ).subscribe(({ link, error }) => {
+        ).subscribe(({ link, error, shorter }) => {
             this.generating = false;
             this.link = link;
             this.error = error;
+            this.shorter = shorter;
+            this.about = aboutLinks(this.storageDescriptor.connector, link);
         });
         this.requests.next(this.seconds);
     }

@@ -24,7 +24,7 @@ const IMPLEMENTED = ['capabilities', 'itemCapabilities', 'releaseBatch', 'releas
 /** Optional on the port: a connector may leave these out entirely rather than refuse. */
 const OPTIONAL = ['rename', 'openAsFolder', 'viewAs', 'streamingUrl', 'tabUrl', 'saveUrl', 'readHead', 'relativeRoot', 'createRoot', 'listItemsPage', 'restore',
     'diagnoseBrowserRead', 'allowBrowserRead', 'applyCorsRule', 'locationAddresses', 'uploadConcurrency',
-    'uploadsQueued', 'copiesQueued', 'item', 'sameBucket',
+    'uploadsQueued', 'copiesQueued', 'item', 'sameBucket', 'signsLinks',
     // A copy in parts: This PC reads spans, S3 writes parts; Drive does neither.
     'readRange', 'uploadParts',
     // Writing a link's bytes, and roots that overlap: This PC's alone.

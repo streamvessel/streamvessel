@@ -98,7 +98,9 @@ the table: an older row with a `token_id` was an MCP token's, one without was th
 `CHECK`-constrained), a share's History setting; see `docs/design-notes/versioning.md`. `V064`
 adds `ConnectionActivity` (`activity/`, `connection_activity`), the owner's record of changes to a
 connection's history, with an identity id that orders the page; see
-`docs/design-notes/connection-activity.md`.
+`docs/design-notes/connection-activity.md`. `V065`
+adds `azure` to the connector constraint and widens `s3_connections.secret_key` to 4096 characters, for
+an encrypted SAS token.
 
 A security feature owns its entity **and** its repository inside its own package — `mcp/token/`,
 `security/client/`. `LoginChallengeEntity`/`LoginChallengeRepository` in `repository/entity/` +

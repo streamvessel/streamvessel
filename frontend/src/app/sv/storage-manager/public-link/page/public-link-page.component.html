@@ -148,8 +148,8 @@
     <div class="add-panel" data-testid="public-link-add">
         @switch (add.kind) {
             @case ('added') {
-                <span><b>Added to your StreamVessel.</b> It is under Shared with me, read-only. Search it, copy it
-                    to your storage, or use it with MCP.</span>
+                <span><b>Added to your StreamVessel.</b> It is under Shared with me, read-only. {{ mcpShown
+                        ? 'Search it, copy it to your storage, or use it with MCP.' : 'Search it, or copy it to your storage.' }}</span>
                 <span class="add-actions">
                     <button pButton type="button" label="Open in StreamVessel" class="p-button-sm"
                             (click)="openInExplorer()" data-testid="public-link-open"></button>
@@ -168,7 +168,8 @@
                 <a pButton routerLink="/s3-connections" label="Go to Shared with me" class="p-button-sm"></a>
             }
             @default {
-                <span>Add this folder to your StreamVessel to search it, copy it to your storage, or use it with MCP.
+                <span>Add this folder to your StreamVessel {{ mcpShown
+                        ? 'to search it, copy it to your storage, or use it with MCP.' : 'to search it, or copy it to your storage.' }}
                     <small class="block text-500">The person who shared it will see your email address.</small></span>
                 <button pButton type="button" label="Add to StreamVessel" icon="pi pi-plus" class="p-button-sm"
                         [loading]="add.kind === 'adding'" (click)="addToAccount()"

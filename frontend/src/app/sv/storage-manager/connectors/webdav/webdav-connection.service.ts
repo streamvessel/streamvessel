@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { defer, from, map, Observable } from 'rxjs';
 import { CredentialsStorageService } from '../../service/credentials-storage.service';
+import { saveEditedConnection, saveNewConnection } from '../device-secret.store';
 import { WebDavSecretStore } from './webdav-secret.store';
 import { ConnectionTypeEnum } from '../../service/dto/S3Connection';
 import { WebDavConnection } from '../../service/dto/connection';
@@ -40,7 +41,7 @@ export class WebDavConnectionService {
                 provider,
                 type: ConnectionTypeEnum.local,
             };
-            return from(this.write(connection, password)).pipe(map(() => connection.connectionId));
+            return from(saveNewConnection(this.credentials, this.secrets, connection, { password })).pipe(map(() => connection.connectionId));
         });
     }
 
@@ -66,49 +67,10 @@ export class WebDavConnectionService {
                 username: edits.username,
                 provider: edits.provider,
             };
-            return from(this.rewrite(connection, edits.password))
+            return from(saveEditedConnection(this.credentials, this.secrets, connection,
+                edits.password ? { password: edits.password } : undefined))
                 .pipe(map(() => connection.connectionId));
         });
-    }
-
-    private async rewrite(connection: WebDavConnection, password?: string): Promise<void> {
-        // The secret first here, the opposite order from write(). A rejected password
-        // write must leave the connection exactly as it was, and the record carries the
-        // address the secret is used against — writing the record first would leave the
-        // old password paired with a new server.
-        if (!password) {
-            await this.credentials.put(connection.connectionId, connection);
-            return;
-        }
-        // ...which leaves the mirror-image failure: the secret lands and the record does
-        // not, so the NEW server's password sits against the OLD address, and the next
-        // browse sends it there. Put the old secret back, so a failed save is a failed
-        // save rather than a quietly mismatched pair.
-        const previous = await this.secrets.get(connection.connectionId);
-        await this.secrets.put(connection.connectionId, { password });
-        try {
-            await this.credentials.put(connection.connectionId, connection);
-        } catch (e) {
-            if (previous) {
-                await this.secrets.put(connection.connectionId, previous);
-            } else {
-                await this.secrets.remove(connection.connectionId);
-            }
-            throw e;
-        }
-    }
-
-    // The record first, then the secret: a record with no secret reports itself broken and
-    // can be deleted from the UI, while a secret under an id no record names is unreachable
-    // and survives every deletion. If the secret fails, the record goes too.
-    private async write(connection: WebDavConnection, password: string): Promise<void> {
-        await this.credentials.put(connection.connectionId, connection);
-        try {
-            await this.secrets.put(connection.connectionId, { password });
-        } catch (e) {
-            await this.credentials.remove(connection.connectionId);
-            throw e;
-        }
     }
 }
 

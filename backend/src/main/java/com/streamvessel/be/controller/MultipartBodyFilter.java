@@ -1,5 +1,6 @@
 package com.streamvessel.be.controller;
 
+import com.streamvessel.be.service.storage.azure.AzureRelayLinks;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -28,7 +29,8 @@ import org.springframework.util.StringUtils;
  *
  * Tomcat parses a multipart body, writing it to disk, the first time anything asks the request
  * for a parameter, and Spring Security's own filters ask before they authenticate. So every
- * multipart request is refused here, ahead of them, except the one endpoint that takes a file. There
+ * multipart request is refused here, ahead of them, except a file on its way to Azure, which nothing
+ * parses ({@link AzureRelayLinks}), and the one endpoint that takes a file in a form. There
  * the parameters are read from the query string alone, which leaves the body to the controller's
  * multipart support, behind authorization.
  */
@@ -60,6 +62,11 @@ public class MultipartBodyFilter extends HttpFilter {
             chain.doFilter(new WithoutMultipartBody(request), response);
             return;
         }
+        if ("PUT".equals(request.getMethod()) && path(request).startsWith(AzureRelayLinks.PATH)) {
+            // The body is one file whose type happens to be multipart (a saved web page), not a form.
+            chain.doFilter(new WithoutMultipartBody(request), response);
+            return;
+        }
         if (!isSave(request)) {
             FilterRefusal.answer(response, HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE, "multipart_not_supported");
             return;
@@ -82,9 +89,12 @@ public class MultipartBodyFilter extends HttpFilter {
     }
 
     private static boolean isSave(HttpServletRequest request) {
+        return "POST".equals(request.getMethod()) && SAVE_PATH.equals(path(request));
+    }
+
+    private static String path(HttpServletRequest request) {
         String pathInfo = request.getPathInfo();
-        String path = request.getServletPath() + (pathInfo == null ? "" : pathInfo);
-        return "POST".equals(request.getMethod()) && SAVE_PATH.equals(path);
+        return request.getServletPath() + (pathInfo == null ? "" : pathInfo);
     }
 
     private static Map<String, String[]> queryParameters(HttpServletRequest request) throws CharacterCodingException {
@@ -145,7 +155,7 @@ public class MultipartBodyFilter extends HttpFilter {
         }
     }
 
-    /** For the error page, which has no use for the body: Spring would otherwise parse it there. */
+    /** Hides the multipart type, so Spring does not parse the body. A relayed upload reads the header. */
     private static final class WithoutMultipartBody extends WithQueryParametersOnly {
 
         WithoutMultipartBody(HttpServletRequest request) {

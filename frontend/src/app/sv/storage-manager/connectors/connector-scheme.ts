@@ -16,3 +16,7 @@ import { ConnectorId, DEFAULT_CONNECTOR } from './connector-id';
 export function schemeFor(connector: ConnectorId | undefined): string {
     return (connector ?? DEFAULT_CONNECTOR) === 's3' ? 's3://' : '';
 }
+
+export function rootNoun(connector: ConnectorId | undefined): 'bucket' | 'container' {
+    return connector === 'azure' ? 'container' : 'bucket';
+}
