@@ -14,7 +14,10 @@ and endpoint are unchanged, and on the device the kind of secret too (`keepsStor
 - **On the device, only an account key signs links**: read-only, one blob, at most 7 days (`shareUrl`). The
   dialog says why a token gives none.
 - Public links and invites need a connection on the account, as for S3 (`sharing.md`).
-- Places are written `container/folder/`, never `s3://`. MCP, AI apps and Automate stay S3's.
+- Places are written `container/folder/`, never `s3://`. Automate stays S3's.
+- AI apps and the assistant work on an account connection. One on the device says to add it to the account.
+
+Every archive format S3 opens as a folder opens here too (`archiveKindOf`); how they are read is in `archives.md`.
 
 ## On the account (web's only place)
 

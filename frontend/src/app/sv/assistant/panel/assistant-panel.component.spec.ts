@@ -380,7 +380,7 @@ describe('the panel\'s words', () => {
     });
 
     it('says why it takes no question', () => {
-        expect(blockedReason({ state: 'not-s3', connectionName: 'Zoom' }, false)).toContain('Zoom is not one');
+        expect(blockedReason({ state: 'unsupported', connectionName: 'Zoom' }, false)).toContain('Zoom is not one');
         expect(blockedReason({ state: 'no-bucket' }, true)).toContain('Connect an AI account you pay for');
     });
 });

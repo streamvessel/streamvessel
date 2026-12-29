@@ -15,9 +15,10 @@ import com.streamvessel.be.mcp.dto.McpUnfinishedUploads;
 import com.streamvessel.be.mcp.dto.McpUploadPart;
 import com.streamvessel.be.mcp.dto.McpUploadParts;
 import com.streamvessel.be.mcp.dto.McpUploadRef;
+import com.streamvessel.be.service.ConnectorGuard;
 import com.streamvessel.be.service.S3Service;
+import com.streamvessel.be.service.share.ConnectionAccess;
 import com.streamvessel.be.service.storage.FileOperation;
-import com.streamvessel.be.service.storage.MultipartETag;
 import com.streamvessel.be.service.storage.MultipartPart;
 import com.streamvessel.be.service.storage.MultipartRules;
 import com.streamvessel.be.service.storage.MultipartUploadPage;
@@ -78,6 +79,15 @@ public class McpMultipartTools {
             + "the key or the uploadId may not be the ones it was opened with, in which case that upload is "
             + "still open and still billing its parts.";
 
+    private static final long AZURE_MAXIMUM_PART_BYTES = 4000L * 1024 * 1024;
+
+    private static final String AZURE_DROPS_PARTS = "Azure removes the parts of an upload that is never completed "
+            + "by itself, about a week after the last one.";
+
+    private static final String AZURE_LISTS_NO_UPLOADS = "This is an Azure connection, and Azure does not list "
+            + "unfinished uploads, so none can be found or discarded here; retrying will not help. "
+            + AZURE_DROPS_PARTS;
+
     public McpMultipartTools(McpCallContext callContext, S3Service s3Service, McpProperties properties, Clock clock) {
         this.callContext = callContext;
         this.s3Service = s3Service;
@@ -90,8 +100,8 @@ public class McpMultipartTools {
 
     @McpTool(
             name = "start_multipart_upload",
-            description = "Opens a multipart upload for a file too big for one PUT (S3 refuses a "
-                    + "single PUT over 5 GiB), or for one whose userMetadata create_upload_link refuses "
+            description = "Opens a multipart upload for a file too big for one PUT (storage refuses "
+                    + "a single PUT over about 5 GiB), or for one whose userMetadata create_upload_link refuses "
                     + "as too large. Returns an uploadId; nothing appears at the key until "
                     + "complete_multipart_upload runs, and the parts are billed until it does - so "
                     + "call abort_multipart_upload if you give up. Then: presign_upload_parts for "
@@ -153,7 +163,8 @@ public class McpMultipartTools {
         ObjectAttributes attributes = McpObjectGuards.storedAttributes(
                 contentType, contentEncoding, contentLanguage, cacheControl, contentDisposition, userMetadata);
         return McpStorageErrors.mapped(userId, connectionId, () -> {
-            StorageGateway gw = callContext.authorize(caller, needed, connectionId, bucket);
+            ConnectionAccess access = callContext.authorizeConnection(caller, needed, connectionId);
+            StorageGateway gw = callContext.gatewayFor(caller, access, bucket);
             // At the start, not at completion: an upload opened against a key it may not replace
             // would bill for its parts until someone noticed. The window create_upload_link
             // documents applies here too - a key written between now and the complete is replaced.
@@ -165,16 +176,17 @@ public class McpMultipartTools {
                     MultipartRules.MINIMUM_PART_BYTES,
                     MultipartRules.MAX_PART_NUMBER,
                     maxPartsPerCall,
-                    startNote(key));
+                    startNote(key, ConnectorGuard.isAzure(access.connection())));
         });
     }
 
     @McpTool(
             name = "presign_upload_parts",
-            description = "Short-lived pre-signed PUT URLs for the part numbers given. Upload each "
-                    + "part to its URL yourself and keep the ETag the response returns - completing "
-                    + "needs every one of them. Ask again for any URL that expires before you get to "
-                    + "it; that costs nothing but the call, and parts already uploaded stay uploaded.",
+            description =
+                    "Short-lived pre-signed PUT URLs for the part numbers given. Upload each "
+                            + "part to its URL yourself and keep its ETag: the one listed beside the URL when "
+                            + "there is one, else the one the response returns. Completing needs every one of "
+                            + "them. Ask again for any URL that expires before you get to it; that costs nothing but the call, and parts already uploaded stay uploaded.",
             annotations =
                     @McpTool.McpAnnotations(
                             title = "Get upload part URLs",
@@ -217,15 +229,19 @@ public class McpMultipartTools {
             int effective = gw.effectivePresignMinutes(minutes);
             List<McpUploadPart> parts =
                     s3Service.presignUploadParts(gw, bucket, key, uploadId, wanted, effective).stream()
-                            .map(part -> new McpUploadPart(part.partNumber(), part.url()))
+                            .map(part -> new McpUploadPart(part.partNumber(), part.url(), part.eTag()))
                             .toList();
             return new McpUploadParts(
                     parts,
                     effective,
-                    ("%d part URLs, valid for %d minutes. PUT each part's bytes to its URL and keep "
-                                    + "the ETag from the response header - complete_multipart_upload needs "
-                                    + "the ETag of every part.")
-                            .formatted(parts.size(), effective));
+                    ("%d part URLs, valid for %d minutes. PUT each part's bytes to its URL and keep %s - "
+                                    + "complete_multipart_upload needs the ETag of every part.")
+                            .formatted(
+                                    parts.size(),
+                                    effective,
+                                    parts.stream().anyMatch(part -> part.eTag() != null)
+                                            ? "the eTag given beside it here (the response has none)"
+                                            : "the ETag from the response header"));
         });
     }
 
@@ -235,24 +251,24 @@ public class McpMultipartTools {
      * caller that took the floor as advice and uploaded a 60 GB file would be refused at part
      * 10,001, having already paid to transfer 48.8 GiB of it.
      */
-    private String startNote(String key) {
+    private String startNote(String key, boolean azure) {
         return ("Upload opened for '%s'. Split the file into at most %d parts of %d to %d bytes "
                         + "each - only the last may be under the minimum - and number them from 1. Pick a "
                         + "part size from the file's own size: the smallest allowed part caps the whole "
-                        + "upload at about %d GiB. Nothing is at the key yet, and the parts are billed "
-                        + "until you complete or abort.")
+                        + "upload at about %d GiB. Nothing is at the key yet. %s")
                 .formatted(
                         key,
                         MultipartRules.MAX_PART_NUMBER,
                         MultipartRules.MINIMUM_PART_BYTES,
-                        MultipartRules.MAXIMUM_PART_BYTES,
-                        MultipartRules.MINIMUM_PART_BYTES * MultipartRules.MAX_PART_NUMBER / (1024 * 1024 * 1024));
+                        azure ? AZURE_MAXIMUM_PART_BYTES : MultipartRules.MAXIMUM_PART_BYTES,
+                        MultipartRules.MINIMUM_PART_BYTES * MultipartRules.MAX_PART_NUMBER / (1024 * 1024 * 1024),
+                        azure ? AZURE_DROPS_PARTS : "The parts are billed until you complete or abort.");
     }
 
     @McpTool(
             name = "complete_multipart_upload",
             description = "Assembles the uploaded parts into the object. Needs every part's number "
-                    + "and the ETag its PUT returned. This is the point the object appears - and "
+                    + "and its ETag, as presign_upload_parts or its PUT gave it. This is the point the object appears - and "
                     + "replaces anything already at the key, which cannot be undone. A part below "
                     + "the minimum size is refused here rather than at upload time.",
             annotations =
@@ -287,7 +303,7 @@ public class McpMultipartTools {
         requireUsableUploadId(uploadId);
         return McpStorageErrors.mapped(userId, connectionId, () -> {
             StorageGateway gw = callContext.authorize(caller, needed, connectionId, bucket);
-            requireRoomToLand(caller, gw, bucket, key, uploaded, overwrite);
+            requireRoomToLand(caller, gw, bucket, key, uploadId, uploaded, overwrite);
             return McpObjectGuards.toBrief(s3Service.completeMultipartUpload(gw, bucket, key, uploadId, uploaded));
         });
     }
@@ -301,7 +317,7 @@ public class McpMultipartTools {
                     + "answer says there are more. olderThanDays keeps only uploads at least that "
                     + "many days old, which is how to find abandoned ones; it filters the page the "
                     + "provider returned, so a truncated answer can still hide older uploads past "
-                    + "its boundary.",
+                    + "its boundary. S3 connections only.",
             annotations =
                     @McpTool.McpAnnotations(
                             title = "List unfinished uploads",
@@ -330,7 +346,7 @@ public class McpMultipartTools {
             throw new McpToolException("olderThanDays must be 0 or more: it is a minimum age in days.");
         }
         return McpStorageErrors.mapped(userId, connectionId, () -> {
-            StorageGateway gw = callContext.authorize(caller, Set.of(FileOperation.WRITE), connectionId, bucket);
+            StorageGateway gw = gatewayThatListsUploads(caller, connectionId, bucket);
             MultipartUploadPage page = gw.listMultipartUploads(bucket, under, maxUploadsListed);
             Instant now = clock.instant();
             List<McpUnfinishedUpload> onPage = page.uploads().stream()
@@ -429,7 +445,9 @@ public class McpMultipartTools {
         Long userId = callContext.requireOperations(caller, Set.of(FileOperation.WRITE));
         requireUsableUploadId(uploadId);
         return McpStorageErrors.mapped(userId, connectionId, () -> {
-            StorageGateway gw = callContext.authorize(caller, Set.of(FileOperation.WRITE), connectionId, bucket);
+            ConnectionAccess access =
+                    callContext.authorizeConnection(caller, Set.of(FileOperation.WRITE), connectionId);
+            StorageGateway gw = callContext.gatewayFor(caller, access, bucket);
             // Reported, not swallowed: a mistyped key or a truncated uploadId answers the same
             // way as "already gone", and a caller told "discarded" stops looking for the real one.
             if (!s3Service.abortMultipartUploadIfPresent(gw, bucket, key, uploadId)) {
@@ -439,8 +457,20 @@ public class McpMultipartTools {
                                 + "and still billing its parts.")
                         .formatted(uploadId, key, bucket));
             }
+            if (ConnectorGuard.isAzure(access.connection())) {
+                return "There is nothing to discard on Azure. %s If this upload was completed, its file is at '%s' and stays."
+                        .formatted(AZURE_DROPS_PARTS, key);
+            }
             return "Upload %s discarded. Nothing was written to '%s'.".formatted(uploadId, key);
         });
+    }
+
+    private StorageGateway gatewayThatListsUploads(ToolCaller caller, UUID connectionId, String bucket) {
+        ConnectionAccess access = callContext.authorizeConnection(caller, Set.of(FileOperation.WRITE), connectionId);
+        if (ConnectorGuard.isAzure(access.connection())) {
+            throw new McpToolException(AZURE_LISTS_NO_UPLOADS);
+        }
+        return callContext.gatewayFor(caller, access, bucket);
     }
 
     @McpTool(
@@ -452,7 +482,7 @@ public class McpMultipartTools {
                     + "includeRecent is true - it may be a transfer still running. Each distinct "
                     + "entry gets its own outcome; one that is not open at that key is reported as failed and "
                     + "left alone, because a wrong id must not read as done. Cannot touch an object "
-                    + "that already exists at a key.",
+                    + "that already exists at a key. S3 connections only.",
             annotations =
                     @McpTool.McpAnnotations(
                             title = "Cancel unfinished uploads",
@@ -479,7 +509,7 @@ public class McpMultipartTools {
         List<McpUploadRef> wanted = requireAbortableEntries(uploads);
         boolean recentToo = Boolean.TRUE.equals(includeRecent);
         return McpStorageErrors.mapped(userId, connectionId, () -> {
-            StorageGateway gw = callContext.authorize(caller, Set.of(FileOperation.WRITE), connectionId, bucket);
+            StorageGateway gw = gatewayThatListsUploads(caller, connectionId, bucket);
             Instant now = clock.instant();
             List<McpAbortOutcome> outcomes = new ArrayList<>(wanted.size());
             for (McpUploadRef ref : wanted) {
@@ -594,6 +624,7 @@ public class McpMultipartTools {
             StorageGateway gw,
             String bucket,
             String key,
+            String uploadId,
             List<MultipartPart> parts,
             Boolean overwrite) {
         // Without Replace and delete the gateway checks the name itself at completion, and lets this
@@ -603,18 +634,12 @@ public class McpMultipartTools {
                 || !s3Service.doesObjectExist(gw, bucket, key)) {
             return;
         }
-        if (MultipartETag.matches(eTagOf(gw, bucket, key), parts)) {
+        if (gw.isResultOf(bucket, key, uploadId, parts)) {
             return;
         }
         throw new McpToolException(("'%s' already exists and is not this upload's own result. Pass "
                         + "overwrite=true to replace it - this cannot be undone.")
                 .formatted(key));
-    }
-
-    private String eTagOf(StorageGateway gw, String bucket, String key) {
-        return s3Service.getObjectMetadata(gw, bucket, key).rawMetadata().get("ETag") instanceof String eTag
-                ? eTag
-                : null;
     }
 
     /** Blank reaches the provider only after a window of useless URLs has been signed, and its

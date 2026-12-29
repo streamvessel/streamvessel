@@ -105,6 +105,7 @@ public class AzureStorageGateway implements StorageGateway {
     private record BlobPage(List<BlobItem> blobs, List<String> prefixes, String next) {}
 
     private BlobPage listBlobs(String container, String prefix, String delimiter, int maxResults, String marker) {
+        requireAddressableFolder(prefix);
         Element answer = client.xml(AzureRequest.container("GET", container)
                 .query("comp", "list")
                 .query("prefix", blankToNull(prefix))
@@ -120,6 +121,16 @@ public class AzureStorageGateway implements StorageGateway {
                 .map(AzureXml::name)
                 .toList();
         return new BlobPage(blobs, prefixes, AzureXml.text(answer, "NextMarker"));
+    }
+
+    /** The end of a prefix may be the start of a name, such as {@code ..rc}; its folders are whole. */
+    private static void requireAddressableFolder(String prefix) {
+        if (prefix != null) {
+            int end = Math.max(prefix.lastIndexOf('/'), prefix.lastIndexOf('\\'));
+            if (end >= 0 && AzureAccount.hasDotSegment(prefix.substring(0, end))) {
+                throw AzureErrors.notAddressable(prefix);
+            }
+        }
     }
 
     private static BlobItem blobItem(Element blob) {
@@ -403,6 +414,37 @@ public class AzureStorageGateway implements StorageGateway {
         return new CopiedObject(null, null, committed.header("ETag"));
     }
 
+    /**
+     * An ETag here says nothing about the parts, but a blob keeps the ids of the blocks it was made
+     * from. Parts sent again since would change it, so then it is not the result any more.
+     */
+    @Override
+    public boolean isResultOf(String bucket, String key, String uploadId, List<MultipartPart> parts) {
+        AzureUpload upload = AzureUpload.parse(uploadId);
+        Element blocks;
+        try {
+            blocks = blocksOf(bucket, key);
+        } catch (StorageException e) {
+            // Gone, not readable with this token, or a blob not made of blocks.
+            if (Set.of(403, 404, 409).contains(e.getStatusCode())) {
+                return false;
+            }
+            throw e;
+        }
+        List<Integer> committed = partsIn(blocks, "CommittedBlocks", upload).stream()
+                .map(UploadedPart::partNumber)
+                .toList();
+        return !committed.isEmpty()
+                && partsIn(blocks, "UncommittedBlocks", upload).isEmpty()
+                && committed.equals(
+                        parts.stream().map(MultipartPart::partNumber).sorted().toList());
+    }
+
+    private Element blocksOf(String bucket, String key) {
+        return client.xml(
+                AzureRequest.blob("GET", bucket, key).query("comp", "blocklist").query("blocklisttype", "all"));
+    }
+
     @Override
     public void abortMultipartUpload(String bucket, String key, String uploadId) {
         AzureUpload.parse(uploadId);
@@ -419,9 +461,7 @@ public class AzureStorageGateway implements StorageGateway {
         AzureUpload upload = AzureUpload.parse(uploadId);
         Element blocks;
         try {
-            blocks = client.xml(AzureRequest.blob("GET", bucket, key)
-                    .query("comp", "blocklist")
-                    .query("blocklisttype", "all"));
+            blocks = blocksOf(bucket, key);
         } catch (StorageException e) {
             if ("NoSuchKey".equals(e.getErrorCode())) {
                 return List.of(); // opened, and no part has landed yet
@@ -978,6 +1018,11 @@ public class AzureStorageGateway implements StorageGateway {
 
     @Override
     public HistoryAccess historyAt(String bucket, String key) {
+        return HistoryAccess.NONE;
+    }
+
+    @Override
+    public HistoryAccess highestHistoryIn(String bucket) {
         return HistoryAccess.NONE;
     }
 

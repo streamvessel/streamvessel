@@ -20,7 +20,8 @@ public record WebhookCaller(
 
     /** A session, which reaches whatever its user does. */
     public static WebhookCaller webSession(User user) {
-        return new WebhookCaller(user, ActorType.WEB, null, null, TokenScopes.UNRESTRICTED, FilePermissions.ALL);
+        return new WebhookCaller(
+                user, ActorType.WEB, null, null, TokenScopes.UNRESTRICTED, FilePermissions.ON_CURRENT_FILE);
     }
 
     /**

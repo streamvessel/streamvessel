@@ -311,7 +311,8 @@ class McpObjectToolsTest {
         assertThat(McpObjectTools.allowedOperations(
                         SharePermission.FULL, McpScope.WRITE.filePermissions().operations()))
                 .containsExactly("LIST", "OPEN", "WRITE");
-        assertThat(McpObjectTools.allowedOperations(SharePermission.WRITE, FilePermissions.ALL.operations()))
+        assertThat(McpObjectTools.allowedOperations(
+                        SharePermission.WRITE, FilePermissions.ON_CURRENT_FILE.operations()))
                 .containsExactly("LIST", "OPEN", "WRITE", "REPLACE");
     }
 

@@ -30,7 +30,8 @@ yet the full note on the assistant.
   and `UNKNOWN` says to treat the change as permanent. Reading a refusal as off told an R2 user to
   turn on versioning that R2 does not have. A turn-on the storage answers with 501 is
   `422 VersioningNotSupported`. The backend names no provider; the web app may know one has no
-  versioning (`packages/s3-endpoint-kit`).
+  versioning (`packages/s3-endpoint-kit`). An Azure connection is `NOT_SUPPORTED` without a read.
+- **On an Azure connection the prompt says so**, with the same limits `list_connections` reports.
 - **The AI service call is not streamed, so a long step can time out.** No data comes back until
   the whole answer is ready, and `AiServiceHttp` gives up after 3 minutes with none
   (`app.assistant.ai-service.answer-timeout`). A step that
@@ -214,4 +215,4 @@ private bucket someone else can read, or a new file in a public bucket carrying 
 
 - `list_connections` still shows every connection's endpoint and owner email.
 - Audit rows for a bucket allowed or stopped.
-- `V067` drops `assistant_consents`, the old "don't ask again" answers, which nothing reads.
+- `V068` drops `assistant_consents`, the old "don't ask again" answers, which nothing reads.

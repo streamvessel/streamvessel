@@ -53,11 +53,15 @@ describe('AssistantContextService', () => {
         expect(place.state === 'ready' && place.view.prefix).toBe('backups/');
     });
 
-    it('works on nothing without a bucket, or off S3', () => {
+    it('works on nothing without a bucket, or on a connector it cannot read', () => {
         expect(context(fakeExplorer({ bucket: null })).place().state).toBe('no-bucket');
         TestBed.resetTestingModule();
         expect(context(fakeExplorer({ connector: 'zoom', connectionName: 'Meetings' })).place())
-            .toEqual({ state: 'not-s3', connectionName: 'Meetings' });
+            .toEqual({ state: 'unsupported', connectionName: 'Meetings' });
+    });
+
+    it('works on an Azure container', () => {
+        expect(context(fakeExplorer({ connector: 'azure' })).place().state).toBe('ready');
     });
 
     it('changes only when what it shows does', () => {

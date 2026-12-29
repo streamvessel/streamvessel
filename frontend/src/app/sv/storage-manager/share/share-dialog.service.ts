@@ -43,7 +43,7 @@ export class ShareDialogService {
         return this.show({
             storageDescriptor: {
                 connectionId: connection.connectionId, rootId: fixed, accountConnection: true,
-                canManageAccess: connection.owned,
+                canManageAccess: connection.owned, ...(connection.connector ? { connector: connection.connector } : {}),
             },
             items: [], connection,
             ...(connection.owned ? {} : { method: 'ai' as const }),

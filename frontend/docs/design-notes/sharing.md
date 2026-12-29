@@ -31,7 +31,7 @@ the folder), **Public link** (`PublicLinkPanelComponent`) and **Pre-signed link*
 
 Each invite carries a History setting beside its level (`history` on the share DTOs, the server
 `docs/design-notes/connection-sharing.md`): `NONE`, `SEE` (old versions and deleted files, and
-restore or undelete where the level writes) or `PURGE` (also delete versions for good). The
+restore or undelete where the level writes) or `PURGE` (also delete versions forever). The
 choices, labels, badges and clamp live in `access-level.ts`, the wire type in `history-access.ts`.
 
 - **The level decides what history it can hold**, as the backend clamps it: Upload only none, Read
@@ -43,7 +43,7 @@ choices, labels, badges and clamp live in `access-level.ts`, the wire type in `h
   no server feature for it, so a first invite on an empty connection shows no History until a share
   answer has named it.
 - Upload only greys the select with its reason rather than hiding it: another level would offer it.
-- Shared access badges a share holding `SEE` ("History") or `PURGE` ("History, delete for good").
+- Shared access badges a share holding `SEE` ("History") or `PURGE` ("History, delete forever").
 
 ## Public links
 
@@ -78,7 +78,7 @@ visitor did (`view`, `download`). Sign-in from any of them returns to the same l
 
 **Signed in, a folder link can be added to the account** (`PublicLinkApiService.add`, the server
 `POST /api/public-links/added`): it becomes a read-only shared connection under Shared with me,
-so search, copying and, on S3, MCP work on it as on any shared connection, with nothing new behind them.
+so search, copying and MCP work on it as on any shared connection, with nothing new behind them.
 A visitor who signs in from a locked action has it added on their return (the token is kept in
 `sessionStorage` for that one step). The owner sees who added it on Shared access (a share with
 `publicLinkId`, "Added from a public link") and how many on Public links (`addedCount`); revoking

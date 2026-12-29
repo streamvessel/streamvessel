@@ -10,8 +10,12 @@ import com.streamvessel.be.mcp.McpCallContext;
 import com.streamvessel.be.mcp.McpTestAccess;
 import com.streamvessel.be.mcp.McpTestSecurityContext;
 import com.streamvessel.be.mcp.McpToolException;
+import com.streamvessel.be.mcp.dto.McpConnection;
+import com.streamvessel.be.mcp.token.FilePermission;
+import com.streamvessel.be.mcp.token.FilePermissions;
 import com.streamvessel.be.mcp.token.McpScope;
 import com.streamvessel.be.repository.entity.Connector;
+import com.streamvessel.be.repository.entity.HistoryAccess;
 import com.streamvessel.be.repository.entity.S3ConnectionEntity;
 import com.streamvessel.be.repository.entity.SharePermission;
 import com.streamvessel.be.repository.entity.User;
@@ -120,13 +124,37 @@ class McpConnectionToolsTest {
         });
     }
 
+    /** HISTORY and PURGE are listed where the key and the share both hold them, and only there. */
+    @Test
+    void historyIsListedWhereTheKeyAndTheShareBothHoldIt() {
+        McpTestSecurityContext.authenticate(
+                42L, FilePermissions.of(FilePermission.LIST, FilePermission.OPEN, FilePermission.HISTORY));
+        User user = McpTestAccess.userResolvedBy(userService, 42L);
+        S3ConnectionEntity shared = entity();
+        shared.setUserId(99L);
+        S3ConnectionEntity own = entity();
+        own.setId(UUID.randomUUID());
+        when(s3ConnectionService.getConnections(42L)).thenReturn(List.of(own));
+        when(connectionShareService.findReceived(user))
+                .thenReturn(List.of(new SharedConnection(
+                        shared,
+                        "owner@example.invalid",
+                        List.of(),
+                        new Grant(List.of(new ShareScope("bucket", "", SharePermission.FULL, HistoryAccess.NONE))))));
+
+        List<McpConnection> listed = tools.listConnections();
+
+        assertThat(listed.get(0).allowed()).containsExactly("LIST", "OPEN", "HISTORY");
+        assertThat(listed.get(1).allowed()).containsExactly("LIST", "OPEN");
+    }
+
     /**
      * Absent rather than listed as an entry every call then refuses — the rule an inert share
      * already follows, and the one that keeps this listing the whole answer to what the token
      * reaches.
      */
     @Test
-    void aConnectionThatIsNotS3IsNotListed() {
+    void aConnectionWithNoObjectStorageIsNotListed() {
         User user = authenticateAs(42L);
         S3ConnectionEntity github = entity();
         github.setConnector(Connector.GITHUB);
@@ -134,6 +162,48 @@ class McpConnectionToolsTest {
         when(connectionShareService.findReceived(user)).thenReturn(List.of());
 
         assertThat(tools.listConnections()).isEmpty();
+    }
+
+    @Test
+    void anEntrySaysWhichStorageItIsAndWhatIsDifferentThere() {
+        User user = authenticateAs(42L);
+        S3ConnectionEntity azure = entity();
+        azure.setConnector(Connector.AZURE);
+        when(s3ConnectionService.getConnections(42L)).thenReturn(List.of(entity(), azure));
+        when(connectionShareService.findReceived(user)).thenReturn(List.of());
+
+        assertThat(tools.listConnections())
+                .satisfiesExactly(
+                        s3 -> {
+                            assertThat(s3.storageType()).isEqualTo("s3");
+                            assertThat(s3.limits()).isNull();
+                        },
+                        listed -> {
+                            assertThat(listed.storageType()).isEqualTo("azure");
+                            assertThat(listed.limits()).contains("container", "access tier");
+                            assertThat(listed.endpoint()).isEqualTo("https://s3.example.invalid");
+                        });
+    }
+
+    /** Azure's endpoint names the owner's account. */
+    @Test
+    void theOwnersEndpointOfASharedAzureConnectionIsWithheld() {
+        User user = authenticateAs(42L);
+        S3ConnectionEntity shared = entity();
+        shared.setUserId(99L);
+        shared.setConnector(Connector.AZURE);
+        when(s3ConnectionService.getConnections(42L)).thenReturn(List.of());
+        when(connectionShareService.findReceived(user))
+                .thenReturn(List.of(new SharedConnection(
+                        shared,
+                        "owner@example.invalid",
+                        List.of(),
+                        new Grant(List.of(new ShareScope("bucket", "logs/", SharePermission.READ))))));
+
+        assertThat(tools.listConnections()).singleElement().satisfies(connection -> {
+            assertThat(connection.endpoint()).isNull();
+            assertThat(connection.storageType()).isEqualTo("azure");
+        });
     }
 
     @Test

@@ -63,9 +63,12 @@ Recycle Bin.
 | View Markdown as a page, and CSV as a table | Yes | Yes | Yes | All |
 | Edit text and code, with a warning if someone else saved the file first | Yes | Yes | Yes | S3, Azure, WebDAV |
 | Compare two files side by side | Yes | Yes | Yes | All |
-| Open zip and tar archives as read-only folders | Yes | Yes | Yes | S3 |
+| Open archives as read-only folders | Yes | Yes | Yes | S3, Azure, This PC |
 | Open the file inside a `.gz` or `.zst` | Yes | Yes | Yes | All |
 | Open a file in the computer's default program, as a read-only copy | No | No | Yes | All |
+
+Archives that open as folders: `.zip`, `.tar`, `.tar.gz`, `.tgz`, `.tar.zst` and `.tzst`, and packages that
+are zips inside: `.jar`, `.war`, `.ear`, `.aar`, `.apk`, `.whl`, `.nupkg`, `.vsix` and `.xpi`.
 
 ## Logs
 
@@ -95,13 +98,16 @@ Azure connection saved on this device needs the account key.
 
 | | Web app | Extension | Desktop | Storage |
 |---|---|---|---|---|
-| Connect an AI app through the MCP server | Yes | Account | No | S3 |
-| Give each app its own permissions, and limit it to a connection, bucket or folder | Yes | Account | No | S3 |
-| Activity log of what each app did, with a CSV download | Yes | Account | No | S3 |
-| Chat with the built-in assistant, on your own AI service (Anthropic or OpenAI-compatible) | Off by default | No | No | S3 |
+| Connect an AI app through the MCP server | Yes | Account | No | S3, Azure |
+| Give each app its own permissions, and limit it to a connection, bucket or folder | Yes | Account | No | S3, Azure |
+| Activity log of what each app did, with a CSV download | Yes | Account | No | S3, Azure |
+| Chat with the built-in assistant, on your own AI service (Anthropic or OpenAI-compatible) | Off by default | No | No | S3, Azure |
 
 There are setup steps for ChatGPT, Claude, Claude Code, Codex, Cursor, VS Code, Gemini CLI and
 others. An access key always expires, after a year at most.
+
+On Azure, AI apps cannot change a file's access tier, find unfinished uploads or check
+whether strangers can read a container.
 
 ## Look after your buckets
 

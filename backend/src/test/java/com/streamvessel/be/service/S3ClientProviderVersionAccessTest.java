@@ -125,14 +125,14 @@ class S3ClientProviderVersionAccessTest {
         assertThat(visitor.historyAt(BUCKET, KEY)).isEqualTo(HistoryAccess.NONE);
     }
 
-    /** No key permission grants history, so even an owner's key holding all four is refused. */
+    /** The four older permissions hold no history, so an owner's key holding them is refused. */
     @ParameterizedTest(name = "{0}")
     @MethodSource("versionOperations")
     void anOwnersKeyIsRefused(String name, Consumer<StorageGateway> operation) {
         StorageGateway key = provider.getStorageGateway(
                 ConnectionAccess.asOwner(connection(null)),
                 Grant.UNRESTRICTED,
-                FilePermissions.ALL.operations(),
+                FilePermissions.ON_CURRENT_FILE.operations(),
                 BUCKET);
 
         assertThatThrownBy(() -> operation.accept(key))
@@ -198,14 +198,14 @@ class S3ClientProviderVersionAccessTest {
                 .isInstanceOf(ScopeDeniedException.class);
     }
 
-    /** A recipient's key is the share and the key at once; no key permission holds history yet. */
+    /** A recipient's key is the share and the key at once: a key without See history is refused. */
     @Test
     void aRecipientsKeyIsRefusedHistoryTheShareHolds() {
         Grant grant = new Grant(List.of(new ShareScope(BUCKET, "", SharePermission.FULL, HistoryAccess.SEE)));
         StorageGateway key = provider.getStorageGateway(
                 ConnectionAccess.asRecipient(connection(null), grant, List.of(share(SharePermission.FULL, null))),
                 Grant.UNRESTRICTED,
-                FilePermissions.ALL.operations(),
+                FilePermissions.ON_CURRENT_FILE.operations(),
                 BUCKET);
 
         assertThatThrownBy(() -> key.presignGetVersion(BUCKET, KEY, "v1", 10, null, null))
@@ -238,7 +238,7 @@ class S3ClientProviderVersionAccessTest {
         StorageGateway key = provider.getStorageGateway(
                 ConnectionAccess.asOwner(connection(null)),
                 Grant.UNRESTRICTED,
-                FilePermissions.ALL.operations(),
+                FilePermissions.ON_CURRENT_FILE.operations(),
                 BUCKET);
 
         assertThat(key.effectivePresignMinutes(7 * 24 * 60)).isEqualTo(owner.effectivePresignMinutes(7 * 24 * 60));

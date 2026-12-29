@@ -97,7 +97,9 @@ each one works.
 
 - **Viewers.** Preview PDF, Word, Excel, CSV, Markdown, images, video and audio.
 - **Text editor.** Edit text and code files and save them back to your storage.
-- **Archives.** Zip and tar archives open as read-only folders. *S3 connections only.*
+- **Archives.** Archives open as read-only folders: zip, tar (also `.tar.gz` and `.tar.zst`), and
+  packages that are zips inside, such as `.jar`, `.apk` and `.whl`. *S3 and Azure connections, and
+  This PC in the desktop app.*
 - **Log viewer.** Open a log file or a folder of logs, then filter, search or query it with SQL. The
   queries run on your device.
 - **Compare.** See the differences between any two text files, even from different connections.
@@ -106,8 +108,8 @@ each one works.
 
 ### Share files and give access
 
-*Invites, public links and AI access need an account and a connection saved in it: S3 or Azure for
-invites and public links, S3 for AI access. They are not in the desktop app.*
+*Invites, public links and AI access need an account and an S3 or Azure connection saved in it. They
+are not in the desktop app.*
 
 - **Invites.** Give someone access to a connection or one folder: Read only, Upload only, Read and
   write, or Full. They never see your keys.

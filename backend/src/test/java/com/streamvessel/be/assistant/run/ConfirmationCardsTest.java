@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.streamvessel.be.assistant.aiservice.ToolCall;
@@ -17,6 +18,7 @@ import com.streamvessel.be.assistant.run.ConfirmChangeArgs.CardTone;
 import com.streamvessel.be.assistant.run.ConfirmChangeArgs.OfferType;
 import com.streamvessel.be.assistant.versioning.VersioningRequestService;
 import com.streamvessel.be.controller.dto.BucketVersioningDto;
+import com.streamvessel.be.repository.entity.Connector;
 import com.streamvessel.be.repository.entity.S3ConnectionEntity;
 import com.streamvessel.be.repository.entity.User;
 import com.streamvessel.be.service.share.ConnectionAccess;
@@ -40,12 +42,12 @@ class ConfirmationCardsTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final UUID CONNECTION = UUID.fromString("11111111-1111-1111-1111-111111111111");
 
+    private final S3ConnectionEntity connection = new S3ConnectionEntity();
     private final ConnectionShareService shares = mock(ConnectionShareService.class);
     private final BucketVersioningService versioning = mock(BucketVersioningService.class);
     private final VersioningRequestService requests = mock(VersioningRequestService.class);
     private final ConfirmationCards cards = new ConfirmationCards(shares, versioning, requests);
     private final User user = new User();
-    private final S3ConnectionEntity connection = new S3ConnectionEntity();
 
     @BeforeEach
     void setUp() {
@@ -229,6 +231,18 @@ class ConfirmationCardsTest {
         assertThat(card.offers())
                 .extracting(ConfirmChangeArgs.CardOffer::type)
                 .containsExactly(OfferType.TURN_ON_VERSIONING);
+    }
+
+    /** Azure keeps no old versions: the card says so, offers no turn-on, and reads no versioning. */
+    @Test
+    void anAzureDeleteOffersNoVersioning() {
+        connection.setConnector(Connector.AZURE);
+
+        ConfirmChangeArgs card = loss("delete_object", "\"bucket\":\"photos\",\"key\":\"a\"", new Count(1, 10L));
+
+        assertThat(lines(card)).contains("This storage cannot keep old versions of files.");
+        assertThat(card.offers()).isNull();
+        verifyNoInteractions(versioning);
     }
 
     /** The answered line names the bucket as a value, the same as the title does. */

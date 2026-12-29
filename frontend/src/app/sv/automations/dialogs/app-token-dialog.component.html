@@ -28,7 +28,7 @@
                         data-testid="app-token-automations"></p-selectButton>
         <small class="block text-500 mt-1">Manage means it can set up, change and delete automations. n8n needs this.</small>
     </div>
-    <app-mcp-places credential="app" [filePermissions]="form.controls.filePermissions.value"></app-mcp-places>
+    <app-mcp-places credential="app" [s3Only]="true" [filePermissions]="form.controls.filePermissions.value"></app-mcp-places>
     <div class="field">
         <label for="app-token-expiry">Expires</label>
         <p-select inputId="app-token-expiry" styleClass="w-full" appendTo="body" [options]="expiryPresets"

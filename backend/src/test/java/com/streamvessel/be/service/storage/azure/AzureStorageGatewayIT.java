@@ -33,11 +33,14 @@ import com.streamvessel.be.service.storage.StorageException;
 import com.streamvessel.be.service.storage.StoredObjectContent;
 import com.streamvessel.be.service.storage.UploadedPart;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -46,6 +49,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
+import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -118,7 +125,10 @@ class AzureStorageGatewayIT {
     }
 
     private String write(String key, String text, ObjectAttributes attributes, String ifMatch) {
-        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+        return write(key, text.getBytes(StandardCharsets.UTF_8), attributes, ifMatch);
+    }
+
+    private String write(String key, byte[] bytes, ObjectAttributes attributes, String ifMatch) {
         return gateway.putObject(container, key, new ByteArrayInputStream(bytes), attributes, bytes.length, ifMatch);
     }
 
@@ -380,6 +390,20 @@ class AzureStorageGatewayIT {
     }
 
     @Test
+    void anUploadsResultIsKnownUntilItsPartsAreSentAgain() throws Exception {
+        String uploadId = gateway.createMultipartUpload(container, "big", ObjectAttributes.NONE);
+        List<MultipartPart> parts = List.of(new MultipartPart(1, gateway.partETag(container, "big", uploadId, 1)));
+        assertThat(gateway.isResultOf(container, "big", uploadId, parts)).isFalse();
+
+        gateway.uploadPart(container, "big", uploadId, 1, new byte[] {1});
+        gateway.completeMultipartUpload(container, "big", uploadId, parts);
+        assertThat(gateway.isResultOf(container, "big", uploadId, parts)).isTrue();
+
+        gateway.uploadPart(container, "big", uploadId, 1, new byte[] {2});
+        assertThat(gateway.isResultOf(container, "big", uploadId, parts)).isFalse();
+    }
+
+    @Test
     void refusesToAssembleAPartThatNeverLanded() {
         String uploadId = gateway.createMultipartUpload(container, "big", ObjectAttributes.NONE);
 
@@ -548,6 +572,72 @@ class AzureStorageGatewayIT {
                 .isEqualTo(304);
         assertThat(relayed("HEAD", url, Map.of(), null).getStatus()).isEqualTo(405);
         assertThat(relayed("PUT", url, Map.of(), "overwrite").getStatus()).isEqualTo(403);
+    }
+
+    private record Part(int status, byte[] body, String contentRange) {}
+
+    /** The bytes a link gives a page that reads an archive in pieces, all of one revision. */
+    private Part part(String url, String range, String revision) throws Exception {
+        if (url.startsWith(FRONT_END)) {
+            MockHttpServletResponse answer = relayed("GET", url, Map.of("Range", range, "If-Match", revision), null);
+            return new Part(answer.getStatus(), answer.getContentAsByteArray(), answer.getHeader("Content-Range"));
+        }
+        HttpRequest request = HttpRequest.newBuilder(URI.create(url))
+                .header("Range", range)
+                .header("If-Match", revision)
+                .build();
+        HttpResponse<byte[]> answer = BROWSER.send(request, HttpResponse.BodyHandlers.ofByteArray());
+        return new Part(
+                answer.statusCode(),
+                answer.body(),
+                answer.headers().firstValue("Content-Range").orElse(null));
+    }
+
+    @Test
+    void aLinkReadsAZipInPieces() throws Exception {
+        ByteArrayOutputStream written = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(written)) {
+            zip.putNextEntry(new ZipEntry("docs/a.txt"));
+            zip.write("inside".getBytes(StandardCharsets.UTF_8));
+        }
+        byte[] bytes = written.toByteArray();
+        int size = bytes.length;
+        String revision = write("a.zip", bytes, ObjectAttributes.NONE, null);
+        String url = gateway.presignGet(container, "a.zip", 5, null, null);
+
+        // The end record is a zip's last 22 bytes, and says where its index starts.
+        Part end = part(url, "bytes=" + (size - 22) + "-" + (size - 1), revision);
+        assertThat(end.status()).isEqualTo(206);
+        assertThat(end.contentRange()).isEqualTo("bytes " + (size - 22) + "-" + (size - 1) + "/" + size);
+        int index = ByteBuffer.wrap(end.body()).order(ByteOrder.LITTLE_ENDIAN).getInt(16);
+        Part names = part(url, "bytes=" + index + "-" + (size - 23), revision);
+        assertThat(names.status()).isEqualTo(206);
+        assertThat(new String(names.body(), StandardCharsets.ISO_8859_1))
+                .startsWith("PK\u0001\u0002")
+                .contains("docs/a.txt");
+
+        write("a.zip", "another file");
+        assertThat(part(url, "bytes=0-3", revision).status()).isEqualTo(412);
+    }
+
+    @Test
+    void aLinkReadsATarWhole() throws Exception {
+        ByteArrayOutputStream written = new ByteArrayOutputStream();
+        try (TarArchiveOutputStream tar = new TarArchiveOutputStream(written)) {
+            TarArchiveEntry entry = new TarArchiveEntry("docs/a.txt");
+            entry.setSize(6);
+            tar.putArchiveEntry(entry);
+            tar.write("inside".getBytes(StandardCharsets.UTF_8));
+            tar.closeArchiveEntry();
+        }
+        String revision = write("a.tar", written.toByteArray(), ObjectAttributes.NONE, null);
+        String url = gateway.presignGet(container, "a.tar", 5, null, null);
+
+        Part whole = part(url, "bytes=0-", revision);
+        assertThat(whole.body()).isEqualTo(written.toByteArray());
+        Part inside = part(url, "bytes=512-517", revision);
+        assertThat(inside.status()).isEqualTo(206);
+        assertThat(new String(inside.body(), StandardCharsets.UTF_8)).isEqualTo("inside");
     }
 
     @Test

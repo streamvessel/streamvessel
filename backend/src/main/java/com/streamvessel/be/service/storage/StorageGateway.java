@@ -168,6 +168,11 @@ public interface StorageGateway {
     CopiedObject completeMultipartUpload(
             String bucket, String key, String uploadId, List<MultipartPart> parts, String ifMatch);
 
+    /** Whether the object at the key is what this upload, completed from {@code parts}, made. */
+    default boolean isResultOf(String bucket, String key, String uploadId, List<MultipartPart> parts) {
+        return MultipartETag.matches(getObjectMetadata(bucket, key).eTag(), parts);
+    }
+
     /** Discards an open multipart upload and its parts, which are billed until removed. */
     void abortMultipartUpload(String bucket, String key, String uploadId);
 
@@ -459,7 +464,7 @@ public interface StorageGateway {
     void requireMayRemoveDeleteMarker(String bucket, String key, String markerVersionId);
 
     /**
-     * Refuses unless the caller may delete old versions at {@code key} for good, without deleting
+     * Refuses unless the caller may delete old versions at {@code key} forever, without deleting
      * any, so a purge that will be refused is never recorded. Not a default method, for the reason
      * {@link #permissionAt} is not.
      */
@@ -511,6 +516,12 @@ public interface StorageGateway {
      * {@link #permissionAt} is not.
      */
     HistoryAccess historyAt(String bucket, String key);
+
+    /**
+     * The most the caller may do with history anywhere in {@code bucket}, in at least one folder:
+     * {@code PURGE} on an unrestricted gateway. Not a default method, for the same reason.
+     */
+    HistoryAccess highestHistoryIn(String bucket);
 
     /**
      * How long a presigned URL from this gateway will actually last, which may be less than asked

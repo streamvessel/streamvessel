@@ -166,7 +166,7 @@ const HISTORY_ORDER: readonly HistoryAccess[] = ['PURGE', 'SEE', 'NONE'];
 
 /** What a purge lets the recipient do, shown under the choice while it is picked. */
 export const HISTORY_PURGE_CONSEQUENCE =
-    'They can delete old versions for good, which cannot be undone. Each delete shows in this connection’s Activity.';
+    'They can delete old versions forever. This can’t be undone. Each delete shows in this connection’s Activity.';
 
 /** Why Upload only offers no history. Greyed rather than hidden: another level would offer it. */
 export const HISTORY_UPLOAD_ONLY_REASON = 'Upload only shows no files, so it has no history.';
@@ -178,7 +178,7 @@ export const HISTORY_PUBLIC_LINK_REASON = 'Added from a public link, so it has n
 export function historyLabel(level: AccessLevel, history: HistoryAccess): string {
     switch (history) {
         case 'SEE': return level === 'READ' ? 'See old versions' : 'See and restore old versions';
-        case 'PURGE': return 'Also delete versions for good';
+        case 'PURGE': return 'Also delete versions forever';
         default: return 'No history';
     }
 }
@@ -216,7 +216,7 @@ export interface HistoryBadge {
 export function historyBadge(history: HistoryAccess | null | undefined): HistoryBadge | null {
     switch (history) {
         case 'SEE': return { label: 'History', severity: 'info' };
-        case 'PURGE': return { label: 'History, delete for good', severity: 'danger' };
+        case 'PURGE': return { label: 'History, delete forever', severity: 'danger' };
         default: return null;
     }
 }

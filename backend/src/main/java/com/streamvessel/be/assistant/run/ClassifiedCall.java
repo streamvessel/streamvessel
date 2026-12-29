@@ -68,7 +68,7 @@ public record ClassifiedCall(
         return switch (callClass) {
             case READ -> BucketPermission.READING;
             case CREATE -> FilePermissions.of(FilePermission.LIST, FilePermission.OPEN, FilePermission.WRITE);
-            case CHANGE -> FilePermissions.ALL;
+            case CHANGE -> FilePermissions.ON_CURRENT_FILE;
         };
     }
 

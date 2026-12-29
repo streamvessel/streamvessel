@@ -13,6 +13,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -939,6 +940,7 @@ class ScopedStorageGatewayTest {
             "effectivePresignMinutes",
             "permissionAt",
             "historyAt",
+            "highestHistoryIn",
             "capabilities");
 
     /** What a visitor reaches: everything relayed but a file's history, which a visitor is refused. */
@@ -1030,7 +1032,7 @@ class ScopedStorageGatewayTest {
         assertForbidden(() -> owner.listKeyVersionsPage("mybucket", "elsewhere/notes.txt", 10, null, null));
     }
 
-    /** An owner's key with all four permissions is decorated, and does everything but read history, bucket administration included. */
+    /** An owner's key with the four older permissions is decorated, and still does everything it did: every call but a history read reaches the storage, bucket administration included. */
     @ParameterizedTest(name = "{0}")
     @MethodSource("everythingButHistory")
     void anOwnersFourPermissionKeyDoesEverythingButReadHistory(Method operation) {
@@ -1048,6 +1050,11 @@ class ScopedStorageGatewayTest {
             assertThat(e.getCause()).isNotInstanceOf(ResponseStatusException.class);
         } catch (IllegalAccessException e) {
             throw new AssertionError(e);
+        }
+        // Passed through, not answered by the gateway itself: the storage saw the call. Only the
+        // questions about history answer here, with no history.
+        if (!Set.of("historyAt", "highestHistoryIn").contains(operation.getName())) {
+            assertThat(mockingDetails(delegate).getInvocations()).isNotEmpty();
         }
     }
 
@@ -1195,8 +1202,8 @@ class ScopedStorageGatewayTest {
      * {@code capabilities} reports what the provider honours, which no grant changes.
      * Everything else must deny — adding a name here is how a real operation would slip the grant.
      */
-    private static final Set<String> NOT_DENIALS =
-            Set.of("permissionAt", "historyAt", "listBuckets", "effectivePresignMinutes", "capabilities");
+    private static final Set<String> NOT_DENIALS = Set.of(
+            "permissionAt", "historyAt", "highestHistoryIn", "listBuckets", "effectivePresignMinutes", "capabilities");
 
     static Stream<Method> mediatedOperations() {
         return gatewayOperationsExcept(NOT_DENIALS);
@@ -1281,6 +1288,7 @@ class ScopedStorageGatewayTest {
     private static final Set<String> NOT_FILE_OPERATIONS = Set.of(
             "permissionAt",
             "historyAt",
+            "highestHistoryIn",
             "listBuckets",
             "effectivePresignMinutes",
             "capabilities",
@@ -1396,8 +1404,7 @@ class ScopedStorageGatewayTest {
     @Test
     void writeOnly_cannotCompleteAnUploadOntoATakenName() {
         when(delegate.doesObjectExist(BUCKET, "big.bin")).thenReturn(true);
-        when(delegate.getObjectMetadata(BUCKET, "big.bin"))
-                .thenReturn(new ObjectMeta(Map.of("ETag", "\"someone-elses\""), Map.of(), null));
+        when(delegate.isResultOf(BUCKET, "big.bin", "u", PARTS)).thenReturn(false);
 
         assertThatThrownBy(() -> holding(WRITE_ONLY).completeMultipartUpload(BUCKET, "big.bin", "u", PARTS))
                 .isInstanceOf(NameTakenException.class);
@@ -1408,9 +1415,7 @@ class ScopedStorageGatewayTest {
     @Test
     void writeOnly_aRepeatedCompletionThatAlreadyLandedIsDone() {
         when(delegate.doesObjectExist(BUCKET, "big.bin")).thenReturn(true);
-        when(delegate.getObjectMetadata(BUCKET, "big.bin"))
-                .thenReturn(
-                        new ObjectMeta(Map.of("ETag", MultipartETag.of(PARTS).orElseThrow()), Map.of(), null));
+        when(delegate.isResultOf(BUCKET, "big.bin", "u", PARTS)).thenReturn(true);
         when(delegate.listParts(BUCKET, "big.bin", "u"))
                 .thenThrow(StorageException.service("NoSuchUpload", 404, "gone", null));
 
@@ -1423,9 +1428,7 @@ class ScopedStorageGatewayTest {
     @Test
     void writeOnly_cannotCompleteASecondUploadOfTheSamePartsOntoItsOwnFile() {
         when(delegate.doesObjectExist(BUCKET, "big.bin")).thenReturn(true);
-        when(delegate.getObjectMetadata(BUCKET, "big.bin"))
-                .thenReturn(
-                        new ObjectMeta(Map.of("ETag", MultipartETag.of(PARTS).orElseThrow()), Map.of(), null));
+        when(delegate.isResultOf(BUCKET, "big.bin", "second", PARTS)).thenReturn(true);
         when(delegate.listParts(BUCKET, "big.bin", "second")).thenReturn(List.of());
 
         assertThatThrownBy(() -> holding(WRITE_ONLY).completeMultipartUpload(BUCKET, "big.bin", "second", PARTS))

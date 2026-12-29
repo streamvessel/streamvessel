@@ -13,12 +13,21 @@ public enum McpScope {
     WRITE,
     FULL;
 
-    /** The permissions this shorthand stands for, and what V052 rewrote each stored tier to. */
+    /**
+     * The permissions this shorthand stands for, and what V052 rewrote each stored tier to. Named
+     * one by one: {@code mcp:full} is today's four and never the history permissions, which are
+     * granted only when asked for by name.
+     */
     public FilePermissions filePermissions() {
         return switch (this) {
             case READ -> FilePermissions.of(FilePermission.LIST, FilePermission.OPEN);
             case WRITE -> FilePermissions.of(FilePermission.LIST, FilePermission.OPEN, FilePermission.WRITE);
-            case FULL -> FilePermissions.ALL;
+            case FULL ->
+                FilePermissions.of(
+                        FilePermission.LIST,
+                        FilePermission.OPEN,
+                        FilePermission.WRITE,
+                        FilePermission.REPLACE_AND_DELETE);
         };
     }
 

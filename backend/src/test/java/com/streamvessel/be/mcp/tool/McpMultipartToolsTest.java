@@ -28,6 +28,7 @@ import com.streamvessel.be.mcp.dto.McpUploadRef;
 import com.streamvessel.be.mcp.token.FilePermission;
 import com.streamvessel.be.mcp.token.FilePermissions;
 import com.streamvessel.be.mcp.token.McpScope;
+import com.streamvessel.be.repository.entity.Connector;
 import com.streamvessel.be.repository.entity.S3ConnectionEntity;
 import com.streamvessel.be.service.S3ClientProvider;
 import com.streamvessel.be.service.S3Service;
@@ -39,7 +40,6 @@ import com.streamvessel.be.service.storage.MultipartPart;
 import com.streamvessel.be.service.storage.MultipartUploadPage;
 import com.streamvessel.be.service.storage.MultipartUploadSummary;
 import com.streamvessel.be.service.storage.ObjectAttributes;
-import com.streamvessel.be.service.storage.ObjectMeta;
 import com.streamvessel.be.service.storage.ScopeDeniedException;
 import com.streamvessel.be.service.storage.StorageException;
 import com.streamvessel.be.service.storage.StorageGateway;
@@ -76,14 +76,6 @@ class McpMultipartToolsTest {
 
     /** Fixed so an age in days is a fact of the fixture, not of the wall clock. */
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-09-21T12:00:00Z"), ZoneOffset.UTC);
-
-    private static final String OUR_ONE_PART_OBJECT = "62109206880d38a4010a98e11243924a-1";
-    private static final String SOMEONE_ELSES_OBJECT = "9ba1aed56ed8d47ef759822fb2b31ba8-1";
-
-    private void headReturns(String eTag) {
-        when(s3Service.getObjectMetadata(any(), any(), any()))
-                .thenReturn(new ObjectMeta(Map.of("ETag", eTag), Map.of(), null));
-    }
 
     private McpMultipartTools toolsWith(McpProperties properties) {
         return new McpMultipartTools(
@@ -218,7 +210,7 @@ class McpMultipartToolsTest {
     void completingRefusesToReplaceAnObjectThatAppearedDuringTheUpload() {
         authenticate(McpScope.FULL);
         when(s3Service.doesObjectExist(gateway, "b", "big.bin")).thenReturn(true);
-        headReturns("\"" + SOMEONE_ELSES_OBJECT + "\"");
+        when(gateway.isResultOf(eq("b"), eq("big.bin"), eq("u"), any())).thenReturn(false);
 
         assertThatThrownBy(() -> tools.completeMultipartUpload(
                         connectionId, "b", "big.bin", "u", List.of(new McpCompletedPart(1, PART_ONE)), null))
@@ -249,7 +241,7 @@ class McpMultipartToolsTest {
     @Test
     void completingAgainOverItsOwnResultIsAllowedWithoutOverwrite() {
         when(s3Service.doesObjectExist(gateway, "b", "big.bin")).thenReturn(true);
-        headReturns("\"" + OUR_ONE_PART_OBJECT + "\"");
+        when(gateway.isResultOf(eq("b"), eq("big.bin"), eq("u"), any())).thenReturn(true);
         when(s3Service.completeMultipartUpload(any(), any(), any(), any(), any()))
                 .thenReturn(new S3ObjectBrief("b", "big.bin", 10L, new Date()));
 
@@ -257,6 +249,40 @@ class McpMultipartToolsTest {
                 connectionId, "b", "big.bin", "u", List.of(new McpCompletedPart(1, PART_ONE)), null);
 
         assertThat(result.key()).isEqualTo("big.bin");
+    }
+
+    // --- Azure -------------------------------------------------------------------------------
+
+    /** An account key's upload answers no ETag, so the caller has to be handed it. */
+    @Test
+    void anAzurePartComesWithTheETagItsUploadWillNotAnswer() {
+        connection.setConnector(Connector.AZURE);
+        when(gateway.effectivePresignMinutes(15)).thenReturn(15);
+        when(s3Service.presignUploadParts(gateway, "b", "big.bin", "u", List.of(1), 15))
+                .thenReturn(List.of(new PresignedPartDto(1, "https://p/1", "block-1")));
+
+        var parts = tools.presignUploadParts(connectionId, "b", "big.bin", "u", List.of(1), null);
+
+        assertThat(parts.parts().getFirst().eTag()).isEqualTo("block-1");
+        assertThat(parts.note()).contains("eTag given beside it");
+    }
+
+    @Test
+    void whatAzureCannotDoWithUnfinishedUploadsIsSaidInWords() {
+        connection.setConnector(Connector.AZURE);
+
+        assertThatThrownBy(() -> tools.listMultipartUploads(connectionId, "b", null, null))
+                .isInstanceOf(McpToolException.class)
+                .hasMessageContaining("Azure does not list unfinished uploads");
+        assertThatThrownBy(() -> tools.abortUnfinishedUploads(
+                        connectionId, "b", List.of(new McpUploadRef("big.bin", "u")), true))
+                .isInstanceOf(McpToolException.class)
+                .hasMessageContaining("Azure does not list unfinished uploads");
+        when(s3Service.abortMultipartUploadIfPresent(gateway, "b", "big.bin", "u"))
+                .thenReturn(true);
+        assertThat(tools.abortMultipartUpload(connectionId, "b", "big.bin", "u"))
+                .contains("nothing to discard")
+                .doesNotContain("Upload u discarded");
     }
 
     // --- list_multipart_uploads --------------------------------------------------------------

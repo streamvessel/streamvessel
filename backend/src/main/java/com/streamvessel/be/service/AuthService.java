@@ -2,7 +2,6 @@ package com.streamvessel.be.service;
 
 import com.streamvessel.be.activity.ActingGateway;
 import com.streamvessel.be.activity.ActivityChannel;
-import com.streamvessel.be.activity.ActorKind;
 import com.streamvessel.be.activity.ConnectionActor;
 import com.streamvessel.be.mcp.transport.McpTokenAuthentication;
 import com.streamvessel.be.repository.entity.S3ConnectionEntity;
@@ -80,11 +79,9 @@ public class AuthService {
                 SecurityContextHolder.getContext().getAuthentication() instanceof McpTokenAuthentication mcp
                         ? mcp
                         : null;
-        ConnectionActor actor = new ConnectionActor(
-                connectionId,
-                access.connection().getUserId(),
+        ConnectionActor actor = ConnectionActor.acting(
+                access,
                 user.getId(),
-                access.owner() ? ActorKind.OWNER : ActorKind.RECIPIENT,
                 key == null ? ActivityChannel.WEB : ActivityChannel.MCP,
                 key == null ? null : key.getTokenId(),
                 key == null ? null : key.getTokenName());

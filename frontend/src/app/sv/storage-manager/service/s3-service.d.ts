@@ -215,6 +215,6 @@ interface S3Service {
      */
     undelete(scope: ConnectionScope, request: UndeleteRequest): Observable<UndeleteResult>;
 
-    /** Deletes one version or delete marker for good. Emits once. */
+    /** Deletes one version or delete marker forever. Emits once. */
     deleteObjectVersion(scope: ConnectionScope, ref: VersionRef): Observable<void>;
 }

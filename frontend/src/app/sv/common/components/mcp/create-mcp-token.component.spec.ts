@@ -11,6 +11,7 @@ import { Connector } from '../../../storage-manager/connectors/connector';
 import { S3Connection } from '../../../storage-manager/service/dto/S3Connection';
 import { McpPlacesComponent } from './mcp-places.component';
 import { FeaturesService } from '../../../../service/features.service';
+import { ServerFeatures } from '../../../../service/server-config/server-features.service';
 import { spyObj } from '../../../../../testing/spy-obj';
 
 describe('CreateMcpTokenComponent', () => {
@@ -304,7 +305,16 @@ describe('CreateMcpTokenComponent', () => {
             expect(places.places.length).toBe(1);
         });
 
-        it('leaves out a connection that is not S3', () => {
+        it('offers an Azure connection and lists its containers through its own connector', () => {
+            const registry = vi.spyOn(TestBed.inject(ConnectorRegistry), 'for');
+            connections.getConnections.mockReturnValue(of([{ ...owned, connectionId: 'z1', connector: 'azure' } as any]));
+            limit();
+            expect(places.connectionOptions.map(o => o.value)).toEqual(['z1']);
+            expect(registry).toHaveBeenCalledWith({ connectionId: 'z1', rootId: '', connector: 'azure' });
+            expect(places.rootName(0)).toBe('container');
+        });
+
+        it('leaves out a connection with no object storage', () => {
             connections.getConnections.mockReturnValue(of([owned, { ...owned, connectionId: 'd1', connector: 'drive' } as any]));
             limit();
             expect(places.connectionOptions.map(o => o.value)).toEqual(['c1']);
@@ -644,6 +654,56 @@ describe('CreateMcpTokenComponent', () => {
             places.reach.setValue('all');
             component.submit();
             expect('scopes' in lastRequest()).toBe(false);
+        });
+    });
+
+    describe('history', () => {
+
+        const recreate = (servesKeyHistory: boolean) => {
+            vi.spyOn(TestBed.inject(ServerFeatures), 'servesKeyHistory').mockReturnValue(servesKeyHistory);
+            fixture = TestBed.createComponent(CreateMcpTokenComponent);
+            component = fixture.componentInstance;
+            fixture.detectChanges();
+        };
+        const history = () => fixture.nativeElement.querySelector('[data-testid="mcp-history"]');
+
+        it('hides the History choice against a server that does not take the history permissions', () => {
+            recreate(false);
+
+            expect(history()).toBeNull();
+            component.form.patchValue({ name: 'agent', history: 'PURGE' });
+            component.submit();
+            expect(vi.mocked(tokens.create).mock.lastCall[0].filePermissions).toEqual(['LIST', 'OPEN']);
+        });
+
+        it('starts on No history and sends none', () => {
+            recreate(true);
+
+            expect(history()).not.toBeNull();
+            expect(component.form.value.history).toBe('NONE');
+            component.form.patchValue({ name: 'agent' });
+            component.submit();
+            expect(vi.mocked(tokens.create).mock.lastCall[0].filePermissions).toEqual(['LIST', 'OPEN']);
+        });
+
+        it('sends See history and Purge history beside the four for See and delete forever', () => {
+            recreate(true);
+            component.form.patchValue({ name: 'cleanup', history: 'PURGE' });
+
+            component.submit();
+
+            expect(vi.mocked(tokens.create).mock.lastCall[0].filePermissions)
+                .toEqual(['LIST', 'OPEN', 'HISTORY', 'PURGE_HISTORY']);
+        });
+
+        it('says what each choice lets the key do', () => {
+            recreate(true);
+            const consequence = () => fixture.nativeElement.querySelector('[data-testid="mcp-history-consequence"]').textContent;
+
+            expect(consequence()).toContain('can’t see old versions');
+            component.form.controls.history.setValue('PURGE');
+            fixture.detectChanges();
+            expect(consequence()).toContain('This can’t be undone');
         });
     });
 });

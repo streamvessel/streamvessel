@@ -47,16 +47,22 @@ import org.springframework.security.oauth2.server.authorization.settings.TokenSe
 class McpOAuthClients implements RegisteredClientRepository {
 
     /**
-     * What both metadata documents advertise: the shorthands alone, so Claude's Connectors Directory,
-     * which asks for whatever is advertised, signs in exactly as it did before the file scopes.
+     * What both metadata documents advertise: the shorthands, so Claude's Connectors Directory, which
+     * asks for whatever is advertised, signs in as it did before the file scopes, and the two history
+     * scopes, which no shorthand holds, so it can ask for them at all. The consent page offers those
+     * two unticked: asking for them is a ceiling, never a grant.
      */
-    static final List<String> ADVERTISED_SCOPES =
-            Stream.of(McpScope.values()).map(McpScope::oauthScope).toList();
+    static final List<String> ADVERTISED_SCOPES = Stream.concat(
+                    Stream.of(McpScope.values()).map(McpScope::oauthScope),
+                    Stream.of(FilePermission.HISTORY, FilePermission.PURGE_HISTORY)
+                            .map(FilePermission::oauthScope))
+            .toList();
 
     /** What every client may ask for: the shorthands, then one scope per file permission. */
     static final List<String> SCOPES = Stream.concat(
                     ADVERTISED_SCOPES.stream(),
                     Stream.of(FilePermission.values()).map(FilePermission::oauthScope))
+            .distinct()
             .toList();
 
     static final int MAX_NAME_LENGTH = 100;

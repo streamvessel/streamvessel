@@ -35,14 +35,14 @@ describe('connection activity wording', () => {
                 .toBe(`Restored notes.txt to the ${MOMENT} version, written while versioning was off`);
         });
 
-        it('words a brought-back file and a version deleted for good', () => {
+        it('words a brought-back file and a version deleted forever', () => {
             expect(activitySentence(entry({ action: 'UNDELETE' }))).toBe('Brought back notes.txt');
             expect(activitySentence(entry({ action: 'PURGE', versionId: 'abcdefghijkl', versionLastModified: WRITTEN })))
-                .toBe(`Deleted the ${MOMENT} version of notes.txt for good`);
+                .toBe(`Deleted the ${MOMENT} version of notes.txt forever`);
             // A delete marker has no date: its id names it.
             expect(activitySentence(entry({ action: 'PURGE', versionId: 'abcdefghijkl' })))
-                .toBe('Deleted version abcdefgh… of notes.txt for good');
-            expect(activitySentence(entry({ action: 'PURGE' }))).toBe('Deleted a version of notes.txt for good');
+                .toBe('Deleted version abcdefgh… of notes.txt forever');
+            expect(activitySentence(entry({ action: 'PURGE' }))).toBe('Deleted a version of notes.txt forever');
         });
 
         it('names the bucket whose versioning changed, when it is known', () => {
@@ -61,7 +61,7 @@ describe('connection activity wording', () => {
             expect(activitySentence(share({ history: 'SEE' })))
                 .toBe('Let r@x.com see old versions in acme/team/');
             expect(activitySentence(share({ history: 'PURGE', key: undefined })))
-                .toBe('Let r@x.com see old versions and delete them for good in acme');
+                .toBe('Let r@x.com see old versions and delete them forever in acme');
             expect(activitySentence(share({ history: 'NONE', bucket: undefined, key: undefined })))
                 .toBe('Stopped r@x.com seeing old versions on the whole connection');
         });
