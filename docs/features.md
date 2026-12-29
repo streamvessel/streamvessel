@@ -18,19 +18,18 @@ self-hosted server can switch some features off; the
 | AWS S3, Cloudflare R2, Backblaze B2, Wasabi, DigitalOcean Spaces, MinIO, Ceph | Yes | Yes | Yes |
 | Any other S3-compatible endpoint | Yes | Yes | Yes |
 | WebDAV: Nextcloud, ownCloud, a NAS or another server | Soon | Yes | Yes |
-| Webex recordings | Yes | Account | Soon |
-| Zoom recordings | Soon | Soon | Soon |
+| Zoom and Webex recordings | Yes | Account | Soon |
 | Google Drive: import files from it and send files to it, without browsing it | Official edition | Official edition | No |
 
-On your own server, Webex also needs
-[a Webex integration that you register](../backend/docs/configuration.md).
+On your own server, recordings also need
+[a Zoom app or a Webex integration that you register](../backend/docs/configuration.md).
 
 ## Connections
 
 | | Web app | Extension | Desktop | Storage |
 |---|---|---|---|---|
 | Save a connection on this device, without an account | No | Yes | Yes | S3, WebDAV |
-| Save a connection in your account and use it on any computer | Yes | Account | No | S3, Webex |
+| Save a connection in your account and use it on any computer | Yes | Account | No | S3, Zoom, Webex |
 | Limit a connection to one bucket or folder | Yes | Yes | Yes | S3 |
 | Connect by assuming a role (AWS, MinIO, Ceph and other endpoints) | Yes | Yes | Yes | S3 |
 | Export and import the connections saved on this device | No | Yes | Yes | S3 |
@@ -116,9 +115,8 @@ Cloudflare R2, do not offer that.
 
 | | Web app | Extension | Desktop |
 |---|---|---|---|
-| Browse, play and download Webex recordings | Yes | Account | Soon |
-| Archive Webex recordings to your S3 storage on a schedule | Yes | Account | Soon |
-| The same for Zoom recordings | Soon | Soon | Soon |
+| Browse, play and download Zoom and Webex recordings | Yes | Account | Soon |
+| Archive Zoom and Webex recordings to your S3 storage on a schedule | Yes | Account | Soon |
 | Everyone's recordings through one company-wide connection | Enterprise | Enterprise | No |
 
 Enterprise features are off until a server turns them on, and have

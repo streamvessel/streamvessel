@@ -4,8 +4,8 @@
 
 Stream Vessel is a workspace for the files in your own storage. Connect S3-compatible storage, or a
 WebDAV server such as Nextcloud or a NAS. Browse, open, edit and move what is there. Share it with
-people, give AI clients controlled access, query your logs, and archive your Webex recordings, with
-Zoom coming soon. It runs as a web app, a Chrome extension and a Windows desktop app; the
+people, give AI clients controlled access, query your logs, and archive your Zoom and Webex
+recordings. It runs as a web app, a Chrome extension and a Windows desktop app; the
 [table below](#ways-to-run-it) shows what each one can do.
 
 Stream Vessel does not store your files. Uploads and downloads go directly between your device and
@@ -24,8 +24,7 @@ file contents on.
 | **S3-compatible storage** (AWS S3, Cloudflare R2, Backblaze B2, Wasabi, DigitalOcean Spaces, MinIO, Ceph and others) | Yes | Yes | Yes |
 | **WebDAV** | No | Yes | Yes |
 | **Invites, public links, AI access** | Yes | With an account | No |
-| **Webex recordings** | Yes | With an account | No |
-| **Zoom recordings** | Coming soon | Coming soon | Coming soon |
+| **Zoom and Webex recordings** | Yes | With an account | No |
 
 The extension and the desktop app talk to your storage straight from your machine, so they work
 without any Stream Vessel server. To use an account in the extension, sign in to app.streamvessel.com
@@ -88,12 +87,11 @@ in the desktop app.*
 
 ![The version history of a file, with an older version open and ready to restore](docs/images/version-history.png)
 
-### Archive Webex and Zoom recordings
+### Archive Zoom and Webex recordings
 
-Browse your Webex meeting recordings and copy them to your S3 storage automatically. *Web app and
-extension, with an account. On your own server, you first
-[register a Webex integration](backend/docs/configuration.md).* The same for Zoom is coming soon: the
-apps show it, but you cannot connect it yet.
+Browse your Zoom and Webex meeting recordings and copy them to your S3 storage automatically. *Web
+app and extension, with an account. On your own server, you first
+[register a Zoom app or a Webex integration](backend/docs/configuration.md).*
 
 ## Where your files go
 
@@ -118,8 +116,8 @@ run. The **official edition**, from the Chrome Web Store, the
 Microsoft Store and app.streamvessel.com, is the same product with the parts only our hosted
 service needs, such as analytics, and with Google Drive set up.
 
-Both editions also contain the **Enterprise features**: everyone's Webex recordings (Zoom is
-coming soon) through one company-wide connection, and a branded install for a storage provider, with the provider's own
+Both editions also contain the **Enterprise features**: everyone's Zoom and Webex recordings through
+one company-wide connection, and a branded install for a storage provider, with the provider's own
 sign-in. They are off until a server turns them on with `APP_ENTERPRISE_ENABLED=true`, and they have
 [a license of their own](#license).
 
