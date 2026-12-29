@@ -130,7 +130,7 @@ Azure portal; an account with a hierarchical namespace cannot keep versions.
 | | Web app | Extension | Desktop |
 |---|---|---|---|
 | Browse, play and download Zoom and Webex recordings | Yes | Account | Soon |
-| Archive Zoom and Webex recordings to your S3 storage on a schedule | Yes | Account | Soon |
+| Archive Zoom and Webex recordings to your S3 or Azure storage on a schedule | Yes | Account | Soon |
 | Everyone's recordings through one company-wide connection | Enterprise | Enterprise | No |
 
 Enterprise features are off until a server turns them on, and have

@@ -55,7 +55,7 @@ tool does. They get the same links as any caller, so an account key's link names
 Azure opens no upload, so the upload id is the record itself (`AzureUpload`): a nonce and the attributes to store
 at the commit. Block ids hold the nonce, so two uploads never mix; the first to commit wins and the other fails.
 A block has no `ETag`, so its id stands in (`StorageGateway.partETag`). Azure drops uncommitted blocks after a
-week, so aborting does nothing.
+week, so aborting does nothing, and Azure may bill for them until then.
 
 ## Folders
 
@@ -119,5 +119,5 @@ the same (`versioning.md`). Where Azure differs:
 
 ## Not supported
 
-Turning versioning on or off, old versions for AI apps and the assistant, automations, archive destinations, log agents,
-server-side transfers and Entra ID.
+Turning versioning on or off, old versions for AI apps and the assistant, automations, log agents, server-side
+transfers and Entra ID.
