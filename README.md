@@ -17,7 +17,9 @@ migrate. The workspace has these tools built in:
 - **Bucket care**: restore old versions, find public buckets and clean up unfinished uploads.
 
 It runs as a web app, a Chrome extension and a Windows desktop app. The
-[table below](#ways-to-run-it) shows what each one can do.
+[table below](#ways-to-run-it) shows what each one can do. The quickest way to start is
+[Stream Vessel Cloud](#stream-vessel-cloud), the web app we host. You can also run it on your own
+server.
 
 Stream Vessel does not store your files. Uploads and downloads go directly between your device and
 your storage. [Where your files go](#where-your-files-go) lists the few cases where a server passes
@@ -41,6 +43,33 @@ file contents on.
 The extension and the desktop app talk to your storage straight from your machine, so they work
 without any Stream Vessel server. To use an account in the extension, sign in to app.streamvessel.com
 or to your own server.
+
+## Stream Vessel Cloud
+
+[Stream Vessel Cloud](https://streamvessel.com/cloud) is the hosted service at
+[streamvessel.com](https://streamvessel.com). We run the server, so there is nothing to install.
+[Sign in](https://app.streamvessel.com) with Google, GitHub or a code sent to your email, add your
+storage, and you can:
+
+- **Work from any device.** Open your storage in a browser on a computer, tablet or phone. Your
+  connections are saved in your account, so you enter your keys once.
+- **Skip the bucket setup.** Stream Vessel can add the CORS rules a browser needs to your buckets.
+  With a few providers you add them by hand.
+- **Share with other people.** Invite them by email to a connection, a bucket or a folder. They never
+  see your keys.
+- **Connect AI apps.** Add Stream Vessel to Claude, ChatGPT or another MCP client at
+  `https://mcp.streamvessel.com`. You choose what each one can reach.
+- **Archive meeting recordings.** Copy new Zoom and Webex recordings to your own S3 storage. The copy
+  runs on our server, so your computer can be off.
+- **Use Google Drive.** Import files from Drive, or send files to it.
+
+Your files stay in your storage. We store your connection details, with secret keys encrypted. If
+your keys must not leave your computer, use the Chrome extension without an account, or the desktop
+app.
+
+Working with your files, sharing and AI access are free. The recordings archive is free during its
+beta, with limits, and will have paid plans later. The [pricing page](https://streamvessel.com/pricing)
+has the details.
 
 ## Features
 
@@ -85,7 +114,6 @@ in the desktop app.*
 - **AI access.** Stream Vessel has an MCP server, so AI clients such as Claude can work with your
   files without seeing your keys. Each access token has its own permissions, can be limited to the
   folders you choose, and expires. An activity log shows what each client did.
-
 - **AI assistant.** Chat with an assistant that can list, open and change your files. It runs on your
   own AI service: Anthropic, or one that is compatible with OpenAI. *Web app only, off by default.*
 
