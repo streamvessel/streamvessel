@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.streamvessel.be.controller.dto.S3ObjectBrief;
+import com.streamvessel.be.service.storage.FileOperation;
 import com.streamvessel.be.service.storage.ObjectPage;
 import com.streamvessel.be.service.storage.StorageException;
 import java.io.ByteArrayInputStream;
@@ -286,6 +287,48 @@ class AzureHierarchicalAccountTest {
         gateway.deleteEmptyFolders("c", "d/", "more\nother/folder");
 
         assertThat(sent).containsExactly("GET /c", "HEAD /c/d");
+    }
+
+    @Test
+    void anAccountWithDirectoriesSaysItKeepsNoVersions() {
+        answerHierarchical(true);
+
+        assertThatThrownBy(() -> gateway.getBucketVersioning("logs"))
+                .isInstanceOfSatisfying(StorageException.class, refusal -> {
+                    assertThat(refusal.isNotImplemented()).isTrue();
+                    assertThat(refusal.getMessage()).contains("hierarchical namespace");
+                });
+    }
+
+    @Test
+    void aRefusedVersionListingSaysWhyWhereTheAccountHasDirectories() {
+        answer(400, "", "x-ms-error-code", "InvalidQueryParameterValue");
+        answerHierarchical(true);
+
+        assertThatThrownBy(() -> gateway.listKeyVersionsPage("logs", "a.txt", 10, null, null))
+                .isInstanceOfSatisfying(
+                        StorageException.class,
+                        refusal -> assertThat(refusal.getMessage()).contains("hierarchical namespace"));
+    }
+
+    /** One old version is asked for, and the server answers as one that knows no versions would. */
+    @Test
+    void theCurrentFileIsNeverPassedOffAsAnOldVersion() {
+        String version = "2026-01-01T00:00:00.1234567Z";
+        answer(200, "current", "x-ms-version-id", "2026-02-02T00:00:00.1234567Z");
+        answer(200, "", "ETag", "\"1\"");
+        answer(200, "", "x-ms-version-id", "2026-02-02T00:00:00.1234567Z");
+        answer(200, "", "x-ms-version-id", "2026-02-02T00:00:00.1234567Z");
+
+        assertThatThrownBy(() -> gateway.getObjectVersion("logs", "a.txt", version))
+                .isInstanceOfSatisfying(
+                        StorageException.class,
+                        refusal -> assertThat(refusal.getStatusCode()).isEqualTo(404));
+        assertThatThrownBy(() -> gateway.getObjectVersionMetadata("logs", "a.txt", version))
+                .isInstanceOf(StorageException.class);
+        sent.clear();
+        gateway.deleteObjectVersion("logs", "a.txt", version, FileOperation.all());
+        assertThat(sent).containsExactly("HEAD /logs/a.txt", "HEAD /logs/a.txt");
     }
 
     @Test

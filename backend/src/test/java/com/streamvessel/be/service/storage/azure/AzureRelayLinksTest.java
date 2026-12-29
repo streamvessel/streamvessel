@@ -1,6 +1,7 @@
 package com.streamvessel.be.service.storage.azure;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -14,15 +15,20 @@ import com.streamvessel.be.repository.entity.Connector;
 import com.streamvessel.be.repository.entity.S3ConnectionEntity;
 import com.streamvessel.be.security.EncryptorService;
 import com.streamvessel.be.service.S3ClientProvider;
+import com.streamvessel.be.service.storage.StorageException;
+import java.io.ByteArrayInputStream;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import software.amazon.awssdk.http.AbortableInputStream;
+import software.amazon.awssdk.http.SdkHttpResponse;
 
 class AzureRelayLinksTest {
 
@@ -43,7 +49,7 @@ class AzureRelayLinksTest {
 
     private static AzureRelayTicket reading(Instant expiresAt) {
         return new AzureRelayTicket(
-                AzureRelayTicket.Action.GET, "logs", "dir/ü.txt", expiresAt, "attachment", "text/plain", null);
+                AzureRelayTicket.Action.GET, "logs", "dir/ü.txt", expiresAt, "attachment", "text/plain", null, null);
     }
 
     private String pathOf(AzureRelayTicket ticket) {
@@ -92,6 +98,29 @@ class AzureRelayLinksTest {
         when(connections.findById(CONNECTION_ID)).thenReturn(Optional.of(connection));
         when(clients.azureRelayClient(connection)).thenReturn(client);
         when(client.account()).thenReturn(account);
+    }
+
+    /** The file had no version id when the link was made, and has been replaced since. */
+    @Test
+    void aLinkToAVersionServesNoOtherBytes() throws Exception {
+        connectionLeadsTo(ACCOUNT);
+        when(client.send(any()))
+                .thenAnswer(call -> new AzureResponse(
+                        SdkHttpResponse.builder()
+                                .statusCode(200)
+                                .putHeader("x-ms-version-id", "2026-02-02T00:00:00.1234567Z")
+                                .build(),
+                        AbortableInputStream.create(new ByteArrayInputStream("current".getBytes()))));
+
+        for (String version : List.of("null", "2026-01-01T00:00:00.1234567Z")) {
+            String path = pathOf(AzureRelayTicket.getVersion(
+                    "logs", "dir/a.txt", version, NOW.plusSeconds(60), "attachment", "text/plain"));
+            assertThat(assertThrows(Exception.class, () -> relay.perform(get(URI.create(path)))))
+                    .hasRootCauseInstanceOf(StorageException.class);
+        }
+        relay.perform(get(URI.create(pathOf(AzureRelayTicket.getVersion(
+                        "logs", "dir/a.txt", "2026-02-02T00:00:00.1234567Z", NOW.plusSeconds(60), null, null)))))
+                .andExpect(status().isOk());
     }
 
     @Test

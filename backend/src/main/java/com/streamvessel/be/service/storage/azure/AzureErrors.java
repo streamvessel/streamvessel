@@ -42,6 +42,11 @@ final class AzureErrors {
         return StorageException.service("NoSuchKey", 404, "There is no blob named " + key, null);
     }
 
+    static StorageException noSuchVersion(String key) {
+        String message = "There is no such version of " + key;
+        return StorageException.service("NoSuchVersion", 404, message, message, null, null);
+    }
+
     private static String s3CodeOf(int status, String code) {
         if (code == null) {
             return null;

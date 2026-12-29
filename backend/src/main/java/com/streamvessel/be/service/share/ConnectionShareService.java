@@ -324,7 +324,6 @@ public class ConnectionShareService {
         S3ConnectionEntity connection = requireOwnedConnection(owner, connectionId);
         // A share is a grant over a bucket and a prefix; a connector with no buckets has none.
         ConnectorGuard.requireObjectStorage(connection);
-        requireKeepsHistory(connectionId, history);
         // Recipients know the owner only by email.
         String ownerEmail = Emails.normalized(owner.getEmail())
                 .orElseThrow(() -> new ResponseStatusException(
@@ -464,7 +463,6 @@ public class ConnectionShareService {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "A share added from a public link cannot be given history");
         }
-        requireKeepsHistory(share.getConnectionId(), history);
         SharePermission previous = share.getPermission();
         // An upgrade or a no-op on this row cannot lower the effective permission at its own path,
         // so there is nothing a downgrade mail would need this read for.
@@ -785,13 +783,6 @@ public class ConnectionShareService {
                 history == HistoryAccess.PURGE && HistoryAccess.most(permission) == HistoryAccess.SEE
                         ? "Only a Full share can delete versions for good"
                         : "This level cannot be given history: Upload only shows no files");
-    }
-
-    /** Only S3 connections keep old versions here. */
-    private void requireKeepsHistory(UUID connectionId, HistoryAccess history) {
-        if (history != null && history != HistoryAccess.NONE) {
-            s3ConnectionRepository.findById(connectionId).ifPresent(ConnectorGuard::requireS3);
-        }
     }
 
     /** Records a change to a share's History in the connection's activity, once it commits. */

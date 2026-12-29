@@ -575,6 +575,24 @@ public class ScopedStorageGateway implements StorageGateway {
                 page.nextVersionIdMarker());
     }
 
+    /**
+     * Asked of the delegate as one file's history, which not every storage answers as a listing by prefix.
+     * Refused and filtered as {@link #listVersionsPage} is.
+     */
+    @Override
+    public ObjectVersionPage listKeyVersionsPage(
+            String bucket, String key, int maxKeys, String keyMarker, String versionIdMarker) {
+        requireHistoryHeld();
+        requireHeld(FileOperation.LIST);
+        if (grant.historyListing().listablePrefix(bucket, key).isEmpty()) {
+            throw denied();
+        }
+        if (!operationsAt(bucket, key).containsAll(LISTS_HISTORY)) {
+            return new ObjectVersionPage(List.of(), List.of(), null, null);
+        }
+        return relay(() -> delegate.listKeyVersionsPage(bucket, key, maxKeys, keyMarker, versionIdMarker));
+    }
+
     @Override
     public String presignGetVersion(
             String bucket,

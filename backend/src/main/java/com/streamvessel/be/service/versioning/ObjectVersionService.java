@@ -147,7 +147,7 @@ public class ObjectVersionService {
         }
         activity.recordDone(actor, ConnectionActivityAction.RESTORE, bucket, key, versionId, version.lastModified());
         return new RestoredVersionDto(
-                key, made.versionId(), made.eTag(), size, made.lastModified(), versionId, undoTo(replaced, made));
+                key, made.versionId(), made.eTag(), size, made.lastModified(), versionId, undoTo(gw, replaced, made));
     }
 
     /**
@@ -204,13 +204,14 @@ public class ObjectVersionService {
 
     /**
      * The next call starts after the last key of this page. Every key on it was handled whole, and
-     * a version marker could name a delete marker this call removed.
+     * a version marker could name a delete marker this call removed. Without a version marker the
+     * storage says itself where the next file starts.
      */
     private static String nextKeyAfter(ObjectVersionPage page) {
         if (page.nextKeyMarker() == null) {
             return null;
         }
-        return page.versions().isEmpty()
+        return page.versions().isEmpty() || page.nextVersionIdMarker() == null
                 ? page.nextKeyMarker()
                 : page.versions().getLast().key();
     }
@@ -317,12 +318,15 @@ public class ObjectVersionService {
     /**
      * The version a restore replaced, or null when the copy itself was written as the "null"
      * version over it (versioning suspended or never on), so nothing is left to undo to. On a bucket
-     * versioning again, a "null" current survives the copy and can be restored.
+     * versioning again, a "null" current survives the copy and can be restored, unless the storage
+     * gave it another id on the way.
      */
-    private static String undoTo(String replaced, CopiedObject made) {
-        boolean overwroteTheNullVersion = NULL_VERSION_ID.equals(replaced)
-                && (made.versionId() == null || NULL_VERSION_ID.equals(made.versionId()));
-        return overwroteTheNullVersion ? null : replaced;
+    private static String undoTo(StorageGateway gw, String replaced, CopiedObject made) {
+        boolean cannotBeAskedFor = NULL_VERSION_ID.equals(replaced)
+                && (made.versionId() == null
+                        || NULL_VERSION_ID.equals(made.versionId())
+                        || gw.capabilities().givesNullVersionsAnId());
+        return cannotBeAskedFor ? null : replaced;
     }
 
     /**

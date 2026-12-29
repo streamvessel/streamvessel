@@ -196,6 +196,19 @@ class ObjectVersionServiceTest {
         assertThat(restored.replacedVersionId()).isEqualTo("null");
     }
 
+    @Test
+    void aStorageThatRenamesTheNullVersionLeavesNothingToUndoTo() {
+        provider(ProviderCapabilities.Provider.AZURE);
+        versions(meta("v1", "\"e1\"", 3, null), meta(null, "\"e3\"", 5, null));
+        when(gw.copyObject(any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(new CopiedObject(new Date(), "v4", "\"e1\""));
+
+        RestoredVersionDto restored =
+                service.restore(gw, ACTOR, BUCKET, new VersionRestoreRequest(KEY, "v1", "null", "\"e3\""));
+
+        assertThat(restored.replacedVersionId()).isNull();
+    }
+
     /** Where the copy itself is the new "null" version, it overwrote the old one: nothing to undo to. */
     @Test
     void aCopyWrittenAsTheNullVersionLeavesNothingToUndoTo() {
