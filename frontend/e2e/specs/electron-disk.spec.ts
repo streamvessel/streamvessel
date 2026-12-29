@@ -5,6 +5,7 @@ import type { ElectronApplication, Page } from '@playwright/test';
 import { test, expect, resetUserData } from '../fixtures/electron-app';
 import { sel, rowByName } from '../helpers/selectors';
 import { VIEWS } from '../helpers/explorer-views';
+import { makeZip } from '../helpers/zip';
 
 /**
  * This PC's reads: the disk process lists a folder and `svfile:` serves one file per token. Home is
@@ -28,6 +29,10 @@ test.beforeAll(() => {
     fs.writeFileSync(path.join(home, 'docs', 'notes.txt'), 'hello from this computer');
     // Windows writes these into folders on its own; the views hide them as Explorer does.
     fs.writeFileSync(path.join(home, 'desktop.ini'), '[.ShellClassInfo]');
+    fs.writeFileSync(path.join(home, 'bundle.zip'), makeZip([
+        { name: 'docs/readme.txt', content: 'hello from inside the zip '.repeat(40), deflate: true },
+        { name: 'top.txt', content: 'top level' },
+    ]));
 });
 
 test.afterAll(() => {
@@ -98,3 +103,30 @@ test('This PC lists Home, with the LOCAL_DISK flag on as every build has it', as
     await appPage.locator(view.nameCell('docs')).dblclick();
     await expect(appPage.locator(view.nameCell('notes.txt'))).toBeVisible({ timeout: 20_000 });
 });
+
+// The zip is read in place through one-fetch tokens with a Range (the disk connector's
+// `withBytes`), as S3 reads one: what proves main answers the suffix read the listing starts with.
+test('a zip on This PC opens as a read-only folder, and an entry in it opens in the editor',
+    async ({ electronApp, appPage }) => {
+        await useTempHome(electronApp);
+        await appPage.reload();
+        const before = fs.readdirSync(home).sort();
+
+        await expect(appPage.locator(rowByName('This PC'))).toBeVisible({ timeout: 20_000 });
+        await appPage.locator(`${rowByName('This PC')} ${sel.connectionRowOpen}`).click();
+        const view = VIEWS[1];
+        await view.activate(appPage);
+        await appPage.locator(view.nameCell('bundle.zip')).dblclick();
+        await expect(appPage.locator(view.nameCell('docs'))).toBeVisible({ timeout: 20_000 });
+        await expect.soft(appPage.locator(view.nameCell('top.txt'))).toBeVisible();
+        await expect.soft(appPage.locator('[data-testid^="breadcrumb-archive-readonly-"]')).toHaveText('Read-only');
+        await expect.soft(appPage.locator(sel.feActionUpload)).toHaveCount(0);
+
+        await appPage.locator(view.nameCell('docs')).dblclick();
+        await appPage.locator(view.nameCell('readme.txt')).dblclick();
+        await expect(appPage.locator('.monaco-editor').first()).toContainText('hello from inside the zip',
+            { timeout: 20_000 });
+
+        // Browsing is read-only: nothing was written next to the archive.
+        expect(fs.readdirSync(home).sort()).toEqual(before);
+    });

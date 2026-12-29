@@ -12,6 +12,10 @@ import { isDiskId } from './disk-ids';
 import { SourceChangedError } from '../../service/multipart-errors';
 import { DeleteDeclinedError } from '../../service/dto/delete-summary';
 import { SourceLinkRefused } from '../../common/fetchable-link';
+import { ArchiveReaderService } from '../archive/archive-reader.service';
+import { ArchiveError } from '../../common/archive/archive-index';
+import { makeTar, makeZip } from '../../common/archive/testing/archive-fixtures';
+import { ExplorerItem } from '../../common/explorer-item';
 
 /** A disk of folders, each a list of entries, paged `pageSize` at a time. */
 class FakeDisk extends LocalDisk {
@@ -165,7 +169,7 @@ describe('DiskConnector', () => {
     const scope: ConnectionScope = { connectionId: 'this-pc', rootId: 'home', connector: 'disk' };
     // Made inside each test: an NgZone forks the zone it is made in, and the describe's is sync.
     function connector(disk: LocalDisk): DiskConnector {
-        return new DiskConnector(disk, new NgZone({ enableLongStackTrace: false }));
+        return new DiskConnector(disk, new NgZone({ enableLongStackTrace: false }), new ArchiveReaderService());
     }
 
     it('reads and writes, deleting to the Recycle Bin', () => {
@@ -335,6 +339,147 @@ describe('DiskConnector', () => {
 
             expect(pages.flatMap(p => p.files.map(f => f.key))).toEqual(['a']);
             expect(disk.opened).toEqual(['']);
+        });
+    });
+
+    describe('an archive', () => {
+        /** The archive's bytes as main serves a one-fetch token: a Range answered 206, none whole. */
+        let served: Uint8Array;
+        let ranges: (string | null)[];
+        const zipped = () => makeZip([
+            { name: 'docs/' },
+            { name: 'docs/readme.txt', content: 'hello from the zip' },
+            { name: 'docs/big.txt', content: 'x'.repeat(5000), deflate: true },
+            { name: 'top.txt', content: 'top' },
+        ]);
+
+        beforeEach(() => {
+            ranges = [];
+            vi.spyOn(window, 'fetch').mockImplementation(async (_url, init) => {
+                const range = new Headers(init?.headers).get('Range');
+                ranges.push(range);
+                if (!range) return new Response(served.slice(), { status: 200 });
+                const [, from, to] = /^bytes=(\d*)-(\d*)$/.exec(range)!;
+                const start = from === '' ? Math.max(0, served.length - Number(to)) : Number(from);
+                const end = from === '' || to === '' ? served.length : Math.min(Number(to) + 1, served.length);
+                return new Response(served.slice(start, end), { status: 206 });
+            });
+        });
+
+        const archiveRow = (name: string): ExplorerItem => ({ id: `in/${name}`, name, isFolder: false } as ExplorerItem);
+
+        it('opens a zip or tar as the folder of its contents; a lone .gz is left to the wrapper', () => {
+            const disks = connector(new FakeDisk({}));
+            expect(disks.openAsFolder(archiveRow('a.zip'))).toBe('in/a.zip!/');
+            expect(disks.openAsFolder(archiveRow('a.tar.gz'))).toBe('in/a.tar.gz!/');
+            expect(disks.openAsFolder(archiveRow('a.log.gz'))).toBeUndefined();
+            expect(disks.openAsFolder(archiveRow('a.txt'))).toBeUndefined();
+            expect(disks.openAsFolder({ id: 'in/a.zip/', name: 'a.zip', isFolder: true } as ExplorerItem)).toBeUndefined();
+        });
+
+        it('lists a zip read in place, by its tail, and asks main only for the archive itself', async () => {
+            served = await zipped();
+            const disk = new FakeDisk({});
+            const disks = connector(disk);
+
+            const root = await firstValueFrom(disks.listItemsPage(scope, 'in/a.zip!/'));
+            expect(root.rows.map(row => [row.id, row.isFolder])).toEqual([
+                ['in/a.zip!/docs/', true], ['in/a.zip!/top.txt', false]]);
+            expect(root.nextToken).toBeUndefined();
+            const docs = await firstValueFrom(disks.listItemsPage(scope, 'in/a.zip!/docs/'));
+            expect(docs.rows.map(row => row.name).sort()).toEqual(['big.txt', 'readme.txt']);
+
+            expect(ranges.every(range => range?.startsWith('bytes='))).toBe(true);
+            expect(disk.tokens.every(([root, path, lifetime]) => root === 'home' && path === 'in/a.zip' && lifetime === 'fetch')).toBe(true);
+            expect(disk.opened).toEqual([]);
+        });
+
+        it('reads an entry, stored or deflated, for a viewer, the editor and a head', async () => {
+            served = await zipped();
+            const disks = connector(new FakeDisk({}));
+
+            const stored = await firstValueFrom(disks.readFile(scope, 'in/a.zip!/docs/readme.txt'));
+            expect(new TextDecoder().decode(stored.bytes)).toBe('hello from the zip');
+            const big = await firstValueFrom(disks.readFile(scope, 'in/a.zip!/docs/big.txt'));
+            expect(big.bytes.byteLength).toBe(5000);
+            const head = await firstValueFrom(disks.readHead(scope, 'in/a.zip!/docs/readme.txt', 5));
+            expect(await head.text()).toBe('hello');
+            const media = await firstValueFrom(disks.mediaUrl(scope, 'in/a.zip!/top.txt'));
+            expect(media.presignedLink.startsWith('blob:')).toBe(true);
+            URL.revokeObjectURL(media.presignedLink);
+            expect(await firstValueFrom(disks.streamingUrl(scope, 'in/a.zip!/top.txt'))).toBeUndefined();
+        });
+
+        it('finds an entry, its breadcrumb and every file under a folder of it', async () => {
+            served = await zipped();
+            const disks = connector(new FakeDisk({}));
+
+            const row = await firstValueFrom(disks.item(scope, 'in/a.zip!/docs/readme.txt'));
+            expect(row).toEqual(expect.objectContaining({ id: 'in/a.zip!/docs/readme.txt', name: 'readme.txt', isFolder: false }));
+            expect(await firstValueFrom(disks.item(scope, 'in/a.zip!/'))).toBeUndefined();
+            const chain = await firstValueFrom(disks.ancestors(scope, 'in/a.zip!/docs/'));
+            expect(chain.map(item => item.name)).toEqual(['Home', 'in', 'a.zip', 'docs']);
+            const walked = await lastValueFrom(disks.listPaged(scope, 'in/a.zip!/docs/').pipe(toArray()));
+            expect(walked.flatMap(page => page.files.map(file => file.key)).sort())
+                .toEqual(['in/a.zip!/docs/big.txt', 'in/a.zip!/docs/readme.txt']);
+        });
+
+        it('reads a tar end to end', async () => {
+            served = makeTar([{ name: 'logs/', folder: true }, { name: 'logs/app.log', content: 'line one' }]);
+            const disks = connector(new FakeDisk({}));
+
+            const logs = await firstValueFrom(disks.listItems(scope, 'in/b.tar!/logs/'));
+            expect(logs.rows.map(row => row.id)).toEqual(['in/b.tar!/logs/app.log']);
+            const stored = await firstValueFrom(disks.readFile(scope, 'in/b.tar!/logs/app.log'));
+            expect(new TextDecoder().decode(stored.bytes)).toBe('line one');
+        });
+
+        it('fails a read whose Range main did not honour, rather than read the whole file as the span', async () => {
+            served = await zipped();
+            vi.mocked(window.fetch).mockImplementation(async () => new Response(served.slice(), { status: 200 }));
+
+            await expect(firstValueFrom(connector(new FakeDisk({})).listItems(scope, 'in/a.zip!/')))
+                .rejects.toThrow('This file could not be read.');
+        });
+
+        it('may only be looked at: every write fails before it reaches main', async () => {
+            const disk = new FakeDisk({});
+            const disks = connector(disk);
+            const entry = 'in/a.zip!/docs/readme.txt';
+            const object: S3Object = { bucket: 'home', key: entry, size: 1, lastModified: '' };
+
+            expect(disks.itemCapabilities({ id: entry, name: 'readme.txt', isFolder: false } as ExplorerItem))
+                .toEqual(expect.objectContaining({ editText: false, rename: false, copy: false, move: false, trash: false, delete: false, write: false }));
+            const refusals = [
+                disks.createFolder(scope, 'in/a.zip!/docs/', 'new'),
+                disks.delete(scope, entry),
+                disks.deletePrefix(scope, 'in/a.zip!/docs/'),
+                disks.rename(scope, entry, 'other.txt'),
+                disks.moveFolder(scope, 'in/a.zip!/docs/', scope, 'out/docs/'),
+                disks.moveFolder(scope, 'docs/', scope, 'in/a.zip!/docs/'),
+                disks.copy(scope, object, 'home', 'out/readme.txt', false),
+                disks.copy(scope, { ...object, key: 'b.txt' }, 'home', 'in/a.zip!/b.txt', false),
+                disks.writeFile(scope, entry, new Blob(['x'])),
+                disks.saveFromUrl(scope, entry, 'https://example.com/x'),
+                disks.trashTakes(scope, [entry]),
+                disks.openWithDefault(scope, entry),
+                disks.readRange(scope, entry, { start: 0, end: 1 }, 1),
+                disks.getProperties(scope, entry),
+            ];
+            for (const refusal of refusals) {
+                await expect(firstValueFrom(refusal)).rejects.toBeInstanceOf(ArchiveError);
+            }
+            const file = new File(['x'], 'x.txt');
+            await expect(firstValueFrom(disks.upload(scope,
+                { key: 'in/a.zip!/x.txt', fileHandle: { file } } as never))).rejects.toBeInstanceOf(ArchiveError);
+            expect(disk.writes).toEqual([]);
+            expect(disk.tokens).toEqual([]);
+        });
+
+        it('shows the archive in Explorer for a file inside it', async () => {
+            const disk = new FakeDisk({});
+            await firstValueFrom(connector(disk).showInFolder(scope, 'in/a.zip!/docs/readme.txt'));
+            expect(disk.writes).toEqual(['show home:in/a.zip']);
         });
     });
 

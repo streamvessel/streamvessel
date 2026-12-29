@@ -30,13 +30,14 @@ import { BucketExposure } from '../../service/dto/bucket-exposure';
 import { BucketSizeChunk, BucketMetrics } from '../../service/dto/bucket-size';
 import { CreatedBucket } from '../../service/dto/CreatedBucket';
 import {
-    ARCHIVE_READ_ONLY, ArchiveKind, ArchivePath, archiveKindOf, archiveRootId, archiveSegmentLabel,
+    ArchivePath, archiveKindOf, archiveRootId, archiveSegmentLabel,
     isLoneFileKind,
     isArchivePath, splitArchivePath,
 } from '../../common/archive/archive-path';
 import { ArchiveError, ArchiveIndex } from '../../common/archive/archive-index';
 import { ArchiveBytes, ArchiveReaderService } from '../archive/archive-reader.service';
 import { archiveFile, archiveFilesUnder, archiveItem, archiveListing } from '../archive/archive-listing';
+import { ARCHIVE_ENTRY_CAPABILITIES, fileArchiveKind, readOnlyArchive } from '../archive/archive-entries';
 import { readHeadToBlob, readToBlob } from '../../common/read-to-blob';
 import { callInsideZone, outsideZone } from '../../../../utils/zone';
 import { getFileNameFromPath } from '../../common/key-path';
@@ -75,17 +76,6 @@ const S3_CONNECTOR_CAPABILITIES: ConnectorCapabilities = Object.freeze({
     stopFolderDelete: true,
 });
 
-/** What an archive's contents may do: be looked at and saved elsewhere, nothing more. */
-const ARCHIVE_ENTRY_CAPABILITIES: ItemCapabilities = Object.freeze({
-    editText: false, rename: false, copy: false, move: false, delete: false, properties: false,
-    // Its versions are the archive's, and nothing in it was deleted on its own.
-    history: false, restore: false,
-    // Nothing inside an archive has a key of its own to presign or grant.
-    share: false,
-    // Nothing can be put into one either: the archive is a file, and these are views of it.
-    write: false,
-});
-
 /**
  * What a deleted row (Show deleted) may do: be brought back, and a file's history read. A folder
  * has no history of its own.
@@ -98,20 +88,8 @@ const DELETED_CAPABILITIES: ItemCapabilities = Object.freeze({
 /** How many pages of a folder's current sub-folders one Show deleted page reads, at most. */
 const LIVE_FOLDER_PAGES = 5;
 
-/** The archive format of a file in its own right, or undefined. One inside another archive is not
- *  browsable: its bytes are not addressable by range. */
-function fileArchiveKind(item: ExplorerItem): ArchiveKind | undefined {
-    return !item.isFolder && !isArchivePath(item.id) ? archiveKindOf(item.name) : undefined;
-}
-
-
-
 function isAbort(error: unknown): boolean {
     return (error as { name?: string })?.name === 'AbortError';
-}
-
-function readOnlyArchive(message = ARCHIVE_READ_ONLY): Observable<never> {
-    return throwError(() => new ArchiveError(message));
 }
 
 /**

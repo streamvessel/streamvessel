@@ -96,7 +96,11 @@ path under it (`disk-ids.ts`), so `rootPrefix` is never set. Rules that are load
   folder and Open.
 - **Show in folder and Open with default app** are item-menu entries for This PC alone. Open asks in
   a native dialog first for anything not a plain document or medium (`disk-shell.ts`), since a
-  program would run as the user.
+  program would run as the user. Inside an archive Open is not offered, and Show in folder shows the
+  archive.
+- **A zip or tar opens as a read-only folder**, read in place as S3 reads one (`archives.md`): main
+  is asked only for the archive file, through one-fetch tokens with a `Range`, and an id inside one
+  (`a.zip!/x`) never reaches main (`onDisk` refuses it), so every write into it fails in the page.
 - **The walk (`listPaged`) never descends into a link, a junction or a mount point** (the disk
   process marks each from its `Dirent`, which on Windows calls every reparse point a link, and then
   `lstat`, which calls only those three one: a OneDrive placeholder folder is walked like any folder) and
