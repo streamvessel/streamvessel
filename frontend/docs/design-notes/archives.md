@@ -2,7 +2,7 @@
 
 How a zip, a tar or a lone compressed file opens in the explorer.
 
-On the S3 connector (web, extension and desktop alike) a `.zip`/`.jar`/… or `.tar`/`.tar.gz`/`.tar.zst`
+On the S3 connector (web, extension and desktop alike), and on This PC, a `.zip`/`.jar`/… or `.tar`/`.tar.gz`/`.tar.zst`
 opens as a folder: `S3Connector.openAsFolder` gives `FileExplorerComponent.onOpenFile` the
 archive's root id, `<key>!/` (see `common/archive/archive-path.ts`), and every connector call on
 an id that splits there is answered from `ArchiveReaderService` instead of S3. A zip is read in
@@ -33,7 +33,14 @@ public link): `ConnectorRegistry.for` wraps a connector with no `viewAs` of its 
 and `decodeIfCompressed`, outside the zone, and leaves an optional read the connector lacks
 (`readHead`, the links) absent; it reads no head of the file inside either, which would cost the
 whole archive. A view of a row whose id does not name its file (a one-file public link reads it at
-`''`) is remembered as it is handed out, since `!/app.log` cannot be split back. Browsing a zip or tar stays S3's. On web every archive read goes from the page straight to the bucket, so it needs the bucket's
+`''`) is remembered as it is handed out, since `!/app.log` cannot be split back. Browsing a zip or
+tar is S3's and This PC's. **This PC** (`DiskConnector`) answers the same ids from the same reader,
+its ranges read through one-fetch `svfile:` tokens of the archive file with a `Range` header
+(`withBytes`; a 200 to a ranged read fails rather than be read as the span). Main is only ever
+asked for the archive file: an id that splits at `!/` never reaches it (`onDisk` refuses it), so a
+write into an archive fails closed in the page. A lone `.gz` or `.zst` there is still
+`withLoneFileViews`'s, as `DiskConnector` has no `viewAs`. The shared pieces, the entries'
+capabilities and the refusal, are `connectors/archive/archive-entries.ts`. On web every archive read goes from the page straight to the bucket, so it needs the bucket's
 CORS rules; a refused read is a `userFacing` error that says to press Apply CORS. Rows
 inside carry `permission: 'READ'` and `itemCapabilities` withdraws every change, so the existing
 gates grey out writes; the connector also refuses them, and `share: false` withdraws both kinds of

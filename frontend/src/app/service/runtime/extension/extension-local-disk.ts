@@ -19,6 +19,7 @@ export class ExtensionLocalDisk extends LocalDisk {
     token(): Promise<never> { return this.refuse(); }
     mkdir(): Promise<never> { return this.refuse(); }
     rename(): Promise<never> { return this.refuse(); }
+    moveFolder(): Promise<never> { return this.refuse(); }
     copy(): Promise<never> { return this.refuse(); }
     saveUrl(): Promise<never> { return this.refuse(); }
     isOnDisk(): boolean { return false; }
@@ -31,4 +32,9 @@ export class ExtensionLocalDisk extends LocalDisk {
     trash(): Promise<never> { return this.refuse(); }
     showInFolder(): Promise<never> { return this.refuse(); }
     openWithDefault(): Promise<never> { return this.refuse(); }
+    pins(): Promise<never> { return this.refuse(); }
+    pin(): Promise<never> { return this.refuse(); }
+    unpin(): Promise<never> { return this.refuse(); }
+    watch(): Promise<never> { return this.refuse(); }
+    dragOut(): boolean { return false; }
 }

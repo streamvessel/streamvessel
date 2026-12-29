@@ -16,6 +16,7 @@ export type DiskRequest =
     | { id: number; op: 'mkdir'; args: { path: string } }
     | { id: number; op: 'rename'; args: { from: string; to: string } }
     | { id: number; op: 'copy'; args: { from: string; to: string; move: boolean } }
+    | { id: number; op: 'moveFolder'; args: { from: string; to: string } }
     | { id: number; op: 'saveUrl'; args: { url: string; to: string } }
     | { id: number; op: 'copyFromPath'; args: { from: string; to: string } }
     | { id: number; op: 'writeBytes'; args: { to: string; bytes: Uint8Array; mark: boolean } }
@@ -47,6 +48,7 @@ export interface DiskResults {
     mkdir: void;
     rename: void;
     copy: { size: number };
+    moveFolder: { moved: boolean };
     saveUrl: { size: number };
     copyFromPath: { size: number };
     writeBytes: { size: number };

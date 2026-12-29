@@ -358,6 +358,15 @@ export class FileExplorerComponent implements OnInit, AfterViewInit, OnDestroy {
             this.nameSegments();
         });
 
+        // Re-lists the folder on screen when something outside the app changes it (This PC): one
+        // watch per pane, that folder only.
+        combineLatest([this.nav.storageDescriptor$, this.nav.prefix$]).pipe(
+            distinctUntilChanged(([a, aPrefix], [b, bPrefix]) => aPrefix === bPrefix && sameStorage(a, b)),
+            switchMap(([sd, prefix]) => (sd?.rootId && this.storage.for(sd).watchFolder?.(sd, prefix)
+                .pipe(catchError(() => EMPTY))) || EMPTY),
+            takeUntilDestroyed(this.destroyRef),
+        ).subscribe(() => this.reloadRequest$.next());
+
         // Breadcrumb updates synchronously, then a cancellable folder load: switchMap
         // aborts an in-flight listing when the prefix/bucket changes, so a slow
         // response can't overwrite a newer view. refresh$ re-runs the load. The

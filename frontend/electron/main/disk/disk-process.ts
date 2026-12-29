@@ -74,6 +74,7 @@ async function serve(request: Extract<DiskRequest, { op: string }>, ports: reado
         case 'mkdir': return writes.mkdir(args.path);
         case 'rename': return writes.rename(args.from, args.to);
         case 'copy': return writes.copy(args.from, args.to, args.move, signal);
+        case 'moveFolder': return writes.moveFolder(args.from, args.to);
         case 'saveUrl': return writes.saveUrl(args.url, args.to, onBytes, signal);
         case 'copyFromPath': return writes.copyFromPath(args.from, args.to, onBytes, signal);
         case 'writeBytes': return writes.writeBytes(args.to, args.bytes, args.mark, signal);

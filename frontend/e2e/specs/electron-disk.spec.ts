@@ -5,6 +5,7 @@ import type { ElectronApplication, Page } from '@playwright/test';
 import { test, expect, resetUserData } from '../fixtures/electron-app';
 import { sel, rowByName } from '../helpers/selectors';
 import { VIEWS } from '../helpers/explorer-views';
+import { makeZip } from '../helpers/zip';
 
 /**
  * This PC's reads: the disk process lists a folder and `svfile:` serves one file per token. Home is
@@ -28,6 +29,10 @@ test.beforeAll(() => {
     fs.writeFileSync(path.join(home, 'docs', 'notes.txt'), 'hello from this computer');
     // Windows writes these into folders on its own; the views hide them as Explorer does.
     fs.writeFileSync(path.join(home, 'desktop.ini'), '[.ShellClassInfo]');
+    fs.writeFileSync(path.join(home, 'bundle.zip'), makeZip([
+        { name: 'docs/readme.txt', content: 'hello from inside the zip '.repeat(40), deflate: true },
+        { name: 'top.txt', content: 'top level' },
+    ]));
 });
 
 test.afterAll(() => {
@@ -97,4 +102,145 @@ test('This PC lists Home, with the LOCAL_DISK flag on as every build has it', as
     // A folder opens with a listing from the disk process.
     await appPage.locator(view.nameCell('docs')).dblclick();
     await expect(appPage.locator(view.nameCell('notes.txt'))).toBeVisible({ timeout: 20_000 });
+});
+
+// The zip is read in place through one-fetch tokens with a Range (the disk connector's
+// `withBytes`), as S3 reads one: what proves main answers the suffix read the listing starts with.
+test('a zip on This PC opens as a read-only folder, and an entry in it opens in the editor',
+    async ({ electronApp, appPage }) => {
+        await useTempHome(electronApp);
+        await appPage.reload();
+        const before = fs.readdirSync(home).sort();
+
+        await expect(appPage.locator(rowByName('This PC'))).toBeVisible({ timeout: 20_000 });
+        await appPage.locator(`${rowByName('This PC')} ${sel.connectionRowOpen}`).click();
+        const view = VIEWS[1];
+        await view.activate(appPage);
+        // The workspace reopens the folder an earlier test left open (Home/docs): back to Home.
+        await appPage.locator(sel.feBreadcrumb).getByText('Home', { exact: true }).click();
+        await appPage.locator(view.nameCell('bundle.zip')).dblclick({ timeout: 20_000 });
+        await expect(appPage.locator(view.nameCell('docs'))).toBeVisible({ timeout: 20_000 });
+        await expect.soft(appPage.locator(view.nameCell('top.txt'))).toBeVisible();
+        await expect.soft(appPage.locator('[data-testid^="breadcrumb-archive-readonly-"]')).toHaveText('Read-only');
+        await expect.soft(appPage.locator(sel.feActionUpload)).toHaveCount(0);
+
+        await appPage.locator(view.nameCell('docs')).dblclick();
+        await appPage.locator(view.nameCell('readme.txt')).dblclick();
+        await expect(appPage.locator('.monaco-editor').first()).toContainText('hello from inside the zip',
+            { timeout: 20_000 });
+
+        // Browsing is read-only: nothing was written next to the archive.
+        expect(fs.readdirSync(home).sort()).toEqual(before);
+    });
+
+/** Back to Home in the pane on screen: the workspace reopens whichever folder a test left open. */
+async function openHome(appPage: Page): Promise<void> {
+    await expect(appPage.locator(rowByName('This PC'))).toBeVisible({ timeout: 20_000 });
+    await appPage.locator(`${rowByName('This PC')} ${sel.connectionRowOpen}`).click();
+    await VIEWS[1].activate(appPage);
+    const crumb = appPage.locator(sel.feBreadcrumb).getByText('Home', { exact: true });
+    await expect(crumb).toBeVisible({ timeout: 20_000 });
+    await crumb.click();
+    await expect(appPage.locator(VIEWS[1].nameCell('clip.webm'))).toBeVisible({ timeout: 20_000 });
+}
+
+// Main shows its own folder picker (answered here by stubbing Electron's dialog) and keeps the
+// pin; the page is told an id and a name, never the path.
+test('a folder pinned from the root list opens as a root of its own, and Unpin takes it away', async ({ electronApp, appPage }) => {
+    await useTempHome(electronApp);
+    const pinned = fs.mkdtempSync(path.join(os.tmpdir(), 'sv-pinned-'));
+    fs.writeFileSync(path.join(pinned, 'pinned-note.txt'), 'from a pinned folder');
+    try {
+        await electronApp.evaluate(({ dialog }, folder) => {
+            dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [folder] })) as typeof dialog.showOpenDialog;
+        }, pinned);
+        await appPage.reload();
+        await openHome(appPage);
+        const view = VIEWS[1];
+
+        await appPage.getByTestId('bucket-switch').click();
+        await appPage.getByTestId('bucket-switch-list').getByTestId('pin-folder').click();
+        await expect(appPage.locator(view.nameCell('pinned-note.txt'))).toBeVisible({ timeout: 20_000 });
+        const name = path.basename(pinned);
+        await expect.soft(appPage.locator(sel.feBreadcrumb)).toContainText(name);
+
+        // Listed after the drives with its pin, and kept by main across a reload.
+        await appPage.reload();
+        await expect(appPage.locator(view.nameCell('pinned-note.txt'))).toBeVisible({ timeout: 20_000 });
+        // Named by its folder even when the pane is restored before the roots are listed.
+        await expect.soft(appPage.locator(sel.feBreadcrumb)).toContainText(name);
+        await expect.soft(appPage.locator(sel.feBreadcrumb)).not.toContainText('Pinned folder');
+        await appPage.getByTestId('bucket-switch').click();
+        const list = appPage.getByTestId('bucket-switch-list');
+        const row = list.getByRole('option').filter({ hasText: name });
+        await expect(row.getByTestId('bucket-pin-icon')).toBeVisible();
+        await expect.soft(list.getByRole('option').last()).toContainText(name);
+
+        await row.getByTestId('bucket-unpin').click();
+        await expect(list.getByRole('option').filter({ hasText: name })).toHaveCount(0);
+        await expect(appPage.locator(sel.feBreadcrumb)).not.toContainText(name);
+        // The folder itself stays.
+        expect(fs.existsSync(path.join(pinned, 'pinned-note.txt'))).toBe(true);
+    } finally {
+        fs.rmSync(pinned, { recursive: true, force: true });
+    }
+});
+
+// Main watches the folder the pane shows (not what lies below it) and tells the page once the
+// burst is over, so the pane re-lists with no refresh asked for.
+test('a file made in the folder on screen by another program shows up on its own', async ({ electronApp, appPage }) => {
+    await useTempHome(electronApp);
+    await appPage.reload();
+    await openHome(appPage);
+    const view = VIEWS[1];
+    await expect(appPage.locator(view.nameCell('clip.webm'))).toBeVisible({ timeout: 20_000 });
+
+    const made = path.join(home, 'made-outside.txt');
+    fs.writeFileSync(made, 'written by another program');
+    try {
+        await expect(appPage.locator(view.nameCell('made-outside.txt'))).toBeVisible({ timeout: 10_000 });
+        fs.rmSync(made);
+        await expect(appPage.locator(view.nameCell('made-outside.txt'))).toHaveCount(0, { timeout: 10_000 });
+    } finally {
+        fs.rmSync(made, { force: true });
+    }
+});
+
+// A This PC row is dragged by the OS (Electron's startDrag, stubbed here to record what it was
+// given), so Explorer can take it. The page names the rows by id; main finds the paths.
+test('a row dragged out of This PC is handed to the OS on the paths main finds, with no drag of the page\'s own', async ({ electronApp, appPage }) => {
+    await useTempHome(electronApp);
+    await electronApp.evaluate(({ webContents }) => {
+        const contents = webContents.getAllWebContents()[0];
+        const record = globalThis as unknown as { svDragged?: unknown[]; svStartDrag?: unknown };
+        const prototype = Object.getPrototypeOf(contents);
+        record.svDragged = [];
+        record.svStartDrag = prototype.startDrag;
+        prototype.startDrag = function (item: { file: string; files?: string[] }) {
+            record.svDragged!.push({ file: item.file, files: item.files });
+        };
+    });
+    try {
+        await appPage.reload();
+        await openHome(appPage);
+        const view = VIEWS[1];
+        const row = appPage.locator(view.nameCell('clip.webm')).locator('xpath=ancestor::*[@draggable][1]');
+
+        const pageDrag = await row.evaluate(element => {
+            const dataTransfer = new DataTransfer();
+            const event = new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer });
+            element.dispatchEvent(event);
+            return { cancelled: event.defaultPrevented, types: [...dataTransfer.types] };
+        });
+        expect(pageDrag.cancelled, 'the page\'s own drag is cancelled').toBe(true);
+        expect(pageDrag.types, 'and carries nothing').toEqual([]);
+
+        await expect.poll(() => electronApp.evaluate(() => (globalThis as unknown as { svDragged: unknown[] }).svDragged))
+            .toEqual([{ file: path.join(home, 'clip.webm'), files: [path.join(home, 'clip.webm')] }]);
+    } finally {
+        await electronApp.evaluate(({ webContents }) => {
+            const record = globalThis as unknown as { svStartDrag?: unknown };
+            Object.getPrototypeOf(webContents.getAllWebContents()[0]).startDrag = record.svStartDrag;
+        });
+    }
 });
