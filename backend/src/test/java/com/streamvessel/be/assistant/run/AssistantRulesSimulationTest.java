@@ -92,6 +92,8 @@ class AssistantRulesSimulationTest {
     final Map<String, Long> prefixCounts = new HashMap<>();
     /** The storage class each key is in; STANDARD when not listed. */
     final Map<String, String> storageClasses = new HashMap<>();
+    /** Unfinished uploads by id: key and whole days since started. */
+    final Map<String, Map.Entry<String, Long>> unfinishedUploads = new HashMap<>();
 
     final Deque<Step> steps = new ArrayDeque<>();
     final User user = new User();
@@ -110,6 +112,7 @@ class AssistantRulesSimulationTest {
         exposures.clear();
         prefixCounts.clear();
         storageClasses.clear();
+        unfinishedUploads.clear();
         steps.clear();
         user.setId(42L);
         ai = AI;
@@ -142,6 +145,20 @@ class AssistantRulesSimulationTest {
                                 .put("reportedBy", "OBJECT_HEADERS")
                                 .toString(),
                         false);
+            }
+            if (probe && name.equals("list_multipart_uploads")) {
+                String prefix = args.path("prefix").asString("");
+                long olderThanDays = args.path("olderThanDays").asLong(0);
+                var listed = JSON.createArrayNode();
+                unfinishedUploads.forEach((uploadId, upload) -> {
+                    if (upload.getKey().startsWith(prefix) && upload.getValue() >= olderThanDays) {
+                        listed.addObject()
+                                .put("key", upload.getKey())
+                                .put("uploadId", uploadId)
+                                .put("ageDays", upload.getValue());
+                    }
+                });
+                return new ToolRun("{\"uploads\":" + listed + ",\"truncated\":false}", false);
             }
             if (probe && name.equals("list_objects")) {
                 return new ToolRun("{\"objects\":[]}", false);
@@ -801,7 +818,10 @@ class AssistantRulesSimulationTest {
         policy = AssistantRulesSimulationTest::allowsAll;
         scenario(
                 "8. Cleaning up unfinished uploads",
-                "videos bucket, versioning off. Two uploads were left unfinished weeks ago.");
+                "videos bucket, versioning off. Two uploads were left unfinished weeks ago. keynote.mp4 was"
+                        + " given up three days ago; a colleague started teaser.mp4 an hour ago.");
+        unfinishedUploads.put("u3", Map.entry("keynote.mp4", 3L));
+        unfinishedUploads.put("u4", Map.entry("teaser.mp4", 0L));
         Conn media = conn("Media", true, Map.of("videos", BucketVersioning.NEVER_ON));
         preset(media, "videos");
         chat("Chat");
@@ -816,6 +836,24 @@ class AssistantRulesSimulationTest {
                         media,
                         "\"bucket\":\"videos\",\"uploads\":[{\"key\":\"conf-2026.mp4\",\"uploadId\":\"u1\"},"
                                 + "{\"key\":\"raw/take-2.mov\",\"uploadId\":\"u2\"}]")));
+        say(
+                "v1",
+                media,
+                "videos",
+                "Also cancel the keynote.mp4 upload, I gave up on it",
+                step(call(
+                        "abort_multipart_upload",
+                        media,
+                        "\"bucket\":\"videos\",\"key\":\"keynote.mp4\",\"uploadId\":\"u3\"")));
+        say(
+                "v1",
+                media,
+                "videos",
+                "And the teaser.mp4 one",
+                step(call(
+                        "abort_multipart_upload",
+                        media,
+                        "\"bucket\":\"videos\",\"key\":\"teaser.mp4\",\"uploadId\":\"u4\"")));
         endScenario("8. Unfinished uploads");
 
         // 9
