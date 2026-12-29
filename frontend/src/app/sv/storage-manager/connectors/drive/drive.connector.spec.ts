@@ -27,6 +27,8 @@ const OPTIONAL = ['rename', 'openAsFolder', 'viewAs', 'streamingUrl', 'tabUrl', 
     'uploadsQueued', 'copiesQueued', 'item', 'sameBucket',
     // A copy in parts: This PC reads spans, S3 writes parts; Drive does neither.
     'readRange', 'uploadParts',
+    // Writing a link's bytes, and roots that overlap: This PC's alone.
+    'saveFromUrl', 'holds', 'trashTakes', 'showInFolder', 'openWithDefault',
     // A file's history: S3's alone, and absent here, which is what makes Drive refuse it.
     'readVersioning', 'listVersions', 'restoreVersion', 'readVersion', 'versionStream', 'versionLink', 'versionHead',
     'versionProperties', 'readVersioningFacts', 'deleteVersion'];

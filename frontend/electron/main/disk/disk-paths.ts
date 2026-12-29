@@ -67,6 +67,28 @@ export function resolveIn(base: string, relPath: string, platform: string): stri
     return segments.length ? join(base, ...segments) : base; // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
 }
 
+/**
+ * Whether `outer` is `inner` or one of its ancestors, as the file system compares names: without
+ * case on Windows and macOS. Both are absolute paths `resolveIn` made, so neither holds `..`.
+ */
+/** Whether names on `platform`'s own disks ignore case: Windows' and macOS' do, Linux's do not. */
+export function foldsCase(platform: string): boolean {
+    return platform === 'win32' || platform === 'darwin';
+}
+
+export function pathHolds(outer: string, inner: string, platform: string): boolean {
+    const p = platform === 'win32' ? path.win32 : path.posix;
+    const fold = (value: string) => {
+        const plain = p.normalize(value);
+        const trimmed = plain.length > p.parse(plain).root.length ? plain.replace(/[\\/]+$/, '') : plain;
+        return foldsCase(platform) ? trimmed.toLowerCase() : trimmed;
+    };
+    const a = fold(outer);
+    const b = fold(inner);
+    if (a === b) return true;
+    return b.startsWith(a.endsWith(p.sep) ? a : a + p.sep);
+}
+
 /** The file or folder an id names, or undefined for an id that is not canonical or a root there is none of. */
 export function locate(rootId: string, relPath: unknown, places: readonly Place[], platform: string): string | undefined {
     const base = rootPath(rootId, places, platform);

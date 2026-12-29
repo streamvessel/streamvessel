@@ -34,9 +34,31 @@ export class DiskFailure extends Error {
     }
 }
 
+/** One item of a delete. */
+export interface DiskItem {
+    rootId: string;
+    path: string;
+}
+
+/**
+ * What became of each item of a delete, in order: in the Recycle Bin, deleted for good after the
+ * native dialog's yes, or kept, with why.
+ */
+export type TrashOutcome =
+    | { outcome: 'trashed' }
+    | { outcome: 'deleted' }
+    /** `declined`: offered for a permanent delete, and the person chose to keep it. */
+    | { outcome: 'kept'; reason: string; declined?: boolean };
+
+/** Hears the running total of bytes a write has written. */
+export type OnDiskBytes = (written: number) => void;
+
 export abstract class LocalDisk {
     /** Whether this target has a disk to reach at all. True on desktop even while main serves none: calls then fail. */
     abstract readonly available: boolean;
+
+    /** Where Delete moves things on this computer ('the Recycle Bin', 'the Trash'); undefined where there is no disk. */
+    abstract readonly trashName: string | undefined;
 
     /** The roots there are now: Home, the known folders that exist, every drive. */
     abstract roots(): Promise<string[]>;
@@ -54,4 +76,53 @@ export abstract class LocalDisk {
 
     /** An `svfile://r/<token>` URL that reads one file; fails for a folder or nothing. */
     abstract token(rootId: string, path: string, lifetime: TokenLifetime): Promise<string>;
+
+    /** A folder (`path` ending `/`) and any missing above it. */
+    abstract mkdir(rootId: string, path: string): Promise<void>;
+
+    /** Renames in place; `newName` is a name, never a path. A taken name fails `EEXIST`. */
+    abstract rename(rootId: string, path: string, newName: string): Promise<void>;
+
+    /** A copy or move within This PC; a folder's entry makes the folder. */
+    abstract copy(rootId: string, path: string, toRootId: string, toPath: string, move: boolean,
+                  onBytes?: OnDiskBytes, signal?: AbortSignal): Promise<{ size: number }>;
+
+    /** Fetches an http(s) link in the disk process and writes it; no byte passes the page. */
+    abstract saveUrl(url: string, rootId: string, path: string, onBytes?: OnDiskBytes, signal?: AbortSignal): Promise<{ size: number }>;
+
+    /** Whether the bin would take each item, as a delete will check it; deletes nothing. */
+    abstract trashable(items: DiskItem[]): Promise<boolean[]>;
+
+    /** Whether a picked or dropped file is a file on this computer, which `copyFromFile` can copy. */
+    abstract isOnDisk(file: File): boolean;
+
+    /**
+     * Copies a picked or dropped file by where it is on this computer, so none of its bytes pass
+     * the page. The preload reads where from the `File` itself: the page never names a path.
+     */
+    abstract copyFromFile(file: File, rootId: string, path: string, onBytes?: OnDiskBytes, signal?: AbortSignal): Promise<{ size: number }>;
+
+    /**
+     * Writes a file the page holds, a chunk at a time, so it is never read whole: a relay from
+     * another connector. `mark` notes it as downloaded.
+     */
+    abstract writeBlob(rootId: string, path: string, blob: Blob, mark: boolean, onBytes?: OnDiskBytes, signal?: AbortSignal): Promise<{ size: number }>;
+
+    /** Writes bytes the page holds; `mark` notes them as downloaded (from another connector). */
+    abstract writeBytes(rootId: string, path: string, bytes: Uint8Array, mark: boolean, signal?: AbortSignal): Promise<{ size: number }>;
+
+    /** Folders a move emptied, removed deepest first; one that holds anything stays. */
+    abstract removeEmptied(rootId: string, paths: string[]): Promise<number>;
+
+    /** Whether the folder `path` under `rootId` is or holds `innerPath` under `innerRootId`: two roots can name one place. */
+    abstract holds(rootId: string, path: string, innerRootId: string, innerPath: string): Promise<boolean>;
+
+    /** To the Recycle Bin; what it will not take is deleted for good only on the native dialog's yes. */
+    abstract trash(items: DiskItem[]): Promise<TrashOutcome[]>;
+
+    /** Shows the item in the system's file manager. */
+    abstract showInFolder(rootId: string, path: string): Promise<void>;
+
+    /** Opens with the default program, asking first for anything that could run. False where the person said no. */
+    abstract openWithDefault(rootId: string, path: string): Promise<boolean>;
 }

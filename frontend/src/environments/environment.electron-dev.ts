@@ -33,7 +33,7 @@ export const environment = {
         ZOOM: 'coming-soon',
         WEBEX: 'coming-soon',
         WEBDAV: 'on',
-        LOCAL_DISK: 'off',
+        LOCAL_DISK: 'on',
         CONNECTION_ISSUE_REPORT: 'off',
         CONNECTION_SHARING: 'off',
         PUBLIC_LINKS: 'off',

@@ -5,6 +5,7 @@ import { DiskFailure, LocalDisk } from '../local-disk';
 @Injectable()
 export class ExtensionLocalDisk extends LocalDisk {
     readonly available = false;
+    readonly trashName = undefined;
 
     private refuse(): Promise<never> {
         return Promise.reject(new DiskFailure('ENOTSUP', 'Only the desktop app can open files on this computer.'));
@@ -16,4 +17,18 @@ export class ExtensionLocalDisk extends LocalDisk {
     closePage(): Promise<never> { return this.refuse(); }
     stat(): Promise<never> { return this.refuse(); }
     token(): Promise<never> { return this.refuse(); }
+    mkdir(): Promise<never> { return this.refuse(); }
+    rename(): Promise<never> { return this.refuse(); }
+    copy(): Promise<never> { return this.refuse(); }
+    saveUrl(): Promise<never> { return this.refuse(); }
+    isOnDisk(): boolean { return false; }
+    trashable(): Promise<never> { return this.refuse(); }
+    copyFromFile(): Promise<never> { return this.refuse(); }
+    writeBlob(): Promise<never> { return this.refuse(); }
+    writeBytes(): Promise<never> { return this.refuse(); }
+    removeEmptied(): Promise<never> { return this.refuse(); }
+    holds(): Promise<never> { return this.refuse(); }
+    trash(): Promise<never> { return this.refuse(); }
+    showInFolder(): Promise<never> { return this.refuse(); }
+    openWithDefault(): Promise<never> { return this.refuse(); }
 }
