@@ -8,7 +8,7 @@ import java.time.Instant;
  * @param versionId the new current version, a copy of {@code restoredFromVersionId}; null where the
  *     provider named none
  * @param replacedVersionId what was current before, which restoring it undoes; null when the file
- *     was deleted or the restore replaced it for good
+ *     was deleted, or the restore replaced it and kept no copy
  */
 public record McpRestoredVersion(
         String key,

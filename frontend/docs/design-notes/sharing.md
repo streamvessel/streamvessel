@@ -30,7 +30,7 @@ the folder), **Public link** (`PublicLinkPanelComponent`) and **Pre-signed link*
 
 Each invite carries a History setting beside its level (`history` on the share DTOs, the server
 `docs/design-notes/connection-sharing.md`): `NONE`, `SEE` (old versions and deleted files, and
-restore or undelete where the level writes) or `PURGE` (also delete versions for good). The
+restore or undelete where the level writes) or `PURGE` (also delete versions forever). The
 choices, labels, badges and clamp live in `access-level.ts`, the wire type in `history-access.ts`.
 
 - **The level decides what history it can hold**, as the backend clamps it: Upload only none, Read
@@ -42,7 +42,7 @@ choices, labels, badges and clamp live in `access-level.ts`, the wire type in `h
   no server feature for it, so a first invite on an empty connection shows no History until a share
   answer has named it.
 - Upload only greys the select with its reason rather than hiding it: another level would offer it.
-- Shared access badges a share holding `SEE` ("History") or `PURGE` ("History, delete for good").
+- Shared access badges a share holding `SEE` ("History") or `PURGE` ("History, delete forever").
 
 ## Public links
 

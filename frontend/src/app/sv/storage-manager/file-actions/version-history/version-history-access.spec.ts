@@ -85,7 +85,7 @@ describe('version history access', () => {
             expect(restoreRefusal(owner, file)).toBe('');
         });
 
-        it('deletes a version for good only with the purge choice', () => {
+        it('deletes a version forever only with the purge choice', () => {
             expect(purgeRefusal({ ...shared, history: 'SEE' }, file)).not.toBe('');
             expect(purgeRefusal({ ...shared, history: 'PURGE' }, file)).toBe('');
             expect(purgeRefusal(owner, file)).toBe('');

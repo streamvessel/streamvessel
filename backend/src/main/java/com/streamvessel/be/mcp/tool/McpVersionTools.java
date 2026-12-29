@@ -80,7 +80,7 @@ public class McpVersionTools {
     static final String SCOPED_ACTIVITY_REFUSAL = "This key reaches only part of the connection, and the "
             + "activity covers all of it. Only a key for the whole connection can read it.";
 
-    static final String NEWEST_ENTRY_REFUSAL = "That is the file's newest entry, so deleting it for good "
+    static final String NEWEST_ENTRY_REFUSAL = "That is the file's newest entry, so deleting it forever "
             + "deletes or changes the file itself: it also needs what deleting the file needs here (Replace "
             + "and delete), or for a delete marker what writing it back needs (Write and Replace and delete). "
             + "Nothing was deleted.";
@@ -110,7 +110,7 @@ public class McpVersionTools {
     @McpTool(
             name = "get_bucket_versioning",
             description = "Whether a bucket keeps old versions: ON, SUSPENDED (history from before stays, "
-                    + "but each new write replaces the file for good), NEVER_ON or NOT_SUPPORTED. Also "
+                    + "but each new write replaces the file and keeps no copy of the old one), NEVER_ON or NOT_SUPPORTED. Also "
                     + "reports what this key may do with history there: NONE, SEE or PURGE. Call it "
                     + "before deleting or overwriting: on a versioned bucket deleted objects can be "
                     + "restored with undelete_objects.",
@@ -159,7 +159,7 @@ public class McpVersionTools {
                                 + "with undelete_objects.";
                     case SUSPENDED ->
                         "Versions from before versioning was suspended are kept, but each new write or "
-                                + "delete replaces the file for good.";
+                                + "delete replaces the file and keeps no copy of the old one.";
                     case NEVER_ON -> "Overwrites and deletes cannot be undone here.";
                     case NOT_SUPPORTED -> "This storage keeps no versions; overwrites and deletes cannot be undone.";
                 };
@@ -171,8 +171,8 @@ public class McpVersionTools {
                     case NONE ->
                         " This key cannot see history; the user can give an AI app See history on the AI "
                                 + "apps page.";
-                    case SEE -> " This key may see and restore history here, but not delete versions for good.";
-                    case PURGE -> " This key may also delete versions for good.";
+                    case SEE -> " This key may see and restore history here, but not delete versions forever.";
+                    case PURGE -> " This key may also delete versions forever.";
                 };
         return state + held;
     }
@@ -384,7 +384,7 @@ public class McpVersionTools {
             name = "restore_object_version",
             description = "Makes an old version the current file again by copying it on top. On a "
                     + "versioned bucket this keeps every version, so it is undone by restoring "
-                    + "replacedVersionId; on a SUSPENDED bucket the current file is replaced for good. "
+                    + "replacedVersionId; on a SUSPENDED bucket the current file is replaced and no copy of it is kept. "
                     + "Pass expectedCurrentVersionId (the latest versionId list_object_versions showed) "
                     + "so the restore is refused if the file changed since. To bring back a deleted "
                     + "file, use undelete_objects instead.",
@@ -535,13 +535,13 @@ public class McpVersionTools {
 
     @McpTool(
             name = "delete_object_version",
-            description = "Irreversible: deletes one version or delete marker of a file for good. "
+            description = "Irreversible: deletes one version or delete marker of a file forever. "
                     + "Nothing restores it. Deleting the newest entry also deletes or changes the file "
                     + "itself, so it needs what deleting the file needs. Recorded in the connection's "
                     + "activity. Show the user the version (list_object_versions) and ask first.",
             annotations =
                     @McpTool.McpAnnotations(
-                            title = "Delete a version for good",
+                            title = "Delete a version forever",
                             readOnlyHint = false,
                             destructiveHint = true,
                             openWorldHint = false))
@@ -576,14 +576,14 @@ public class McpVersionTools {
                 }
                 throw e;
             }
-            return new McpVersionDeleteResult(key, versionId, "Deleted for good.");
+            return new McpVersionDeleteResult(key, versionId, "Deleted forever.");
         });
     }
 
     @McpTool(
             name = "list_connection_activity",
             description = "The connection's activity, newest first, 50 rows a page: every restore, "
-                    + "undelete and version deleted for good, versioning turned on or suspended, and "
+                    + "undelete and version deleted forever, versioning turned on or suspended, and "
                     + "changes to a share's History, each with when, who, whether it came through an AI "
                     + "app, the path, the version and the outcome. Pass nextBefore back as before for "
                     + "the next page. Only the connection's owner can read it.",

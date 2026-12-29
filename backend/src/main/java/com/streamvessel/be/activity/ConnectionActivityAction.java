@@ -6,7 +6,7 @@ public enum ConnectionActivityAction {
     RESTORE,
     /** A deleted file's delete markers were removed. */
     UNDELETE,
-    /** A version or delete marker was deleted for good. */
+    /** A version or delete marker was deleted forever. */
     PURGE,
     VERSIONING_TURNED_ON,
     VERSIONING_SUSPENDED,

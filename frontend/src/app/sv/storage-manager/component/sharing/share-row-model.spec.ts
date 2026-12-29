@@ -22,7 +22,7 @@ describe('toSharingRows', () => {
             share({ shareId: 'd', recipientEmail: 'd@acme.io' }),
         ], [connection()]);
         expect(rows.map(row => row.historyBadge?.label ?? null))
-            .toEqual([null, 'History', 'History, delete for good', null]);
+            .toEqual([null, 'History', 'History, delete forever', null]);
     });
 
     it('joins a share to its connection name', () => {

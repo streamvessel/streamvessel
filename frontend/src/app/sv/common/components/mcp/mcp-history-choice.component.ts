@@ -4,7 +4,7 @@ import { SelectButtonModule } from 'primeng/selectbutton';
 import { KEY_HISTORY_OPTIONS, KeyHistory, KeyHistoryOption } from '../../service/mcp/mcp-file-permissions';
 
 /**
- * "What it can do with history": No history, See history, or See and permanently delete, apart from
+ * "What it can do with history": No history, See history, or See and delete forever, apart from
  * the four permissions on the current file. Its own control, so a key that held no history keeps none
  * unless the user picks it. The token dialog and the OAuth consent page both use it.
  */

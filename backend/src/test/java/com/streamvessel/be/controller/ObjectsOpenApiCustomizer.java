@@ -324,7 +324,7 @@ public class ObjectsOpenApiCustomizer implements OpenApiCustomizer, OperationCus
                     "deleteVersion",
                     new Call(
                             VERSIONS,
-                            "Delete one version or delete marker for good",
+                            "Delete one version or delete marker forever",
                             "Cannot be undone. Purging the file's newest entry changes the current file, which"
                                     + " the caller's other permissions must also allow. Recorded in the"
                                     + " connection's activity first: when that cannot be written, 503 and nothing"

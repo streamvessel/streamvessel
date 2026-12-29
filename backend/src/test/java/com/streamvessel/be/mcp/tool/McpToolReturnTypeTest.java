@@ -256,7 +256,7 @@ class McpToolReturnTypeTest {
             Map.entry("read_object_version", new ToolHints(true, false, false)),
             Map.entry("create_version_download_link", new ToolHints(true, false, false)),
             Map.entry("get_object_version_metadata", new ToolHints(true, false, false)),
-            // Destructive: on a suspended bucket the copy replaces the current file for good.
+            // Destructive: on a suspended bucket the copy replaces the current file and keeps no copy of it.
             Map.entry("restore_object_version", new ToolHints(false, true, false)),
             // Not destructive: it only removes delete markers, and a file written since is left as it is.
             Map.entry("undelete_objects", new ToolHints(false, false, true)),

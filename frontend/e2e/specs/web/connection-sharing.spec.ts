@@ -49,9 +49,9 @@ test.describe('connection sharing — owner', () => {
         await page.getByRole('button', { name: 'Full', exact: true }).first().click();
         await page.getByTestId('share-history').click();
         // While the list is open it covers the line under the select, so the choice says it itself.
-        await expect(page.getByRole('option', { name: /Also delete versions for good/ }))
+        await expect(page.getByRole('option', { name: /Also delete versions forever/ }))
             .toContainText('Cannot be undone. Each delete shows in Activity.');
-        await page.getByRole('option', { name: /Also delete versions for good/ }).click();
+        await page.getByRole('option', { name: /Also delete versions forever/ }).click();
         await page.getByTestId('share-prefix').fill('reports/');
         await page.getByTestId('share-submit').click();
 

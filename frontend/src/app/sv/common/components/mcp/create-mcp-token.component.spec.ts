@@ -677,7 +677,7 @@ describe('CreateMcpTokenComponent', () => {
             expect(vi.mocked(tokens.create).mock.lastCall[0].filePermissions).toEqual(['LIST', 'OPEN']);
         });
 
-        it('sends See history and Purge history beside the four for See and permanently delete', () => {
+        it('sends See history and Purge history beside the four for See and delete forever', () => {
             recreate(true);
             component.form.patchValue({ name: 'cleanup', history: 'PURGE' });
 
@@ -694,7 +694,7 @@ describe('CreateMcpTokenComponent', () => {
             expect(consequence()).toContain('can\'t see old versions');
             component.form.controls.history.setValue('PURGE');
             fixture.detectChanges();
-            expect(consequence()).toContain('Nothing brings them back');
+            expect(consequence()).toContain('This can\'t be undone');
         });
     });
 });

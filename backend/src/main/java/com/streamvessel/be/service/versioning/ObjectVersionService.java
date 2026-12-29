@@ -41,7 +41,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * A file's version history: list it a page at a time, read one version, restore one by copying it
- * on top of the current file, bring a deleted file back, and delete one version for good. Who may do this is the gateway's to decide; see
+ * on top of the current file, bring a deleted file back, and delete one version forever. Who may do this is the gateway's to decide; see
  * docs/design-notes/versioning.md.
  */
 @Slf4j

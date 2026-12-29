@@ -89,7 +89,7 @@ A key or an OAuth app reaches history only through two permissions of its own, S
 (`backend/docs/design-notes/versioning.md`). Rules that are load-bearing:
 
 - **One control, three choices.** `McpHistoryChoiceComponent` offers No history, See history, and See
-  and permanently delete, with a line saying what the choice lets the key do. `historyPermissions`
+  and delete forever, with a line saying what the choice lets the key do. `historyPermissions`
   turns the choice into permissions; the presets and the four switches never touch them
   (`onCurrentFile`, `presetOf`).
 - **No history unless picked.** The token dialog and the consent page start on No history, even when

@@ -178,7 +178,7 @@ public final class McpStorageErrors {
     private static String deniedWork(FileOperation operation) {
         return switch (operation) {
             case HISTORY -> "see the history of files";
-            case PURGE -> "delete versions for good";
+            case PURGE -> "delete versions forever";
             default -> operation.name().toLowerCase(Locale.ROOT) + " files";
         };
     }

@@ -91,7 +91,7 @@ class McpInstructionsTrimmerTest {
         assertThat(properties.getInstructions())
                 .contains(
                         "HISTORY to see old versions and deleted files",
-                        "PURGE to delete versions for good",
+                        "PURGE to delete versions forever",
                         "Call get_bucket_versioning first; on a versioned bucket deleted objects can be "
                                 + "restored with undelete_objects.",
                         "list_object_versions",

@@ -38,7 +38,7 @@ sections after them carry the argument.
     Write **and** Replace and delete.
   - `DELETE`: needs Replace and delete.
   - `HISTORY`: list, read and copy from old versions. Needs See history. `PURGE`: delete a version
-    for good. Needs Purge history. `mcp:full` holds neither (`McpScope.FULL` names its four).
+    forever. Needs Purge history. `mcp:full` holds neither (`McpScope.FULL` names its four).
     The tools that use them: `versioning.md` § MCP tools.
   - Copy is `OPEN` at the source and `WRITE` at the destination (plus `REPLACE` when it overwrites);
     move is a copy plus `DELETE` at the source.

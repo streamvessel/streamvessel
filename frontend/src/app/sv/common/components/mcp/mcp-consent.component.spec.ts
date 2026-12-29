@@ -337,7 +337,7 @@ describe('McpConsentComponent', () => {
                     .toEqual([['scope', 'files:list'], ['scope', 'files:read']]);
             });
 
-            it('sends both history scopes once the user picks See and permanently delete', async () => {
+            it('sends both history scopes once the user picks See and delete forever', async () => {
                 await open(HISTORY_ASKED);
                 component.form.controls.history.setValue('PURGE');
 

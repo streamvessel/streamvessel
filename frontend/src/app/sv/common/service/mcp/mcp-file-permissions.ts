@@ -32,7 +32,7 @@ export const ALL_FILE_PERMISSIONS: readonly FilePermission[] = FILE_PERMISSION_O
 /** The two on a file's history, which a key holds only by the History control. */
 export const HISTORY_PERMISSION_OPTIONS: readonly FilePermissionOption[] = [
     { value: 'HISTORY', label: 'See history', sentence: 'See old versions and deleted files, and read them.' },
-    { value: 'PURGE_HISTORY', label: 'Purge history', sentence: 'Delete old versions for good.' },
+    { value: 'PURGE_HISTORY', label: 'Purge history', sentence: 'Delete old versions forever.' },
 ];
 
 /** All six, in the order the server declares them. */
@@ -62,8 +62,8 @@ export const KEY_HISTORY_OPTIONS: readonly KeyHistoryOption[] = [
             + 'it can also restore them.'
     },
     {
-        value: 'PURGE', label: 'See and permanently delete',
-        consequence: 'It can also delete old versions for good. Nothing brings them back.'
+        value: 'PURGE', label: 'See and delete forever',
+        consequence: 'It can also delete old versions forever. This can\'t be undone.'
     },
 ];
 

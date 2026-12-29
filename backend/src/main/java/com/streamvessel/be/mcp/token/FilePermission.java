@@ -17,7 +17,7 @@ public enum FilePermission {
     REPLACE_AND_DELETE("files:delete", "Replace and delete"),
     /** See history: list old versions and deleted files, read one; with others, restore and undelete. */
     HISTORY("files:history", "See history"),
-    /** Purge history: delete one old version or deleted file for good. Needs {@link #HISTORY} to work. */
+    /** Purge history: delete one old version or deleted file forever. Needs {@link #HISTORY} to work. */
     PURGE_HISTORY("files:purge", "Purge history");
 
     private final String oauthScope;

@@ -407,7 +407,7 @@ public interface StorageGateway {
     void requireMayRemoveDeleteMarker(String bucket, String key, String markerVersionId);
 
     /**
-     * Refuses unless the caller may delete old versions at {@code key} for good, without deleting
+     * Refuses unless the caller may delete old versions at {@code key} forever, without deleting
      * any, so a purge that will be refused is never recorded. Not a default method, for the reason
      * {@link #permissionAt} is not.
      */

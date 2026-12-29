@@ -1,7 +1,7 @@
 # Version history — design notes
 
 The owner of a connection sees a file's old versions, reads or downloads one, restores one by
-copying it on top, brings deleted files back, deletes a version for good, and turns versioning on
+copying it on top, brings deleted files back, deletes a version forever, and turns versioning on
 or suspends it. A share recipient does the same where the owner gave the share history. "Version"
 means an S3 `VersionId` and nothing else; an ETag names a revision of the current object. AI apps
 are not built; this note holds what the code relies on.
@@ -86,7 +86,7 @@ are not built; this note holds what the code relies on.
   name a delete marker the call removed. Nothing runs on the worker.
 - **Purging the newest entry is not just a purge.** `NewestEntryGuard`: an older entry needs
   HISTORY and PURGE; a latest real version or any `"null"` id also needs DELETE (it rolls the file
-  back, or deletes it for good); a latest delete marker also needs WRITE and REPLACE (it brings the
+  back, or deletes it forever); a latest delete marker also needs WRITE and REPLACE (it brings the
   file back). `V2StorageGateway#deleteObjectVersion` reads the newest entry and checks it against
   the operations it is handed, so the guard holds for an owner, who gets the raw gateway. The
   decorator hands it only what the caller holds at the key. An entry added between the read and
@@ -124,7 +124,7 @@ caller without history there is 403.
 | `GET /api/s3/object/versions/metadata` | The version's metadata, `x-amz-version-id` included |
 | `POST /api/s3/object/versions/restore` with `{key, versionId, expectedCurrentVersionId?, expectedCurrentETag?}` | The new current version and the one it replaced |
 | `POST /api/s3/object/versions/undelete` with `{keys[]}` or `{prefix, keyMarker?}` | `restored`, `nothingToRestore`, `notDeleted`, and with a prefix `nextKeyMarker` |
-| `DELETE /api/s3/object/versions` with `key`, `versionId` | 204; the version or marker is gone for good |
+| `DELETE /api/s3/object/versions` with `key`, `versionId` | 204; the version or marker is gone forever |
 
 The bucket's versioning status is `GET /api/s3/connections/{id}/versioning?bucket=` (owner or
 recipient): `ON`, `SUSPENDED`, `NEVER_ON` or `NOT_SUPPORTED`, and for the owner `canChange`,
