@@ -18,6 +18,7 @@ import { ConsoleSignInHostComponent } from './console-sign-in-host/console-sign-
 import { ServerFeatures } from '../../../../service/server-config/server-features.service';
 import { RuntimeInfo } from '../../../../service/runtime/runtime-info';
 import { backendOrigin } from '../../../../service/backend-url';
+import { SIGN_UP_CLOSED, SIGN_UP_CLOSED_MESSAGE } from '../../../../service/backend-error-code';
 import { AuthService } from '../../../../service/auth.service';
 import { leadsToAiApp } from '../../service/mcp/mcp-routes';
 import type { LoginSource } from '../../../../service/login-source';
@@ -103,6 +104,9 @@ export class LoginComponent {
         if (route.snapshot.queryParamMap.get('error') === 'sign_in_failed') {
             this.providerError = SIGN_IN_FAILED;
             this.consoleRefusal = route.snapshot.queryParamMap.get('signInError');
+            if (this.consoleRefusal === SIGN_UP_CLOSED) {
+                this.providerError = SIGN_UP_CLOSED_MESSAGE;
+            }
             void this.router.navigate([], {
                 relativeTo: route,
                 queryParams: { error: null, signInError: null },

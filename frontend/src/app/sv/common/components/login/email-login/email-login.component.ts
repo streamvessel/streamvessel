@@ -9,6 +9,7 @@ import { InputOtpModule } from 'primeng/inputotp';
 import { OtpLoginService } from '../../../../../service/otp-login.service';
 import { HostGrantDeniedError, usesClientToken } from '../../../../../service/client-token';
 import { AFTER_LOGIN_AND_REGISTRATION_PATH } from '../../../../../route-constants';
+import { backendErrorCode, SIGN_UP_CLOSED, SIGN_UP_CLOSED_MESSAGE } from '../../../../../service/backend-error-code';
 import { AuthService } from '../../../../../service/auth.service';
 import type { LoginSource } from '../../../../../service/login-source';
 
@@ -111,6 +112,10 @@ export class EmailLoginComponent implements OnDestroy {
             },
             error: (error: HttpErrorResponse) => {
                 this.submitting = false;
+                if (backendErrorCode(error.error) === SIGN_UP_CLOSED) {
+                    this.sendError = SIGN_UP_CLOSED_MESSAGE;
+                    return;
+                }
                 if (error.status !== 401) {
                     // Not a credential signal — 403 (CSRF token rotated or missing),
                     // 404 (endpoints not deployed), 5xx, or offline. Blaming the code

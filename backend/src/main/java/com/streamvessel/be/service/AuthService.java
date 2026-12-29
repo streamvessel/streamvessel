@@ -5,6 +5,7 @@ import com.streamvessel.be.activity.ActivityChannel;
 import com.streamvessel.be.activity.ActorKind;
 import com.streamvessel.be.activity.ConnectionActor;
 import com.streamvessel.be.mcp.transport.McpTokenAuthentication;
+import com.streamvessel.be.owner.SignUpRule;
 import com.streamvessel.be.repository.entity.S3ConnectionEntity;
 import com.streamvessel.be.repository.entity.User;
 import com.streamvessel.be.security.PrincipalEmail;
@@ -32,6 +33,7 @@ public class AuthService {
     private final S3ConnectionService s3ConnectionService;
     private final S3ClientProvider s3ClientProvider;
     private final ConnectionShareService connectionShareService;
+    private final SignUpRule signUpRule;
 
     public User getUser() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
@@ -117,6 +119,7 @@ public class AuthService {
         if (user != null) {
             return user;
         }
+        signUpRule.requireAllowed(email);
         if ("google".equals(registrationId)) {
             return registerWithGoogle(email, oAuth2User);
         }

@@ -110,6 +110,15 @@ describe('LoginComponent', () => {
         }));
     });
 
+    it('says the server is closed to new accounts when that is why the sign-in failed', () => {
+        queryParams = { error: 'sign_in_failed', signInError: 'SignUpClosed' };
+        createComponent();
+        fixture.detectChanges();
+
+        const error = fixture.debugElement.query(By.css('[data-testid="login-provider-error"]'));
+        expect(error.nativeElement.textContent).toContain('does not accept new accounts');
+    });
+
     it('says the sign-in is for an AI app when it leads back to the MCP page', () => {
         authService.peekSavedRequestPath.mockReturnValue('/mcp');
         createComponent();

@@ -1,11 +1,13 @@
 import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { Location } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { RippleModule } from 'primeng/ripple';
 import { ProgressSpinnerModule } from 'primeng/progressspinner';
 import { OtpLoginService } from '../../../../../service/otp-login.service';
 import { AFTER_LOGIN_AND_REGISTRATION_PATH } from '../../../../../route-constants';
+import { backendErrorCode, SIGN_UP_CLOSED, SIGN_UP_CLOSED_MESSAGE } from '../../../../../service/backend-error-code';
 import { AuthService } from '../../../../../service/auth.service';
 
 /**
@@ -27,6 +29,9 @@ export class LoginVerifyComponent implements OnInit {
 
     verifying = true;
     failed = false;
+    /** The link worked, but this server creates no account for its address. */
+    signUpClosed = false;
+    readonly signUpClosedMessage = SIGN_UP_CLOSED_MESSAGE;
 
     constructor(
         private route: ActivatedRoute,
@@ -60,7 +65,10 @@ export class LoginVerifyComponent implements OnInit {
                 this.authService.sessionChanged(true);
                 void this.router.navigate([AFTER_LOGIN_AND_REGISTRATION_PATH]);
             },
-            error: () => this.fail()
+            error: (error: HttpErrorResponse) => {
+                this.signUpClosed = backendErrorCode(error.error) === SIGN_UP_CLOSED;
+                this.fail();
+            }
         });
     }
 
@@ -89,7 +97,7 @@ export class LoginVerifyComponent implements OnInit {
         return '';
     }
 
-    /** One state for every failure — a bad token must not be distinguishable from an expired one. */
+    /** A bad token must not be distinguishable from an expired one. */
     private fail(): void {
         this.verifying = false;
         this.failed = true;

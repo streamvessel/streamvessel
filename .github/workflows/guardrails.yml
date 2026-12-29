@@ -63,6 +63,13 @@ jobs:
         if: always()
         run: hadolint Dockerfile
 
+      # ShellCheck comes with the runner.
+      - name: DigitalOcean image scripts
+        if: always()
+        run: |
+          shellcheck deploy/digitalocean/*.sh deploy/digitalocean/files/streamvessel
+          deploy/digitalocean/test.sh
+
       # Only the migrations this pull request adds or changes: the applied ones are frozen. The pull
       # request that first brings the backend here adds only applied ones.
       - name: squawk (new migrations)

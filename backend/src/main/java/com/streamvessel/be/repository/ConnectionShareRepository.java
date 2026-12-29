@@ -125,6 +125,12 @@ public interface ConnectionShareRepository extends JpaRepository<ConnectionShare
     boolean existsByConnectionIdAndOwnerUserIdAndRecipientEmail(
             UUID connectionId, Long ownerUserId, String recipientEmail);
 
+    /**
+     * Whether anyone shares anything with this address, which lets it create an account on a server
+     * closed to strangers. Not filtered by invitation status: an invitation is answered after signing in.
+     */
+    boolean existsByRecipientEmail(String recipientEmail);
+
     List<ConnectionShareEntity> findAllByOwnerUserId(Long ownerUserId);
 
     Optional<ConnectionShareEntity> findByIdAndOwnerUserId(UUID id, Long ownerUserId);

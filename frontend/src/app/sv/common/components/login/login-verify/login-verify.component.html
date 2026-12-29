@@ -6,6 +6,9 @@
                     <p-progressSpinner styleClass="w-4rem h-4rem"
                                        data-testid="login-verify-spinner"></p-progressSpinner>
                     <div class="text-600 mt-3">Signing you in…</div>
+                } @else if (signUpClosed) {
+                    <p class="text-900 mb-4" data-testid="login-verify-sign-up-closed">{{ signUpClosedMessage }}</p>
+                    <button pButton pRipple label="Back to sign in" class="p-3" routerLink="/login"></button>
                 } @else if (failed) {
                     <div class="text-900 text-xl font-medium mb-2" data-testid="login-verify-error">
                         This sign-in link is no longer valid.

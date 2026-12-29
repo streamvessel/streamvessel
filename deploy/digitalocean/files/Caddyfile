@@ -1,0 +1,4 @@
+{$SITE_HOST} {
+	rewrite /.well-known/oauth-authorization-server/be /be/.well-known/oauth-authorization-server
+	reverse_proxy streamvessel:8080
+}

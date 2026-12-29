@@ -13,6 +13,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.streamvessel.be.owner.SignUpClosedException;
 import com.streamvessel.be.repository.entity.User;
 import com.streamvessel.be.security.client.ClientAuthCodeService;
 import com.streamvessel.be.security.client.ClientCallbacks;
@@ -98,6 +99,31 @@ class UserRegistrationAuthenticationSuccessHandlerTest {
         request.setParameter(
                 "state",
                 RedirectStateCodec.encode(new StateWithRedirectURI("csrf", null, callback, CHALLENGE, priorPrincipal)));
+    }
+
+    /** Spring stored the Google sign-in in the session before this handler ran, so it must go. */
+    @Test
+    void aRefusedSignUpEndsTheSessionAndSaysWhy() throws Exception {
+        when(authService.processOAuth2Login(any())).thenThrow(new SignUpClosedException());
+        MockHttpSession session = new MockHttpSession();
+        request.setSession(session);
+
+        handler.onAuthenticationSuccess(request, response, googleLogin(EMAIL));
+
+        assertThat(session.isInvalid()).isTrue();
+        assertThat(response.getRedirectedUrl()).isEqualTo("/login?error=sign_in_failed&signInError=SignUpClosed");
+    }
+
+    @Test
+    void aRefusedSignUpFromAPackagedClientStaysOutOfTheWebApp() throws Exception {
+        when(authService.processOAuth2Login(any())).thenThrow(new SignUpClosedException());
+        request.setContextPath("/be");
+        givenPackagedState(CALLBACK, null);
+
+        handler.onAuthenticationSuccess(request, response, googleLogin(EMAIL));
+
+        assertThat(response.getRedirectedUrl()).isEqualTo("/be/login?error");
+        verifyNoInteractions(clientAuthCodeService);
     }
 
     /** The session carries the account id and still reads as the Google sign-in. */
