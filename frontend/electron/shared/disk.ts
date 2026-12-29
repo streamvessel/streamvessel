@@ -33,6 +33,8 @@ export interface DiskCalls {
     rename: { args: { rootId: string; path: string; newName: string }; result: void };
     /** Within This PC. A folder's entry (`path` ending `/`) makes the folder. */
     copy: { args: { rootId: string; path: string; toRootId: string; toPath: string; move: boolean }; result: { size: number } };
+    /** One rename; `moved: false`, with nothing changed, where it cannot be (see `Connector.moveFolder`). */
+    moveFolder: { args: { rootId: string; path: string; toRootId: string; toPath: string }; result: { moved: boolean } };
     /** Fetches an http(s) link in the disk process and writes it, marked as downloaded. */
     saveUrl: { args: { url: string; rootId: string; path: string }; result: { size: number } };
     /** Copies a file the person picked or dropped, by the path the preload read from it. */
@@ -64,7 +66,13 @@ export interface DiskCalls {
 export type DiskOp = keyof DiskCalls;
 
 export const DISK_OPS: readonly DiskOp[] = ['roots', 'page.open', 'page.next', 'page.close', 'stat',
-    'mkdir', 'rename', 'copy', 'saveUrl', 'copyFromPath', 'writeBytes', 'writeStream', 'writeChunk', 'removeEmptied', 'holds', 'trashable'];
+    'mkdir', 'rename', 'copy', 'moveFolder', 'saveUrl', 'copyFromPath', 'writeBytes', 'writeStream', 'writeChunk', 'removeEmptied', 'holds', 'trashable'];
+
+/** A pin as the page sees it: root id and folder name, never its path. */
+export interface DiskPin {
+    id: string;
+    name: string;
+}
 
 /** One item of a delete, by root and id. */
 export interface DiskItem {

@@ -59,7 +59,34 @@ path under it (`disk-ids.ts`), so `rootPrefix` is never set. Rules that are load
   `rootLabel`, `diskRootLabel`), in the picker, the tree and the breadcrumb, and a root shows a
   folder's icon, not a bucket's (`rootsAreFolders`). Show in folder and Open with default app are
   optional `Connector` methods, so the item menu offers them wherever a connector has them.
-- **A move within This PC is the disk process's** (a rename on one drive). The folders it empties
+- **Pins are main's** (`electron/README.md`, This PC): "Add a folder…" in the root list asks main to
+  show its own folder picker, and the page is told an id (`pin-…`) and the folder's name, never a
+  path, so a page cannot pin a path it chose. A pin is listed after the drives, with a pin before its
+  name and Unpin at the row's end (`BucketSelectorComponent`, in the breadcrumb's root list and the
+  picker's). Its name is remembered as the roots are listed (`rememberPinNames`), since a root's
+  label is a function of its id (`diskRootLabel`); before then it reads "Pinned folder". Unpin moves a
+  pane on it to the first root and leaves the folder as it is.
+- **A pane's folder is watched** (`Connector.watchFolder`, `FileExplorerComponent`): the one folder
+  each pane of the two-pane view shows, never the tree's nodes or the tree-table, and never one on a
+  network drive. Main tells the page 500 ms after the last change of a burst, and the pane re-lists
+  quietly, as a transfer's reloads do (`reloadRequest$`). A write of the app's own is seen too, which
+  costs one more quiet listing. On Windows the folder is polled, never held open: an open watch
+  stops Windows renaming any folder above it, in the app or in Explorer (`electron/README.md`).
+- **Dragging a This PC row copies it, always.** The OS drags it (`Connector.dragOut`,
+  `FileDropAreaDirective`), so Explorer, the desktop or another program can take it, and the page's
+  own drag is cancelled. A drop back into the app, onto This PC or any other pane, arrives as the
+  OS's files and lands as an upload does: a copy, by path onto This PC (`copyFromFile`), with
+  `WritePreflightService` asking about a name already there. A drag never moves a This PC item:
+  Cut and Paste, or the item menu, does. The page names the rows by root and id; main finds the
+  paths and starts the drag (`disk:dragOut`). A row inside an archive has no path of its own, so a
+  drag holding one stays the page's own (a copy too: an archive is read-only), and a place itself
+  (Home, a drive, a pin) is never dragged out. Every other connection keeps the page's own drag.
+- **A move within This PC is the disk process's** (a rename on one drive). A folder moves whole by
+  one rename first (`Connector.moveFolder`, consulted by `FileCopyMoveService` before the walk, as
+  Rename consults `rename`): the disk process answers `moved: false`, having changed nothing, where
+  something is already at the target (a merge is the walk's, with the preflight's answers), on
+  another drive, or where Windows refuses the rename (a file held open inside), and then the folder
+  is walked file by file. The folders a walk empties
   are removed on `releaseBatch`, deepest first, and only if empty (`removeEmptied`), so a file
   skipped or failed keeps its folder. `FileCopyMoveService` releases a batch before it publishes the
   source side, and This PC's listings wait for that removal, so the re-list never draws a moved
@@ -98,7 +125,11 @@ path under it (`disk-ids.ts`), so `rootPrefix` is never set. Rules that are load
   already, so whatever only reads bytes asks for `view` or `download`, never `download` alone.
 - **Show in folder and Open with default app** are item-menu entries for This PC alone. Open asks in
   a native dialog first for anything not a plain document or medium (`disk-shell.ts`), since a
-  program would run as the user.
+  program would run as the user. Inside an archive Open is not offered, and Show in folder shows the
+  archive.
+- **A zip or tar opens as a read-only folder**, read in place as S3 reads one (`archives.md`): main
+  is asked only for the archive file, through one-fetch tokens with a `Range`, and an id inside one
+  (`a.zip!/x`) never reaches main (`onDisk` refuses it), so every write into it fails in the page.
 - **The walk (`listPaged`) never descends into a link, a junction or a mount point** (the disk
   process marks each from its `Dirent`, which on Windows calls every reparse point a link, and then
   `lstat`, which calls only those three one: a OneDrive placeholder folder is walked like any folder) and
