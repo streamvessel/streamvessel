@@ -33,7 +33,7 @@ export const environment = {
     features: {
         GOOGLE_DRIVE: 'on',
         GITHUB: 'coming-soon',
-        ZOOM: 'coming-soon',
+        ZOOM: 'on',
         WEBEX: 'on',
         WEBDAV: 'coming-soon',
         AZURE_BLOB: 'on',
