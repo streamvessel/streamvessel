@@ -38,11 +38,6 @@ services:
       APP_EMAIL_FROM: ${EMAIL_FROM:?set EMAIL_FROM in .env}
       APP_EMAIL_NOTIFICATIONS_FROM: ${APP_EMAIL_NOTIFICATIONS_FROM:-${EMAIL_FROM}}
       APP_EMAIL_SMTP_HOST: ${APP_EMAIL_SMTP_HOST:?set APP_EMAIL_SMTP_HOST in .env}
-
-      # The server needs a GitHub client ID to start, so without one a placeholder stands in and
-      # GitHub sign-in does not work; email sign-in does.
-      SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GITHUB_CLIENTID: ${GITHUB_CLIENT_ID:-not-configured}
-      SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GITHUB_CLIENTSECRET: ${GITHUB_CLIENT_SECRET:-}
     # The image's own flags with a bigger heap: copies between connections pass file contents
     # through the worker, which does not fit in the 128 MB the API alone needs. Only the GC and
     # object-header flags must match the image's AOT cache, and they do.
