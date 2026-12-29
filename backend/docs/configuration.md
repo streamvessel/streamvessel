@@ -254,11 +254,12 @@ settings, their start-up checks and the errors an app reads stay in `src/` (`pro
     sign-in page offers (`SignInMethods`: a registration configured, email login on); all false in a
     dedicated install.
   - `features`: `{sharing, publicLinks, mcp, logIngest, automations, zoom, webex, connectionReports,
-    maintenance, assistant, shareHistory}`, each switch above. `zoom` and `webex` are
+    maintenance, assistant, shareHistory, keyHistory}`, each switch above. `zoom` and `webex` are
     `{personal, company}`: switched on and that kind's app configured, and for `company` the
     Enterprise features on. `connectionReports` is `app.support.report.enabled`. `shareHistory` is
     `sharing` on a server whose shares carry History, so an app offers History on a connection's
-    first invite.
+    first invite. `keyHistory` is `mcp` on a server whose keys can hold See history and Purge
+    history, so the key form offers them.
 
 `app.front-end.base-url` (`APP_FRONTEND_BASEURL`) is the base for links handed back to users — since
 the public-sharing removal that means every magic link `MagicLinkBuilder` sends, and nothing else, so

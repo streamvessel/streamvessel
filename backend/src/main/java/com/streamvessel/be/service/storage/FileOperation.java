@@ -31,7 +31,7 @@ public enum FileOperation {
         return EnumSet.allOf(FileOperation.class);
     }
 
-    /** What a file's current object allows: every operation but its history and purge, which no share or key holds. */
+    /** What a file's current object allows: every operation but its history and purge, which a share or key holds only by choice. */
     public static Set<FileOperation> onCurrentFile() {
         return EnumSet.of(LIST, OPEN, WRITE, REPLACE, DELETE);
     }

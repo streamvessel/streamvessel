@@ -3,6 +3,7 @@ package com.streamvessel.be.mcp;
 import com.streamvessel.be.provider.federation.FederatedKeysUnavailableException;
 import com.streamvessel.be.security.SecretDecryptionException;
 import com.streamvessel.be.service.MultipartUploadException;
+import com.streamvessel.be.service.storage.FileOperation;
 import com.streamvessel.be.service.storage.FileOperationDeniedException;
 import com.streamvessel.be.service.storage.NameTakenException;
 import com.streamvessel.be.service.storage.ScopeDeniedException;
@@ -173,6 +174,15 @@ public final class McpStorageErrors {
         return e.getReason() == null ? "Not found." : e.getReason() + ".";
     }
 
+    /** What a token without {@code operation} may not do, in words a model can relay. */
+    private static String deniedWork(FileOperation operation) {
+        return switch (operation) {
+            case HISTORY -> "see the history of files";
+            case PURGE -> "delete versions forever";
+            default -> operation.name().toLowerCase(Locale.ROOT) + " files";
+        };
+    }
+
     /**
      * Matched on the refusal's type, not its wording. Both say the boundary is the problem, so a
      * model stops re-aiming at it, and send it to {@code list_connections} — which reports the
@@ -180,8 +190,8 @@ public final class McpStorageErrors {
      */
     private static String describe(ScopeDeniedException e) {
         if (e instanceof FileOperationDeniedException denied) {
-            return "This token is not allowed to %s files. Call list_connections for what it is allowed; "
-                            .formatted(denied.operation().name().toLowerCase(Locale.ROOT))
+            return "This token is not allowed to %s. Call list_connections for what it is allowed; "
+                            .formatted(deniedWork(denied.operation()))
                     + "only the user can give it more, with a new token or by reconnecting.";
         }
         if (e.getScoping() == ScopedStorageGateway.Scoping.SHARE) {

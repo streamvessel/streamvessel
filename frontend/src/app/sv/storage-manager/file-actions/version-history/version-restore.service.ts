@@ -47,7 +47,7 @@ export class VersionRestoreService {
         return connector.restore(scope, item.id).pipe(tap(() => this.changes.restored(scope, item.id, item.parentId)));
     }
 
-    /** Delete version: one older version gone for good. */
+    /** Delete version: one older version gone forever. */
     purge(scope: ConnectionScope, item: ExplorerItem, version: ObjectVersion): Observable<void> {
         const connector = this.connectors.for(scope);
         if (!connector.deleteVersion) {

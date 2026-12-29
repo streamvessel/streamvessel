@@ -33,8 +33,8 @@ export function activitySentence(entry: ConnectionActivityEntry): string {
             return `Brought back ${file}`;
         case 'PURGE':
             return entry.versionId || entry.versionLastModified
-                ? `Deleted ${versionPhrase(entry)} of ${file} for good`
-                : `Deleted a version of ${file} for good`;
+                ? `Deleted ${versionPhrase(entry)} of ${file} forever`
+                : `Deleted a version of ${file} forever`;
         case 'VERSIONING_TURNED_ON':
             return entry.bucket ? `Turned versioning on for ${entry.bucket}` : 'Turned versioning on';
         case 'VERSIONING_SUSPENDED':
@@ -45,7 +45,7 @@ export function activitySentence(entry: ConnectionActivityEntry): string {
             switch (entry.history) {
                 case 'NONE': return `Stopped ${who} seeing old versions ${where}`;
                 case 'SEE': return `Let ${who} see old versions ${where}`;
-                case 'PURGE': return `Let ${who} see old versions and delete them for good ${where}`;
+                case 'PURGE': return `Let ${who} see old versions and delete them forever ${where}`;
                 default: return `Changed what ${who} can do with old versions ${where}`;
             }
         }

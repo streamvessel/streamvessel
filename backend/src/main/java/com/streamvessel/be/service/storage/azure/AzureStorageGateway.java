@@ -980,6 +980,11 @@ public class AzureStorageGateway implements StorageGateway {
     }
 
     @Override
+    public HistoryAccess highestHistoryIn(String bucket) {
+        return HistoryAccess.NONE;
+    }
+
+    @Override
     public ObjectVersionPage listVersionsPage(
             String bucket, String prefix, String delimiter, int maxKeys, String keyMarker, String versionIdMarker) {
         throw noVersions();

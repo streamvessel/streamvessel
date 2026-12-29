@@ -28,6 +28,7 @@ import { UnfinishedUpload, UnfinishedUploadParts } from '../../service/dto/unfin
 import { BucketExposure } from '../../service/dto/bucket-exposure';
 import { BucketSizeChunk, BucketMetrics } from '../../service/dto/bucket-size';
 import { ByteSpan } from '../../service/dto/byte-span';
+import { ObjectRead } from '../../service/dto/object-read';
 import { MultipartTransferRequest } from '../../service/dto/multipart';
 import { StoredFile, WrittenFile } from '../../service/dto/stored-file';
 
@@ -73,6 +74,12 @@ export class DynamicS3Service implements S3Service {
             () => this.s3BackendService.getObjectRange(storageDescriptor, key, span),
             () => this.s3LocalService.getObjectRange(storageDescriptor, key, span),
         );
+    }
+
+    /** Reads of one revision, for an archive on an account's Azure connection. */
+    readRevision(storageDescriptor: ConnectionScope, key: string, span: ByteSpan | 'whole',
+                 ifMatch?: string): Observable<ObjectRead> {
+        return this.s3BackendService.readRevision(storageDescriptor, key, span, ifMatch);
     }
 
     /**

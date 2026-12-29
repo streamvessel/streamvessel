@@ -122,8 +122,21 @@ export class ServerFeatures {
      * answer, since an older server would drop the choice.
      */
     servesShareHistory(): boolean {
+        return this.answered('shareHistory');
+    }
+
+    /**
+     * An AI app key's History control: the server's answer says its keys take See history and Purge
+     * history. False with no answer, since an older server would refuse a key holding them.
+     */
+    servesKeyHistory(): boolean {
+        return this.answered('keyHistory');
+    }
+
+    /** True only where the server's answer names `feature` on; no answer, or an older server's, is false. */
+    private answered(feature: string): boolean {
         const state = this.store.state;
-        return state.kind === 'config' && state.config.features['shareHistory'] === true;
+        return state.kind === 'config' && state.config.features[feature] === true;
     }
 
     /** Not on a provider's install, whose terms cover its users. */

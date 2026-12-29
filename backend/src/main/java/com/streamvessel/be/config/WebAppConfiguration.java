@@ -89,7 +89,8 @@ public class WebAppConfiguration {
                 throws IOException, ServletException {
             String path = request.getServletPath() + (request.getPathInfo() == null ? "" : request.getPathInfo());
             response.setHeader("X-Content-Type-Options", "nosniff");
-            response.setHeader("X-Frame-Options", "DENY");
+            // Not DENY: the PDF and Office viewers show the app's own pages in an iframe.
+            response.setHeader("X-Frame-Options", "SAMEORIGIN");
             if (path.equals("/") || path.equals(INDEX)) {
                 // A new release changes the bundle names index.html points at.
                 response.setHeader("Cache-Control", "no-cache");
