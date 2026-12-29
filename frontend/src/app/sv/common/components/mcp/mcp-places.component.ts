@@ -89,6 +89,9 @@ export class McpPlacesComponent implements OnChanges, OnInit {
     /** List only connections the user owns (log agents require that). */
     @Input() ownedOnly = false;
 
+    /** List only S3 connections: automations and log agents work on no other storage. */
+    @Input() s3Only = false;
+
     /** The place to open on. Read at init: in `single` mode its one row; otherwise "Only these"
      *  with this place as the first row (the sign-in screen's suggested place). */
     @Input() initialPlace: McpTokenScope | null = null;
@@ -323,10 +326,9 @@ export class McpPlacesComponent implements OnChanges, OnInit {
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: connections => {
-                    // The MCP tools work on S3 and Azure, log agents and automations on S3 alone: the
-                    // server refuses a place on any other connector.
-                    const usable = this.single ? isS3Connection : isObjectStorage;
-                    this.connectionOptions = connections.filter(c => usable(c)).filter(c => !this.ownedOnly || c.owned !== false).map(c => {
+                    // The MCP tools work on S3 and Azure: the server refuses a place on any other connector.
+                    this.connectionOptions = connections.filter(c => (this.s3Only ? isS3Connection(c) : isObjectStorage(c))
+                        && (!this.ownedOnly || c.owned !== false)).map(c => {
                         const { bucket, prefix } = parseBucketPath(c.bucketPath);
                         const shared = c.owned === false;
                         // A backend without per-grant scopes reports only the connection's best level.

@@ -78,7 +78,7 @@ visitor did (`view`, `download`). Sign-in from any of them returns to the same l
 
 **Signed in, a folder link can be added to the account** (`PublicLinkApiService.add`, the server
 `POST /api/public-links/added`): it becomes a read-only shared connection under Shared with me,
-so search, copying and, on S3, MCP work on it as on any shared connection, with nothing new behind them.
+so search, copying and MCP work on it as on any shared connection, with nothing new behind them.
 A visitor who signs in from a locked action has it added on their return (the token is kept in
 `sessionStorage` for that one step). The owner sees who added it on Shared access (a share with
 `publicLinkId`, "Added from a public link") and how many on Public links (`addedCount`); revoking

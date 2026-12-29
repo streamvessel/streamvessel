@@ -11,7 +11,7 @@
         }
     </div>
 
-    <app-mcp-places credential="agent" [single]="true" [ownedOnly]="true"></app-mcp-places>
+    <app-mcp-places credential="agent" [single]="true" [s3Only]="true" [ownedOnly]="true"></app-mcp-places>
 
     @if (submitFailed) {
         <small class="block p-error" data-testid="log-agent-create-error">Something went wrong...</small>
