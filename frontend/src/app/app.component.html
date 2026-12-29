@@ -6,5 +6,8 @@
 @if (serverUnreachable) {
     <app-server-unreachable></app-server-unreachable>
 } @else {
+    @if (starting) {
+        <div class="sv-app-shell" aria-hidden="true" data-testid="app-shell"></div>
+    }
     <router-outlet></router-outlet>
 }

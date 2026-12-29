@@ -1,7 +1,7 @@
 import { Component, DestroyRef, NgZone, OnInit, ChangeDetectionStrategy } from '@angular/core';
-import { pairwise } from 'rxjs';
+import { filter, pairwise, take } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Router } from '@angular/router';
+import { NavigationCancel, NavigationEnd, NavigationError, Router } from '@angular/router';
 import { MessageService } from 'primeng/api';
 import { clearStaleToastsOnNavigation, StaleToasts } from './service/stale-toasts';
 import { AuthService } from './service/auth.service';
@@ -26,6 +26,12 @@ import { packagedApp } from './service/target';
 })
 export class AppComponent implements OnInit {
     staleToasts?: StaleToasts;
+    /**
+     * Until the first navigation settles, the outlet is empty while the guards read storage and
+     * the route's code loads: the top bar's outline (index.html's, `.sv-app-shell`) stands there,
+     * so the window is never blank between the page's first paint and the app's.
+     */
+    starting = true;
 
     constructor(
         private tokens: AuthTokenService,
@@ -68,6 +74,12 @@ export class AppComponent implements OnInit {
             .pipe(takeUntilDestroyed(this.destroyRef))
             // login() remembers this page, so signing back in returns here.
             .subscribe(() => this.authService.login(this.router.url, 'forced'));
+
+        this.router.events.pipe(
+            filter(event => event instanceof NavigationEnd || event instanceof NavigationCancel || event instanceof NavigationError),
+            take(1),
+            takeUntilDestroyed(this.destroyRef),
+        ).subscribe(() => this.starting = false);
 
         this.staleToasts = clearStaleToastsOnNavigation(this.router, this.messageService);
         this.destroyRef.onDestroy(() => this.staleToasts.unsubscribe());

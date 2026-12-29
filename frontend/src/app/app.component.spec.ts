@@ -1,9 +1,9 @@
 import type { Mock, MockedObject } from 'vitest';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { NavigationEnd, NavigationStart, Router } from '@angular/router';
 import { MessageService } from 'primeng/api';
-import { EMPTY } from 'rxjs';
+import { EMPTY, Subject } from 'rxjs';
 import { AppComponent } from './app.component';
 import { AuthService } from './service/auth.service';
 import { AuthTokenService } from './service/auth-token.service';
@@ -60,6 +60,41 @@ describe('AppComponent', () => {
         await tokens.clear();
 
         expect(authService.login).not.toHaveBeenCalled();
+    });
+
+    describe('before the first page draws', () => {
+        let events: Subject<unknown>;
+
+        beforeEach(() => {
+            TestBed.resetTestingModule();
+            events = new Subject();
+            TestBed.configureTestingModule({
+                declarations: [AppComponent],
+                schemas: [NO_ERRORS_SCHEMA],
+                providers: [
+                    { provide: KeyValueStorage, useValue: new FakeKeyValueStorage() },
+                    { provide: AuthService, useValue: authService },
+                    { provide: Router, useValue: { url: '/', events } },
+                    MessageService,
+                ],
+            });
+            fixture = TestBed.createComponent(AppComponent);
+            fixture.detectChanges();
+        });
+
+        const shell = () => fixture.nativeElement.querySelector('[data-testid="app-shell"]');
+
+        it("keeps the top bar's outline up until the first navigation ends, then takes it down", () => {
+            expect(shell()).not.toBeNull();
+
+            events.next(new NavigationStart(1, '/'));
+            fixture.detectChanges();
+            expect(shell()).not.toBeNull();
+
+            events.next(new NavigationEnd(1, '/', '/'));
+            fixture.detectChanges();
+            expect(shell()).toBeNull();
+        });
     });
 
     describe('when the server comes back', () => {
