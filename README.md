@@ -112,9 +112,10 @@ in the desktop app.*
 - **Public links.** Share a file or folder with anyone, with an optional expiry and password.
 - **Pre-signed links.** Create temporary S3 links to files. These work in all three apps, without an
   account.
-- **AI access.** Stream Vessel has an MCP server, so Claude, ChatGPT or any other AI
-  agent that supports MCP can work with your files without seeing your keys. Each access token has its own permissions, can be limited to the
-  folders you choose, and expires. An activity log shows what each client did.
+- **AI access.** Stream Vessel has an MCP server, so Claude, ChatGPT or any other AI agent that
+  supports MCP can work with your files without seeing your keys. Each access token has its own
+  permissions, can be limited to the folders you choose, and expires. An activity log shows what
+  each client did.
 - **AI assistant.** Chat with an assistant that can list, open and change your files. It runs on your
   own AI service: Anthropic, or one that is compatible with OpenAI. *Web app only, off by default.*
 
