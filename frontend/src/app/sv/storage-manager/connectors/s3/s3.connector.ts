@@ -8,7 +8,7 @@ import { FolderListing, FolderPage, ListOptions, Connector, PageOptions, QueuedC
 import { UploadingFile } from '../../service/dto/uploading-file';
 import { FileUploadService } from './file-upload.service';
 import { ConnectionScope, toAbsoluteKey, toRelativeKey } from '../../common/connection-scope';
-import { compareKeys, lastKey } from '../../common/key-order';
+import { deletedRowCapabilities, markDeletedFolders } from '../deleted-rows';
 import { DynamicS3Service } from './dynamic-s3.service';
 import { DynamicS3ConnectionService } from '../../service/dynamic-s3-connection.service';
 import { S3Object } from '../../service/dto/s3-object';
@@ -86,18 +86,6 @@ const ARCHIVE_ENTRY_CAPABILITIES: ItemCapabilities = Object.freeze({
     write: false,
 });
 
-/**
- * What a deleted row (Show deleted) may do: be brought back, and a file's history read. A folder
- * has no history of its own.
- */
-const DELETED_CAPABILITIES: ItemCapabilities = Object.freeze({
-    view: false, editText: false, rename: false, copy: false, move: false, trash: false, delete: false,
-    download: false, export: false, properties: false, restore: true, history: true, share: false, write: false,
-});
-
-/** How many pages of a folder's current sub-folders one Show deleted page reads, at most. */
-const LIVE_FOLDER_PAGES = 5;
-
 /** The archive format of a file in its own right, or undefined. One inside another archive is not
  *  browsable: its bytes are not addressable by range. */
 function fileArchiveKind(item: ExplorerItem): ArchiveKind | undefined {
@@ -162,7 +150,7 @@ export class S3Connector implements Connector {
 
     itemCapabilities(item: ExplorerItem): ItemCapabilities {
         if (isArchivePath(item.id)) { return ARCHIVE_ENTRY_CAPABILITIES; }
-        if (item.deleted) { return item.isFolder ? { ...DELETED_CAPABILITIES, history: false } : DELETED_CAPABILITIES; }
+        if (item.deleted) { return deletedRowCapabilities(item); }
         // A folder is a prefix, which has no versions of its own.
         if (item.isFolder) { return { history: false, restore: false }; }
         // Editing a .gz or .zst as text and saving would write plain text over the compressed file.
@@ -223,40 +211,15 @@ export class S3Connector implements Connector {
             switchMap(page => opts?.includeDeleted ? this.markDeletedFolders(scope, parentId, page) : of(page)));
     }
 
-    /**
-     * A history listing names every folder that ever held a file. One where nothing is current
-     * any more is deleted: it is missing from the folder's current listing of sub-folders, read a
-     * page at a time only as far as this page's last folder, at most `LIVE_FOLDER_PAGES` pages.
-     * A folder past what was read, or a listing that fails, leaves the rows plain.
-     */
+    /** Which of a history page's folders hold only deleted files: see `markDeletedFolders`. */
     private markDeletedFolders(scope: ConnectionScope, parentId: string, page: FolderPage): Observable<FolderPage> {
-        const folders = page.rows.filter(row => row.isFolder);
-        if (!folders.length) { return of(page); }
-        const lastFolder = lastKey(folders.map(folder => folder.id))!;
         const base = toRelativeKey(scope, parentId).replace(/\/$/, '');
-        const livePage = (token?: string) => this.s3.listFolderPage(scope, parentId, { foldersOnly: true, ...(token ? { token } : {}) }).pipe(
-            map(live => ({
-                ids: mapListing(base, live.files, scope).rows.filter(row => row.isFolder).map(row => row.id),
-                next: live.nextContinuationToken,
-            })));
-        return livePage().pipe(
-            expand((live, index) => live.next && index + 1 < LIVE_FOLDER_PAGES
-                && compareKeys(lastKey(live.ids) ?? '', lastFolder) < 0 ? livePage(live.next) : EMPTY),
-            reduce((read, live) => ({
-                ids: [...read.ids, ...live.ids],
-                end: !live.next,
-                // A page can hold no folders and still not be the last: what was read stops where it did.
-                upTo: lastKey(live.ids) ?? read.upTo,
-            }), { ids: [] as string[], end: false, upTo: undefined as string | undefined }),
-            map(read => {
-                const current = new Set(read.ids);
-                const wasRead = (id: string) => read.end || (read.upTo !== undefined && compareKeys(id, read.upTo) <= 0);
-                const deleted = (id: string) => !current.has(id) && wasRead(id);
-                return folders.some(folder => deleted(folder.id))
-                    ? { ...page, rows: page.rows.map(row => row.isFolder && deleted(row.id) ? { ...row, deleted: true as const } : row) }
-                    : page;
-            }),
-            catchError(() => of(page)));
+        return markDeletedFolders(page, token =>
+            this.s3.listFolderPage(scope, parentId, { foldersOnly: true, ...(token ? { token } : {}) }).pipe(
+                map(live => ({
+                    ids: mapListing(base, live.files, scope).rows.filter(row => row.isFolder).map(row => row.id),
+                    next: live.nextContinuationToken,
+                }))));
     }
 
     /**

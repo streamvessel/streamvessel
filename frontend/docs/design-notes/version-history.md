@@ -2,7 +2,7 @@
 
 Listing, reading and restoring a file's old versions.
 
-An S3 file in a bucket that keeps versions has a Version history, for its owner and for a share's
+A file on S3 or Azure (`azure-connector.md`) whose storage keeps versions has a Version history, for its owner and for a share's
 recipient given history (`file-actions/version-history/`,
 `backend/docs/design-notes/versioning.md`): the item menu's
 entry, Properties' link beside the version id, and the dialog, which lists a page at a time
@@ -14,7 +14,7 @@ it. Rules that are load-bearing:
 
 - **A version is a parameter, never part of an id.** The connector's history methods are optional and
   take a `VersionRef` (`readVersion`, `versionStream`, `versionLink`, `versionHead`, `versionProperties`,
-  `listVersions`, `restoreVersion`, `readVersioning`); only S3 has them, and `caps.history` with them.
+  `listVersions`, `restoreVersion`, `readVersioning`); S3 and Azure have them, and `caps.history` with them.
 - **The viewer reads a version through its scope.** A scope carrying `version` (`ConnectionScope.version`)
   makes `ConnectorRegistry.for` hand out `atVersion` (`connectors/version-views.ts`): the file's
   reads and links, `saveUrl` included, go to the version methods, every change is refused, and its
@@ -60,10 +60,10 @@ it. Rules that are load-bearing:
   (`FolderPageOptions.includeDeleted`, `common/deleted-listing.ts`), one page at a time through
   `pagedFolder` like any listing; each key's latest entry is its row, so a key whose versions run onto
   the next page is listed once. A deleted row whose versions are on a later page has no size (blank, not 0). A folder holding only deleted files is dimmed too: it is missing from the
-  folder's current sub-folders, read only as far as the page's last folder (`LIVE_FOLDER_PAGES`). A
+  folder's current sub-folders, read only as far as the page's last folder (`markDeletedFolders`). A
   folder past the last current folder read stays plain unless the listing reached its end: a page can
   hold no folders and still not be the last.
-- **A deleted row can only be restored or have its history opened** (`S3Connector.itemCapabilities`):
+- **A deleted row can only be restored or have its history opened** (`deletedRowCapabilities`):
   no open, download, drag, rename or delete. Restore on it is `Connector.restore`, which removes the
   delete markers on top (the server's `/object/versions/undelete`); with no trash (`capabilities().trash`) the row
   stays where it is and loses its mark, rather than leaving as a trash restore does.
@@ -80,4 +80,4 @@ it. Rules that are load-bearing:
   Restore fails when no file in it came back, as a file's does.
 - **A delete says it can be brought back only while versioning is on** (`restorableNote`), to a caller
   who can see Show deleted, with the bucket's rule named where one expires old versions; elsewhere the
-  wording is as it was, suspended buckets included.
+  wording is as it was, suspended buckets included. Azure does not tell, so there the note says "if".

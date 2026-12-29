@@ -80,6 +80,32 @@ does. `app.front-end.base-url` must serve `/be`: relayed links start with it.
 Every byte of a connection with a SAS token passes through this server, on a connection pool of its own. Nothing
 limits how much one user transfers. An account key avoids the relay.
 
+## Versions
+
+`AzureBlobVersions` tells blob versions as S3's, so `ObjectVersionService`, the routes and a share's history work
+the same (`versioning.md`). Where Azure differs:
+
+- **Azure does not say whether an account keeps versions**, and only its management API can change it. The status
+  is `NOT_REPORTED`, and the app says what a file's own history shows. An account with a hierarchical namespace
+  can keep none: `NOT_SUPPORTED`.
+- **A deletion is made up.** Azure keeps no record of one, only versions with no current one. Its id is
+  `deleted-after-<newest version>` and it has no date. Undelete copies the newest version back with
+  `If-None-Match: *`, so a file made again since is never replaced.
+- **Azure lists oldest first.** One file's history is read whole and sorted. A folder's page can end between two
+  versions of one file, so the cursor (`keyMarker`, opaque to the client) carries that file over.
+- **Every answer for a version must name that version** (`requireVersion`). A server that does not know versions
+  ignores `versionid` and answers with the current file, which would then be shown, or deleted, as an old one.
+  A delete asks with a HEAD first.
+- **A link to a version opens that version of that blob only.** An account key signs a SAS for one version
+  (`sr=bv`); a SAS token gets a relayed link whose ticket names the version, under an action of its own
+  (`GET_VERSION`). A file with no version id is always relayed, since nothing in a signed link could pin it.
+- **Only an old version can be deleted for good.** The current file and a deletion are refused (409
+  `NotAnOldVersion`). A SAS token needs the Delete version permission (`x`); one without it is refused before
+  the call. With blob soft delete on, Azure still keeps the version for the days set there.
+- **A blob saved with versioning off has no version id** and is called `"null"`, as on S3.
+- Microsoft does not say whether a link signed for a blob also opens its old versions to someone who adds a
+  `versionid`. That needs the version's id, which only a reader of the file at that time or of its history has.
+
 ## Not supported
 
-Versions (so a share cannot be given history either), automations, archive destinations, log agents, MCP, the assistant, server-side transfers and Entra ID.
+Turning versioning on or off, automations, archive destinations, log agents, MCP, the assistant, server-side transfers and Entra ID.

@@ -8,6 +8,7 @@ import { Connector } from '../../connectors/connector';
 import { ConnectorRegistry } from '../../connectors/connector-registry.service';
 import { fakeConnector } from '../../connectors/testing/fake-connector';
 import { fakeRegistry } from '../../connectors/testing/fake-registry';
+import { ConnectionScope } from '../../common/connection-scope';
 import { ExplorerItem } from '../../common/explorer-item';
 import { BucketVersioningFacts, ObjectVersion, ObjectVersionPage, RestoredVersion } from '../../service/dto/object-version';
 import { DELETE_DELAY_MS, UndoService } from '../undo/undo.service';
@@ -26,7 +27,8 @@ class FilesizeStub implements PipeTransform {
 }
 
 describe('VersionHistoryComponent', () => {
-    const scope = { connectionId: 'c1', rootId: 'bucket', ownsConnection: true };
+    let scope: ConnectionScope;
+    beforeEach(() => { scope = { connectionId: 'c1', rootId: 'bucket', ownsConnection: true }; });
     const item: ExplorerItem = { id: 'notes.txt', parentId: '', name: 'notes.txt', displayPath: 'notes.txt', isFolder: false, extension: 'txt' };
     const version = (versionId: string, minutesAgo: number, latest = false): ObjectVersion => ({
         key: 'notes.txt', versionId, latest, deleteMarker: false, size: 3, etag: `"${versionId}"`,
@@ -106,6 +108,29 @@ describe('VersionHistoryComponent', () => {
         expect(text('version-history-kept')).toBe('6 B kept in history');
         expect(text('version-history-oldest')).toContain('A renamed or moved file keeps its older history under its old name');
         expect(text('version-history-suspended')).toContain('New saves and deletes replace the file for good');
+    });
+
+    it('says an Azure file has no old versions because the account keeps none', () => {
+        scope = { ...scope, connector: 'azure' };
+        create([{ versions: [version('null', 1, true)] }], 'NOT_REPORTED');
+        expect(text('version-history-unversioned')).toContain('This file has no old versions');
+        expect(text('version-history-status')).toBeUndefined();
+        expect(text('version-facts')).not.toContain('STANDARD');
+    });
+
+    it('shows a file deleted on Azure without a date, and offers to undo it', () => {
+        scope = { ...scope, connector: 'azure' };
+        facts = { status: 'NOT_REPORTED', canChange: false, deletedFiles: true };
+        create([{ versions: [{ key: 'notes.txt', versionId: 'deleted-after-v1', latest: true, deleteMarker: true }, version('v1', 5)] }],
+            'NOT_REPORTED');
+        facts = null;
+        press('ArrowUp');
+
+        expect(selectedId()).toBe('deleted-after-v1');
+        expect(text('version-detail')).toContain('Deleted, date not known');
+        expect(text('version-detail')).toContain('Azure does not say when');
+        expect(text('version-history-undelete')).toBeDefined();
+        expect(text('version-history-unversioned')).toBeUndefined();
     });
 
     it('says how much is in the loaded part of a longer history, and no oldest line yet', () => {

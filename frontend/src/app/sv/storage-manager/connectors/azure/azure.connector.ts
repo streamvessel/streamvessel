@@ -28,6 +28,10 @@ import { ObjectMetadata } from '../../service/dto/ObjectMetadata';
 import { ConnectionTypeEnum, S3Connection } from '../../service/dto/S3Connection';
 import { S3Object } from '../../service/dto/s3-object';
 import { StoredFile, WrittenFile } from '../../service/dto/stored-file';
+import {
+    BucketVersioningFacts, BucketVersioningStatus, ExpectedCurrent, ObjectVersionPage, RestoredVersion, VersionCursor,
+    VersionRef,
+} from '../../service/dto/object-version';
 import { UnfinishedUpload, UnfinishedUploadParts } from '../../service/dto/unfinished-upload';
 import { UploadingFile } from '../../service/dto/uploading-file';
 
@@ -233,6 +237,50 @@ export class AzureConnector implements Connector {
 
     shareBatch(scope: ConnectionScope, ids: string[], duration: number): Observable<BatchPresignResult> {
         return this.at(scope, connector => connector.shareBatch(scope, ids, duration));
+    }
+
+    readVersioning(scope: ConnectionScope): Observable<BucketVersioningStatus> {
+        return this.at(scope, connector => connector.readVersioning(scope));
+    }
+
+    readVersioningFacts(scope: ConnectionScope): Observable<BucketVersioningFacts> {
+        return this.at(scope, connector => connector.readVersioningFacts(scope));
+    }
+
+    listVersions(scope: ConnectionScope, id: string, cursor?: VersionCursor): Observable<ObjectVersionPage> {
+        return this.at(scope, connector => connector.listVersions(scope, id, cursor));
+    }
+
+    readVersion(scope: ConnectionScope, ref: VersionRef): Observable<StoredFile> {
+        return this.at(scope, connector => connector.readVersion(scope, ref));
+    }
+
+    versionStream(scope: ConnectionScope, ref: VersionRef): Observable<ReadableStream> {
+        return this.at(scope, connector => connector.versionStream(scope, ref));
+    }
+
+    versionLink(scope: ConnectionScope, ref: VersionRef, use: 'media' | 'tab' | 'download'): Observable<string | undefined> {
+        return this.at(scope, connector => connector.versionLink(scope, ref, use));
+    }
+
+    versionHead(scope: ConnectionScope, ref: VersionRef, maxBytes: number): Observable<Blob> {
+        return this.at(scope, connector => connector.versionHead(scope, ref, maxBytes));
+    }
+
+    versionProperties(scope: ConnectionScope, ref: VersionRef): Observable<ObjectMetadata> {
+        return this.at(scope, connector => connector.versionProperties(scope, ref));
+    }
+
+    restoreVersion(scope: ConnectionScope, ref: VersionRef, expected?: ExpectedCurrent): Observable<RestoredVersion> {
+        return this.at(scope, connector => connector.restoreVersion(scope, ref, expected));
+    }
+
+    deleteVersion(scope: ConnectionScope, ref: VersionRef): Observable<void> {
+        return this.at(scope, connector => connector.deleteVersion(scope, ref));
+    }
+
+    restore(scope: ConnectionScope, id: string): Observable<unknown> {
+        return this.at(scope, connector => connector.restore(scope, id));
     }
 
     // Refused wherever the connection is kept, as `capabilities()` says: the device connector does the refusing.

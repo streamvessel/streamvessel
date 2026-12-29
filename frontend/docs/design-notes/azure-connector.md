@@ -16,6 +16,21 @@ and endpoint are unchanged, and on the device the kind of secret too (`keepsStor
 - Public links and invites need a connection on the account, as for S3 (`sharing.md`).
 - Places are written `container/folder/`, never `s3://`. MCP, AI apps and Automate stay S3's.
 
+## Version history
+
+As for S3 (`version-history.md`), on both kinds of connection. Azure's differences are the backend's
+(`backend/docs/design-notes/azure-connections.md`); `AzureBlobVersions` holds the same rules for the device.
+
+- **The app says what an account cannot do.** With a hierarchical namespace, Version history is greyed with the
+  reason. For the rest Azure does not tell (`NOT_REPORTED`), so the dialog reads it from the file: a current file
+  with no version id was saved with versioning off (`unversionedNotice`), and a delete says files can come back
+  *if* the account keeps versions.
+- **A version is read only if Azure's answer names it** (`x-ms-version-id`), or the current file could pass for an
+  old one. A CORS rule must expose that header where the browser applies one.
+- A device connection has no link to a version, as it has none to a file: the version is read here.
+- A deletion has no date. Delete version needs `x` in a SAS token.
+- Versioning is turned on in the Azure portal only, so Maintenance has no card for it.
+
 ## On the account (web's only place)
 
 `S3Connector` serves it; the backend speaks Azure (`backend/docs/design-notes/azure-connections.md`).

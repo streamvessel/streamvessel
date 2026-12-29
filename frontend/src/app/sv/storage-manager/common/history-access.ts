@@ -4,7 +4,7 @@ import { ConnectorId, DEFAULT_CONNECTOR } from '../connectors/connector-id';
  *  nothing, see them (and restore where the level writes), or also delete versions for good. */
 export type HistoryAccess = 'NONE' | 'SEE' | 'PURGE';
 
-/** Only S3 connections keep old versions here. */
+/** Whether a connection's files can have old versions here: S3's and Azure's. */
 export function keepsHistory(connector: ConnectorId | undefined): boolean {
-    return (connector ?? DEFAULT_CONNECTOR) === DEFAULT_CONNECTOR;
+    return (connector ?? DEFAULT_CONNECTOR) === DEFAULT_CONNECTOR || connector === 'azure';
 }

@@ -2,7 +2,7 @@ import { ObjectVersion } from '../../service/dto/object-version';
 import { formatBytes } from '../../common/format-bytes';
 import {
     purgeConfirmation,
-    actionsFor, ageOf, dayLabel, historyRows, historySize, openingRow, restoreConfirmation, statusTag, undoable, versionName,
+    actionsFor, ageOf, dayLabel, historyRows, historySize, openingRow, restoreConfirmation, statusTag, undoable, unversionedNotice, versionName,
 } from './version-history-model';
 
 const NOW = new Date('2026-12-21T15:00:00');
@@ -169,6 +169,40 @@ describe('the Version history model', () => {
         expect(undoable('null')).toBe(false);
         expect(undoable(undefined)).toBe(false);
         expect(undoable('v3')).toBe(true);
+    });
+
+    describe('on Azure, which does not say whether an account keeps versions', () => {
+        const older = version('2026-12-21T09:00:00.1234567Z', '2026-12-21T09:00:00');
+        const unversioned = version('null', '2026-12-21T14:00:00', { latest: true });
+
+        it('warns that a current file with no version id may be replaced for good', () => {
+            expect(restoreConfirmation(older, unversioned, 'NOT_REPORTED', 'notes.txt')).toContain('may be replaced and not kept');
+            expect(restoreConfirmation(older, version('2026-12-21T14:00:00.0000000Z', '2026-12-21T14:00:00'), 'NOT_REPORTED', 'notes.txt'))
+                .toContain('the current one stays in the history');
+        });
+
+        it('says why a file has no old versions, and who can change that', () => {
+            expect(unversionedNotice([unversioned], true, true)).toContain('Azure portal, under Data protection');
+            expect(unversionedNotice([unversioned], true, false)).toContain('The owner can turn versioning on');
+            expect(unversionedNotice([unversioned, older], true, true)).toContain('Versions kept before are still here');
+            expect(unversionedNotice([{ ...older, latest: true }], true, true)).toBeNull();
+            expect(unversionedNotice([], true, true)).toBeNull();
+        });
+
+        it('says soft delete may keep a deleted version, and promises no freed space', () => {
+            const text = purgeConfirmation(older, 'notes.txt', [], undefined, 'NOT_REPORTED');
+            expect(text).toContain('If blob soft delete is on');
+            expect(text).not.toContain('frees');
+        });
+
+        it('tells two saves of one second apart, notes a tier only where it is not Hot, and never says suspended', () => {
+            const twin = version('2026-12-21T09:00:00.7654321Z', '2026-12-21T09:00:00');
+            expect(versionName(older, [older, twin])).toContain('(09:00:00.1234567)');
+            const notes = historyRows([unversioned, { ...twin, storageClass: 'Hot' }, { ...older, storageClass: 'Cool' }],
+                NOW, new Map(), undefined, 'NOT_REPORTED').map(row => row.note);
+            expect(notes).toEqual(['Saved while versioning was off', undefined, 'Cool']);
+            expect(actionsFor(historyRows([unversioned, { ...older, storageClass: 'Archive' }], NOW)[1]).restore).toBe(false);
+        });
     });
 
     it('says how big a large version is before restoring it', () => {

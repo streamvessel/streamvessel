@@ -1,9 +1,8 @@
 import { ConnectionScope } from '../../common/connection-scope';
 import { ExplorerItem } from '../../common/explorer-item';
-import { HistoryAccess } from '../../common/history-access';
+import { HistoryAccess, keepsHistory } from '../../common/history-access';
 import { levelCovers, permissionAt } from '../../common/access-level';
 import { ACCESS_NAMES, accessPhrase } from '../../../common/access-names';
-import { DEFAULT_CONNECTOR } from '../../connectors/connector-id';
 import { BucketVersioningFacts } from '../../service/dto/object-version';
 import { BucketVersioningStore, historyMayExist } from '../../service/bucket-versioning-store.service';
 import { map, Observable, of, switchMap } from 'rxjs';
@@ -14,9 +13,13 @@ export const HISTORY_NOT_SHARED = 'The owner has not shared this file\'s history
 /** Why a recipient may see a version but not delete it for good. */
 export const PURGE_NOT_SHARED = 'Deleting a version for good needs the owner to allow it on your share';
 
-/** An S3 connection, outside a version's own read-only view: where history can exist at all. */
+/** An Azure account whose files are real folders and files keeps no versions at all. */
+export const HIERARCHICAL_KEEPS_NO_HISTORY =
+    'This storage account has a hierarchical namespace, and Azure keeps no old versions in one';
+
+/** An S3 or Azure connection, outside a version's own read-only view: where history can exist at all. */
 function historyConnector(scope: ConnectionScope | null | undefined): boolean {
-    return !!scope && (scope.connector ?? DEFAULT_CONNECTOR) === DEFAULT_CONNECTOR && !scope.version;
+    return !!scope && keepsHistory(scope.connector) && !scope.version;
 }
 
 /**
@@ -31,8 +34,8 @@ export function historyAt(scope: ConnectionScope | null | undefined, item?: Pick
 }
 
 /**
- * Whether this connection's files have a Version history here: an S3 connection the user owns,
- * or one shared with them whose share holds history somewhere. Not inside a version's own
+ * Whether this connection's files have a Version history here: an S3 or Azure connection the user
+ * owns, or one shared with them whose share holds history somewhere. Not inside a version's own
  * read-only view. The server refuses every version operation where the caller holds no history.
  */
 export function historyOffered(scope: ConnectionScope | null | undefined): boolean {
@@ -41,7 +44,7 @@ export function historyOffered(scope: ConnectionScope | null | undefined): boole
 
 /**
  * Why Version history is greyed at `item`, or '' where it is offered or is no one's to grant:
- * a recipient of an account S3 connection whose share holds no history there.
+ * a recipient of an account connection whose share holds no history there.
  */
 export function historyRefusal(scope: ConnectionScope | null | undefined, item?: Pick<ExplorerItem, 'history'>): string {
     if (!historyConnector(scope) || scope.ownsConnection || !scope.accountConnection) { return ''; }
@@ -95,10 +98,13 @@ export function deleteVersionOffered(facts: BucketVersioningFacts | null | undef
  * What a delete says on a bucket that keeps versions, for a caller who can see them: that the
  * files can come back from Show deleted, for as long as the bucket's rule keeps them. Null where
  * a delete is for good (not versioned, suspended, no history here), and the wording stays as it was.
+ * Azure does not say whether it keeps versions, so there it is an "if".
  */
 export function restorableNote(scope: ConnectionScope | null | undefined,
                                facts: BucketVersioningFacts | null | undefined): string | null {
-    if (!showDeletedOffered(scope, facts) || facts!.status !== 'ON') { return null; }
+    if (!showDeletedOffered(scope, facts)) { return null; }
+    if (facts!.status === 'NOT_REPORTED') { return 'If this storage account keeps versions, deleted files can be restored from Show deleted.'; }
+    if (facts!.status !== 'ON') { return null; }
     return facts!.oldVersionExpiry === 'EXPIRES'
         ? 'Deleted files can be restored from Show deleted until the bucket\'s rule removes them.'
         : 'Deleted files can be restored from Show deleted.';

@@ -29,8 +29,13 @@ export function versionMoment(version: Pick<ObjectVersion, 'lastModified'>, loca
     return when ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'medium' }).format(when) : '';
 }
 
+/** Azure's version ids are the time of the save, so its time of day tells two of one second apart. */
+const TIME_ID = /^\d{4}-\d\d-\d\dT(\d\d:\d\d:\d\d\.\d+)Z$/;
+
 /** A version id short enough for a sentence: its first eight characters. */
 export function shortVersionId(versionId: string): string {
+    const time = TIME_ID.exec(versionId);
+    if (time) { return time[1]; }
     return versionId.length > 9 ? `${versionId.slice(0, 8)}…` : versionId;
 }
 
@@ -77,24 +82,27 @@ function signedBytes(change: number): string {
 /**
  * What a `null` version is called. S3 gives that id to a file written while the bucket was not
  * versioning, before it was ever turned on or while it was suspended. A versioned save older than
- * it means suspended; otherwise either may be true, and the words cover both.
+ * it means suspended; otherwise either may be true, and the words cover both. Azure is not suspended, only off.
  */
-function nullVersionNote(olderVersioned: boolean): string {
-    return olderVersioned ? 'Saved while versioning was suspended' : 'Saved while versioning was off';
+function nullVersionNote(olderVersioned: boolean, status: BucketVersioningStatus | undefined): string {
+    return olderVersioned && status !== 'NOT_REPORTED' ? 'Saved while versioning was suspended' : 'Saved while versioning was off';
 }
+
+/** S3's everyday class and Azure's everyday tier, which are not worth a note. */
+const ORDINARY_CLASSES = new Set(['STANDARD', 'Hot']);
 
 /** Why the row is unusual, then its storage class where that is not Standard: both can be true. */
 function noteFor(version: ObjectVersion, below: ObjectVersion | undefined, olderVersioned: boolean,
-                 restoredFrom: ReadonlyMap<string, string>): string | undefined {
+                 restoredFrom: ReadonlyMap<string, string>, status: BucketVersioningStatus | undefined): string | undefined {
     if (version.deleteMarker) { return version.latest ? 'Deleted' : 'Deleted, then put back'; }
     if (isArchivedClass(version.storageClass)) { return `${version.storageClass}: restore it from the archive first`; }
     const restored = restoredFrom.get(version.versionId);
     // The same bytes saved again, or only the metadata changed.
     const reason = restored ? `Restored from ${restored}`
         : below && sameEtag(version.etag, below.etag) ? 'Same content'
-        : version.versionId === NULL_VERSION_ID ? nullVersionNote(olderVersioned)
+        : version.versionId === NULL_VERSION_ID ? nullVersionNote(olderVersioned, status)
         : undefined;
-    const storageClass = version.storageClass && version.storageClass !== 'STANDARD' ? version.storageClass : undefined;
+    const storageClass = version.storageClass && !ORDINARY_CLASSES.has(version.storageClass) ? version.storageClass : undefined;
     return [reason, storageClass].filter(Boolean).join(' · ') || undefined;
 }
 
@@ -104,7 +112,8 @@ function noteFor(version: ObjectVersion, below: ObjectVersion | undefined, older
  * restores this dialog has made.
  */
 export function historyRows(versions: readonly ObjectVersion[], now: Date,
-                            restoredFrom: ReadonlyMap<string, string> = new Map(), locale?: string): HistoryRow[] {
+                            restoredFrom: ReadonlyMap<string, string> = new Map(), locale?: string,
+                            status?: BucketVersioningStatus): HistoryRow[] {
     let lastDay: string | undefined;
     const minute = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' });
     const second = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', second: '2-digit' });
@@ -127,7 +136,7 @@ export function historyRows(versions: readonly ObjectVersion[], now: Date,
             current: isCurrent(version),
             ...(day !== lastDay ? { day } : {}),
         };
-        const note = noteFor(version, below, olderVersioned, restoredFrom);
+        const note = noteFor(version, below, olderVersioned, restoredFrom, status);
         if (note) { row.note = note; }
         if (!version.deleteMarker && version.size !== undefined && below?.size !== undefined) {
             row.sizeChange = signedBytes(version.size - below.size);
@@ -191,15 +200,20 @@ export function actionsFor(row: HistoryRow): RowActions {
 
 /** The inline confirmation of Delete version, in red: what goes, the space it frees, and that it is for good. */
 export function purgeConfirmation(version: ObjectVersion, fileName: string, among: readonly ObjectVersion[] = [],
-                                  locale?: string): string {
+                                  locale?: string, status?: BucketVersioningStatus): string {
+    const question = `Delete the ${versionName(version, among, locale)} version of ${fileName} for good?`;
+    // Azure does not say whether soft delete is on, which keeps the version, and its space, for a while.
+    if (status === 'NOT_REPORTED') {
+        return `${question} It cannot be restored here afterwards. If blob soft delete is on, Azure keeps it for the days set there.`;
+    }
     const frees = version.size ? ` It frees ${formatBytes(version.size)}.` : '';
-    return `Delete the ${versionName(version, among, locale)} version of ${fileName} for good?${frees} It cannot be restored afterwards.`;
+    return `${question}${frees} It cannot be restored afterwards.`;
 }
 
 /**
  * The confirmation a restore asks in the action bar, naming the version and what happens. On a
  * suspended bucket the copy writes the `null` version, which replaces a current `null` version for
- * good: that is said, and no Undo is offered afterwards.
+ * good: that is said, and no Undo is offered afterwards. Azure tells only that the current file has no version id.
  */
 export function restoreConfirmation(version: ObjectVersion, current: ObjectVersion | undefined,
                                     status: BucketVersioningStatus | undefined, fileName: string,
@@ -207,6 +221,8 @@ export function restoreConfirmation(version: ObjectVersion, current: ObjectVersi
     const name = `the ${versionName(version, among, locale)} version of ${fileName}`;
     const question = status === 'SUSPENDED' && current?.versionId === NULL_VERSION_ID
         ? `Restore ${name}? Versioning is suspended, so the current file will be replaced and not kept.`
+        : status === 'NOT_REPORTED' && current?.versionId === NULL_VERSION_ID
+        ? `Restore ${name}? The current file was saved while versioning was off, so it may be replaced and not kept.`
         : `Restore ${name}? It becomes the current file, and the current one stays in the history.`;
     const size = version.size ?? 0;
     return size >= LARGE_RESTORE_BYTES
@@ -233,4 +249,20 @@ export function statusTag(status: BucketVersioningStatus | undefined): { label: 
         case 'NEVER_ON': return { label: 'VERSIONING OFF', tone: 'off' };
         default: return null;
     }
+}
+
+/**
+ * What an Azure file's history says about the account, which Azure itself does not tell: a current file with no
+ * version id was saved while versioning was off. Null where nothing needs saying, or older entries are not loaded.
+ */
+export function unversionedNotice(versions: readonly ObjectVersion[], complete: boolean, owner: boolean): string | null {
+    if (!versions.some(version => version.latest && version.versionId === NULL_VERSION_ID)) { return null; }
+    if (versions.length > 1) {
+        return 'Versioning was off when this file was last saved. While it is off, a save or a delete replaces the file for good. '
+            + 'Versions kept before are still here.';
+    }
+    if (!complete) { return null; }
+    return 'This file has no old versions: the storage account was not keeping them when it was last saved. '
+        + (owner ? 'Versioning is turned on for the whole account in the Azure portal, under Data protection.'
+            : 'The owner can turn versioning on in the Azure portal.');
 }

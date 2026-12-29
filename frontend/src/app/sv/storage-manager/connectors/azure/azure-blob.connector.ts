@@ -30,7 +30,16 @@ import { folderChain } from '../folder-chain';
 import { asFolderKey } from '../../common/folder-key';
 import { encodePathSegments } from '../../common/encode-path-segments';
 import { goesUpInOneRequest, SMALL_FILE_UPLOAD_CONCURRENCY } from '../../service/multipart-plan';
+import { deletedRowCapabilities, markDeletedFolders } from '../deleted-rows';
+import { deletedListingPage, versionCursorOf } from '../../common/deleted-listing';
+import {
+    BucketVersioningFacts, BucketVersioningStatus, ExpectedCurrent, ObjectVersionPage, RestoredVersion, VersionCursor,
+    VersionRef,
+} from '../../service/dto/object-version';
 import { AzureBlobClientService, AzureRequest } from './azure-blob-client.service';
+import { AzureBlobVersions } from './azure-blob-versions';
+import { copyBlob } from './azure-copy';
+import { headBlob } from './azure-head';
 import { abortable, uploadInBlocks } from './azure-block-upload';
 import { BlobListing, parseBlobListing, parseContainerListing } from './azure-xml';
 import { AzureBlobError } from './azure-errors';
@@ -40,18 +49,17 @@ import { normaliseEndpoint } from './azure-endpoint';
 export const AZURE_PAGE_SIZE = 1000;
 const MAX_CONTAINERS = 5000;
 const DELETE_CONCURRENCY = 6;
-const FIRST_COPY_POLL_MS = 250;
-const SLOWEST_COPY_POLL_MS = 5000;
-const COPY_POLL_LIMIT_MS = 30 * 60 * 1000;
 
 const AZURE_CAPABILITIES: ConnectorCapabilities = Object.freeze({
     view: true, properties: true, download: true,
     editText: true, copy: true, move: true, delete: true,
     // No `rename` method: Azure renames nothing in place, so RenameService copies and deletes.
     rename: true,
-    trash: false, export: false, restore: false,
+    trash: false, export: false,
+    // Restore is undelete, offered on a deleted row alone (`itemCapabilities`).
+    restore: true,
     addRoot: false,
-    history: false,
+    history: true,
     share: 'presigned',
     search: 'client-walk',
     write: true,
@@ -88,24 +96,38 @@ export function foldersByDepth(names: readonly string[]): string[][] {
     return [...levels].sort(([a], [b]) => b - a).map(([, level]) => level);
 }
 
-function sleep(ms: number): Promise<void> {
-    return new Promise(resolve => setTimeout(resolve, ms));
+function propertiesOf(response: Response): ObjectMetadata {
+    return readOnlyProperties([
+        ['Size', response.headers.get('content-length')],
+        ['Last modified', response.headers.get('last-modified')],
+        ['Content type', response.headers.get('content-type')],
+        ['ETag', response.headers.get('etag')],
+        ['Blob type', response.headers.get('x-ms-blob-type')],
+        ['Access tier', response.headers.get('x-ms-access-tier')],
+        ['Content MD5', response.headers.get('content-md5')],
+        ['Version ID', response.headers.get('x-ms-version-id')],
+    ]);
 }
 
 /** Azure on this device: roots are containers, ids blob names. See `docs/design-notes/azure-connector.md`. */
 @Injectable({ providedIn: 'root' })
 export class AzureBlobConnector implements Connector {
 
+    private readonly versions: AzureBlobVersions;
+
     constructor(private client: AzureBlobClientService,
                 private zone: NgZone) {
+        this.versions = new AzureBlobVersions(client);
     }
 
     capabilities(): ConnectorCapabilities {
         return AZURE_CAPABILITIES;
     }
 
-    itemCapabilities(_item: ExplorerItem): ItemCapabilities {
-        return {};
+    itemCapabilities(item: ExplorerItem): ItemCapabilities {
+        if (item.deleted) { return deletedRowCapabilities(item); }
+        // A folder has no versions of its own.
+        return item.isFolder ? { history: false, restore: false } : { restore: false };
     }
 
     listRoots(connectionId: string): Observable<string[]> {
@@ -157,6 +179,7 @@ export class AzureBlobConnector implements Connector {
     }
 
     listItemsPage(scope: ConnectionScope, parentId: string, opts?: PageOptions): Observable<FolderPage> {
+        if (opts?.includeDeleted) { return this.listHistoryPage(scope, parentId, opts); }
         const prefix = asFolderKey(parentId);
         const base = toRelativeKey(scope, parentId).replace(/\/$/, '');
         return defer(() => from(this.listBlobs(scope, prefix, { delimiter: '/', marker: opts?.token }))).pipe(
@@ -169,6 +192,27 @@ export class AzureBlobConnector implements Connector {
                     ...(page.nextMarker ? { nextToken: page.nextMarker } : {}),
                 };
             }),
+            outsideZone(this.zone));
+    }
+
+    /** Show deleted: the folder from its history, with a folder that holds only deleted files marked too. */
+    private listHistoryPage(scope: ConnectionScope, parentId: string, opts: PageOptions): Observable<FolderPage> {
+        const prefix = asFolderKey(parentId);
+        const base = toRelativeKey(scope, parentId).replace(/\/$/, '');
+        return defer(() => from(this.versions.folderPage(scope, prefix, '/', versionCursorOf(opts.token)))).pipe(
+            map(history => {
+                const page = deletedListingPage(scope.rootId, history, opts.foldersOnly);
+                const files = page.files.map(file => ({ ...file, permission: file.permission ?? scope.permission }));
+                const listing = mapListing(base, opts.token ? files : [this.marker(scope, prefix), ...files], scope);
+                return {
+                    rows: opts.foldersOnly ? listing.rows.filter(row => row.isFolder) : listing.rows,
+                    ...(opts.token ? {} : { folderPermission: listing.folderPermission }),
+                    ...(page.nextContinuationToken ? { nextToken: page.nextContinuationToken } : {}),
+                };
+            }),
+            switchMap(page => markDeletedFolders(page, token =>
+                this.listItemsPage(scope, parentId, { foldersOnly: true, ...(token ? { token } : {}) }).pipe(
+                    map(live => ({ ids: live.rows.map(row => row.id), next: live.nextToken }))))),
             outsideZone(this.zone));
     }
 
@@ -195,15 +239,8 @@ export class AzureBlobConnector implements Connector {
         return page.blobs.length || page.prefixes.length ? this.row(scope, bare + '/', 0, '') : undefined;
     }
 
-    private async head(scope: ConnectionScope, key: string): Promise<Response | undefined> {
-        try {
-            return await this.client.send(scope.connectionId, { method: 'HEAD', container: scope.rootId, blob: key });
-        } catch (error) {
-            if ((error as AzureBlobError)?.status === 404) {
-                return undefined;
-            }
-            throw error;
-        }
+    private head(scope: ConnectionScope, key: string): Promise<Response | undefined> {
+        return headBlob(this.client, scope, key);
     }
 
     locationAddresses(scope: ConnectionScope, folderId: string): Observable<LocationAddresses | undefined> {
@@ -389,7 +426,7 @@ export class AzureBlobConnector implements Connector {
         return { gone, refused, noAnswer };
     }
 
-    private async sideBySide(names: readonly string[], work: (name: string) => Promise<void>): Promise<void> {
+    private async sideBySide<T>(names: readonly T[], work: (name: T) => Promise<void>): Promise<void> {
         let next = 0;
         const worker = async () => {
             while (next < names.length) {
@@ -415,7 +452,7 @@ export class AzureBlobConnector implements Connector {
         if (destination.rootId === source.rootId && destinationId === sourceObject.key) {
             return of({ sourceObject, destinationObject: sourceObject, moved: false, skipped: true } as FileCopiedMoved);
         }
-        return defer(() => from(this.serverCopy(source, sourceObject.key, destination, destinationId))).pipe(
+        return defer(() => from(copyBlob(this.client, source, sourceObject.key, destination, destinationId))).pipe(
             switchMap(() => deleteAfterCopy ? from(this.deleteBlob(source, sourceObject.key)) : of(undefined)),
             map(() => {
                 onProgress?.(sourceObject.size);
@@ -426,42 +463,6 @@ export class AzureBlobConnector implements Connector {
                 };
             }),
             outsideZoneToSubscriber(this.zone));
-    }
-
-    /** Resolves only once `x-ms-copy-status` says success, because a move deletes the source next.
-     *  Under SharedKey the request's own signature authorises a source in the same account. */
-    private async serverCopy(source: ConnectionScope, sourceKey: string, destination: ConnectionScope,
-                             destinationKey: string): Promise<void> {
-        const credentials = await this.client.credentials(source.connectionId);
-        const response = await this.client.send(destination.connectionId, {
-            method: 'PUT', container: destination.rootId, blob: destinationKey,
-            headers: { 'x-ms-copy-source': this.client.blobUrl(credentials, source.rootId, sourceKey) },
-        });
-        const copyId = response.headers.get('x-ms-copy-id');
-        let status = response.headers.get('x-ms-copy-status');
-        const deadline = Date.now() + COPY_POLL_LIMIT_MS;
-        let wait = FIRST_COPY_POLL_MS;
-        while (status === 'pending') {
-            if (Date.now() > deadline) {
-                throw new Error('Azure is still copying that file. It will finish on its own; open the folder again later.');
-            }
-            await sleep(wait);
-            wait = Math.min(wait * 2, SLOWEST_COPY_POLL_MS);
-            const head = await this.head(destination, destinationKey);
-            if (copyId && head?.headers.get('x-ms-copy-id') !== copyId) {
-                // Another write's outcome is not this copy's, and a move deletes the source on success.
-                throw new Error('Something else wrote that file while Azure was copying it.');
-            }
-            status = head?.headers.get('x-ms-copy-status') ?? 'failed';
-        }
-        if (!status) {
-            // Hidden by a CORS rule that does not expose it: the copy may still be running.
-            throw new Error('Azure did not say whether the copy finished, so the original was kept. '
-                + 'The storage account\'s CORS rule must expose the x-ms-copy-status header.');
-        }
-        if (status !== 'success') {
-            throw new Error(`Azure could not copy that file (${status}).`);
-        }
     }
 
     private relay(source: ConnectionScope, sourceObject: S3Object, destination: ConnectionScope,
@@ -573,15 +574,7 @@ export class AzureBlobConnector implements Connector {
 
     getProperties(scope: ConnectionScope, id: string): Observable<ObjectMetadata> {
         return this.request(scope, { method: 'HEAD', blob: id }).pipe(
-            map(response => readOnlyProperties([
-                ['Size', response.headers.get('content-length')],
-                ['Last modified', response.headers.get('last-modified')],
-                ['Content type', response.headers.get('content-type')],
-                ['ETag', response.headers.get('etag')],
-                ['Blob type', response.headers.get('x-ms-blob-type')],
-                ['Access tier', response.headers.get('x-ms-access-tier')],
-                ['Content MD5', response.headers.get('content-md5')],
-            ])),
+            map(propertiesOf),
             outsideZone(this.zone));
     }
 
@@ -600,6 +593,71 @@ export class AzureBlobConnector implements Connector {
             catchError(error => of({ key, error: (error as Error)?.message ?? String(error) })))));
     }
 
+    readVersioning(scope: ConnectionScope): Observable<BucketVersioningStatus> {
+        return defer(() => from(this.versions.status(scope))).pipe(outsideZone(this.zone));
+    }
+
+    readVersioningFacts(scope: ConnectionScope): Observable<BucketVersioningFacts> {
+        return this.readVersioning(scope).pipe(
+            map(status => ({ status, canChange: false, deletedFiles: status !== 'NOT_SUPPORTED' })));
+    }
+
+    listVersions(scope: ConnectionScope, id: string, cursor?: VersionCursor): Observable<ObjectVersionPage> {
+        return defer(() => from(this.versions.keyPage(scope, id, cursor))).pipe(outsideZone(this.zone));
+    }
+
+    readVersion(scope: ConnectionScope, ref: VersionRef): Observable<StoredFile> {
+        return defer(() => from(this.versions.read(scope, ref))).pipe(
+            switchMap(response => from(response.arrayBuffer())),
+            map(buffer => ({ bytes: new Uint8Array(buffer) })),
+            outsideZone(this.zone));
+    }
+
+    versionStream(scope: ConnectionScope, ref: VersionRef): Observable<ReadableStream> {
+        return defer(() => from(this.versions.read(scope, ref))).pipe(map(response => response.body!));
+    }
+
+    /** None, as for the current file: the version is read here instead. */
+    versionLink(_scope: ConnectionScope, _ref: VersionRef, _use: 'media' | 'tab' | 'download'): Observable<string | undefined> {
+        return of(undefined);
+    }
+
+    versionHead(scope: ConnectionScope, ref: VersionRef, maxBytes: number): Observable<Blob> {
+        const range = { 'x-ms-range': `bytes=0-${Math.max(0, maxBytes - 1)}` };
+        return defer(() => from(this.versions.read(scope, ref, range))).pipe(
+            switchMap(response => from(response.blob())),
+            catchError(error => (error as AzureBlobError)?.status === 416 ? of(new Blob([])) : throwError(() => error)),
+            outsideZone(this.zone));
+    }
+
+    versionProperties(scope: ConnectionScope, ref: VersionRef): Observable<ObjectMetadata> {
+        return defer(() => from(this.versions.head(scope, ref))).pipe(map(propertiesOf), outsideZone(this.zone));
+    }
+
+    restoreVersion(scope: ConnectionScope, ref: VersionRef, expected?: ExpectedCurrent): Observable<RestoredVersion> {
+        return defer(() => from(this.versions.restore(scope, ref, expected))).pipe(outsideZone(this.zone));
+    }
+
+    deleteVersion(scope: ConnectionScope, ref: VersionRef): Observable<void> {
+        return defer(() => from(this.versions.purge(scope, ref))).pipe(outsideZone(this.zone));
+    }
+
+    /** Undelete: one file, or every deleted file under a folder, page after page. */
+    restore(scope: ConnectionScope, id: string): Observable<unknown> {
+        return defer(() => from(id.endsWith('/') ? this.undeleteFolder(scope, id) : this.versions.undelete(scope, id)))
+            .pipe(outsideZone(this.zone));
+    }
+
+    private async undeleteFolder(scope: ConnectionScope, prefix: string): Promise<void> {
+        let next: VersionCursor | undefined;
+        do {
+            const page = await this.versions.folderPage(scope, prefix, undefined, next);
+            // A deletion comes with the version it hid right after it.
+            const hidden = page.entries.filter((_, index) => page.entries[index - 1]?.deleteMarker);
+            await this.sideBySide(hidden, version => this.versions.bringBack(scope, version));
+            next = page.next;
+        } while (next);
+    }
 
     listUnfinishedUploads(_scope: ConnectionScope): Observable<UnfinishedUpload[]> {
         return this.refuse('listUnfinishedUploads');

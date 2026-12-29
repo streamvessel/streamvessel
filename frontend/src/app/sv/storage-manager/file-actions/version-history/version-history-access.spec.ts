@@ -45,6 +45,17 @@ describe('version history access', () => {
         expect(restorableNote(owner, undefined)).toBeNull();
     });
 
+    it('is offered on Azure too, where a delete can come back only if the account keeps versions', () => {
+        const azure = { ...owner, connector: 'azure' as const };
+        const facts: BucketVersioningFacts = { status: 'NOT_REPORTED', canChange: false, deletedFiles: true };
+
+        expect(showDeletedOffered(azure, facts)).toBe(true);
+        expect(deleteVersionOffered(facts)).toBe(true);
+        expect(restorableNote(azure, facts)).toBe('If this storage account keeps versions, deleted files can be restored from Show deleted.');
+        expect(showDeletedOffered(azure, { status: 'NOT_SUPPORTED', canChange: false, deletedFiles: false })).toBe(false);
+        expect(historyOffered({ ...owner, connector: 'webdav' })).toBe(false);
+    });
+
     describe('a share\'s History', () => {
         const shared = { connectionId: 'c1', rootId: 'b', accountConnection: true, ownsConnection: false };
         const file = { history: undefined, permission: undefined };
