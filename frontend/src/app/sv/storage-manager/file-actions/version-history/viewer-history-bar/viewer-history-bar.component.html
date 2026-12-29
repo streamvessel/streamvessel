@@ -1,0 +1,64 @@
+<div class="history-bar" data-testid="viewer-history-bar" role="toolbar" aria-label="Version history">
+    <p-selectButton class="history-mode" data-testid="history-mode" [options]="modes" optionLabel="label"
+                    optionValue="value" optionDisabled="disabled" [allowEmpty]="false" [ngModel]="mode"
+                    (ngModelChange)="setMode($event)" ariaLabelledBy="history-mode-label"></p-selectButton>
+    <span id="history-mode-label" class="p-sr-only">Show</span>
+
+    <div *ngIf="mode === 'view'" class="history-picker">
+        <button type="button" class="history-step" data-testid="history-older" [disabled]="!hasOlder || loading"
+                pTooltip="Older version ([)" tooltipPosition="bottom" aria-label="Older version" (click)="step(1)">
+            <i class="pi pi-chevron-left" aria-hidden="true"></i>
+        </button>
+        <p-select class="history-select" data-testid="history-version" [options]="options" optionLabel="label"
+                  optionValue="value" [ngModel]="shown" (ngModelChange)="choose($event)" appendTo="body"
+                  [disabled]="!options.length || restoring" ariaLabel="Version shown"></p-select>
+        <button type="button" class="history-step" data-testid="history-newer" [disabled]="!hasNewer || loading"
+                pTooltip="Newer version (])" tooltipPosition="bottom" aria-label="Newer version" (click)="step(-1)">
+            <i class="pi pi-chevron-right" aria-hidden="true"></i>
+        </button>
+    </div>
+
+    <div *ngIf="mode === 'compare'" class="history-picker history-pair">
+        <button type="button" class="history-step" data-testid="history-pair-older" [disabled]="loading"
+                pTooltip="Both sides one version older ([)" tooltipPosition="bottom" aria-label="Both sides one version older"
+                (click)="step(1)">
+            <i class="pi pi-chevron-left" aria-hidden="true"></i>
+        </button>
+        <p-select class="history-select" data-testid="history-left" [options]="options" optionLabel="label"
+                  optionValue="value" [ngModel]="left" (ngModelChange)="pick($event, right)" appendTo="body"
+                  ariaLabel="Left side"></p-select>
+        <button type="button" class="history-step" data-testid="history-swap" pTooltip="Swap sides" tooltipPosition="bottom"
+                aria-label="Swap sides" (click)="swap()">
+            <i class="pi pi-arrow-right-arrow-left" aria-hidden="true"></i>
+        </button>
+        <p-select class="history-select" data-testid="history-right" [options]="options" optionLabel="label"
+                  optionValue="value" [ngModel]="right" (ngModelChange)="pick(left, $event)" appendTo="body"
+                  ariaLabel="Right side"></p-select>
+        <button type="button" class="history-step" data-testid="history-pair-newer" [disabled]="loading || left === 0 || right === 0"
+                pTooltip="Both sides one version newer (])" tooltipPosition="bottom" aria-label="Both sides one version newer"
+                (click)="step(-1)">
+            <i class="pi pi-chevron-right" aria-hidden="true"></i>
+        </button>
+    </div>
+
+    <div *ngIf="onOlder" class="history-actions">
+        <button pButton type="button" size="small" label="Restore this version" icon="sv-icon sv-icon-history"
+                data-testid="history-restore" [disabled]="restoring" (click)="askRestore()"></button>
+        <button pButton type="button" size="small" class="p-button-text" label="Back to current"
+                data-testid="history-back-current" (click)="backToCurrent()"></button>
+    </div>
+
+    <span *ngIf="loading" class="history-note" data-testid="history-loading">Listing versions…</span>
+    <span *ngIf="onlyVersion" class="history-note" data-testid="history-only">This file has no older versions.</span>
+    <span *ngIf="!comparable && mode === 'view' && versions.length > 1" class="history-note">Only text files are compared.</span>
+</div>
+
+<div *ngIf="confirming" class="history-confirm" data-testid="history-confirm" role="alertdialog" aria-label="Restore this version">
+    <span class="history-confirm-text">{{ confirming }}</span>
+    <button pButton type="button" size="small" class="p-button-text" label="Cancel" data-testid="history-cancel"
+            [disabled]="restoring" (click)="confirming = null"></button>
+    <button pButton type="button" size="small" label="Restore" data-testid="history-confirm-restore"
+            [loading]="restoring" (click)="restore()"></button>
+</div>
+
+<small *ngIf="problem" class="history-problem" role="alert" data-testid="history-problem">{{ problem }}</small>

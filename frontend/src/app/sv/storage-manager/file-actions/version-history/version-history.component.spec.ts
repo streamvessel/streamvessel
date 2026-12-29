@@ -18,7 +18,11 @@ import { FileViewService } from '../file-viewer/FileViewService';
 import { FileDownloaderService } from '../file-downloader/file-downloader.service';
 import { FileCompareService } from '../compare/file-compare.service';
 import { VersionRestoreService } from './version-restore.service';
-import { VersionHistoryComponent, VersionHistoryData } from './version-history.component';
+import { CHANGES_TOO_LARGE, VersionHistoryComponent, VersionHistoryData } from './version-history.component';
+import { TEXT_GUARD_BYTES } from '../text-editor/text-guard';
+import { FileDiffComponent } from '../compare/file-diff/file-diff.component';
+import { KeyValueStorage } from '../../../../service/runtime/key-value-storage';
+import { FakeKeyValueStorage } from '../../../../service/runtime/testing/fake-key-value-storage';
 
 @Pipe({ name: 'filesize', standalone: false })
 class FilesizeStub implements PipeTransform {
@@ -62,7 +66,7 @@ describe('VersionHistoryComponent', () => {
         bucketStatus = status;
         store = { status: vi.fn(() => of('ON')), refresh: vi.fn(() => of(bucketStatus)), facts: vi.fn(() => of(facts)) };
         TestBed.configureTestingModule({
-            declarations: [VersionHistoryComponent, FilesizeStub],
+            declarations: [VersionHistoryComponent, FilesizeStub, FileDiffComponent],
             schemas: [NO_ERRORS_SCHEMA],
             providers: [
                 { provide: DynamicDialogConfig, useValue: { data: { scope, item: shown } satisfies VersionHistoryData } },
@@ -75,8 +79,12 @@ describe('VersionHistoryComponent', () => {
                 { provide: FileCompareService, useValue: { open: vi.fn() } },
                 { provide: MessageService, useValue: messages },
                 UndoService,
+                // The Changes diff reads the colour scheme, which keeps its setting in the store.
+                { provide: KeyValueStorage, useValue: new FakeKeyValueStorage() },
             ],
         });
+        // The diff's own reads are its spec's: here it only has to be there.
+        vi.spyOn(FileDiffComponent.prototype, 'ngOnInit').mockImplementation(() => undefined);
         fixture = TestBed.createComponent(VersionHistoryComponent);
         component = fixture.componentInstance;
         // The window PrimeNG would draw it in, so it is the topmost dialog the keys go to.
@@ -116,15 +124,65 @@ describe('VersionHistoryComponent', () => {
         expect(text('version-history-suspended')).toBeUndefined();
     });
 
-    it('reads each version once, however often it is selected', () => {
+    it('reads each version once, however often it is selected, and only for Preview', () => {
+        // It opens on v2, the version before the current one.
         create([{ versions: [version('v3', 1, true), version('v2', 2), version('v1', 3)] }]);
+        const readsOf = (id: string) => connector.readVersion!.mock.calls.filter(call => call[1].versionId === id).length;
+        // Changes reads both files itself.
+        expect(readsOf('v2')).toBe(0);
+
+        component.setDetailView('preview');
         press('ArrowDown');
         press('ArrowUp');
-        press('ArrowDown');
+        component.setDetailView('preview');
 
-        const asked = connector.readVersion!.mock.calls.map(call => call[1].versionId);
-        expect(asked.filter(id => id === 'v2')).toHaveLength(1);
+        expect(readsOf('v2')).toBe(1);
         expect(connector.versionProperties!.mock.calls.filter(call => call[1].versionId === 'v2')).toHaveLength(1);
+    });
+
+    describe('Changes and Preview', () => {
+        const el = (id: string) => fixture.nativeElement.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
+        const hostedDiff = () => fixture.debugElement.query(debug => debug.componentInstance instanceof FileDiffComponent)
+            ?.componentInstance as FileDiffComponent | undefined;
+
+        it('opens an older text version on what changed since it, older on the left, unified', () => {
+            create([{ versions: [version('v3', 1, true), version('v2', 2)] }]);
+
+            expect(component.detailView).toBe('changes');
+            expect(el('version-changes')?.textContent).toContain('Changed since this version');
+            const diff = hostedDiff()!;
+            expect(diff.embedded).toBe(true);
+            expect(diff.layout).toBe('unified');
+            expect(diff.pair.left.versionId).toBe('v2');
+            expect(diff.pair.right.scope.version).toBeUndefined();
+            expect(el('version-preview')).toBeNull();
+        });
+
+        it('shows the version itself on Preview', () => {
+            create([{ versions: [version('v3', 1, true), version('v2', 2)] }]);
+
+            component.setDetailView('preview');
+            fixture.detectChanges();
+
+            expect(el('version-changes')).toBeNull();
+            expect(el('version-preview')?.textContent).toContain('text');
+        });
+
+        it('offers no Changes on the file as it is now', () => {
+            create([{ versions: [version('v3', 1, true), version('v2', 2)] }]);
+            press('ArrowUp');
+
+            expect(component.detailView).toBe('preview');
+            expect(el('version-detail-view')).toBeNull();
+        });
+
+        it('withdraws Changes, with the reason, past the editor\'s size guard', () => {
+            create([{ versions: [version('v3', 1, true), { ...version('v2', 2), size: TEXT_GUARD_BYTES + 1 }] }]);
+
+            expect(component.detailView).toBe('preview');
+            expect(el('version-detail-view')).toBeNull();
+            expect(el('version-changes-withdrawn')?.textContent).toContain(CHANGES_TOO_LARGE.slice(0, 30));
+        });
     });
 
     it('keeps the selected version selected after Load older, and the arrow keys move on from it', () => {

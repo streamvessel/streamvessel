@@ -6,6 +6,7 @@ import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures/extension';
 import { openFileRowKebab, sendHeldDelete } from '../helpers/explorer';
 import { sel } from '../helpers/selectors';
+import { watchMonacoWorkers } from '../helpers/monaco-workers';
 
 /** A bucket of its own, so no other spec meets a versioned bucket. */
 const BUCKET = 'version-history-e2e';
@@ -63,9 +64,13 @@ test.describe('Version history (extension mode, MiniStack backend)', () => {
         await expect.soft(rows.first().getByTestId('version-current')).toBeVisible();
         // It opens on the newest version below the current file.
         await expect.soft(rows.nth(1)).toHaveAttribute('aria-selected', 'true');
-        await expect.soft(dialog.getByTestId('version-preview')).toContainText('two');
+        // A text version opens on what changed since it, in a worker of the extension's own.
+        const changes = dialog.getByTestId('version-changes');
+        await expect.soft(changes).toContainText('Changed since this version');
+        await expect.soft(changes.getByTestId('compare-position')).toHaveText('Difference 1 of 1', { timeout: 20_000 });
 
         await rows.last().click();
+        await dialog.getByTestId('version-detail-view').getByText('Preview').click();
         await expect(dialog.getByTestId('version-preview')).toContainText('one');
         await dialog.getByTestId('version-history-restore').click();
         await expect(dialog.getByTestId('version-history-confirm')).toContainText('It becomes the current file');
@@ -95,6 +100,47 @@ test.describe('Version history (extension mode, MiniStack backend)', () => {
         await expect(viewer.getByTestId('viewer-chip-readonly')).toBeVisible({ timeout: 15_000 });
         await expect(viewer.getByTestId('viewer-content')).toContainText('two');
     });
+
+    test('the viewer\'s History steps to an older version, compares two, and goes back to the current file',
+        async ({ extensionPage: page, openSeededExplorerView }) => {
+            const watch = watchMonacoWorkers(page);
+            await openSeededExplorerView({ bucketPath: BUCKET });
+            await page.locator(sel.feRow(KEY)).dblclick();
+            const viewer = page.getByTestId('viewer-shell');
+            const editor = viewer.locator('.monaco-editor').first();
+            await expect(editor).toContainText('three', { timeout: 20_000 });
+
+            // The history is listed only once History is pressed.
+            await viewer.getByTestId('viewer-history').click();
+            const bar = viewer.getByTestId('viewer-history-bar');
+            await expect(bar.getByTestId('history-older')).toBeEnabled({ timeout: 15_000 });
+
+            await bar.getByTestId('history-older').click();
+            await expect(viewer.getByTestId('viewer-chip-readonly')).toHaveText('Older version · read-only', { timeout: 15_000 });
+            await expect(editor).toContainText('two', { timeout: 20_000 });
+            await expect.soft(bar.getByTestId('history-restore')).toBeVisible();
+
+            // `[` steps once more, outside the editor.
+            await viewer.getByTestId('viewer-name').click();
+            await page.keyboard.press('[');
+            await expect(editor).toContainText('one', { timeout: 20_000 });
+            await page.keyboard.press(']');
+            await expect(editor).toContainText('two', { timeout: 20_000 });
+
+            // Compare opens on the previous version against this one, in a worker of the extension's own.
+            await bar.getByTestId('history-mode').getByText('Compare').click();
+            const diff = viewer.getByTestId('file-diff');
+            await expect(diff.getByTestId('compare-position')).toHaveText('Difference 1 of 1', { timeout: 20_000 });
+            await expect.soft(diff.locator('.sv-diff-changed-line').first()).toBeVisible();
+            expect(watch.workers.length).toBeGreaterThan(0);
+            expect(watch.workers.every(url => url.startsWith('chrome-extension://'))).toBe(true);
+            expect(watch.fallbacks).toEqual([]);
+
+            await bar.getByTestId('history-mode').getByText('View').click();
+            await bar.getByTestId('history-back-current').click();
+            await expect(editor).toContainText('three', { timeout: 20_000 });
+            await expect(viewer.getByTestId('viewer-chip-readonly')).toHaveCount(0);
+        });
 });
 
 /**

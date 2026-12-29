@@ -17,6 +17,13 @@ import { BytesNote, CompareView, VERDICT_TEXT, compareView, sideNote } from '../
 
 export interface FileDiffData {
     pair: ComparePair;
+    /**
+     * Shown inside the viewer's window (its History bar's Compare): the bar names the two sides and
+     * swaps them, and Esc is the window's, so the diff draws no header of its own and leaves Esc alone.
+     */
+    embedded?: boolean;
+    /** The layout it opens in: unified where it is narrow (Version history's Changes). */
+    layout?: DiffLayout;
 }
 
 export type DiffLayout = 'split' | 'unified';
@@ -165,12 +172,13 @@ export class FileDiffComponent implements OnInit, OnDestroy {
     private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
     pair: ComparePair = this.config.data.pair;
+    readonly embedded = !!this.config.data.embedded;
     left: SideContent | null = null;
     right: SideContent | null = null;
     view: CompareView | null = null;
     loading = true;
 
-    layout: DiffLayout = 'split';
+    layout: DiffLayout = this.config.data.layout ?? 'split';
     /** Off: every difference shows, as a comparison should until asked otherwise. */
     ignoreWhitespace = false;
     /** On: long equal stretches fold to "n hidden lines", as IntelliJ opens. */
@@ -199,7 +207,7 @@ export class FileDiffComponent implements OnInit, OnDestroy {
     readonly options: editor.IDiffEditorConstructionOptions & { theme: string } = {
         readOnly: true,
         originalEditable: false,
-        renderSideBySide: true,
+        renderSideBySide: this.layout === 'split',
         useInlineViewWhenSpaceIsLimited: true,
         renderSideBySideInlineBreakpoint: SIDE_BY_SIDE_MIN_WIDTH,
         ignoreTrimWhitespace: this.ignoreWhitespace,
@@ -374,7 +382,7 @@ export class FileDiffComponent implements OnInit, OnDestroy {
      * left alone.
      */
     private onKeydown(event: KeyboardEvent): void {
-        const escape = event.key === 'Escape';
+        const escape = event.key === 'Escape' && !this.embedded;
         const stepKey = event.key === 'F5' && event.altKey && !event.ctrlKey && !event.metaKey;
         // The key first: every other key typed while the window is open costs nothing more.
         if (!escape && !stepKey) { return; }

@@ -290,6 +290,30 @@
 
 .vh-d-scroll { flex: 1; min-height: 0; overflow: auto; padding: 0 1.25rem 1rem; }
 
+.vh-views { display: inline-flex; margin-bottom: 0.75rem; }
+
+.vh-withdrawn { margin: 0 0 0.75rem; font-size: 0.875rem; }
+
+// The diff of this version against the file as it is now, as Compare draws it, at a height of its own:
+// Monaco takes the size of its box.
+.vh-changes {
+    display: flex;
+    flex-direction: column;
+    height: 24rem;
+    margin-bottom: 1rem;
+    border: 1px solid var(--p-content-border-color);
+    border-radius: 0.375rem;
+    overflow: hidden;
+}
+
+.vh-changes-title {
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    border-bottom: 1px solid var(--p-content-border-color);
+}
+
 .vh-code {
     overflow: auto;
     max-height: 22rem;

@@ -61,6 +61,7 @@ test.describe('Version history on a shared connection (extension mode, mocked ba
             const rows = dialog.getByTestId('version-row');
             await expect(rows).toHaveCount(3, { timeout: 15_000 });
             await rows.last().click();
+            await dialog.getByTestId('version-detail-view').getByText('Preview').click();
             await expect(dialog.getByTestId('version-preview')).toContainText('one');
             // History without the purge choice: Delete version is shown, greyed.
             await expect.soft(dialog.getByTestId('version-history-purge')).toBeDisabled();

@@ -83,7 +83,20 @@
                 </div>
 
                 <div class="vh-d-scroll">
-                    <ng-container [ngSwitch]="preview.kind">
+                    <p-selectButton *ngIf="changesOffered && changesInjector" class="vh-views" data-testid="version-detail-view"
+                                    [options]="detailViews" optionLabel="label" optionValue="value" [allowEmpty]="false"
+                                    [ngModel]="detailView" (ngModelChange)="setDetailView($event)"
+                                    ariaLabelledBy="vh-views-label"></p-selectButton>
+                    <span id="vh-views-label" class="p-sr-only">Show</span>
+                    <p *ngIf="changesWithdrawn" class="vh-muted vh-withdrawn" data-testid="version-changes-withdrawn">{{ changesWithdrawn }}</p>
+
+                    <section *ngIf="detailView === 'changes' && changesInjector" class="vh-changes" data-testid="version-changes"
+                             aria-labelledby="vh-changes-title">
+                        <h4 id="vh-changes-title" class="vh-changes-title">Changed since this version</h4>
+                        <ng-container *ngComponentOutlet="diffComponent; injector: changesInjector"></ng-container>
+                    </section>
+
+                    <ng-container *ngIf="detailView === 'preview'" [ngSwitch]="preview.kind">
                         <div *ngSwitchCase="'loading'" class="vh-skel" aria-hidden="true"></div>
                         <div *ngSwitchCase="'text'" class="vh-code" data-testid="version-preview">
                             <div *ngFor="let line of $any(preview).lines; let index = index" class="vh-line">

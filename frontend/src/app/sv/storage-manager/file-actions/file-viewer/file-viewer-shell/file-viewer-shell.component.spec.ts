@@ -34,6 +34,10 @@ import { UnsupportedOnTarget } from '../../../service/dto/unsupported-on-target'
 import { KeyValueStorage } from '../../../../../service/runtime/key-value-storage';
 import { FakeKeyValueStorage } from '../../../../../service/runtime/testing/fake-key-value-storage';
 import { spyObj } from '../../../../../../testing/spy-obj';
+import { BucketVersioningStore } from '../../../service/bucket-versioning-store.service';
+import { FileDiffComponent } from '../../compare/file-diff/file-diff.component';
+import { ComparePair } from '../../compare/compare-side';
+import { VersionToShow } from '../../version-history/viewer-history-bar/viewer-history-bar.component';
 
 describe('FileViewerShellComponent', () => {
     let fixture: ComponentFixture<FileViewerShellComponent>;
@@ -96,7 +100,7 @@ describe('FileViewerShellComponent', () => {
         vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
 
         TestBed.configureTestingModule({
-            declarations: [FileViewerShellComponent, FileOpeningComponent, ImageViewerComponent, PdfViewerComponent, OfficeViewerComponent],
+            declarations: [FileViewerShellComponent, FileOpeningComponent, ImageViewerComponent, PdfViewerComponent, OfficeViewerComponent, FileDiffComponent],
             imports: [NgxFilesizeModule],
             schemas: [NO_ERRORS_SCHEMA],
             providers: [
@@ -1242,4 +1246,124 @@ describe('FileViewerShellComponent', () => {
         });
     });
 
+
+    describe('History', () => {
+        let store: BucketVersioningStore;
+        // The owner: a share's recipient sees History only where the share gives it.
+        const owned = { ...sd, ownsConnection: true };
+        const openOwned = (items: ExplorerItem[]) => {
+            requests.next({ storageDescriptor: owned, items, index: 0 });
+            fixture.detectChanges();
+        };
+        const older: VersionToShow = {
+            version: { key: 'pics/cat.png', versionId: 'v1', latest: false, deleteMarker: false, size: 3 },
+            scope: { ...owned, version: { key: 'pics/cat.png', versionId: 'v1', label: 'Older version' } },
+            item: file('cat.png', { size: 3, permission: 'READ' }),
+        };
+        const pair: ComparePair = {
+            left: { scope: older.scope, item: older.item, versionId: 'v1', label: 'older' },
+            right: { scope: owned, item: file('cat.png'), label: 'current' },
+        };
+
+        beforeEach(() => {
+            store = TestBed.inject(BucketVersioningStore);
+            vi.spyOn(store, 'peek').mockReturnValue('ON');
+            connector.capabilities.mockReturnValue({ ...FAKE_CAPABILITIES, history: true });
+            vi.spyOn(FileDiffComponent.prototype, 'ngOnInit').mockImplementation(() => undefined);
+        });
+
+        it('offers History on a file in a bucket that keeps versions, and lists nothing until it is pressed', () => {
+            openOwned([file('cat.png')]);
+
+            expect(el('viewer-history')).not.toBeNull();
+            expect(shell.history).toBeNull();
+            expect(connector.listVersions).not.toHaveBeenCalled();
+
+            el('viewer-history')!.click();
+            expect(shell.history).toEqual({ scope: owned, item: expect.objectContaining({ id: 'pics/cat.png' }) });
+        });
+
+        it('offers no History where the bucket never kept versions, or on a version opened from Version history', () => {
+            vi.mocked(store.peek).mockReturnValue('NEVER_ON');
+            openOwned([file('cat.png')]);
+            expect(el('viewer-history')).toBeNull();
+
+            vi.mocked(store.peek).mockReturnValue('ON');
+            requests.next({ storageDescriptor: older.scope, items: [older.item], index: 0 });
+            fixture.detectChanges();
+            expect(el('viewer-history')).toBeNull();
+        });
+
+        it('shows an older version in place of the file, read-only, and the file again on the way back', async () => {
+            openOwned([file('cat.png')]);
+            await shell.toggleHistory();
+
+            await shell.showVersion(older);
+            fixture.detectChanges();
+
+            expect(shell.event?.storageDescriptor.version?.versionId).toBe('v1');
+            expect(shell.readOnlyLabel).toBe('Older version · read-only');
+            expect(el('viewer-select-compare')).toBeNull();
+
+            await shell.showVersion(null);
+            expect(shell.event?.storageDescriptor.version).toBeUndefined();
+            expect(shell.readOnlyLabel).toBe('Read-only');
+        });
+
+        it('downloads the version shown, not the file as it is now', async () => {
+            openOwned([file('cat.png', { size: 9 })]);
+            await shell.toggleHistory();
+            await shell.showVersion(older);
+
+            shell.download();
+
+            expect(downloader.download).toHaveBeenCalledWith(expect.objectContaining({ storageDescriptor: older.scope, size: 3 }));
+        });
+
+        it('compares two versions in the diff, without its own header, and Esc goes back to the version', async () => {
+            openOwned([file('cat.png')]);
+            await shell.toggleHistory();
+            await shell.showCompare(pair);
+            fixture.detectChanges();
+            // Set after the pass: the view query would put the real bar's (absent here) back.
+            const setMode = vi.fn();
+            (shell as any).historyBar = { setMode, step: vi.fn() };
+            const diff = fixture.debugElement.query(debug => debug.componentInstance instanceof FileDiffComponent);
+            expect(diff).not.toBeNull();
+            expect((diff.componentInstance as FileDiffComponent).embedded).toBe(true);
+            expect(el('viewer-download')).toBeNull();
+
+            key('Escape');
+            expect(setMode).toHaveBeenCalledWith('view');
+            expect(ref.close).not.toHaveBeenCalled();
+        });
+
+        it('steps versions with [ and ] outside a field or the editor', async () => {
+            openOwned([file('cat.png')]);
+            await shell.toggleHistory();
+            const step = vi.fn();
+            (shell as any).historyBar = { setMode: vi.fn(), step };
+
+            key('[');
+            key(']');
+            const input = document.createElement('input');
+            document.body.appendChild(input);
+            key('[', input);
+            input.remove();
+
+            expect(step.mock.calls).toEqual([[1], [-1]]);
+        });
+
+        it('closes the bar and shows the next file as it is now', async () => {
+            openOwned([file('cat.png'), file('dog.png')]);
+            await shell.toggleHistory();
+            await shell.showVersion(older);
+
+            await shell.next();
+
+            expect(shell.history).toBeNull();
+            expect(shell.shownVersion).toBeNull();
+            expect(shell.event?.storageDescriptor.version).toBeUndefined();
+        });
+    });
 });
