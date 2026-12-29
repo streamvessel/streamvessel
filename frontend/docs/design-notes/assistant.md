@@ -141,14 +141,17 @@ holds whether it is closed, open or peeking, and its history.
   clipboard stay on its left. The strip is the shell's and is under both views, so the button
   survives a place link turning the tree-table into the Explorer view. A dot on it says an answer is
   running or a card is waiting (`AssistantSheet.activity`, set by the panel), so a hidden chat is
-  never silent.
+  never silent. It is a plain `pButton`: a `p-button` sets the `autofocus` attribute even with its
+  input false, and took the focus as the explorer loaded.
 - **The sheet covers the whole page, the app's top bar too** (`position: fixed`), since with the
   keyboard up about 400 px are left. It is sized to `visualViewport` (its height and `offsetTop`, on
   `resize` and `scroll`), which shrinks under the keyboard on iOS Safari and on Android Chrome's
   default alike, so the viewport tag stays as it is: `interactive-widget` would change every dialog.
-  The input is 16 px, or iOS zooms on focus; the sheet takes `overscroll-behavior: contain`, so a
-  pull cannot reload the page under a running answer. No `viewport-fit=cover`: the browser keeps the
-  page inside the safe area, and the input bar pads `env(safe-area-inset-bottom)` anyway.
+  The input and the settings fields are 16 px, in pixels since the app's root size is 14 px, or iOS
+  zooms on focus; touch sizes are pixels for the same reason. The sheet takes
+  `overscroll-behavior: contain`, so a pull cannot reload the page under a running answer. No
+  `viewport-fit=cover`: the browser keeps the page inside the safe area, and the input bar pads
+  `env(safe-area-inset-bottom)` anyway.
 - **One header.** A back arrow ("Back to files", the same as Back), the title with the context line
   under it, then New conversation and Settings, each 44 px. In settings it is a back arrow to the
   chat and "Settings" alone. Opening does not focus the input, whose keyboard would hide the
@@ -162,8 +165,9 @@ holds whether it is closed, open or peeking, and its history.
 - **A place link peeks.** Tapping one hides the sheet and opens the place; the strip becomes a
   "Back to assistant" bar that says whether an answer is running or a card waits, beside the
   selection the link made. Peeking is not moving on: the run goes on and a waiting card stays
-  answerable. While peeking the sheet is `inert` and its focus trap is off. The eye opens the viewer
-  above the sheet, which stays.
+  answerable. While peeking the sheet is hidden and its focus trap is off. The eye opens the viewer
+  above the sheet, which stays. A link turns the tree-table into the Explorer view (above), whose
+  folder moves push entries of their own: Back steps those first, then returns to the chat.
 - **Back closes what the user opened, and nothing the URL says changes.** Opening the sheet narrow
   pushes an entry with the same URL (its `?path=` too) and a marker in `history.state`
   (`svAssistant: 'chat'`); a place link pushes one marked `'peek'` before the pane pushes its own.

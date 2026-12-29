@@ -50,6 +50,10 @@ one pane, `?path=`, a folder move for the storage that entry's `state.storage` t
 Written: (1) the `?path=` record, at one pane only; (2) the erasure of a consumed `?open=`;
 (3) the erasure of a `?path=` left ownerless when a second pane opens.
 
+On a phone the assistant pushes history entries of its own (`AssistantSheet`, see
+`assistant.md`), so Back closes it; each keeps the URL as it stands, `?path=` included, and adds only
+a marker to `history.state`. It neither reads nor writes the URL.
+
 `?open=` is captured synchronously in `ngOnInit` but applied **after `whenHydrated` settles** —
 applying it earlier lets the restored workspace overwrite the connection the user just clicked
 — and then erased, because otherwise the next reload re-consumes it and discards the workspace.
