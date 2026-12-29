@@ -76,13 +76,17 @@ describe('ShareDialogService', () => {
                 method: 'ai',
             }),
         }));
+
+        service.openForConnection({ connectionId: 'c3', connectionName: 'Blobs', owned: true, connector: 'azure' });
+        expect((dialogs.open.mock.lastCall![1].data as { storageDescriptor: object }).storageDescriptor)
+            .toEqual(expect.objectContaining({ connectionId: 'c3', connector: 'azure' }));
     });
 
-    it('says a connection is Azure\'s, which AI apps cannot reach', () => {
+    it('says a connection is Azure\'s, and offers AI apps on it', () => {
         dialogs.open.mockReturnValue(null as never);
         service.openForConnection({ connectionId: 'z1', connectionName: 'Blobs', connector: 'azure', owned: true });
         const { storageDescriptor } = dialogs.open.mock.lastCall![1].data as { storageDescriptor: ConnectionScope };
         expect(storageDescriptor.connector).toBe('azure');
-        expect(aiOffered(true, { share: 'presigned' }, storageDescriptor)).toBe(false);
+        expect(aiOffered(true, { share: 'presigned' }, storageDescriptor)).toBe(true);
     });
 });

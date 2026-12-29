@@ -20,3 +20,8 @@ export function schemeFor(connector: ConnectorId | undefined): string {
 export function rootNoun(connector: ConnectorId | undefined): 'bucket' | 'container' {
     return connector === 'azure' ? 'container' : 'bucket';
 }
+
+/** The kinds the backend reads for someone else: S3 and Azure Blob Storage. */
+export function isObjectStorageConnector(connector: ConnectorId | undefined): boolean {
+    return ['s3', 'azure'].includes(connector ?? DEFAULT_CONNECTOR);
+}

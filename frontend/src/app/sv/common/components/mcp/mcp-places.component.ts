@@ -1,5 +1,6 @@
 import { Component, DestroyRef, Input, OnChanges, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { TitleCasePipe } from '@angular/common';
 import { catchError, map, Observable, of, shareReplay } from 'rxjs';
 import { FormArray, FormBuilder, FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
@@ -16,8 +17,10 @@ import {
 import { AccessLevel, MAX_KEY_PREFIX_LENGTH, SharedScope } from '../../../storage-manager/service/dto/connection-share';
 import { levelCovers, levelLabel } from '../../../storage-manager/common/access-level';
 import { S3BackendConnectionService } from '../../../storage-manager/connectors/s3/backend/s3-backend-connection.service';
+import { ConnectorId } from '../../../storage-manager/connectors/connector-id';
+import { rootNoun } from '../../../storage-manager/connectors/connector-scheme';
 import { ConnectorRegistry } from '../../../storage-manager/connectors/connector-registry.service';
-import { isS3Connection } from '../../../storage-manager/service/dto/connection';
+import { isObjectStorage, isS3Connection } from '../../../storage-manager/service/dto/connection';
 import { parseBucketPath } from '@stream-vessel/s3-endpoint-kit';
 
 type Reach = 'all' | 'some';
@@ -42,6 +45,8 @@ type SharedCeiling = { level: AccessLevel | 'NONE'; partial: boolean; usable: bo
 interface ConnectionOption {
     label: string;
     value: string;
+    /** Absent means 's3'. */
+    connector?: ConnectorId;
     /** Set on a connection shared with the caller: the grants it holds there, place by place. */
     grants?: SharedScope[];
     /** Set in `single` mode on a connection scoped to a bucket path: the server refuses a place outside it. */
@@ -72,7 +77,7 @@ const PLACE_ERROR_TEXT: Record<PlaceError, string> = {
 @Component({
     selector: 'app-mcp-places',
     imports: [ReactiveFormsModule, ButtonModule, InputTextModule, SelectModule, SelectButtonModule,
-        AutoCompleteModule],
+        AutoCompleteModule, TitleCasePipe],
     changeDetection: ChangeDetectionStrategy.Eager,
     templateUrl: './mcp-places.component.html'
 })
@@ -83,6 +88,9 @@ export class McpPlacesComponent implements OnChanges, OnInit {
 
     /** List only connections the user owns (log agents require that). */
     @Input() ownedOnly = false;
+
+    /** List only S3 connections: automations and log agents work on no other storage. */
+    @Input() s3Only = false;
 
     /** The place to open on. Read at init: in `single` mode its one row; otherwise "Only these"
      *  with this place as the first row (the sign-in screen's suggested place). */
@@ -236,6 +244,16 @@ export class McpPlacesComponent implements OnChanges, OnInit {
         return this.connectionOptions.find(option => option.value === connectionId)?.scope;
     }
 
+    private connectorOf(connectionId: string | null | undefined): { connector?: ConnectorId } {
+        const connector = this.connectionOptions.find(option => option.value === connectionId)?.connector;
+        return connector ? { connector } : {};
+    }
+
+    /** What the row's connection calls its top level: a bucket, or a container on Azure. */
+    rootName(index: number): 'bucket' | 'container' {
+        return rootNoun(this.connectorOf(this.places.at(index)?.value.connectionId).connector);
+    }
+
     /** A folder belongs to the bucket it was picked in. */
     onPlaceBucketChange(index: number): void {
         this.places.at(index).patchValue({ keyPrefix: null });
@@ -308,9 +326,9 @@ export class McpPlacesComponent implements OnChanges, OnInit {
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: connections => {
-                    // Every MCP tool is an S3 object operation, and the server refuses a scope on any
-                    // other connector.
-                    this.connectionOptions = connections.filter(c => isS3Connection(c) && (!this.ownedOnly || c.owned !== false)).map(c => {
+                    // The MCP tools work on S3 and Azure: the server refuses a place on any other connector.
+                    this.connectionOptions = connections.filter(c => (this.s3Only ? isS3Connection(c) : isObjectStorage(c))
+                        && (!this.ownedOnly || c.owned !== false)).map(c => {
                         const { bucket, prefix } = parseBucketPath(c.bucketPath);
                         const shared = c.owned === false;
                         // A backend without per-grant scopes reports only the connection's best level.
@@ -318,6 +336,7 @@ export class McpPlacesComponent implements OnChanges, OnInit {
                         return {
                             value: c.connectionId!,
                             label: shared && c.ownerEmail ? `${c.connectionName} (shared by ${c.ownerEmail})` : c.connectionName,
+                            ...(c.connector ? { connector: c.connector } : {}),
                             ...(shared ? { grants } : {}),
                             ...(this.single && bucket ? { scope: { bucket, prefix: normalizeKeyPrefix(prefix) } } : {})
                         };
@@ -350,7 +369,7 @@ export class McpPlacesComponent implements OnChanges, OnInit {
         if (!connectionId || (this.bucketLists.has(connectionId) && !this.bucketLists.get(connectionId)!.failed)) return;
         const list: BucketList = { loading: true, buckets: [], failed: false };
         this.bucketLists.set(connectionId, list);
-        const scope = { connectionId, rootId: '' };
+        const scope = { connectionId, rootId: '', ...this.connectorOf(connectionId) };
         this.connectors.for(scope).listRoots(connectionId)
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
@@ -364,7 +383,7 @@ export class McpPlacesComponent implements OnChanges, OnInit {
         const cacheKey = JSON.stringify([connectionId, bucket, parent]);
         let folders = this.folderLists.get(cacheKey);
         if (!folders) {
-            const scope = { connectionId, rootId: bucket };
+            const scope = { connectionId, rootId: bucket, ...this.connectorOf(connectionId) };
             folders = this.connectors.for(scope).list(scope, parent, { foldersOnly: true }).pipe(
                 map(objects => objects.map(object => object.key).filter(key => !!key && key.endsWith('/'))),
                 // A bucket the credentials cannot list still takes a typed folder; the next

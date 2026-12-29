@@ -388,7 +388,7 @@ submits the ones the user keeps as one `scope` each; the token response's `scope
 page built before this submits one `mcp:*` tier, which still works. Expiry is a preset (30, 90 or 365 days) or a custom
 number of days, sent as `expires_in_days`; the server clamps it to 1–365 and takes 90 when absent,
 since a refusal would strand the user mid-flow. Deny posts no scope and no expiry. Where it works is the token dialog's choice too, "All
-connections" or places on the user's S3 connections, posted as `connection_scopes`
+connections" or places on the user's S3 and Azure connections, posted as `connection_scopes`
 only when limited. `/mcp/connect`
 exists on the web build only. The page reuses `create-mcp-token`'s controls and must show the
 client name, marked self-declared; the redirect host in plain text (the MCP spec requires it), with

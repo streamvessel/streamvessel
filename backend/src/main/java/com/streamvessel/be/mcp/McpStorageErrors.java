@@ -27,7 +27,7 @@ import org.springframework.web.server.ResponseStatusException;
 public final class McpStorageErrors {
 
     /** Says the remedy is a human action, so a model does not keep retrying a doomed call. */
-    private static final String UNREADABLE_SECRET = "The stored secret key for this connection could not be read. "
+    private static final String UNREADABLE_SECRET = "The stored secret for this connection could not be read. "
             + "The user must re-enter it; retrying will not help.";
 
     public static final String FEDERATED_KEYS_UNAVAILABLE =
@@ -148,6 +148,15 @@ public final class McpStorageErrors {
      */
     public static String describe(StorageException e) {
         if (e.getKind() == StorageException.Kind.SERVICE) {
+            if ("InvalidBlobName".equals(e.getErrorCode())) {
+                return "Azure cannot reach that name: a part of its path is “.” or “..”. Use the full name as "
+                        + "a listing shows it.";
+            }
+            if ("InvalidMetadata".equals(e.getErrorCode())) {
+                return "Azure refused the metadata. It keeps names in lowercase letters, digits and _ only, so "
+                        + "names that differ in anything else are one name: read the metadata and use the "
+                        + "stored name.";
+            }
             // Not e.getMessage(): its Request ID / SDK Attempt Count tail is noise to the model.
             return e.getErrorCode() == null
                     ? "Storage request failed with HTTP %d.".formatted(e.getStatusCode())

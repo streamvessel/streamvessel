@@ -75,7 +75,7 @@ public record AzureAccount(String name, URI endpoint, AzureCredential credential
     }
 
     /** A backslash counts as a slash: some proxies read it as one. */
-    private static boolean hasDotSegment(String name) {
+    static boolean hasDotSegment(String name) {
         return name != null
                 && Arrays.stream(name.split("[/\\\\]", -1))
                         .anyMatch(segment -> ".".equals(segment) || "..".equals(segment));

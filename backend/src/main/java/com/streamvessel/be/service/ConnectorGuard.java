@@ -36,6 +36,10 @@ public final class ConnectorGuard {
         return actual == Connector.S3 || actual == Connector.AZURE;
     }
 
+    public static boolean isAzure(S3ConnectionEntity connection) {
+        return Connector.orDefault(connection.getConnector()) == Connector.AZURE;
+    }
+
     public static boolean isS3(S3ConnectionEntity connection) {
         return Connector.orDefault(connection.getConnector()) == Connector.S3;
     }
@@ -51,7 +55,7 @@ public final class ConnectorGuard {
      * as "the request could not be completed" and invite a retry.
      */
     public static String toolRefusal(Connector connector) {
-        return "This is a %s connection. Every tool here operates on S3 object storage, so none of "
+        return "This is a %s connection. Every tool here works on S3 or Azure Blob Storage, so none of "
                         .formatted(Connector.orDefault(connector).wireName())
                 + "them apply to it; retrying will not help.";
     }

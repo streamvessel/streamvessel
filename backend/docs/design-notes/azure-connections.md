@@ -32,8 +32,13 @@ As for S3 (`connection-sharing.md`, `public-links.md`), and:
   `shared/../private/a` would pass the scope check and reach another folder.
 - **An upload-only recipient's part links are always relayed** (`presignPartOfNewFile`): a SAS that writes a
   block can also replace the file.
-- **Others are not told the owner's account or host** in a refusal (`OwnerAccountMask`) or the connection's
-  description. A link signed with an account key does show the account, as an S3 link shows the access key's id.
+- **Others are not told the owner's account or host** in a refusal (`OwnerAccountMask`), the connection's
+  description or `list_connections`. A link signed with an account key does show the account, as an S3 link shows the access key's id.
+
+## AI apps and the assistant
+
+The MCP tools and the assistant work here as on S3; `mcp-server.md` (§ Azure connections) lists what each
+tool does. They get the same links as any caller, so an account key's link names the account.
 
 ## Requests
 
@@ -93,6 +98,8 @@ the same (`versioning.md`). Where Azure differs:
   is never replaced.
 - **An archived version cannot be copied.** A file whose newest version is in the Archive tier stays deleted; the
   answer names it (`archived`) and the rest of the folder comes back.
+- **Tiers.** A copy over a file takes that file's tier unless it names one, so a restore names the version's own. An
+  undelete names one only if it was chosen: the account's default must not become a choice.
 - **A restored file loses its blob index tags**: a copy does not carry them, and reading them needs a permission
   (`t`) of its own.
 - **Azure lists oldest first.** One file's history is read whole and its newest versions kept. A folder's page can end between two
@@ -112,4 +119,5 @@ the same (`versioning.md`). Where Azure differs:
 
 ## Not supported
 
-Turning versioning on or off, automations, archive destinations, log agents, MCP, the assistant, server-side transfers and Entra ID.
+Turning versioning on or off, old versions for AI apps and the assistant, automations, archive destinations, log agents,
+server-side transfers and Entra ID.

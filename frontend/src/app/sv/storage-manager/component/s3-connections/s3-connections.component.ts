@@ -194,14 +194,14 @@ export class S3ConnectionsComponent implements OnInit {
         return aiAppsAvailable(this.features, this.server);
     }
 
-    /** An account S3 connection, owned or shared with you: AI apps reach it through the backend. */
+    /** An account S3 or Azure connection, owned or shared with you: AI apps reach it through the backend. */
     offersAi(connection: Connection): boolean {
-        return this.aiAgentsLinkShown && isS3Connection(connection)
+        return this.aiAgentsLinkShown && isObjectStorage(connection)
             && connection.type === ConnectionTypeEnum.cloud && !this.turnedOff(connection);
     }
 
     /**
-     * One Share… per account S3 connection: yours to invite people to or give AI apps, or one
+     * One Share… per account S3 or Azure connection: yours to invite people to or give AI apps, or one
      * shared with you, which AI apps alone can be given. A device connection keeps its own button.
      */
     offersShare(connection: Connection): boolean {

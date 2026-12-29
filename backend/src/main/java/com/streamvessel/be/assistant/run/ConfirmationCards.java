@@ -4,6 +4,7 @@ import com.streamvessel.be.assistant.versioning.VersioningRequestService;
 import com.streamvessel.be.feature.ConditionalOnSwitch;
 import com.streamvessel.be.feature.FeatureSwitch;
 import com.streamvessel.be.repository.entity.User;
+import com.streamvessel.be.service.ConnectorGuard;
 import com.streamvessel.be.service.share.ConnectionAccess;
 import com.streamvessel.be.service.share.ConnectionShareService;
 import com.streamvessel.be.service.storage.StorageException;
@@ -98,6 +99,9 @@ public class ConfirmationCards {
      * from the owner's card. Bounded, since the bucket name comes from the model.
      */
     private ConfirmCardVersioning versioningOf(User user, ConnectionAccess access, String bucket) {
+        if (ConnectorGuard.isAzure(access.connection())) {
+            return ConfirmCardVersioning.NOT_SUPPORTED;
+        }
         String key = user.getId() + "/" + access.connection().getId() + "/" + bucket;
         if (versioning.size() >= MAX_CACHED_VERSIONING) {
             Instant stale = Instant.now().minus(VERSIONING_CACHED);

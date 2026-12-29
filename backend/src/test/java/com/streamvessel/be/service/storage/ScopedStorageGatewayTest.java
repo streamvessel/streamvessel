@@ -1404,8 +1404,7 @@ class ScopedStorageGatewayTest {
     @Test
     void writeOnly_cannotCompleteAnUploadOntoATakenName() {
         when(delegate.doesObjectExist(BUCKET, "big.bin")).thenReturn(true);
-        when(delegate.getObjectMetadata(BUCKET, "big.bin"))
-                .thenReturn(new ObjectMeta(Map.of("ETag", "\"someone-elses\""), Map.of(), null));
+        when(delegate.isResultOf(BUCKET, "big.bin", "u", PARTS)).thenReturn(false);
 
         assertThatThrownBy(() -> holding(WRITE_ONLY).completeMultipartUpload(BUCKET, "big.bin", "u", PARTS))
                 .isInstanceOf(NameTakenException.class);
@@ -1416,9 +1415,7 @@ class ScopedStorageGatewayTest {
     @Test
     void writeOnly_aRepeatedCompletionThatAlreadyLandedIsDone() {
         when(delegate.doesObjectExist(BUCKET, "big.bin")).thenReturn(true);
-        when(delegate.getObjectMetadata(BUCKET, "big.bin"))
-                .thenReturn(
-                        new ObjectMeta(Map.of("ETag", MultipartETag.of(PARTS).orElseThrow()), Map.of(), null));
+        when(delegate.isResultOf(BUCKET, "big.bin", "u", PARTS)).thenReturn(true);
         when(delegate.listParts(BUCKET, "big.bin", "u"))
                 .thenThrow(StorageException.service("NoSuchUpload", 404, "gone", null));
 
@@ -1431,9 +1428,7 @@ class ScopedStorageGatewayTest {
     @Test
     void writeOnly_cannotCompleteASecondUploadOfTheSamePartsOntoItsOwnFile() {
         when(delegate.doesObjectExist(BUCKET, "big.bin")).thenReturn(true);
-        when(delegate.getObjectMetadata(BUCKET, "big.bin"))
-                .thenReturn(
-                        new ObjectMeta(Map.of("ETag", MultipartETag.of(PARTS).orElseThrow()), Map.of(), null));
+        when(delegate.isResultOf(BUCKET, "big.bin", "second", PARTS)).thenReturn(true);
         when(delegate.listParts(BUCKET, "big.bin", "second")).thenReturn(List.of());
 
         assertThatThrownBy(() -> holding(WRITE_ONLY).completeMultipartUpload(BUCKET, "big.bin", "second", PARTS))

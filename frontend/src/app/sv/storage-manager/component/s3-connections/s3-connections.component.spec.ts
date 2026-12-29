@@ -2226,6 +2226,15 @@ describe('S3ConnectionsComponent', () => {
             expect(shareDialog.openForConnection).toHaveBeenLastCalledWith(expect.objectContaining({ connectionId: 'c2', owned: false }));
         });
 
+        it('opens for an Azure connection, naming its connector', () => {
+            vi.spyOn(component, 'aiAgentsLinkShown', 'get').mockReturnValue(true);
+            const azure = { connectionId: 'z1', connectionName: 'Blobs', connector: 'azure', type: ConnectionTypeEnum.cloud, owned: false } as unknown as Connection;
+            expect(component.offersShare(azure)).toBe(true);
+            component.onShare(azure);
+            expect(shareDialog.openForConnection).toHaveBeenLastCalledWith(
+                { connectionId: 'z1', connectionName: 'Blobs', connector: 'azure', owned: false });
+        });
+
         it('is offered on a connection shared with you only where AI apps are, and never on one kept on this device', () => {
             const theirs = { connectionId: 'c2', connectionName: 'Theirs', type: ConnectionTypeEnum.cloud, owned: false } as S3Connection;
             const aiShown = vi.spyOn(component, 'aiAgentsLinkShown', 'get').mockReturnValue(true);

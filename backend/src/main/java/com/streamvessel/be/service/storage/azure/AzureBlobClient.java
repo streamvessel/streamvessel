@@ -73,6 +73,7 @@ public class AzureBlobClient {
     /** One page of a container's blobs. {@code include} names what Azure lists beside the current files. */
     Element listBlobs(
             String container, String prefix, String delimiter, String include, int maxResults, String marker) {
+        requireAddressableFolder(prefix);
         return xml(AzureRequest.container("GET", container)
                 .query("comp", "list")
                 .query("prefix", blankToNull(prefix))
@@ -80,6 +81,16 @@ public class AzureBlobClient {
                 .query("include", include)
                 .query("maxresults", String.valueOf(Math.clamp(maxResults, 1, MAX_LIST_RESULTS)))
                 .query("marker", blankToNull(marker)));
+    }
+
+    /** The end of a prefix may be the start of a name, such as {@code ..rc}; its folders are whole. */
+    private static void requireAddressableFolder(String prefix) {
+        if (prefix != null) {
+            int end = Math.max(prefix.lastIndexOf('/'), prefix.lastIndexOf('\\'));
+            if (end >= 0 && AzureAccount.hasDotSegment(prefix.substring(0, end))) {
+                throw AzureErrors.notAddressable(prefix);
+            }
+        }
     }
 
     static String blankToNull(String value) {

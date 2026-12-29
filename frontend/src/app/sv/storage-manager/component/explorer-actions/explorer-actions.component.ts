@@ -330,7 +330,7 @@ export class ExplorerActionsComponent implements DoCheck, AfterViewInit, OnDestr
         return this.shareSelected.observed && shareOffered(shareGate(this.caps, this.server), this.selectionHasFile, this.canManageAccess);
     }
 
-    /** The item menu's gate too: an account S3 connection, where this build and the server offer AI apps. */
+    /** The item menu's gate too: an account S3 or Azure connection, where this build and the server offer AI apps. */
     get showsAi(): boolean {
         return this.useWithAi.observed && aiEntryOffered(aiAppsAvailable(this.features, this.server), this.caps,
             { canManageAccess: this.canManageAccess, accountConnection: this.accountConnection });

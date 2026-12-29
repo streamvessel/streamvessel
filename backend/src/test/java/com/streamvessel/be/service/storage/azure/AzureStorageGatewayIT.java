@@ -390,6 +390,20 @@ class AzureStorageGatewayIT {
     }
 
     @Test
+    void anUploadsResultIsKnownUntilItsPartsAreSentAgain() throws Exception {
+        String uploadId = gateway.createMultipartUpload(container, "big", ObjectAttributes.NONE);
+        List<MultipartPart> parts = List.of(new MultipartPart(1, gateway.partETag(container, "big", uploadId, 1)));
+        assertThat(gateway.isResultOf(container, "big", uploadId, parts)).isFalse();
+
+        gateway.uploadPart(container, "big", uploadId, 1, new byte[] {1});
+        gateway.completeMultipartUpload(container, "big", uploadId, parts);
+        assertThat(gateway.isResultOf(container, "big", uploadId, parts)).isTrue();
+
+        gateway.uploadPart(container, "big", uploadId, 1, new byte[] {2});
+        assertThat(gateway.isResultOf(container, "big", uploadId, parts)).isFalse();
+    }
+
+    @Test
     void refusesToAssembleAPartThatNeverLanded() {
         String uploadId = gateway.createMultipartUpload(container, "big", ObjectAttributes.NONE);
 

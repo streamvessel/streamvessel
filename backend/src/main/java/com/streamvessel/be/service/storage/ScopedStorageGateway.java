@@ -265,7 +265,7 @@ public class ScopedStorageGateway implements StorageGateway {
             // A retry whose first try landed is done: the object is built from these parts and the
             // provider no longer knows the upload. An upload still open with the same parts is
             // another one, and completing it would replace the file.
-            if (!isAssembledFrom(bucket, key, parts) || isStillOpen(bucket, key, uploadId)) {
+            if (!isResultOf(bucket, key, uploadId, parts) || isStillOpen(bucket, key, uploadId)) {
                 throw new NameTakenException();
             }
             return null;
@@ -834,9 +834,11 @@ public class ScopedStorageGateway implements StorageGateway {
         }
     }
 
-    private boolean isAssembledFrom(String bucket, String key, List<MultipartPart> parts) {
-        return MultipartETag.matches(
-                relay(() -> delegate.getObjectMetadata(bucket, key)).eTag(), parts);
+    /** Says only whether the caller's own upload made the object, so it needs what completing does. */
+    @Override
+    public boolean isResultOf(String bucket, String key, String uploadId, List<MultipartPart> parts) {
+        require(bucket, key, FileOperation.WRITE);
+        return relay(() -> delegate.isResultOf(bucket, key, uploadId, parts));
     }
 
     /**
