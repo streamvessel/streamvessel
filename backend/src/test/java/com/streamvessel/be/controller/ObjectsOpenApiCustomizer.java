@@ -169,6 +169,16 @@ public class ObjectsOpenApiCustomizer implements OpenApiCustomizer, OperationCus
                             null,
                             Errors.STORAGE)),
             entry(
+                    "confirmUploads",
+                    new Call(
+                            OBJECTS,
+                            "Report single PUTs that succeeded",
+                            "For 1 to 100 keys whose upload link carried confirmUpload: an Upload only person's"
+                                    + " files, which the connection's owner then sees at once. Answers 204 whatever"
+                                    + " was found; a key never signed for the caller is ignored.",
+                            null,
+                            Errors.STORAGE)),
+            entry(
                     "createRelayLinks",
                     new Call(
                             OBJECTS,

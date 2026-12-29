@@ -416,6 +416,13 @@ export class S3BackendService extends AbstractApiService implements S3Service{
         });
     }
 
+    /** Reports single PUTs whose link carried `confirmUpload`, at most 100 keys (the server's `POST /object/uploaded`). */
+    confirmUploads(storageDescriptor: ConnectionScope, keys: readonly string[]): Observable<void> {
+        return this.http.post<void>(this.getApiRoute() + '/object/uploaded', { keys }, {
+            params: scopeParams(storageDescriptor),
+        });
+    }
+
     /** The same links as getInternalUploadPresignedLink, for many keys of one bucket at once. */
     getInternalUploadPresignedLinks(storageDescriptor: ConnectionScope, keys: readonly string[]): Observable<UploadLinks> {
         return this.http.post<UploadLinks>(this.getApiRoute() + '/object/upload-links', { keys }, {

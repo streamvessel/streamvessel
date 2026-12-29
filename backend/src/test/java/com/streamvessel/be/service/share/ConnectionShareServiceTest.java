@@ -25,6 +25,7 @@ import com.streamvessel.be.repository.entity.ShareInvitationEntity;
 import com.streamvessel.be.repository.entity.SharePermission;
 import com.streamvessel.be.repository.entity.ShareRecipientEntity;
 import com.streamvessel.be.repository.entity.User;
+import com.streamvessel.be.service.share.upload.ShareUploadRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -46,6 +47,7 @@ class ConnectionShareServiceTest {
     private final UserRepository userRepository = mock(UserRepository.class);
     private final ShareRecipientService shareRecipientService = mock(ShareRecipientService.class);
     private final ShareInvitationService shareInvitationService = mock(ShareInvitationService.class);
+    private final ShareUploadRepository shareUploadRepository = mock(ShareUploadRepository.class);
     private final ConnectionActivityRecorder activity = mock(ConnectionActivityRecorder.class);
     private final ConnectionShareService service = service(true, true);
 
@@ -57,6 +59,7 @@ class ConnectionShareServiceTest {
                 shareRecipientService,
                 shareInvitationService,
                 new FeatureSwitches(sharing, publicLinks, true, false, false, true, true, true),
+                shareUploadRepository,
                 activity);
     }
 

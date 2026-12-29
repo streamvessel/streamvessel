@@ -21,6 +21,7 @@ import com.streamvessel.be.service.share.PermissionChange;
 import com.streamvessel.be.service.share.Revocation;
 import com.streamvessel.be.service.share.ShareChangeNotification;
 import com.streamvessel.be.service.share.ShareNotificationService;
+import com.streamvessel.be.service.share.upload.ShareUploadService;
 import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.UUID;
@@ -39,8 +40,8 @@ class ConnectionShareControllerTest {
     private final AuthService authService = mock(AuthService.class);
     private final ConnectionShareService connectionShareService = mock(ConnectionShareService.class);
     private final ShareNotificationService shareNotificationService = mock(ShareNotificationService.class);
-    private final ConnectionShareController controller =
-            new ConnectionShareController(authService, connectionShareService, shareNotificationService);
+    private final ConnectionShareController controller = new ConnectionShareController(
+            authService, connectionShareService, shareNotificationService, mock(ShareUploadService.class));
 
     private final UUID connectionId = UUID.randomUUID();
 

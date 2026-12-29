@@ -43,6 +43,11 @@ public record ShareScope(String bucket, String keyPrefix, SharePermission permis
         return KeyPrefixes.toFolderPrefix(prefix);
     }
 
+    /** True when this scope reaches {@code key} in {@code bucket}, at whatever permission. */
+    public boolean covers(String bucket, String key) {
+        return coversBucket(bucket) && coversKey(key);
+    }
+
     boolean coversBucket(String candidate) {
         return bucket.isEmpty() || bucket.equals(candidate);
     }

@@ -54,7 +54,10 @@ class ConnectionShareDtoTest {
             // Set only on a share the recipient made by adding the owner's public link: like
             // acceptedAt an affirmative act of theirs, and the owner's own link, so it enumerates
             // no one. The visitor is told before adding that the owner will see them.
-            "publicLinkId");
+            "publicLinkId",
+            // When an Upload only person's newest file arrived: a file in the owner's own storage,
+            // which the owner could see by opening the folder. Recorded only for Upload only.
+            "lastUploadAt");
 
     @Test
     void exposesNothingAboutTheRecipientBeyondWhatTheOwnerSupplied() {

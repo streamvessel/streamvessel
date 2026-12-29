@@ -10,6 +10,7 @@ import com.streamvessel.be.repository.entity.User;
 import com.streamvessel.be.security.PrincipalEmail;
 import com.streamvessel.be.security.client.ClientTokenAuthentication;
 import com.streamvessel.be.service.account.S3ConnectionService;
+import com.streamvessel.be.service.share.ConnectionAccess;
 import com.streamvessel.be.service.share.ConnectionShareService;
 import com.streamvessel.be.service.share.Grant;
 import com.streamvessel.be.service.storage.StorageGateway;
@@ -67,15 +68,19 @@ public class AuthService {
         return getActingS3Client(connectionId, bucket).gateway();
     }
 
+    /** As {@link #getS3Client}, with the access it was built from, for a caller that records who acted. */
+    public StorageAccess getS3Access(UUID connectionId, String bucket) {
+        requireBucket(bucket);
+        var access = connectionShareService.resolveAccess(getUser(), connectionId);
+        return new StorageAccess(access, gatewayFor(access, bucket));
+    }
+
     /** As {@link #getS3Client}, with who is calling, for the changes the connection's activity records. */
     public ActingGateway getActingS3Client(UUID connectionId, String bucket) {
-        if (bucket == null || bucket.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A bucket is required");
-        }
+        requireBucket(bucket);
         User user = getUser();
         var access = connectionShareService.resolveAccess(user, connectionId);
-        // UNRESTRICTED: a session caller carries no second restriction, where an MCP token does.
-        StorageGateway gateway = s3ClientProvider.getStorageGateway(access, Grant.UNRESTRICTED, bucket);
+        StorageGateway gateway = gatewayFor(access, bucket);
         McpTokenAuthentication key =
                 SecurityContextHolder.getContext().getAuthentication() instanceof McpTokenAuthentication mcp
                         ? mcp
@@ -90,6 +95,21 @@ public class AuthService {
                 key == null ? null : key.getTokenName());
         return new ActingGateway(gateway, actor);
     }
+
+    // Before the user is looked up: a blank bucket is a 400 whoever asks.
+    private static void requireBucket(String bucket) {
+        if (bucket == null || bucket.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A bucket is required");
+        }
+    }
+
+    // UNRESTRICTED: a session caller carries no second restriction, where an MCP token does.
+    private StorageGateway gatewayFor(ConnectionAccess access, String bucket) {
+        return s3ClientProvider.getStorageGateway(access, Grant.UNRESTRICTED, bucket);
+    }
+
+    /** A caller's gateway to one connection and the access that shaped it. */
+    public record StorageAccess(ConnectionAccess access, StorageGateway gateway) {}
 
     /** Owner-only: hands back the connection row itself, resolved by {@code (userId, connectionId)}
      *  rather than through {@link ConnectionShareService}, so it never resolves a share. A

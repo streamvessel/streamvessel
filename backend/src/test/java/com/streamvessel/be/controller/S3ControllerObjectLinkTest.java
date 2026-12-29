@@ -8,10 +8,14 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.streamvessel.be.repository.entity.S3ConnectionEntity;
 import com.streamvessel.be.service.AuthService;
 import com.streamvessel.be.service.BucketExposureService;
 import com.streamvessel.be.service.BucketMetricsService;
 import com.streamvessel.be.service.S3Service;
+import com.streamvessel.be.service.share.ConnectionAccess;
+import com.streamvessel.be.service.share.upload.ShareUploadService;
+import com.streamvessel.be.service.storage.StorageGateway;
 import com.streamvessel.be.service.storage.V2StorageGateway;
 import java.net.URI;
 import java.net.URLDecoder;
@@ -53,13 +57,16 @@ class S3ControllerObjectLinkTest {
     @BeforeEach
     void setUp() {
         AuthService authService = mock(AuthService.class);
-        when(authService.getS3Client(any(), eq("b")))
-                .thenReturn(new V2StorageGateway(mock(S3Client.class), bucket -> presigner));
+        StorageGateway stubbed = new V2StorageGateway(mock(S3Client.class), bucket -> presigner);
+        when(authService.getS3Client(any(), eq("b"))).thenReturn(stubbed);
+        when(authService.getS3Access(any(), eq("b")))
+                .thenReturn(new AuthService.StorageAccess(ConnectionAccess.asOwner(new S3ConnectionEntity()), stubbed));
         mockMvc = MockMvcBuilders.standaloneSetup(new S3Controller(
                         new S3Service(),
                         authService,
                         mock(BucketExposureService.class),
-                        mock(BucketMetricsService.class)))
+                        mock(BucketMetricsService.class),
+                        mock(ShareUploadService.class)))
                 .build();
     }
 

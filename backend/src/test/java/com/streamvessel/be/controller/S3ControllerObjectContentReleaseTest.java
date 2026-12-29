@@ -8,10 +8,13 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.streamvessel.be.repository.entity.S3ConnectionEntity;
 import com.streamvessel.be.service.AuthService;
 import com.streamvessel.be.service.BucketExposureService;
 import com.streamvessel.be.service.BucketMetricsService;
 import com.streamvessel.be.service.S3Service;
+import com.streamvessel.be.service.share.ConnectionAccess;
+import com.streamvessel.be.service.share.upload.ShareUploadService;
 import com.streamvessel.be.service.storage.StorageGateway;
 import com.streamvessel.be.service.storage.StoredObjectContent;
 import java.io.ByteArrayInputStream;
@@ -41,8 +44,12 @@ class S3ControllerObjectContentReleaseTest {
         authService = mock(AuthService.class);
         BucketExposureService bucketExposureService = mock(BucketExposureService.class);
         BucketMetricsService bucketMetricsService = mock(BucketMetricsService.class);
-        mockMvc = MockMvcBuilders.standaloneSetup(
-                        new S3Controller(s3Service, authService, bucketExposureService, bucketMetricsService))
+        mockMvc = MockMvcBuilders.standaloneSetup(new S3Controller(
+                        s3Service,
+                        authService,
+                        bucketExposureService,
+                        bucketMetricsService,
+                        mock(ShareUploadService.class)))
                 .build();
     }
 
@@ -50,6 +57,8 @@ class S3ControllerObjectContentReleaseTest {
     void downloadingAnObjectReleasesItsLeaseOnceTheResponseIsWritten() throws Exception {
         StorageGateway gateway = mock(StorageGateway.class);
         when(authService.getS3Client(any(), eq("bucket"))).thenReturn(gateway);
+        when(authService.getS3Access(any(), eq("bucket")))
+                .thenReturn(new AuthService.StorageAccess(ConnectionAccess.asOwner(new S3ConnectionEntity()), gateway));
         AtomicBoolean released = new AtomicBoolean();
         StoredObjectContent content = new StoredObjectContent(
                 new ByteArrayInputStream("hello world".getBytes()), 11, () -> released.set(true));

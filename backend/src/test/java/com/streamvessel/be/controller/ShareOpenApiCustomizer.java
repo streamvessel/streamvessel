@@ -87,6 +87,8 @@ public class ShareOpenApiCustomizer implements OpenApiCustomizer, OperationCusto
                     NO_SHARE),
             "revoke",
             List.of(BAD_ID, NO_SHARE),
+            "uploads",
+            List.of(BAD_ID, NO_SHARE),
             "accept",
             List.of(BAD_ID, NO_INVITATION),
             "decline",

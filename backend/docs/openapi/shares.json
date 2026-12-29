@@ -354,6 +354,53 @@
         },
         "tags" : [ "connection-share-controller" ]
       }
+    },
+    "/api/s3/shares/{shareId}/uploads" : {
+      "get" : {
+        "operationId" : "uploads",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "shareId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ShareUploadsDto"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DefaultErrorResponse"
+                }
+              }
+            },
+            "description" : "An id in the path or query is not a UUID"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ShareErrorResponse"
+                }
+              }
+            },
+            "description" : "Share not found, or not yours; the two read the same"
+          }
+        },
+        "tags" : [ "connection-share-controller" ]
+      }
     }
   },
   "components" : {
@@ -390,6 +437,10 @@
           "keyPrefix" : {
             "type" : "string"
           },
+          "lastUploadAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
           "notifiedAt" : {
             "type" : [ "string", "null" ],
             "format" : "date-time"
@@ -414,7 +465,7 @@
             "format" : "uuid"
           }
         },
-        "required" : [ "acceptedAt", "bucket", "connectionId", "createdAt", "history", "invitationEmailWithheld", "invitationResendAvailableAt", "keyPrefix", "notifiedAt", "notifyStatus", "permission", "publicLinkId", "recipientEmail", "shareId" ]
+        "required" : [ "acceptedAt", "bucket", "connectionId", "createdAt", "history", "invitationEmailWithheld", "invitationResendAvailableAt", "keyPrefix", "lastUploadAt", "notifiedAt", "notifyStatus", "permission", "publicLinkId", "recipientEmail", "shareId" ]
       },
       "DefaultErrorResponse" : {
         "type" : "object",
@@ -527,6 +578,21 @@
         },
         "required" : [ "connectionId", "permission", "recipientEmail" ]
       },
+      "ShareUploadsDto" : {
+        "type" : "object",
+        "properties" : {
+          "files" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/UploadedFile"
+            }
+          },
+          "lastUploadAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
       "SharedScopeDto" : {
         "type" : "object",
         "properties" : {
@@ -553,6 +619,25 @@
           }
         },
         "required" : [ "bucket", "history", "keyPrefix", "permission", "shareId", "viaPublicLink" ]
+      },
+      "UploadedFile" : {
+        "type" : "object",
+        "properties" : {
+          "bucket" : {
+            "type" : "string"
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "uploadedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
       }
     }
   }

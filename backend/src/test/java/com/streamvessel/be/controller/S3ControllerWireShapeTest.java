@@ -17,6 +17,7 @@ import com.streamvessel.be.controller.dto.PresignedPartsDto;
 import com.streamvessel.be.controller.dto.S3ObjectBrief;
 import com.streamvessel.be.controller.dto.UploadLinkDto;
 import com.streamvessel.be.controller.dto.UploadLinksDto;
+import com.streamvessel.be.repository.entity.S3ConnectionEntity;
 import com.streamvessel.be.repository.entity.SharePermission;
 import com.streamvessel.be.service.AuthService;
 import com.streamvessel.be.service.BucketExposureService;
@@ -25,6 +26,8 @@ import com.streamvessel.be.service.S3Service;
 import com.streamvessel.be.service.model.RelayLinks;
 import com.streamvessel.be.service.model.RelayedObject;
 import com.streamvessel.be.service.model.RelayedObjectLinks;
+import com.streamvessel.be.service.share.ConnectionAccess;
+import com.streamvessel.be.service.share.upload.ShareUploadService;
 import com.streamvessel.be.service.storage.MultipartPart;
 import com.streamvessel.be.service.storage.ObjectAttributes;
 import com.streamvessel.be.service.storage.ObjectMeta;
@@ -58,8 +61,14 @@ class S3ControllerWireShapeTest {
         authService = mock(AuthService.class);
         gateway = mock(StorageGateway.class);
         when(authService.getS3Client(any(), eq("bucket"))).thenReturn(gateway);
+        when(authService.getS3Access(any(), eq("bucket")))
+                .thenReturn(new AuthService.StorageAccess(ConnectionAccess.asOwner(new S3ConnectionEntity()), gateway));
         mockMvc = MockMvcBuilders.standaloneSetup(new S3Controller(
-                        s3Service, authService, mock(BucketExposureService.class), mock(BucketMetricsService.class)))
+                        s3Service,
+                        authService,
+                        mock(BucketExposureService.class),
+                        mock(BucketMetricsService.class),
+                        mock(ShareUploadService.class)))
                 .build();
     }
 
@@ -181,7 +190,12 @@ class S3ControllerWireShapeTest {
         StorageGateway source = mock(StorageGateway.class);
         StorageGateway destination = mock(StorageGateway.class);
         when(authService.getS3Client(RELAY_SOURCE, "src")).thenReturn(source);
+        when(authService.getS3Access(RELAY_SOURCE, "src"))
+                .thenReturn(new AuthService.StorageAccess(ConnectionAccess.asOwner(new S3ConnectionEntity()), source));
         when(authService.getS3Client(RELAY_DESTINATION, "bucket")).thenReturn(destination);
+        when(authService.getS3Access(RELAY_DESTINATION, "bucket"))
+                .thenReturn(
+                        new AuthService.StorageAccess(ConnectionAccess.asOwner(new S3ConnectionEntity()), destination));
         RelayedObject object = new RelayedObject("a.txt", "b.txt");
         RelayLinks links = new RelayLinks(
                 new ObjectMeta(Map.of("Content-Length", 76L), Map.of(), null),
@@ -216,7 +230,12 @@ class S3ControllerWireShapeTest {
         StorageGateway source = mock(StorageGateway.class);
         StorageGateway destination = mock(StorageGateway.class);
         when(authService.getS3Client(RELAY_SOURCE, "src")).thenReturn(source);
+        when(authService.getS3Access(RELAY_SOURCE, "src"))
+                .thenReturn(new AuthService.StorageAccess(ConnectionAccess.asOwner(new S3ConnectionEntity()), source));
         when(authService.getS3Client(RELAY_DESTINATION, "bucket")).thenReturn(destination);
+        when(authService.getS3Access(RELAY_DESTINATION, "bucket"))
+                .thenReturn(
+                        new AuthService.StorageAccess(ConnectionAccess.asOwner(new S3ConnectionEntity()), destination));
         when(s3Service.relayLinks(source, "src", "a.txt", destination, "bucket", "b.txt"))
                 .thenReturn(new RelayLinks(
                         new ObjectMeta(Map.of("Content-Length", 76L), Map.of(), null),

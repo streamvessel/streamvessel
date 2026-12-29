@@ -24,6 +24,7 @@ import { AnalyticsService } from '../../../../service/analytics.service';
 import { PackagedOriginAccessService, transferHostLabel, whenGranted } from '../../../../service/packaged-origin-access.service';
 import { relayUploadOutsideZone, UploadOutcome, UploadProgress } from '../upload-progress';
 import { BatchedLinkSource } from './batched-link-source';
+import { UploadConfirmationService } from './backend/upload-confirmation.service';
 import { SignedPut } from '../../service/dto/upload-links';
 import { scopedStorageKey } from '../../common/connection-scope';
 
@@ -67,7 +68,8 @@ export class FileUploadService extends AbstractApiService {
                 private analytics: AnalyticsService,
                 private originAccess: PackagedOriginAccessService,
                 private zone: NgZone,
-                private pipeline: MultipartPipelineService) {
+                private pipeline: MultipartPipelineService,
+                private uploadConfirmations: UploadConfirmationService) {
         super(http);
     }
 
@@ -129,11 +131,13 @@ export class FileUploadService extends AbstractApiService {
             source = new BatchedLinkSource<SignedPut>(
                 keys => this.s3BackendService.getInternalUploadPresignedLinks(scope, keys).pipe(
                     map(({ links, expiresInMinutes }) => ({
-                        links: (links ?? []).map(({ key, url, headers }) => ({ key, value: { url, headers } })),
+                        links: (links ?? []).map(({ key, url, headers, confirmUpload }) =>
+                            ({ key, value: { url, headers, confirmUpload } })),
                         expiresInMinutes,
                     }))),
                 key => this.s3BackendService.getInternalUploadPresignedLink(scope, key).pipe(
-                    map(({ presignedLink, headers }) => ({ url: presignedLink as string, headers }))),
+                    map(({ presignedLink, headers, confirmUpload }) =>
+                        ({ url: presignedLink as string, headers, confirmUpload }))),
                 { perRequest: UPLOAD_LINKS_PER_REQUEST },
             );
             ofBatch.set(storage, source);
@@ -155,6 +159,12 @@ export class FileUploadService extends AbstractApiService {
                     }
                 );
                 return this.http.request<S3Object>(req).pipe(
+                    // An Upload only person's file: the owner sees it once the backend is told.
+                    tap((event: HttpEvent<S3Object>) => {
+                        if (link.confirmUpload && event.type === HttpEventType.Response) {
+                            this.uploadConfirmations.confirm(uploadingFile.storageDescriptor, uploadingFile.key);
+                        }
+                    }),
                     map((event: HttpEvent<S3Object>) => this.convertHttpEventToUploadEvent(event, uploadingFile)),
                     filter(event => !!event.status),
                     // The PUT reports progress many times a second, and Zone.js would answer

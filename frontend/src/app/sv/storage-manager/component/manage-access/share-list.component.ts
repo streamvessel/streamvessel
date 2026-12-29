@@ -13,6 +13,7 @@ import { HISTORY_PUBLIC_LINK_REASON, HISTORY_UPLOAD_ONLY_REASON, HistoryBadge, h
 import { HistoryAccess, keepsHistory } from '../../common/history-access';
 import { shareScopeLabel } from '../../common/share-scope';
 import { AllRowsCheckboxComponent, RowCheckboxComponent } from '../../../common/components/table-checkbox/table-checkbox.component';
+import { ShareUploadsComponent } from './share-uploads.component';
 
 export interface ShareRow extends ConnectionShare {
     /** Joined page-side; ConnectionShare carries only connectionId. */
@@ -28,7 +29,7 @@ export interface ShareRow extends ConnectionShare {
     selector: 'app-share-list',
     standalone: true,
     imports: [CommonModule, FormsModule, TableModule, ButtonModule, SelectModule, TooltipModule, TagModule,
-        RowCheckboxComponent, AllRowsCheckboxComponent],
+        RowCheckboxComponent, AllRowsCheckboxComponent, ShareUploadsComponent],
     templateUrl: './share-list.component.html',
     changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./share-list.component.scss'],
@@ -129,6 +130,11 @@ export class ShareListComponent {
      */
     canResend(share: ShareRow): boolean {
         return !share.acceptedAt;
+    }
+
+    /** Upload only rows, on a server that reports uploads (it sends `lastUploadAt`, null before any). */
+    showsUploads(share: ShareRow): boolean {
+        return share.permission === 'WRITE_ONLY' && share.lastUploadAt !== undefined;
     }
 
     resendLimited(share: ShareRow): boolean {

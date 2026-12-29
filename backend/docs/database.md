@@ -100,7 +100,10 @@ adds `ConnectionActivity` (`activity/`, `connection_activity`), the owner's reco
 connection's history, with an identity id that orders the page; see
 `docs/design-notes/connection-activity.md`. `V065`
 adds `azure` to the connector constraint and widens `s3_connections.secret_key` to 4096 characters, for
-an encrypted SAS token.
+an encrypted SAS token. `V066` adds
+`share_uploads` (`service/share/upload/`), what an Upload only recipient sent: one row per share and
+key, waiting while `uploaded_at` is null; see `docs/design-notes/connection-sharing.md` § What an
+Upload only person sent.
 
 A security feature owns its entity **and** its repository inside its own package — `mcp/token/`,
 `security/client/`. `LoginChallengeEntity`/`LoginChallengeRepository` in `repository/entity/` +

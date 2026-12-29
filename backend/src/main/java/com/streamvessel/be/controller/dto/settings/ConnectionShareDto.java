@@ -38,6 +38,10 @@ import java.util.UUID;
  *
  * <p>{@code history} is what the recipient may do with a file's history in this scope, clamped to
  * the level; a client that reads it knows the backend can store it.
+ *
+ * <p>{@code lastUploadAt} is set on an Upload only share once the person has sent a file: when the
+ * newest one arrived. What they sent is the owner's own storage, so it says nothing the owner could
+ * not see by opening the folder.
  */
 public record ConnectionShareDto(
         UUID shareId,
@@ -53,10 +57,19 @@ public record ConnectionShareDto(
         Instant acceptedAt,
         UUID publicLinkId,
         Instant invitationResendAvailableAt,
-        boolean invitationEmailWithheld) {
+        boolean invitationEmailWithheld,
+        Instant lastUploadAt) {
 
     public static ConnectionShareDto fromGranted(
             GrantedShare granted, Optional<Instant> invitationResendAvailableAt, boolean invitationEmailWithheld) {
+        return fromGranted(granted, invitationResendAvailableAt, invitationEmailWithheld, null);
+    }
+
+    public static ConnectionShareDto fromGranted(
+            GrantedShare granted,
+            Optional<Instant> invitationResendAvailableAt,
+            boolean invitationEmailWithheld,
+            Instant lastUploadAt) {
         ConnectionShareEntity share = granted.share();
         ShareRecipientEntity recipient = granted.recipient();
         return new ConnectionShareDto(
@@ -73,7 +86,8 @@ public record ConnectionShareDto(
                 granted.acceptedAt(),
                 share.getPublicLinkId(),
                 invitationResendAvailableAt.orElse(null),
-                invitationEmailWithheld);
+                invitationEmailWithheld,
+                lastUploadAt);
     }
 
     /** SENDING is a transient the owner must never observe: it reads as PENDING before the first
