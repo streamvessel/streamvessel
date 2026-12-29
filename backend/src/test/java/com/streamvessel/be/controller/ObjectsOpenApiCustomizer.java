@@ -227,6 +227,16 @@ public class ObjectsOpenApiCustomizer implements OpenApiCustomizer, OperationCus
                             null,
                             Errors.STORAGE)),
             entry(
+                    "deleteEmptiedFolders",
+                    new Call(
+                            OBJECTS,
+                            "Remove the folders a move emptied",
+                            "For a storage that keeps a folder once its files are gone (Azure with a hierarchical"
+                                    + " namespace); elsewhere nothing happens. Each folder ends in '/'. One that still"
+                                    + " holds anything stays. Answers kept, the folders still there.",
+                            null,
+                            Errors.STORAGE)),
+            entry(
                     "createMultipartUpload",
                     new Call(
                             MULTIPART,

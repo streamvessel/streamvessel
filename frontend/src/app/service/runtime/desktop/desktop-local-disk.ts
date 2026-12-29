@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { DiskEntry, DiskFailure, DiskItem, DiskPage, LocalDisk, OnDiskBytes, TokenLifetime, TrashOutcome } from '../local-disk';
+import { DiskEntry, DiskFailure, DiskItem, DiskPage, DiskPin, LocalDisk, OnDiskBytes, TokenLifetime, TrashOutcome } from '../local-disk';
 
 /** The most bytes one `writeChunk` carries, as main accepts (`WRITE_CHUNK_BYTES` in `electron/shared/disk.ts`). */
 const WRITE_CHUNK_BYTES = 8 * 1024 * 1024;
@@ -72,6 +72,10 @@ export class DesktopLocalDisk extends LocalDisk {
         return this.call('copy', { rootId, path, toRootId, toPath, move }, signal, onBytes);
     }
 
+    async moveFolder(rootId: string, path: string, toRootId: string, toPath: string): Promise<boolean> {
+        return (await this.call<{ moved: boolean }>('moveFolder', { rootId, path, toRootId, toPath })).moved;
+    }
+
     saveUrl(url: string, rootId: string, path: string, onBytes?: OnDiskBytes, signal?: AbortSignal): Promise<{ size: number }> {
         return this.call('saveUrl', { url, rootId, path }, signal, onBytes);
     }
@@ -138,8 +142,8 @@ export class DesktopLocalDisk extends LocalDisk {
         return this.call('trashable', { items });
     }
 
-    trash(items: DiskItem[]): Promise<TrashOutcome[]> {
-        return this.bridged(() => window.electronAPI.disk.trash(items));
+    trash(items: DiskItem[], forGood = false): Promise<TrashOutcome[]> {
+        return this.bridged(() => window.electronAPI.disk.trash(items, forGood));
     }
 
     showInFolder(rootId: string, path: string): Promise<void> {
@@ -148,6 +152,46 @@ export class DesktopLocalDisk extends LocalDisk {
 
     openWithDefault(rootId: string, path: string): Promise<boolean> {
         return this.bridged(() => window.electronAPI.disk.openWithDefault(rootId, path));
+    }
+
+    pins(): Promise<DiskPin[]> {
+        return this.bridged(() => window.electronAPI.disk.pins());
+    }
+
+    pin(): Promise<DiskPin | undefined> {
+        return this.bridged(() => window.electronAPI.disk.pin());
+    }
+
+    unpin(id: string): Promise<void> {
+        return this.bridged(() => window.electronAPI.disk.unpin(id));
+    }
+
+    async watch(rootId: string, path: string, changed: () => void): Promise<() => void> {
+        const api = window.electronAPI.disk;
+        const watchers = this.watchersOf(api);
+        const id = await this.bridged(() => api.watch(rootId, path));
+        if (!id) return () => undefined;
+        watchers.set(id, changed);
+        return () => {
+            if (watchers.delete(id)) api.unwatch(id);
+        };
+    }
+
+    dragOut(items: DiskItem[]): boolean {
+        const api = window.electronAPI?.disk;
+        api?.dragOut(items);
+        return !!api;
+    }
+
+    /** One listener for every watched folder, by watch id. */
+    private watchers?: Map<string, () => void>;
+
+    private watchersOf(api: DiskApi): Map<string, () => void> {
+        if (!this.watchers) {
+            const watchers = this.watchers = new Map<string, () => void>();
+            api.onChanged(id => watchers.get(id)?.());
+        }
+        return this.watchers;
     }
 
     private async bridged<T>(send: () => Promise<T>): Promise<T> {

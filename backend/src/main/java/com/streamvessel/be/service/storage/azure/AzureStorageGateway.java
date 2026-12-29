@@ -36,6 +36,7 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.LinkedHashMap;
@@ -648,13 +649,16 @@ public class AzureStorageGateway implements StorageGateway {
     }
 
     private void deleteDeepestFirst(String bucket, Set<String> directories) {
-        directories.stream()
+        deepestFirst(directories).forEach(level -> deleteEmptied(bucket, level));
+    }
+
+    private static Collection<List<String>> deepestFirst(Collection<String> folders) {
+        return folders.stream()
                 .collect(Collectors.groupingBy(
-                        directory -> StringUtils.countOccurrencesOf(directory, "/"),
+                        folder -> StringUtils.countOccurrencesOf(folder, "/"),
                         () -> new TreeMap<>(Comparator.<Integer>reverseOrder()),
                         Collectors.toList()))
-                .values()
-                .forEach(level -> deleteEmptied(bucket, level));
+                .values();
     }
 
     private void deleteEmptied(String bucket, List<String> directories) {
@@ -672,6 +676,55 @@ public class AzureStorageGateway implements StorageGateway {
             if (refusal != null) {
                 throw refusal;
             }
+        }
+    }
+
+    @Override
+    public List<String> deleteEmptiedFolders(String bucket, List<String> folders) {
+        if (!isHierarchical(bucket).orElse(true)) {
+            return List.of();
+        }
+        List<String> kept = new ArrayList<>();
+        for (List<String> level : deepestFirst(folders)) {
+            List<Future<Boolean>> removals = sideBySide(level, folder -> isGoneOnceEmpty(bucket, folder));
+            for (int i = 0; i < level.size(); i++) {
+                Future<Boolean> removal = removals.get(i);
+                if (removal.state() != Future.State.SUCCESS) {
+                    throw removal.exceptionNow() instanceof StorageException e
+                            ? e
+                            : new IllegalStateException(removal.exceptionNow());
+                }
+                if (!removal.resultNow()) {
+                    kept.add(level.get(i));
+                }
+            }
+        }
+        return kept;
+    }
+
+    /**
+     * Azure refuses to delete a directory that holds anything, so nothing is listed first. It names a
+     * resource type only on an account with directories, where that refusal holds. {@code If-Match} keeps a
+     * file written under the directory's name since.
+     */
+    private boolean isGoneOnceEmpty(String bucket, String folder) {
+        String directory = KeyPrefixes.stripTrailingSlash(folder);
+        try {
+            AzureResponse found = head(bucket, directory);
+            if (!"directory".equalsIgnoreCase(found.header("x-ms-resource-type"))) {
+                return true;
+            }
+            String eTag = found.header("ETag");
+            if (eTag == null) {
+                return false;
+            }
+            client.run(AzureRequest.blob("DELETE", bucket, directory).header("if-match", eTag));
+            return true;
+        } catch (StorageException e) {
+            if (e.getKind() != StorageException.Kind.SERVICE || e.getStatusCode() >= 500) {
+                throw e;
+            }
+            return e.getStatusCode() == 404;
         }
     }
 

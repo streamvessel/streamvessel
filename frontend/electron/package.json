@@ -1,6 +1,6 @@
 {
     "name": "stream-vessel-desktop",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "description": "Stream Vessel desktop app",
     "license": "(AGPL-3.0-only AND LicenseRef-StreamVessel-Enterprise)",
     "main": "dist-main/main/main.js",

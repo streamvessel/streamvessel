@@ -165,6 +165,12 @@ export interface Connector {
     rename?(scope: ConnectionScope, id: string, newName: string): Observable<unknown>;
 
     /**
+     * Moves a folder whole in one step where it can (This PC: one rename), asked before the walk.
+     * False, with nothing changed, where it cannot; the walk then moves it. Never merges. Emits once.
+     */
+    moveFolder?(source: ConnectionScope, id: string, destination: ConnectionScope, destinationId: string): Observable<boolean>;
+
+    /**
      * Brings a trashed file or folder back where it was, or on S3 a deleted one (a row with
      * `deleted`, from Show deleted). Present where `capabilities().restore`; gated per item by
      * `itemCapabilities`. Emits once.
@@ -257,6 +263,14 @@ export interface Connector {
     copiesQueued?(scope: ConnectionScope, destination: ConnectionScope, batchId: string,
                   copies: readonly QueuedCopy[]): void;
 
+    /**
+     * Removes those of `folders` that a move has emptied, where a folder outlives its files (Azure with
+     * a hierarchical namespace). All of them lie in one moved folder, which is among them. One that still
+     * holds anything stays, by the storage's own refusal and not by a listing. Emits the folders still
+     * there. Absent: the storage keeps no emptied folder, or the connector sees to it itself.
+     */
+    removeEmptiedFolders?(scope: ConnectionScope, folders: readonly string[]): Observable<readonly string[]>;
+
     /** Release what a batch held. Its files may never settle, so it cannot self-clean. */
     releaseBatch(batchId: string): void;
 
@@ -343,6 +357,13 @@ export interface Connector {
      */
     trashTakes?(scope: ConnectionScope, ids: readonly string[]): Observable<boolean[]>;
 
+    /**
+     * Deletes an item past the trash that `delete` moves it to, a folder with all it holds. It asks
+     * the person itself (This PC, in main's native dialog); where they keep the item it fails with
+     * `DeleteDeclinedError`. Absent: `delete` is the only delete there is.
+     */
+    deleteForGood?(scope: ConnectionScope, id: string): Observable<unknown>;
+
     /** Where Delete moves things, worded where this runs ('the Trash' off Windows); absent: the type's. */
     readonly trashName?: string;
 
@@ -351,6 +372,24 @@ export interface Connector {
 
     /** Opens the item with the computer's default program; false where the person declined. Absent likewise. */
     openWithDefault?(scope: ConnectionScope, id: string): Observable<boolean>;
+
+    /** Adds a root the person picks in the OS dialog (This PC's pins); undefined if cancelled. Takes no path. */
+    pinFolder?(connectionId: string): Observable<string | undefined>;
+
+    /** Whether a root is one `pinFolder` added. */
+    isPinnedRoot?(rootId: string): boolean;
+
+    /** Takes a pinned root away; the folder itself stays. */
+    unpinRoot?(connectionId: string, rootId: string): Observable<void>;
+
+    /** Emits after each burst of outside changes to this folder (not below it). Unsubscribe to stop. */
+    watchFolder?(scope: ConnectionScope, folderId: string): Observable<void>;
+
+    /**
+     * Starts an OS drag of these rows from `dragstart`, so another program can take them. True when
+     * it started one, and the caller cancels its own; false for rows the OS cannot take.
+     */
+    dragOut?(scope: ConnectionScope, items: readonly ExplorerItem[]): boolean;
 
     /**
      * Why the browser refused a read straight from storage, and the fix this user may apply.

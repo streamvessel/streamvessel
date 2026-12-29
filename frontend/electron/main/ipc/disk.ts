@@ -1,12 +1,14 @@
 import path from 'path';
 import { Channels } from '../../shared/ipc-channels';
-import { DISK_OPS, DiskItem, DiskOp, TokenLifetime, TrashOutcome, WRITE_CHUNK_BYTES } from '../../shared/disk';
+import { DISK_OPS, DiskItem, DiskOp, DiskPin, TokenLifetime, TrashOutcome, WRITE_CHUNK_BYTES } from '../../shared/disk';
 import type { IpcRegistrar } from './caller';
 import { DiskError, DiskHost } from '../disk/disk-host';
 import { isCanonicalRelPath, pathHolds, Place, resolveIn, rootPath } from '../disk/disk-paths';
 import { ReadTokens } from '../disk/read-tokens';
 import { windowsNameProblem, windowsPathProblem } from '../disk/windows-names';
-import { AskNatively, DiskShellDeps, openWithDefault, trashOrAsk } from '../disk/disk-shell';
+import { AskNatively, deleteForGood, DiskShellDeps, openWithDefault, trashOrAsk } from '../disk/disk-shell';
+import { DiskPins, isPinId } from '../disk/disk-pins';
+import { FolderWatches } from '../disk/disk-watch';
 
 /** The part of a `WebContents` these handlers use: who asked, and when that page goes away. */
 export interface DiskCaller {
@@ -22,6 +24,12 @@ export interface DiskDeps {
     /** Home and the known folders, read on every call: a test moves Home with `app.setPath`. */
     places(): Place[];
     platform: string;
+    pins: DiskPins;
+    /** Main's own folder picker; undefined when cancelled. */
+    pickFolder(): Promise<string | undefined>;
+    watches: FolderWatches;
+    /** `webContents.startDrag` on the page that asked. */
+    dragOut(sender: DiskCaller, files: string[]): void;
     /** Electron's `shell` and a native dialog, reached when a call needs them. */
     shell: {
         trashItem(file: string): Promise<void>;
@@ -51,6 +59,9 @@ const SHELL_NAME = 'Windows cannot open this name. Rename it first.';
  * - `disk:cancel(callId)`: stops a call, which then rejects.
  * - `disk:token(rootId, relPath, lifetime)`: an `svfile:` URL for one file, after the disk process
  *   saw a file there. Tokens die with the page that minted them.
+ * - `disk:pins()`, `disk:pin()`, `disk:unpin(id)`: pins by id and name, added only through main's picker.
+ * - `disk:watch(rootId, relPath)`, `disk:unwatch(id)`: a folder a pane shows, told on `disk:changed`.
+ * - `disk:dragOut(items)`: an OS drag of these rows; main finds the paths.
  */
 
 export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
@@ -68,6 +79,7 @@ export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
         watched.add(sender.id);
         const gone = () => {
             deps.tokens.pageGone(sender.id);
+            deps.watches.pageGone(sender.id);
             const prefix = `${sender.id}:`;
             for (const [key, id] of calls) {
                 if (key.startsWith(prefix)) deps.host.cancel(id);
@@ -80,8 +92,11 @@ export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
         });
     };
 
-    const where = (rootId: unknown, relPath: unknown): string => {
-        const base = typeof rootId === 'string' ? rootPath(rootId, deps.places(), deps.platform) : undefined;
+    const roots = (): Place[] => [...deps.places(), ...deps.pins.places()];
+
+    /** `known`: the roots, read once by a caller that resolves many items. */
+    const where = (rootId: unknown, relPath: unknown, known = roots()): string => {
+        const base = typeof rootId === 'string' ? rootPath(rootId, known, deps.platform) : undefined;
         if (base === undefined) refuse('There is no such place on this computer.');
         if (!isCanonicalRelPath(relPath)) refuse('That is not a path on this computer.');
         return resolveIn(base, relPath, deps.platform);
@@ -112,8 +127,8 @@ export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
      * A path the shell is given: on Windows it drops a name's trailing dot or space, which Node
      * keeps, so the shell would open or trash another file than the one checked.
      */
-    const forShell = (rootId: unknown, relPath: unknown): string => {
-        const file = where(rootId, relPath);
+    const forShell = (rootId: unknown, relPath: unknown, known = roots()): string => {
+        const file = where(rootId, relPath, known);
         if (deps.platform === 'win32' && windowsPathProblem(relPath as string)) {
             throw new DiskError('EBADNAME', SHELL_NAME);
         }
@@ -123,10 +138,11 @@ export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
     /** What a delete names, each a path the shell may be given, or the refusal of a name it would misread. */
     const toTrash = (items: unknown): (string | DiskError)[] => {
         if (!Array.isArray(items) || items.length === 0 || items.length > TRASH_BATCH) refuse('Name what to delete.');
+        const known = roots();
         return (items as DiskItem[]).map(item => {
             if (!item || item.path === '') refuse('A place on this computer cannot be deleted.');
             try {
-                return forShell(item.rootId, item.path);
+                return forShell(item.rootId, item.path, known);
             } catch (error) {
                 if (error instanceof DiskError && error.code === 'EBADNAME') return error;
                 throw error;
@@ -149,6 +165,12 @@ export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
         if (op === 'holds') {
             return pathHolds(where(a.rootId, a.path), where(a.innerRootId, a.innerPath), deps.platform);
         }
+        if (op === 'roots') {
+            // Pins are listed unread, after the drives: a share that is down would stall the list.
+            watch(sender);
+            const listed = await deps.host.call('roots', { places: deps.places() });
+            return [...listed, ...deps.pins.places().map(pin => pin.id)];
+        }
         if (op === 'trashable') {
             // Asked as `disk:trash` will check them: a name the shell would misread is never taken.
             const checked = toTrash(a.items);
@@ -161,9 +183,6 @@ export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
         const key = callKey(sender, callId);
         let started: { id: number; result: Promise<unknown> };
         switch (op as DiskOp) {
-            case 'roots':
-                started = deps.host.start('roots', { places: deps.places() });
-                break;
             case 'page.open':
                 started = deps.host.start('page.open', { folder: where(a.rootId, a.path), foldersOnly: a.foldersOnly === true });
                 break;
@@ -198,6 +217,13 @@ export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
                     to: target(a.toRootId, a.toPath),
                     move: a.move === true,
                 }, undefined, progressTo(sender, callId));
+                break;
+            case 'moveFolder':
+                // Folders alone, and never a place itself: a root is no folder to move.
+                if (typeof a.path !== 'string' || !a.path.endsWith('/') || typeof a.toPath !== 'string' || !a.toPath.endsWith('/')) {
+                    refuse('That is not a folder on this computer.');
+                }
+                started = deps.host.start('moveFolder', { from: where(a.rootId, a.path), to: target(a.toRootId, a.toPath) });
                 break;
             case 'saveUrl':
                 if (typeof a.url !== 'string') refuse('That is not a link.');
@@ -268,15 +294,17 @@ export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
     };
 
     /**
-     * `disk:trash(items)`: to the Recycle Bin, or, for what it will not take, deleted for good
-     * only after the native dialog's yes (`disk-shell.ts`). The page has no channel that deletes
+     * `disk:trash(items, forGood)`: to the Recycle Bin, or, for what it will not take, deleted for
+     * good only after the native dialog's yes (`disk-shell.ts`). `forGood` skips the bin (Delete
+     * permanently) and asks in the same dialog. The page has no channel that deletes
      * for good without that dialog.
      */
-    ipc.handle(Channels.DiskTrash, async (_event: unknown, items: unknown): Promise<TrashOutcome[]> => {
+    ipc.handle(Channels.DiskTrash, async (_event: unknown, items: unknown, forGood?: unknown): Promise<TrashOutcome[]> => {
         const checked = toTrash(items);
         const files = checked.filter((file): file is string => typeof file === 'string');
         const run = trashing.then(async () => {
-            const asked = files.length ? await trashOrAsk(files, shellDeps) : [];
+            const send = forGood === true ? deleteForGood : trashOrAsk;
+            const asked = files.length ? await send(files, shellDeps) : [];
             let at = 0;
             return checked.map((file): TrashOutcome => typeof file === 'string'
                 ? asked[at++]
@@ -284,6 +312,53 @@ export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
         });
         trashing = run.catch((): undefined => undefined);
         return run;
+    });
+
+    ipc.handle(Channels.DiskPins, async (): Promise<DiskPin[]> => deps.pins.list());
+
+    ipc.handle(Channels.DiskPin, async (): Promise<DiskPin | undefined> => {
+        const folder = await deps.pickFolder();
+        if (folder === undefined) return undefined;
+        try {
+            return deps.pins.add(folder);
+        } catch (error) {
+            throw new DiskError('EINVAL', error instanceof Error ? error.message : String(error));
+        }
+    });
+
+    ipc.handle(Channels.DiskUnpin, async (_event: unknown, id: unknown): Promise<void> => {
+        if (!isPinId(id) || !deps.pins.remove(id)) refuse('That folder is not pinned.');
+    });
+
+    ipc.handle(Channels.DiskWatch, async ({ sender }: { sender: DiskCaller }, rootId: unknown, relPath: unknown): Promise<string | undefined> => {
+        if (typeof relPath !== 'string' || (relPath !== '' && !relPath.endsWith('/'))) refuse('That is not a folder on this computer.');
+        const folder = where(rootId, relPath);
+        watch(sender);
+        return deps.watches.start(sender.id, folder, id => {
+            if (!sender.isDestroyed()) sender.send(Channels.DiskChanged, id);
+        });
+    });
+
+    ipc.on(Channels.DiskUnwatch, ({ sender }: { sender: DiskCaller }, id: unknown) => {
+        if (typeof id === 'string') deps.watches.stop(sender.id, id);
+    });
+
+    // Fire and forget: the OS drag must start while the button is down, and the page has already
+    // cancelled its own, so a refusal has no one to tell.
+    ipc.on(Channels.DiskDragOut, ({ sender }: { sender: DiskCaller }, items: unknown) => {
+        let files: string[];
+        try {
+            if (!Array.isArray(items) || items.length === 0 || items.length > TRASH_BATCH) refuse('Name what to drag.');
+            const known = roots();
+            files = (items as DiskItem[]).map(item => {
+                // A drop would copy the whole of Home or a drive.
+                if (!item || item.path === '') refuse('A place on this computer cannot be dragged.');
+                return forShell(item.rootId, item.path, known);
+            });
+        } catch {
+            return;
+        }
+        deps.dragOut(sender, files);
     });
 
     ipc.handle(Channels.DiskShowInFolder, async (_event: unknown, rootId: unknown, relPath: unknown): Promise<void> => {

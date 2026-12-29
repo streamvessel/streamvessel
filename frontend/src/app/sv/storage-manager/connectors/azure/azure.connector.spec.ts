@@ -5,6 +5,7 @@ import { firstValueFrom, forkJoin, of, Subject, throwError } from 'rxjs';
 import { AzureConnector } from './azure.connector';
 import { AzureBlobConnector } from './azure-blob.connector';
 import { S3Connector } from '../s3/s3.connector';
+import { AzureEmptiedFoldersService } from './azure-emptied-folders.service';
 import { fakeConnector } from '../testing/fake-connector';
 import { Connector } from '../connector';
 import { ConnectionScope } from '../../common/connection-scope';
@@ -23,6 +24,7 @@ describe('AzureConnector', () => {
     let device: MockedObject<Connector>;
     let account: MockedObject<Connector>;
     let connections: MockedObject<DynamicS3ConnectionService>;
+    let emptiedFolders: MockedObject<AzureEmptiedFoldersService>;
     let connector: AzureConnector;
 
     beforeEach(() => {
@@ -31,8 +33,9 @@ describe('AzureConnector', () => {
         const types = spyObj<ConnectionTypeResolver>('ConnectionTypeResolver', ['typeOf']);
         types.typeOf.mockImplementation(id => of(id.startsWith('device') ? ConnectionTypeEnum.local : ConnectionTypeEnum.cloud));
         connections = spyObj<DynamicS3ConnectionService>('DynamicS3ConnectionService', ['getConnection']);
+        emptiedFolders = spyObj<AzureEmptiedFoldersService>('AzureEmptiedFoldersService', ['remove']);
         connector = new AzureConnector(device as unknown as AzureBlobConnector, account as unknown as S3Connector,
-            types, connections, TestBed.inject(NgZone));
+            types, connections, emptiedFolders, TestBed.inject(NgZone));
     });
 
     it('reads a device connection from Azure and an account one through the backend', async () => {
@@ -136,6 +139,27 @@ describe('AzureConnector', () => {
 
             await expect(firstValueFrom(connector.copy(ACCOUNT, object, 'logs', 'c.txt', false, DEVICE)))
                 .rejects.toThrowError('refused');
+        });
+    });
+
+    describe('the folders a move emptied', () => {
+        it('are removed from Azure for a device connection', async () => {
+            device.removeEmptiedFolders = vi.fn(() => of(['a/'])) as any;
+
+            expect(await firstValueFrom(connector.removeEmptiedFolders(DEVICE, ['a/', 'a/b/']))).toEqual(['a/']);
+            expect(device.removeEmptiedFolders).toHaveBeenCalledWith(DEVICE, ['a/', 'a/b/']);
+            expect(emptiedFolders.remove).not.toHaveBeenCalled();
+        });
+
+        it('are removed through the backend for an account one, a request after another and the deepest first', async () => {
+            const folders = ['a/', ...Array.from({ length: 600 }, (_, i) => `a/${i}/`)];
+            emptiedFolders.remove.mockImplementation((_scope, asked) => of(asked.filter(folder => folder === 'a/7/' || folder === 'a/')));
+
+            expect(await firstValueFrom(connector.removeEmptiedFolders(ACCOUNT, folders))).toEqual(['a/7/', 'a/']);
+
+            const asked = emptiedFolders.remove.mock.calls.map(([, sent]) => sent);
+            expect(asked.map(sent => sent.length)).toEqual([500, 101]);
+            expect(asked[1].at(-1)).toBe('a/');
         });
     });
 

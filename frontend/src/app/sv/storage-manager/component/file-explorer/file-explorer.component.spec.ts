@@ -1263,6 +1263,28 @@ describe('FileExplorerComponent', () => {
         /** The removals out of `bucket` have ended, leaving these folders. */
         const removalsEnded = (...folderIds: string[]) => foldersLeft$.next({ storage: bucket, folderIds });
 
+        it('re-lists the folder on screen when the connector says it changed outside the app, and watches that folder alone', fakeAsync(() => {
+            const watches: { folder: string; changed: Subject<void> }[] = [];
+            s3.watchFolder = vi.fn((_scope: unknown, folder: string) => {
+                const changed = new Subject<void>();
+                watches.push({ folder, changed });
+                return changed;
+            });
+            nav.setPrefix('a/b/');
+            expect(watches.map(watch => watch.folder)).toEqual(['a/b/']);
+            s3.listItems.mockClear();
+
+            watches[0].changed.next();
+            tick(300); // RELOAD_THROTTLE_MS
+            expect(s3.listItems).toHaveBeenCalled();
+
+            nav.setPrefix('a/');
+            expect(watches.map(watch => watch.folder)).toEqual(['a/b/', 'a/']);
+            expect(watches[0].changed.observed, 'the folder left is no longer watched').toBe(false);
+            delete s3.watchFolder;
+            flush();
+        }));
+
         it('reloads the folder when an upload lands in it', () => {
             nav.setPrefix('a/b/');
             s3.listItems.mockClear();
@@ -3392,6 +3414,7 @@ describe('FileExplorerComponent restores its own pane folder', () => {
         expect(component.panelSizes).toEqual([15, 85]);
 
         const reopened = TestBed.createComponent(FileExplorerComponent);
+        reopened.componentRef.setInput('folderPaneSize', TestBed.inject(ExplorerPanesService).panes[0].folderPaneSize);
         reopened.detectChanges();
 
         expect(reopened.componentInstance.panelSizes).toEqual([15, 85]);
@@ -3418,6 +3441,7 @@ describe('FileExplorerComponent restores its own pane folder', () => {
         fixture.componentInstance.onSplitResize({ sizes: [0, 100] });
 
         const reopened = TestBed.createComponent(FileExplorerComponent);
+        reopened.componentRef.setInput('folderPaneSize', TestBed.inject(ExplorerPanesService).panes[0].folderPaneSize);
         reopened.detectChanges();
 
         const splitter = reopened.debugElement.query(By.directive(Splitter)).componentInstance as Splitter;

@@ -8,10 +8,14 @@ import { ConnectionScope } from '../../common/connection-scope';
 import { isUserFacing } from '../../../../service/user-facing-error';
 import { UnsupportedByConnector } from '../../service/dto/unsupported-by-connector';
 import { DiskConnector } from './disk.connector';
-import { isDiskId } from './disk-ids';
+import { diskRootLabel, isDiskId } from './disk-ids';
 import { SourceChangedError } from '../../service/multipart-errors';
 import { DeleteDeclinedError } from '../../service/dto/delete-summary';
 import { SourceLinkRefused } from '../../common/fetchable-link';
+import { ArchiveReaderService } from '../archive/archive-reader.service';
+import { ArchiveError } from '../../common/archive/archive-index';
+import { makeTar, makeZip } from '../../common/archive/testing/archive-fixtures';
+import { ExplorerItem } from '../../common/explorer-item';
 
 /** A disk of folders, each a list of entries, paged `pageSize` at a time. */
 class FakeDisk extends LocalDisk {
@@ -23,7 +27,7 @@ class FakeDisk extends LocalDisk {
     private cursors = new Map<string, { entries: DiskEntry[]; at: number }>();
     private next = 0;
 
-    constructor(private folders: Record<string, DiskEntry[]>, private pageSize = 1000) {
+    constructor(readonly folders: Record<string, DiskEntry[]>, private pageSize = 1000) {
         super();
     }
 
@@ -73,6 +77,8 @@ class FakeDisk extends LocalDisk {
     /** What the next `trash` answers per item; trashed where absent. */
     trashAnswer: (item: DiskItem) => TrashOutcome = () => ({ outcome: 'trashed' });
     readonly trashCalls: DiskItem[][] = [];
+    /** For each of `trashCalls`, whether it was to skip the bin. */
+    readonly trashedForGood: boolean[] = [];
     picked = '';
     failRename?: DiskFailure;
     removing?: Promise<number>;
@@ -89,6 +95,12 @@ class FakeDisk extends LocalDisk {
     async rename(rootId: string, path: string, newName: string): Promise<void> {
         if (this.failRename) throw this.failRename;
         this.writes.push(`rename ${rootId}:${path} ${newName}`);
+    }
+    /** What `moveFolder` answers: moved whole, or left to the walk. */
+    movesWhole = true;
+    async moveFolder(rootId: string, path: string, toRootId: string, toPath: string): Promise<boolean> {
+        this.writes.push(`moveFolder ${rootId}:${path} ${toRootId}:${toPath} ${this.movesWhole ? 'moved' : 'walk'}`);
+        return this.movesWhole;
     }
     /** Holds each `copy` until released, where set; records whether it was given up on. */
     copyHeld?: Promise<void>;
@@ -132,15 +144,41 @@ class FakeDisk extends LocalDisk {
     async trashable(items: DiskItem[]): Promise<boolean[]> {
         return items.map(item => this.takes(item));
     }
-    async trash(items: DiskItem[]): Promise<TrashOutcome[]> {
+    async trash(items: DiskItem[], forGood = false): Promise<TrashOutcome[]> {
         this.trashCalls.push(items);
+        this.trashedForGood.push(forGood);
         this.trashMostOpen = Math.max(this.trashMostOpen, ++this.trashOpen);
         await this.trashHeld;
         this.trashOpen--;
         return items.map(item => this.trashAnswer(item));
     }
     async showInFolder(rootId: string, path: string): Promise<void> { this.writes.push(`show ${rootId}:${path}`); }
+    /** The pinned folders, as main would list them; `picks` is what its folder picker answers next. */
+    pinned: { id: string; name: string }[] = [];
+    picks?: { id: string; name: string };
+    async pins(): Promise<{ id: string; name: string }[]> { return this.pinned; }
+    async pin(): Promise<{ id: string; name: string } | undefined> {
+        if (this.picks) this.pinned = [...this.pinned, this.picks];
+        return this.picks;
+    }
+    async unpin(id: string): Promise<void> {
+        this.writes.push(`unpin ${id}`);
+        this.pinned = this.pinned.filter(pin => pin.id !== id);
+    }
+    /** Each folder watched, and whether its watch was stopped; `fire` calls its `changed`. */
+    readonly watching: { at: string; changed: () => void; stopped: boolean }[] = [];
+    async watch(rootId: string, path: string, changed: () => void): Promise<() => void> {
+        const entry = { at: `${rootId}:${path}`, changed, stopped: false };
+        this.watching.push(entry);
+        return () => { entry.stopped = true; };
+    }
     async openWithDefault(rootId: string, path: string): Promise<boolean> { this.writes.push(`open ${rootId}:${path}`); return true; }
+    /** Each drag handed to the OS, by its items' root and id. */
+    readonly draggedOut: string[][] = [];
+    dragOut(items: DiskItem[]): boolean {
+        this.draggedOut.push(items.map(item => `${item.rootId}:${item.path}`));
+        return true;
+    }
 
     private page(open: { entries: DiskEntry[]; at: number }): DiskPage {
         const entries = open.entries.slice(open.at, open.at + this.pageSize);
@@ -159,7 +197,7 @@ describe('DiskConnector', () => {
     const scope: ConnectionScope = { connectionId: 'this-pc', rootId: 'home', connector: 'disk' };
     // Made inside each test: an NgZone forks the zone it is made in, and the describe's is sync.
     function connector(disk: LocalDisk): DiskConnector {
-        return new DiskConnector(disk, new NgZone({ enableLongStackTrace: false }));
+        return new DiskConnector(disk, new NgZone({ enableLongStackTrace: false }), new ArchiveReaderService());
     }
 
     it('reads and writes, deleting to the Recycle Bin', () => {
@@ -329,6 +367,241 @@ describe('DiskConnector', () => {
 
             expect(pages.flatMap(p => p.files.map(f => f.key))).toEqual(['a']);
             expect(disk.opened).toEqual(['']);
+        });
+    });
+
+    describe('pins', () => {
+        it('lists the pins after the other roots, each named by its folder', async () => {
+            const disk = new FakeDisk({});
+            disk.pinned = [{ id: 'pin-abcdefghij', name: 'Projects' }];
+            const disks = connector(disk);
+            vi.spyOn(disk, 'roots').mockResolvedValue(['home', 'drive-c', 'pin-abcdefghij']);
+
+            expect(await firstValueFrom(disks.listRoots('this-pc'))).toEqual(['home', 'drive-c', 'pin-abcdefghij']);
+            expect(diskRootLabel('pin-abcdefghij')).toBe('Projects');
+            expect(disks.isPinnedRoot('pin-abcdefghij')).toBe(true);
+            expect(disks.isPinnedRoot('home')).toBe(false);
+            expect(disks.isPinnedRoot('drive-c')).toBe(false);
+        });
+
+        it('pins what main\'s picker answers, naming no path, and unpins', async () => {
+            const disk = new FakeDisk({});
+            const disks = connector(disk);
+            expect(await firstValueFrom(disks.pinFolder('this-pc'))).toBeUndefined();
+            disk.picks = { id: 'pin-0123456789', name: 'Team share' };
+            expect(await firstValueFrom(disks.pinFolder('this-pc'))).toBe('pin-0123456789');
+            expect(diskRootLabel('pin-0123456789')).toBe('Team share');
+
+            await firstValueFrom(disks.unpinRoot('this-pc', 'pin-0123456789'));
+            expect(disk.writes).toEqual(['unpin pin-0123456789']);
+            expect(diskRootLabel('pin-0123456789')).toBe('Pinned folder');
+        });
+    });
+
+    describe('watching a folder', () => {
+        it('watches the folder by its id, emits when main says it changed, and stops when let go', async () => {
+            const disk = new FakeDisk({});
+            const seen: number[] = [];
+            const watching = connector(disk).watchFolder(scope, 'docs').subscribe(() => seen.push(1));
+            await Promise.resolve();
+            expect(disk.watching.map(watch => watch.at)).toEqual(['home:docs/']);
+            disk.watching[0].changed();
+            disk.watching[0].changed();
+            expect(seen.length).toBe(2);
+            watching.unsubscribe();
+            expect(disk.watching[0].stopped).toBe(true);
+        });
+
+        it('stops a watch that answers after it was let go, and watches nothing inside an archive', async () => {
+            const disk = new FakeDisk({});
+            const disks = connector(disk);
+            disks.watchFolder(scope, '').subscribe().unsubscribe();
+            await Promise.resolve();
+            await Promise.resolve();
+            expect(disk.watching[0].stopped).toBe(true);
+
+            disks.watchFolder(scope, 'in/a.zip!/docs/').subscribe();
+            await Promise.resolve();
+            expect(disk.watching.length).toBe(1);
+        });
+    });
+
+    describe('dragging out', () => {
+        const row = (id: string) => ({ id, name: id, isFolder: id.endsWith('/') } as ExplorerItem);
+
+        it('hands the rows to the OS by root and id, and says it did', () => {
+            const disk = new FakeDisk({});
+            expect(connector(disk).dragOut(scope, [row('docs/'), row('docs/a.txt')])).toBe(true);
+            expect(disk.draggedOut).toEqual([['home:docs/', 'home:docs/a.txt']]);
+        });
+
+        it('keeps the page\'s own drag for a row inside an archive, a place itself, or nothing', () => {
+            const disk = new FakeDisk({});
+            const disks = connector(disk);
+            expect(disks.dragOut(scope, [row('a.txt'), row('in/a.zip!/docs/b.txt')])).toBe(false);
+            expect(disks.dragOut(scope, [row('')])).toBe(false);
+            expect(disks.dragOut(scope, [])).toBe(false);
+            expect(disk.draggedOut).toEqual([]);
+            // Main would refuse these, and no drag would start at all.
+            expect(disks.dragOut(scope, [row('report.')])).toBe(false);
+            expect(disks.dragOut(scope, [row('old /a.txt')])).toBe(false);
+            expect(disks.dragOut(scope, Array.from({ length: 1001 }, (_, i) => row(`f${i}`)))).toBe(false);
+            // The archive's own file is a file on this computer.
+            expect(disks.dragOut(scope, [row('in/a.zip')])).toBe(true);
+        });
+    });
+
+    describe('an archive', () => {
+        /** The archive's bytes as main serves a one-fetch token: a Range answered 206, none whole. */
+        let served: Uint8Array;
+        let ranges: (string | null)[];
+        const zipped = () => makeZip([
+            { name: 'docs/' },
+            { name: 'docs/readme.txt', content: 'hello from the zip' },
+            { name: 'docs/big.txt', content: 'x'.repeat(5000), deflate: true },
+            { name: 'top.txt', content: 'top' },
+        ]);
+
+        beforeEach(() => {
+            ranges = [];
+            vi.spyOn(window, 'fetch').mockImplementation(async (_url, init) => {
+                const range = new Headers(init?.headers).get('Range');
+                ranges.push(range);
+                if (!range) return new Response(served.slice(), { status: 200 });
+                const [, from, to] = /^bytes=(\d*)-(\d*)$/.exec(range)!;
+                const start = from === '' ? Math.max(0, served.length - Number(to)) : Number(from);
+                const end = from === '' || to === '' ? served.length : Math.min(Number(to) + 1, served.length);
+                return new Response(served.slice(start, end), { status: 206 });
+            });
+        });
+
+        const archiveRow = (name: string): ExplorerItem => ({ id: `in/${name}`, name, isFolder: false } as ExplorerItem);
+
+        it('opens a zip or tar as the folder of its contents; a lone .gz is left to the wrapper', () => {
+            const disks = connector(new FakeDisk({}));
+            expect(disks.openAsFolder(archiveRow('a.zip'))).toBe('in/a.zip!/');
+            expect(disks.openAsFolder(archiveRow('a.tar.gz'))).toBe('in/a.tar.gz!/');
+            expect(disks.openAsFolder(archiveRow('a.log.gz'))).toBeUndefined();
+            expect(disks.openAsFolder(archiveRow('a.txt'))).toBeUndefined();
+            expect(disks.openAsFolder({ id: 'in/a.zip/', name: 'a.zip', isFolder: true } as ExplorerItem)).toBeUndefined();
+        });
+
+        it('lists a zip read in place, by its tail, and asks main only for the archive itself', async () => {
+            served = await zipped();
+            const disk = new FakeDisk({});
+            const disks = connector(disk);
+
+            const root = await firstValueFrom(disks.listItemsPage(scope, 'in/a.zip!/'));
+            expect(root.rows.map(row => [row.id, row.isFolder])).toEqual([
+                ['in/a.zip!/docs/', true], ['in/a.zip!/top.txt', false]]);
+            expect(root.nextToken).toBeUndefined();
+            const docs = await firstValueFrom(disks.listItemsPage(scope, 'in/a.zip!/docs/'));
+            expect(docs.rows.map(row => row.name).sort()).toEqual(['big.txt', 'readme.txt']);
+
+            expect(ranges.every(range => range?.startsWith('bytes='))).toBe(true);
+            expect(disk.tokens.every(([root, path, lifetime]) => root === 'home' && path === 'in/a.zip' && lifetime === 'fetch')).toBe(true);
+            expect(disk.opened).toEqual([]);
+        });
+
+        it('reads the archive again once another program rewrites it', async () => {
+            served = await zipped();
+            const disk = new FakeDisk({ 'in/': [{ name: 'a.zip', kind: 'file', size: served.length, modified: 1 }] });
+            const disks = connector(disk);
+            const names = async () => (await firstValueFrom(disks.listItemsPage(scope, 'in/a.zip!/'))).rows.map(row => row.name);
+            expect(await names()).toEqual(['docs', 'top.txt']);
+
+            served = await makeZip([{ name: 'new.txt', content: 'new' }]);
+            expect(await names()).toEqual(['docs', 'top.txt']);
+            disk.folders['in/'] = [{ name: 'a.zip', kind: 'file', size: served.length, modified: 2 }];
+            expect(await names()).toEqual(['new.txt']);
+        });
+
+        it('reads an entry, stored or deflated, for a viewer, the editor and a head', async () => {
+            served = await zipped();
+            const disks = connector(new FakeDisk({}));
+
+            const stored = await firstValueFrom(disks.readFile(scope, 'in/a.zip!/docs/readme.txt'));
+            expect(new TextDecoder().decode(stored.bytes)).toBe('hello from the zip');
+            const big = await firstValueFrom(disks.readFile(scope, 'in/a.zip!/docs/big.txt'));
+            expect(big.bytes.byteLength).toBe(5000);
+            const head = await firstValueFrom(disks.readHead(scope, 'in/a.zip!/docs/readme.txt', 5));
+            expect(await head.text()).toBe('hello');
+            const media = await firstValueFrom(disks.mediaUrl(scope, 'in/a.zip!/top.txt'));
+            expect(media.presignedLink.startsWith('blob:')).toBe(true);
+            URL.revokeObjectURL(media.presignedLink);
+            expect(await firstValueFrom(disks.streamingUrl(scope, 'in/a.zip!/top.txt'))).toBeUndefined();
+        });
+
+        it('finds an entry, its breadcrumb and every file under a folder of it', async () => {
+            served = await zipped();
+            const disks = connector(new FakeDisk({}));
+
+            const row = await firstValueFrom(disks.item(scope, 'in/a.zip!/docs/readme.txt'));
+            expect(row).toEqual(expect.objectContaining({ id: 'in/a.zip!/docs/readme.txt', name: 'readme.txt', isFolder: false }));
+            expect(await firstValueFrom(disks.item(scope, 'in/a.zip!/'))).toBeUndefined();
+            const chain = await firstValueFrom(disks.ancestors(scope, 'in/a.zip!/docs/'));
+            expect(chain.map(item => item.name)).toEqual(['Home', 'in', 'a.zip', 'docs']);
+            const walked = await lastValueFrom(disks.listPaged(scope, 'in/a.zip!/docs/').pipe(toArray()));
+            expect(walked.flatMap(page => page.files.map(file => file.key)).sort())
+                .toEqual(['in/a.zip!/docs/big.txt', 'in/a.zip!/docs/readme.txt']);
+        });
+
+        it('reads a tar end to end', async () => {
+            served = makeTar([{ name: 'logs/', folder: true }, { name: 'logs/app.log', content: 'line one' }]);
+            const disks = connector(new FakeDisk({}));
+
+            const logs = await firstValueFrom(disks.listItems(scope, 'in/b.tar!/logs/'));
+            expect(logs.rows.map(row => row.id)).toEqual(['in/b.tar!/logs/app.log']);
+            const stored = await firstValueFrom(disks.readFile(scope, 'in/b.tar!/logs/app.log'));
+            expect(new TextDecoder().decode(stored.bytes)).toBe('line one');
+        });
+
+        it('fails a read whose Range main did not honour, rather than read the whole file as the span', async () => {
+            served = await zipped();
+            vi.mocked(window.fetch).mockImplementation(async () => new Response(served.slice(), { status: 200 }));
+
+            await expect(firstValueFrom(connector(new FakeDisk({})).listItems(scope, 'in/a.zip!/')))
+                .rejects.toThrow('This file could not be read.');
+        });
+
+        it('may only be looked at: every write fails before it reaches main', async () => {
+            const disk = new FakeDisk({});
+            const disks = connector(disk);
+            const entry = 'in/a.zip!/docs/readme.txt';
+            const object: S3Object = { bucket: 'home', key: entry, size: 1, lastModified: '' };
+
+            expect(disks.itemCapabilities({ id: entry, name: 'readme.txt', isFolder: false } as ExplorerItem))
+                .toEqual(expect.objectContaining({ editText: false, rename: false, copy: false, move: false, trash: false, delete: false, write: false }));
+            const refusals = [
+                disks.createFolder(scope, 'in/a.zip!/docs/', 'new'),
+                disks.delete(scope, entry),
+                disks.deletePrefix(scope, 'in/a.zip!/docs/'),
+                disks.rename(scope, entry, 'other.txt'),
+                disks.moveFolder(scope, 'in/a.zip!/docs/', scope, 'out/docs/'),
+                disks.moveFolder(scope, 'docs/', scope, 'in/a.zip!/docs/'),
+                disks.copy(scope, object, 'home', 'out/readme.txt', false),
+                disks.copy(scope, { ...object, key: 'b.txt' }, 'home', 'in/a.zip!/b.txt', false),
+                disks.writeFile(scope, entry, new Blob(['x'])),
+                disks.saveFromUrl(scope, entry, 'https://example.com/x'),
+                disks.trashTakes(scope, [entry]),
+                disks.openWithDefault(scope, entry),
+                disks.readRange(scope, entry, { start: 0, end: 1 }, 1),
+                disks.getProperties(scope, entry),
+            ];
+            for (const refusal of refusals) {
+                await expect(firstValueFrom(refusal)).rejects.toBeInstanceOf(ArchiveError);
+            }
+            const file = new File(['x'], 'x.txt');
+            await expect(firstValueFrom(disks.upload(scope,
+                { key: 'in/a.zip!/x.txt', fileHandle: { file } } as never))).rejects.toBeInstanceOf(ArchiveError);
+            expect(disk.writes).toEqual([]);
+            expect(disk.tokens).toEqual([]);
+        });
+
+        it('shows the archive in Explorer for a file inside it', async () => {
+            const disk = new FakeDisk({});
+            await firstValueFrom(connector(disk).showInFolder(scope, 'in/a.zip!/docs/readme.txt'));
+            expect(disk.writes).toEqual(['show home:in/a.zip']);
         });
     });
 
@@ -504,6 +777,18 @@ describe('DiskConnector', () => {
             expect(isUserFacing(kept)).toBe(true);
         });
 
+        it('asks for a permanent delete in a call of its own, never mixed with the bin\'s', async () => {
+            const disk = new FakeDisk({});
+            const disks = connector(disk);
+            await Promise.all([
+                firstValueFrom(disks.deleteForGood(scope, 'a.txt')),
+                firstValueFrom(disks.delete(scope, 'b.txt')),
+                firstValueFrom(disks.deleteForGood(scope, 'docs/')),
+            ]);
+            expect(disk.trashCalls.map(items => items.map(item => item.path))).toEqual([['b.txt'], ['a.txt', 'docs/']]);
+            expect(disk.trashedForGood).toEqual([false, true]);
+        });
+
         it('stops a copy within This PC in the disk process when its subscriber leaves', async () => {
             const disk = new FakeDisk({});
             const disks = connector(disk);
@@ -606,6 +891,19 @@ describe('DiskConnector', () => {
             expect(disk.writes).toEqual(['rename home:docs/a.txt b.txt']);
             disk.failRename = new DiskFailure('EEXIST', 'That name is taken.');
             await expect(firstValueFrom(disks.rename(scope, 'docs/a.txt', 'c.txt'))).rejects.toBeInstanceOf(NameTakenError);
+        });
+
+        it('moves a folder whole by one rename, its ids as folders; or answers that the walk must', async () => {
+            const disk = new FakeDisk({});
+            const disks = connector(disk);
+            const to: ConnectionScope = { ...scope, rootId: 'documents' };
+            expect(await firstValueFrom(disks.moveFolder(scope, 'photos/', to, 'archive/photos/'))).toBe(true);
+            disk.movesWhole = false;
+            expect(await firstValueFrom(disks.moveFolder(scope, 'photos', to, 'archive/photos'))).toBe(false);
+            expect(disk.writes).toEqual([
+                'moveFolder home:photos/ documents:archive/photos/ moved',
+                'moveFolder home:photos/ documents:archive/photos/ walk',
+            ]);
         });
 
         it('moves within This PC, and removes the folders the batch emptied once it is done, before listing again', async () => {

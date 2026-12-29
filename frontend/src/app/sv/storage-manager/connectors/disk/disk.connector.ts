@@ -1,5 +1,5 @@
 import { Injectable, NgZone } from '@angular/core';
-import { catchError, defer, from, map, MonoTypeOperatorFunction, Observable, of, switchMap, throwError } from 'rxjs';
+import { catchError, defer, EMPTY, firstValueFrom, from, map, MonoTypeOperatorFunction, Observable, of, switchMap, throwError } from 'rxjs';
 import { Connector, FolderListing, FolderPage, ListOptions, PageOptions, QueuedCopy } from '../connector';
 import { ConnectorCapabilities, ItemCapabilities } from '../capabilities';
 import { ConnectionScope } from '../../common/connection-scope';
@@ -32,7 +32,16 @@ import { readHeadToBlob, readToBlob } from '../../common/read-to-blob';
 import { SourceChangedError } from '../../service/multipart-errors';
 import { userFacing } from '../../../../service/user-facing-error';
 import { DiskEntry, DiskFailure, DiskItem, DiskPage, LocalDisk, TrashOutcome } from '../../../../service/runtime/local-disk';
-import { diskId, hiddenInViews } from './disk-ids';
+import { addPinNames, diskId, forgetPinName, hiddenInViews, isPinNameKnown, isPinRootId, setPinNames } from './disk-ids';
+import {
+    ARCHIVE_READ_ONLY, ArchivePath, archiveKindOf, archiveRootId, archiveSegmentLabel, isArchivePath,
+    isLoneFileKind, splitArchivePath,
+} from '../../common/archive/archive-path';
+import { ArchiveError, ArchiveIndex } from '../../common/archive/archive-index';
+import { ArchiveBytes, ArchiveReaderService } from '../archive/archive-reader.service';
+import { archiveFile, archiveFilesUnder, archiveItem, archiveListing } from '../archive/archive-listing';
+import { ARCHIVE_ENTRY_CAPABILITIES, ArchiveSpanReader, fileArchiveKind, readOnlyArchive, withArchiveIndex } from '../archive/archive-entries';
+import { mimeOf } from '../../common/file-types';
 import { isFetchableLink, SourceLinkRefused } from '../../common/fetchable-link';
 
 /**
@@ -56,7 +65,7 @@ const DISK_CAPABILITIES: ConnectorCapabilities = Object.freeze({
 /** Every row, the listed folder's included: what Windows refuses fails per file, with its words. */
 const STAMP: PlacePermission = 'FULL';
 
-/** Most items one call to the Recycle Bin takes, as main accepts (`TRASH_BATCH`). */
+/** Most items one call to the Recycle Bin, or one drag out, takes, as main accepts (`TRASH_BATCH`). */
 const TRASH_BATCH = 1000;
 
 
@@ -104,6 +113,12 @@ function parsePageToken(token: string): { shown: number; cursor: string } {
     return { shown, cursor: token.slice(at + 1) };
 }
 
+/** An archive entry (`a.zip!/x`) has no disk path: refusing it here makes every write into one fail closed. */
+function onDisk(id: string): string {
+    if (isArchivePath(id)) { throw new ArchiveError(ARCHIVE_READ_ONLY); }
+    return diskId(id);
+}
+
 /** The rows of one disk page under `folder`, as a listing gives them. */
 function rowsOf(scope: ConnectionScope, folder: string, entries: readonly DiskEntry[]): S3Object[] {
     return entries.map(entry => ({
@@ -131,7 +146,7 @@ export class DiskConnector implements Connector {
     private readonly resumePoints = new WalkResumePoints();
 
     /** Deletes asked for in this turn, sent to the Recycle Bin together (`trashSoon`). */
-    private trashQueue: { item: DiskItem; live: boolean; settle: (outcome: TrashOutcome | Error) => void }[] = [];
+    private trashQueue: { item: DiskItem; forGood: boolean; live: boolean; settle: (outcome: TrashOutcome | Error) => void }[] = [];
     /** The last `disk:trash` sent: batches go one after another, each with its dialog. */
     private trashing: Promise<unknown> = Promise.resolve();
 
@@ -142,7 +157,7 @@ export class DiskConnector implements Connector {
     /** The removal of emptied folders under way: a listing waits for it, so a moved folder is not shown again. */
     private cleanup: Promise<unknown> = Promise.resolve();
 
-    constructor(private disk: LocalDisk, private zone: NgZone) {
+    constructor(private disk: LocalDisk, private zone: NgZone, private archives: ArchiveReaderService) {
     }
 
     /** Each call crosses to main and back, several turns of the loop: outside the zone, once. */
@@ -154,17 +169,70 @@ export class DiskConnector implements Connector {
         return DISK_CAPABILITIES;
     }
 
-    itemCapabilities(_item: ExplorerItem): ItemCapabilities {
-        return {};
+    itemCapabilities(item: ExplorerItem): ItemCapabilities {
+        return isArchivePath(item.id) ? ARCHIVE_ENTRY_CAPABILITIES : {};
     }
 
+    /** Zip and tar open as folders; a lone .gz or .zst is `withLoneFileViews`'s. */
+    openAsFolder(item: ExplorerItem): string | undefined {
+        const kind = fileArchiveKind(item);
+        return kind && !isLoneFileKind(kind) ? archiveRootId(item.id) : undefined;
+    }
+
+    /** Home, the known folders, the drives, then the pins, whose names the labels read. */
     listRoots(_connectionId: string): Observable<string[]> {
-        return this.ask(() => this.disk.roots());
+        return this.ask(async () => {
+            const [roots, pins] = await Promise.all([this.disk.roots(), this.disk.pins()]);
+            setPinNames(pins);
+            this.pinNamesRead = undefined;
+            return roots;
+        });
+    }
+
+    pinFolder(_connectionId: string): Observable<string | undefined> {
+        return this.ask(async () => {
+            const pin = await this.disk.pin();
+            if (pin) { addPinNames([pin]); }
+            return pin?.id;
+        });
+    }
+
+    isPinnedRoot(rootId: string): boolean {
+        return isPinRootId(rootId);
+    }
+
+    unpinRoot(_connectionId: string, rootId: string): Observable<void> {
+        return this.ask(async () => {
+            await this.disk.unpin(rootId);
+            forgetPinName(rootId);
+        });
+    }
+
+    /** Emits in the zone. Nothing inside an archive is watched; the folder holding it is. */
+    watchFolder(scope: ConnectionScope, folderId: string): Observable<void> {
+        if (isArchivePath(folderId ?? '')) { return EMPTY; }
+        return new Observable<void>(subscriber => {
+            let stop: (() => void) | undefined;
+            let done = false;
+            const folder = asFolderKey(onDisk(folderId ?? ''));
+            this.disk.watch(scope.rootId, folder, () => this.zone.run(() => subscriber.next())).then(stopper => {
+                if (done) { stopper(); } else { stop = stopper; }
+            }, () => undefined);
+            return () => {
+                done = true;
+                stop?.();
+            };
+        });
     }
 
     /** Emits once: the marker first, then every row, `desktop.ini` and `Thumbs.db` left out. */
     list(scope: ConnectionScope, parentId: string, opts?: ListOptions): Observable<S3Object[]> {
-        const folder = asFolderKey(diskId(parentId));
+        const inArchive = splitArchivePath(parentId);
+        if (inArchive) {
+            return this.withArchive(scope, inArchive, index =>
+                archiveListing(scope.rootId, inArchive, index, opts?.foldersOnly)).pipe(this.explain(), this.perObject());
+        }
+        const folder = asFolderKey(onDisk(parentId));
         return this.drain(scope, folder, opts?.foldersOnly).pipe(map(rows => [markerFor(scope, folder), ...rows]));
     }
 
@@ -179,8 +247,12 @@ export class DiskConnector implements Connector {
      * then lists the folder again and skips what was shown, so a pause never ends the list.
      */
     listItemsPage(scope: ConnectionScope, parentId: string, opts?: PageOptions): Observable<FolderPage> {
+        // An archive is indexed whole once read, so its listing is a single page.
+        if (isArchivePath(parentId)) {
+            return this.listItems(scope, parentId, opts);
+        }
         return defer(() => {
-            const folder = asFolderKey(diskId(parentId));
+            const folder = asFolderKey(onDisk(parentId));
             const foldersOnly = !!opts?.foldersOnly;
             const resumed = opts?.token ? parsePageToken(opts.token) : undefined;
             const page = resumed
@@ -188,7 +260,8 @@ export class DiskConnector implements Connector {
                     if (!(error instanceof DiskFailure) || !CURSOR_GONE.has(error.code)) throw error;
                     return this.pageAfter(scope.rootId, folder, foldersOnly, resumed.shown);
                 })
-                : this.cleanup.then(() => this.disk.openPage(scope.rootId, folder, foldersOnly));
+                : this.cleanup.then(() => this.knowPinName(scope.rootId))
+                    .then(() => this.disk.openPage(scope.rootId, folder, foldersOnly));
             return from(page).pipe(map(({ entries, cursor }) => {
                 const shown = (resumed?.shown ?? 0) + entries.length;
                 const rows = rowsOf(scope, folder, entries.filter(entry => !hiddenInViews(entry.name)));
@@ -212,8 +285,18 @@ export class DiskConnector implements Connector {
 
     /** One `stat`, stamped as the folder's listing would stamp it. */
     item(scope: ConnectionScope, id: string): Observable<ExplorerItem | undefined> {
+        const inArchive = splitArchivePath(id);
+        if (inArchive) {
+            // An archive's root (`a.zip!/`) is no entry of its own: nothing to read the index for.
+            if (inArchive.entryPath === '') { return of(undefined); }
+            const parent = asFolderKey(parentOf(id.replace(/\/$/, '')));
+            return this.withArchive(scope, inArchive, index => {
+                const row = archiveItem(scope.rootId, inArchive, index);
+                return row ? this.listing(scope, parent, [row]).rows[0] : undefined;
+            }).pipe(this.explain(), this.perObject());
+        }
         return defer(() => {
-            const bare = diskId(id).replace(/\/$/, '');
+            const bare = onDisk(id).replace(/\/$/, '');
             if (!bare) { return of(undefined); }
             const parent = asFolderKey(parentOf(bare));
             return from(this.disk.stat(scope.rootId, bare)).pipe(
@@ -223,7 +306,8 @@ export class DiskConnector implements Connector {
     }
 
     ancestors(scope: ConnectionScope, folderId: string): Observable<ExplorerItem[]> {
-        return folderChain(scope, folderId);
+        return from(this.knowPinName(scope.rootId)).pipe(
+            switchMap(() => folderChain(scope, folderId, archiveSegmentLabel)));
     }
 
     /**
@@ -235,10 +319,16 @@ export class DiskConnector implements Connector {
      * Self-draining. The token names the walk, as WebDAV's does (`WalkResumePoints`).
      */
     listPaged(scope: ConnectionScope, parentId: string, startToken?: string): Observable<ListPage> {
+        const inArchive = splitArchivePath(parentId);
+        if (inArchive) {
+            return this.withArchive(scope, inArchive, index => ({
+                files: archiveFilesUnder(scope.rootId, inArchive, index),
+            })).pipe(this.explain(), this.perObject());
+        }
         return new Observable<ListPage>(subscriber => {
             let cancelled = false;
             const abort = new AbortController();
-            const start = asFolderKey(diskId(parentId ?? ''));
+            const start = asFolderKey(onDisk(parentId ?? ''));
             // No cap on folders, unlike WebDAV's walk: it follows no link, junction or mount point
             // (main marks every one, from the entry itself, never through it), so a folder has one
             // route and nothing loops, and `visited` stays empty. `queue` is a stack of the folders
@@ -321,8 +411,12 @@ export class DiskConnector implements Connector {
      * It runs in the zone it is asked from, as every connector's does: the copy relay asks outside.
      */
     downloadStream(scope: ConnectionScope, id: string): Observable<ReadableStream> {
+        const inArchive = splitArchivePath(id);
+        if (inArchive) {
+            return this.archiveEntry(scope, inArchive).pipe(this.explain(), this.perObject());
+        }
         return defer(() => {
-            const key = diskId(id);
+            const key = onDisk(id);
             if (key === '' || key.endsWith('/')) {
                 return of(new ReadableStream({ start: controller => controller.close() }));
             }
@@ -332,15 +426,29 @@ export class DiskConnector implements Connector {
 
     /** A viewer token, which answers Range, so a video seeks without reading the whole file. */
     mediaUrl(scope: ConnectionScope, id: string): Observable<{ presignedLink: string }> {
+        const inArchive = splitArchivePath(id);
+        if (inArchive) {
+            // Extracted here, so the link is an object URL, which the viewers that open it revoke.
+            return this.archiveEntry(scope, inArchive).pipe(
+                switchMap(stream => readToBlob(stream)),
+                map(blob => ({ presignedLink: URL.createObjectURL(blob.slice(0, blob.size, mimeOf(undefined, inArchive.entryPath))) })),
+                this.explain(), this.perObject());
+        }
         return this.viewerUrl(scope, id).pipe(map(presignedLink => ({ presignedLink })));
     }
 
+    /** Undefined inside an archive: its entries are extracted here and have no token of their own. */
     streamingUrl(scope: ConnectionScope, id: string): Observable<string | undefined> {
-        return this.viewerUrl(scope, id);
+        return isArchivePath(id) ? of(undefined) : this.viewerUrl(scope, id);
     }
 
     readHead(scope: ConnectionScope, id: string, maxBytes: number): Observable<Blob> {
-        return defer(() => this.fetched(scope, diskId(id), maxBytes > 0 ? `bytes=0-${maxBytes - 1}` : undefined)).pipe(
+        const inArchive = splitArchivePath(id);
+        if (inArchive) {
+            return this.archiveEntry(scope, inArchive).pipe(
+                switchMap(stream => readHeadToBlob(stream, maxBytes)), this.explain(), this.perObject());
+        }
+        return defer(() => this.fetched(scope, onDisk(id), maxBytes > 0 ? `bytes=0-${maxBytes - 1}` : undefined)).pipe(
             switchMap(response => response.body ? readHeadToBlob(response.body, maxBytes) : of(new Blob([]))),
             this.explain(), this.perObject());
     }
@@ -356,10 +464,12 @@ export class DiskConnector implements Connector {
      * asked from: the device write that asks runs outside, the account write brings each part in.
      */
     readRange(scope: ConnectionScope, id: string, span: PartSpan, size: number): Observable<Blob> {
+        // An entry's bytes are the archive's, compressed: a copy reads it whole (`downloadStream`).
+        if (isArchivePath(id)) { return readOnlyArchive('A file inside an archive cannot be read in parts.'); }
         return new Observable<Response>(subscriber => {
             const abort = new AbortController();
             let answered = false;
-            const asking = this.fetched(scope, diskId(id), rangeHeader(span), abort.signal)
+            const asking = this.fetched(scope, onDisk(id), rangeHeader(span), abort.signal)
                 .subscribe({
                     next: response => {
                         answered = true;
@@ -394,7 +504,14 @@ export class DiskConnector implements Connector {
 
     /** No ETag: a save replaces the file whatever changed it since (`writeFile`). */
     readFile(scope: ConnectionScope, id: string): Observable<StoredFile> {
-        return defer(() => this.fetched(scope, diskId(id))).pipe(
+        const inArchive = splitArchivePath(id);
+        if (inArchive) {
+            return this.archiveEntry(scope, inArchive).pipe(
+                switchMap(stream => new Response(stream).arrayBuffer()),
+                map(buffer => ({ bytes: new Uint8Array(buffer) })),
+                this.explain(), this.perObject());
+        }
+        return defer(() => this.fetched(scope, onDisk(id))).pipe(
             switchMap(response => from(response.arrayBuffer())),
             map(buffer => ({ bytes: new Uint8Array(buffer) })),
             this.explain(), this.perObject());
@@ -405,7 +522,7 @@ export class DiskConnector implements Connector {
     }
 
     getProperties(scope: ConnectionScope, id: string): Observable<ObjectMetadata> {
-        return defer(() => from(this.disk.stat(scope.rootId, diskId(id).replace(/\/$/, '')))).pipe(
+        return defer(() => from(this.disk.stat(scope.rootId, onDisk(id).replace(/\/$/, '')))).pipe(
             map(entry => {
                 if (!entry) { throw new DiskFailure('ENOENT', ''); }
                 return readOnlyProperties([
@@ -420,26 +537,37 @@ export class DiskConnector implements Connector {
     // ── Writes, through main and the disk process ─────────────────────────────────────
     createFolder(scope: ConnectionScope, parentId: string, name: string): Observable<S3Object> {
         return defer(() => {
-            const key = asFolderKey(asFolderKey(diskId(parentId ?? '')) + name);
+            const key = asFolderKey(asFolderKey(onDisk(parentId ?? '')) + name);
             return from(this.disk.mkdir(scope.rootId, key)).pipe(map(() => this.writtenRow(scope, key, 0)));
         }).pipe(this.explain(), this.perObject());
     }
 
     /** To the Recycle Bin, with every other delete asked for in this turn. */
     delete(scope: ConnectionScope, id: string): Observable<unknown> {
-        return this.trashed(scope, diskId(id));
+        return defer(() => this.trashed(scope, onDisk(id)));
     }
 
     /** One call: the folder goes to the Recycle Bin whole, or is kept whole. */
     deletePrefix(scope: ConnectionScope, id: string): Observable<unknown> {
-        return this.trashed(scope, asFolderKey(diskId(id)));
+        return defer(() => this.trashed(scope, asFolderKey(onDisk(id))));
+    }
+
+    /** Past the Recycle Bin, once main's native dialog says yes. */
+    deleteForGood(scope: ConnectionScope, id: string): Observable<unknown> {
+        return this.trashed(scope, diskId(id), true);
     }
 
     rename(scope: ConnectionScope, id: string, newName: string): Observable<unknown> {
-        return defer(() => from(this.disk.rename(scope.rootId, diskId(id), newName))).pipe(
+        return defer(() => from(this.disk.rename(scope.rootId, onDisk(id), newName))).pipe(
             catchError(error => throwError(() =>
                 error instanceof DiskFailure && error.code === 'EEXIST' ? new NameTakenError(newName) : error)),
             this.explain(), this.perObject());
+    }
+
+    /** One rename in the disk process, where the folder can move whole (`LocalDisk.moveFolder`). */
+    moveFolder(source: ConnectionScope, id: string, destination: ConnectionScope, destinationId: string): Observable<boolean> {
+        return defer(() => from(this.disk.moveFolder(source.rootId, asFolderKey(onDisk(id)),
+            destination.rootId, asFolderKey(onDisk(destinationId))))).pipe(this.explain(), this.perObject());
     }
 
     /**
@@ -447,10 +575,10 @@ export class DiskConnector implements Connector {
      * folders it emptied are removed. A folder's own `<name>/` entry comes through `copy` too.
      */
     copiesQueued(scope: ConnectionScope, _destination: ConnectionScope, batchId: string, copies: readonly QueuedCopy[]): void {
-        const folders = copies.filter(copy => copy.sourceKey.endsWith('/'));
+        const folders = copies.filter(copy => copy.sourceKey.endsWith('/') && !isArchivePath(copy.sourceKey));
         if (!folders.length) return;
         const held = this.batchFolders.get(batchId) ?? { rootId: scope.rootId, keys: new Set<string>() };
-        folders.forEach(copy => held.keys.add(diskId(copy.sourceKey)));
+        folders.forEach(copy => held.keys.add(onDisk(copy.sourceKey)));
         this.batchFolders.set(batchId, held);
     }
 
@@ -461,9 +589,13 @@ export class DiskConnector implements Connector {
      */
     copy(scope: ConnectionScope, sourceObject: S3Object, _destinationRootId: string, destinationId: string,
          deleteAfterCopy: boolean, destinationScope?: ConnectionScope, onProgress?: BytesMoved): Observable<FileCopiedMoved> {
+        if (isArchivePath(destinationId)) { return readOnlyArchive(); }
+        if (isArchivePath(sourceObject.key)) {
+            return readOnlyArchive('Files cannot be copied out of an archive. Download the file instead.');
+        }
         const destination = destinationScope ?? scope;
-        const sourceKey = diskId(sourceObject.key);
-        const to = diskId(destinationId);
+        const sourceKey = onDisk(sourceObject.key);
+        const to = onDisk(destinationId);
         if (sourceKey === to && destination.rootId === scope.rootId) {
             return of({ sourceObject, destinationObject: sourceObject, moved: false, skipped: true } as FileCopiedMoved);
         }
@@ -495,15 +627,17 @@ export class DiskConnector implements Connector {
 
     /** Asked before a delete shows Undo: the bin's check, as the delete itself will run it. */
     trashTakes(scope: ConnectionScope, ids: readonly string[]): Observable<boolean[]> {
-        const items = ids.map(id => ({ rootId: scope.rootId, path: diskId(id) }));
-        const batches: Promise<boolean[]>[] = [];
-        for (let at = 0; at < items.length; at += TRASH_BATCH) batches.push(this.disk.trashable(items.slice(at, at + TRASH_BATCH)));
-        return defer(() => from(Promise.all(batches).then(answers => answers.flat()))).pipe(this.explain());
+        return defer(() => {
+            const items = ids.map(id => ({ rootId: scope.rootId, path: onDisk(id) }));
+            const batches: Promise<boolean[]>[] = [];
+            for (let at = 0; at < items.length; at += TRASH_BATCH) batches.push(this.disk.trashable(items.slice(at, at + TRASH_BATCH)));
+            return from(Promise.all(batches).then(answers => answers.flat())).pipe(this.explain());
+        });
     }
 
     /** Two roots of This PC can name one place: Documents lies under Home, Home under drive C. */
     holds(outer: ConnectionScope, outerId: string, inner: ConnectionScope, innerId: string): Observable<boolean> {
-        return defer(() => from(this.disk.holds(outer.rootId, asFolderKey(diskId(outerId)), inner.rootId, diskId(innerId))))
+        return defer(() => from(this.disk.holds(outer.rootId, asFolderKey(onDisk(outerId)), inner.rootId, onDisk(innerId))))
             .pipe(this.explain());
     }
 
@@ -513,7 +647,7 @@ export class DiskConnector implements Connector {
      */
     saveFromUrl(scope: ConnectionScope, id: string, url: string, onProgress?: BytesMoved): Observable<number> {
         return defer(() => {
-            const key = diskId(id);
+            const key = onDisk(id);
             if (key.endsWith('/')) return from(this.disk.mkdir(scope.rootId, key)).pipe(map(() => 0));
             if (!isFetchableLink(url)) throw new DiskFailure('EINVAL', 'Only an http or https link can be saved.');
             return this.abortable(signal => this.disk.saveUrl(url, scope.rootId, key, onProgress, signal)).pipe(map(({ size }) => size));
@@ -529,41 +663,54 @@ export class DiskConnector implements Connector {
      * marked as downloaded. A key ending in `/` is a folder.
      */
     upload(scope: ConnectionScope, file: UploadingFile, onProgress?: UploadProgress): Observable<UploadOutcome> {
-        const body = file.fileHandle.file;
-        const key = diskId(file.key);
-        const total = body.size;
-        const report = (loaded: number) => onProgress?.(loaded, total);
-        return this.abortable<unknown>(signal => {
-            report(0);
-            if (key.endsWith('/')) return this.disk.mkdir(scope.rootId, key);
-            return this.disk.isOnDisk(body)
-                ? this.disk.copyFromFile(body, scope.rootId, key, report, signal)
-                : this.disk.writeBlob(scope.rootId, key, body, true, report, signal);
-        }).pipe(
-            map((): UploadOutcome => {
-                report(total);
-                return { status: 'completed', loaded: total, total, uploadingFile: file };
-            }),
-            this.explain(), outsideZoneToSubscriber(this.zone));
+        return defer(() => {
+            const body = file.fileHandle.file;
+            const key = onDisk(file.key);
+            const total = body.size;
+            const report = (loaded: number) => onProgress?.(loaded, total);
+            return this.abortable<unknown>(signal => {
+                report(0);
+                if (key.endsWith('/')) return this.disk.mkdir(scope.rootId, key);
+                return this.disk.isOnDisk(body)
+                    ? this.disk.copyFromFile(body, scope.rootId, key, report, signal)
+                    : this.disk.writeBlob(scope.rootId, key, body, true, report, signal);
+            }).pipe(
+                map((): UploadOutcome => {
+                    report(total);
+                    return { status: 'completed', loaded: total, total, uploadingFile: file };
+                }),
+                this.explain(), outsideZoneToSubscriber(this.zone));
+        });
     }
 
     /** The editor's Save: the whole file, replaced at once; any downloaded-file mark it had stays. */
     writeFile(scope: ConnectionScope, id: string, body: Blob, _ext?: string): Observable<WrittenFile> {
-        const key = diskId(id);
-        return defer(() => from(body.arrayBuffer())).pipe(
-            switchMap(buffer => from(this.disk.writeBytes(scope.rootId, key, new Uint8Array(buffer), false))),
-            map(({ size }) => this.writtenRow(scope, key, size) as WrittenFile),
-            this.explain(), this.perObject());
+        return defer(() => {
+            const key = onDisk(id);
+            return from(body.arrayBuffer()).pipe(
+                switchMap(buffer => from(this.disk.writeBytes(scope.rootId, key, new Uint8Array(buffer), false))),
+                map(({ size }) => this.writtenRow(scope, key, size) as WrittenFile),
+                this.explain(), this.perObject());
+        });
     }
 
-    /** Shows the item in Explorer. */
+    /** Shows the item in Explorer; for a file inside an archive, the archive. */
     showInFolder(scope: ConnectionScope, id: string): Observable<void> {
-        return this.ask(() => this.disk.showInFolder(scope.rootId, diskId(id)));
+        return this.ask(() => this.disk.showInFolder(scope.rootId, onDisk(splitArchivePath(id)?.archiveKey ?? id)));
+    }
+
+    /** Rows inside an archive have no path, and a root is never dragged out. */
+    dragOut(scope: ConnectionScope, items: readonly ExplorerItem[]): boolean {
+        const paths = items.map(item => isArchivePath(item.id) ? '' : diskId(item.id));
+        // Main refuses these without a word, as it does for a delete (`forShell`), so none would start.
+        const refused = (path: string) => path === '' || /[. ](\/|$)/.test(path);
+        if (paths.length === 0 || paths.length > TRASH_BATCH || paths.some(refused)) { return false; }
+        return this.disk.dragOut(paths.map(path => ({ rootId: scope.rootId, path })));
     }
 
     /** Opens the item with its default program; main asks first for anything that could run. */
     openWithDefault(scope: ConnectionScope, id: string): Observable<boolean> {
-        return this.ask(() => this.disk.openWithDefault(scope.rootId, diskId(id)));
+        return this.ask(() => this.disk.openWithDefault(scope.rootId, onDisk(id)));
     }
 
     setProperties(): Observable<ObjectMetadata> {
@@ -625,6 +772,16 @@ export class DiskConnector implements Connector {
     releaseAll(): void {
     }
 
+    /** One read of the pins' names, kept until the roots are listed again. */
+    private pinNamesRead?: Promise<void>;
+
+    /** A pane restored on a pin can list before the roots do, so the pins' names are read first. */
+    private knowPinName(rootId: string): Promise<void> {
+        if (!isPinRootId(rootId) || isPinNameKnown(rootId)) { return Promise.resolve(); }
+        this.pinNamesRead ??= this.disk.pins().then(addPinNames, () => undefined);
+        return this.pinNamesRead;
+    }
+
     /** Main already answered folders alone where they were asked for. */
     private listing(scope: ConnectionScope, parentId: string, objects: S3Object[]): FolderListing {
         const { rows, folderPermission } = mapListing((parentId ?? '').replace(/\/+$/, ''), objects, scope);
@@ -662,7 +819,7 @@ export class DiskConnector implements Connector {
     }
 
     private viewerUrl(scope: ConnectionScope, id: string): Observable<string> {
-        return defer(() => from(this.disk.token(scope.rootId, diskId(id), 'viewer')))
+        return defer(() => from(this.disk.token(scope.rootId, onDisk(id), 'viewer')))
             .pipe(this.explain(), this.perObject());
     }
 
@@ -696,10 +853,11 @@ export class DiskConnector implements Connector {
      * the Recycle Bin at once and asks about what it will not take in one native dialog. Kept is a
      * failure, with main's reason.
      */
-    private trashed(scope: ConnectionScope, path: string): Observable<unknown> {
+    private trashed(scope: ConnectionScope, path: string, forGood = false): Observable<unknown> {
         return new Observable<unknown>(subscriber => {
             const entry = {
                 item: { rootId: scope.rootId, path },
+                forGood,
                 live: true,
                 settle: (outcome: TrashOutcome | Error) => {
                     if (!entry.live) return;
@@ -723,6 +881,13 @@ export class DiskConnector implements Connector {
     private flushTrash(): void {
         const queued = this.trashQueue.filter(entry => entry.live);
         this.trashQueue = [];
+        // Each kind in calls of its own: one dialog never asks about both.
+        for (const forGood of [false, true]) {
+            this.sendTrash(queued.filter(entry => entry.forGood === forGood), forGood);
+        }
+    }
+
+    private sendTrash(queued: typeof this.trashQueue, forGood: boolean): void {
         for (let at = 0; at < queued.length; at += TRASH_BATCH) {
             const batch = queued.slice(at, at + TRASH_BATCH);
             // One after another: a delete of thousands asks about each batch's leftovers in turn,
@@ -731,13 +896,42 @@ export class DiskConnector implements Connector {
                 const live = batch.filter(entry => entry.live);
                 if (!live.length) return;
                 try {
-                    const outcomes = await this.disk.trash(live.map(entry => entry.item));
+                    const outcomes = await this.disk.trash(live.map(entry => entry.item), forGood);
                     live.forEach((entry, i) => entry.settle(outcomes[i] ?? new DiskFailure('EIO', 'The disk service did not answer.')));
                 } catch (error) {
                     live.forEach(entry => entry.settle(error instanceof Error ? error : new Error(String(error))));
                 }
             });
         }
+    }
+
+    /** Main only ever serves the archive's own file; an id inside it never reaches main. */
+    private archiveReader(scope: ConnectionScope, path: ArchivePath): ArchiveSpanReader {
+        return (span, signal) => firstValueFrom(
+            this.fetched(scope, onDisk(path.archiveKey), span === 'whole' ? undefined : rangeHeader(span), signal))
+            .then(response => {
+                // A 200 to a ranged read would be the whole file read as the span: never mixed in.
+                if (span !== 'whole' && response.status !== 206 && response.body) {
+                    void response.body.cancel();
+                    throw new DiskFailure('EIO', 'This file could not be read.');
+                }
+                return response.body ?? new ReadableStream<Uint8Array>({ start: controller => controller.close() });
+            });
+    }
+
+    private withArchive<T>(scope: ConnectionScope, path: ArchivePath,
+                           work: (index: ArchiveIndex, bytes: ArchiveBytes) => T | Promise<T>): Observable<T> {
+        const kind = archiveKindOf(path.archiveKey);
+        if (!kind) { return readOnlyArchive('This is not an archive.'); }
+        // Another program can rewrite the file while it is browsed: its size and time key the index.
+        return from(this.disk.stat(scope.rootId, onDisk(path.archiveKey))).pipe(
+            switchMap(entry => withArchiveIndex(this.archives, scope, path.archiveKey, kind, this.archiveReader(scope, path), work,
+                `${entry?.size}:${entry?.modified}`)));
+    }
+
+    /** One entry's uncompressed bytes. */
+    private archiveEntry(scope: ConnectionScope, path: ArchivePath): Observable<ReadableStream<Uint8Array>> {
+        return this.withArchive(scope, path, (index, bytes) => this.archives.open(index, archiveFile(index, path), bytes));
     }
 
     /** A call the disk process gives up on when the subscriber leaves. */

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.12.0
+
+- Connect Zoom: browse, play and download your recordings, and archive them to your S3 storage on a schedule. Needs a Stream Vessel account
+- See a file's old versions: open, compare and restore them, and bring back deleted files. Works in S3 buckets that keep versions
+- Let people you share a connection with see and restore old versions, and see who restored or removed what
+- Compare two files side by side
+- Open Word documents and Excel or OpenDocument spreadsheets, and CSV files as a table
+- Dark mode, with a Light, Dark or System setting
+- The log viewer opens Datadog log archives, and .zst files open like .gz
+- Share a folder with AI apps from the explorer, choose what each app may do, and see what it did, with a CSV download
+- Send a share invitation again
+- Tell you when the storage provider itself blocks access
+
 ## 1.11.0
 
 - Markdown files open as a preview, with a Source toggle; relative images and links work

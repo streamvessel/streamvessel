@@ -2,7 +2,7 @@
      ngAfterViewInit), and in the mobile toolbar below when that row is hidden. -->
 <ng-template #toolbarActions>
     <app-explorer-actions
-        [caps]="toolbarCaps"
+        [caps]="toolbarCaps" [trashName]="trashName"
         [foldable]="!isNarrow"
         [writableHere]="writableHere"
         [searchDisabled]="!sd?.rootId" [searchRefusal]="searchRefusal" [uploadOnly]="writeOnlyHere"

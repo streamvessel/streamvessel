@@ -14,8 +14,9 @@ describe('fakeConnector', () => {
         const missing = CONNECTOR_METHODS.filter(name => typeof fake[name] !== 'function');
 
         // Left out on purpose: with both, a relay moves in parts; with saveFromUrl, by link; with
-        // holds, a copy between two roots is checked. A spec asks for any of them.
-        expect(missing).toEqual(['readRange', 'uploadParts', 'saveFromUrl', 'holds', 'trashTakes', 'showInFolder', 'openWithDefault']);
+        // holds, a copy between two roots is checked; with removeEmptiedFolders, a moved folder is
+        // removed; with deleteForGood, the menu offers Delete permanently. A spec asks for any of them.
+        expect(missing).toEqual(['deleteForGood', 'moveFolder', 'removeEmptiedFolders', 'readRange', 'uploadParts', 'saveFromUrl', 'holds', 'trashTakes', 'showInFolder', 'openWithDefault', 'pinFolder', 'isPinnedRoot', 'unpinRoot', 'watchFolder', 'dragOut']);
     });
 
     it('answers capabilities() and itemCapabilities() without extra stubbing', () => {

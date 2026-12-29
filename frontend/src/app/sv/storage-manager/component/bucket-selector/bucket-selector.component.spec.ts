@@ -26,6 +26,7 @@ import { HostAccessService } from '../../service/host-access.service';
 import { ConnectionTypeEnum, S3Connection } from '../../service/dto/S3Connection';
 import { environment } from '../../../../../environments/environment';
 import { EMPTY, Observable, of, Subject, throwError } from 'rxjs';
+import { userFacing } from '../../../../service/user-facing-error';
 import { ConnectionScope } from '../../common/connection-scope';
 import { MessageService } from 'primeng/api';
 import { Connection } from '../../service/dto/connection';
@@ -242,6 +243,91 @@ describe('BucketSelectorComponent', () => {
             component.pickRoot('b2');
             expect(component.bucket).toBe('b2');
             expect(emitted).toEqual(['b2']);
+        });
+    });
+
+    describe('pinned folders (This PC)', () => {
+        async function listed(names: string[]): Promise<void> {
+            connector.listRoots.mockReturnValue(of(names));
+            connector.pinFolder = vi.fn();
+            connector.unpinRoot = vi.fn();
+            connector.isPinnedRoot = vi.fn((rootId: string) => rootId.startsWith('pin-'));
+            component.connection = 'this-pc';
+            loadBucketsOf('this-pc');
+            await new Promise(resolve => setTimeout(resolve));
+        }
+
+        it('marks a pin among the roots, and offers Add a folder… only where the connector pins', async () => {
+            expect(component.canPinFolder, 'no connection').toBe(false);
+            await listed(['home', 'drive-c', 'pin-abcdefghij']);
+            expect(component.buckets.map(option => !!option.pinned)).toEqual([false, false, true]);
+            expect(component.canPinFolder).toBe(true);
+
+            delete connector.pinFolder;
+            expect(component.canPinFolder, 'a connector that pins nothing').toBe(false);
+        });
+
+        it('opens a folder just pinned, after the other roots, and lists nothing when cancelled', async () => {
+            await listed(['home', 'drive-c']);
+            const emitted: string[] = [];
+            component.bucketSelect.subscribe(scope => emitted.push(scope.rootId));
+
+            connector.pinFolder.mockReturnValue(of(undefined));
+            component.pinFolder();
+            expect(component.buckets.map(option => option.name)).toEqual(['home', 'drive-c']);
+
+            connector.pinFolder.mockReturnValue(of('pin-abcdefghij'));
+            component.pinFolder();
+            expect(component.buckets.map(option => option.name)).toEqual(['home', 'drive-c', 'pin-abcdefghij']);
+            expect(component.buckets[2].pinned).toBe(true);
+            expect(component.bucket).toBe('pin-abcdefghij');
+            expect(emitted).toEqual(['pin-abcdefghij']);
+        });
+
+        it('unpins a row without picking it, moving a pane on it to the first root', async () => {
+            await listed(['home', 'pin-abcdefghij']);
+            component.bucket = 'pin-abcdefghij';
+            const emitted: string[] = [];
+            component.bucketSelect.subscribe(scope => emitted.push(scope.rootId));
+            connector.unpinRoot.mockReturnValue(of(undefined));
+            const click = new MouseEvent('click');
+            const stopped = vi.spyOn(click, 'stopPropagation');
+
+            component.unpin({ name: 'pin-abcdefghij' }, click);
+            expect(stopped).toHaveBeenCalled();
+            expect(connector.unpinRoot).toHaveBeenCalledWith('this-pc', 'pin-abcdefghij');
+            expect(component.buckets.map(option => option.name)).toEqual(['home']);
+            expect(emitted).toEqual(['home']);
+        });
+
+        it('takes an unpinned folder out of the other pane too, which moves off it', async () => {
+            await listed(['home', 'pin-abcdefghij']);
+            const other = TestBed.createComponent(BucketSelectorComponent).componentInstance;
+            other.connection = 'this-pc';
+            (other as any).loadBuckets('this-pc', undefined, (other as any).beginRootListing());
+            await new Promise(resolve => setTimeout(resolve));
+            other.bucket = 'pin-abcdefghij';
+            const emitted: string[] = [];
+            other.bucketSelect.subscribe(scope => emitted.push(scope.rootId));
+            connector.unpinRoot.mockReturnValue(of(undefined));
+
+            component.unpin({ name: 'pin-abcdefghij' }, new MouseEvent('click'));
+            expect(other.buckets.map(option => option.name)).toEqual(['home']);
+            expect(emitted).toEqual(['home']);
+
+            connector.pinFolder.mockReturnValue(of('pin-klmnopqrst'));
+            component.pinFolder();
+            expect(other.buckets.map(option => option.name)).toEqual(['home', 'pin-klmnopqrst']);
+            expect(other.bucket, 'the other pane stays where it is').toBe('home');
+        });
+
+        it('says why a pin failed, in the disk\'s words', async () => {
+            await listed(['home']);
+            connector.pinFolder.mockReturnValue(throwError(() => userFacing(new Error('At most 50 folders can be pinned.'))));
+            component.pinFolder();
+            expect(messageService.add).toHaveBeenCalledWith(expect.objectContaining({
+                severity: 'error', summary: 'Could not add the folder', detail: 'At most 50 folders can be pinned.',
+            }));
         });
     });
 

@@ -1,5 +1,5 @@
 import type { UpdateCheckOutcome } from '../update-channel';
-import type { DiskItem, TokenLifetime, TrashOutcome } from '../local-disk';
+import type { DiskItem, DiskPin, TokenLifetime, TrashOutcome } from '../local-disk';
 
 export interface ElectronAPI {
     storage: {
@@ -53,9 +53,16 @@ export interface ElectronAPI {
         call(callId: string, op: string, args: unknown): Promise<unknown>;
         cancel(callId: string): void;
         token(rootId: string, relPath: string, lifetime: TokenLifetime): Promise<string>;
-        trash(items: DiskItem[]): Promise<TrashOutcome[]>;
+        trash(items: DiskItem[], forGood?: boolean): Promise<TrashOutcome[]>;
         showInFolder(rootId: string, relPath: string): Promise<void>;
         openWithDefault(rootId: string, relPath: string): Promise<boolean>;
+        pins(): Promise<DiskPin[]>;
+        pin(): Promise<DiskPin | undefined>;
+        unpin(id: string): Promise<void>;
+        watch(rootId: string, relPath: string): Promise<string | undefined>;
+        unwatch(id: string): void;
+        dragOut(items: DiskItem[]): void;
+        onChanged(listener: (id: string) => void): () => void;
         /** Bytes a call has written so far; returns the unsubscribe. */
         onProgress(listener: (callId: string, bytes: number) => void): () => void;
         /** Whether a picked or dropped file is a file on this computer. */

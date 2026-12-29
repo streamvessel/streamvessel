@@ -23,6 +23,7 @@ import { MenuItem } from 'primeng/api';
 import { Tooltip } from 'primeng/tooltip';
 import { FileHandle } from '../../../common/directives/file-drop-area/dropped-files';
 import { EffectiveCapabilities } from '../../connectors/capabilities';
+import { moveToTrashLabel } from '../../connectors/connection-types';
 import { KEY_PLATFORM, KeyPlatform } from '../../common/keyboard/key-platform';
 import { PANE_KEYS } from '../../common/keyboard/pane-keys';
 import { commandShortcut, formatShortcut, ShortcutAction } from '../../common/keyboard/shortcuts';
@@ -113,6 +114,8 @@ export class ExplorerActionsComponent implements DoCheck, AfterViewInit, OnDestr
     @Input() writableHere = true;
     /** The weakest level across the selection: gates Cut and Delete. */
     @Input() canDeleteSelection = true;
+    /** Where Delete moves things, as the connector words it (`trashNameFor`). */
+    @Input() trashName = 'the trash';
     /**
      * Why the greyed controls are greyed, one reason per scope. Empty when nothing is restricted,
      * and each is shown on the controls its own level gates.
@@ -424,9 +427,9 @@ export class ExplorerActionsComponent implements DoCheck, AfterViewInit, OnDestr
                 disabled: false, reason: '', run: () => this.useWithAi.emit(),
             },
             this.showsDelete && {
-                id: 'delete', group: 'delete', label: this.caps.trash ? 'Move to trash' : 'Delete',
+                id: 'delete', group: 'delete', label: this.caps.trash ? moveToTrashLabel(this.trashName) : 'Delete',
                 icon: 'sv-icon sv-icon-trash-2',
-                tooltip: this.caps.trash ? 'Move the selection to the trash' : 'Delete the selection for good',
+                tooltip: this.caps.trash ? `Move the selection to ${this.trashName}` : 'Delete the selection for good',
                 shortcut: 'delete', danger: true,
                 disabled: !this.hasSelection || !this.canDeleteSelection, reason: this.destructiveReason, run: () => this.deleteSelected.emit(),
             },

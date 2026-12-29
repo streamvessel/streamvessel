@@ -25,10 +25,15 @@ const IMPLEMENTED = ['capabilities', 'itemCapabilities', 'releaseBatch', 'releas
 const OPTIONAL = ['rename', 'openAsFolder', 'viewAs', 'streamingUrl', 'tabUrl', 'saveUrl', 'readHead', 'relativeRoot', 'createRoot', 'listItemsPage', 'restore',
     'diagnoseBrowserRead', 'allowBrowserRead', 'applyCorsRule', 'locationAddresses', 'uploadConcurrency',
     'uploadsQueued', 'copiesQueued', 'item', 'sameBucket', 'signsLinks',
+    // Removing the folders a move emptied: Azure's alone.
+    'removeEmptiedFolders',
+    // A delete past the bin: This PC's alone.
+    'deleteForGood',
     // A copy in parts: This PC reads spans, S3 writes parts; Drive does neither.
     'readRange', 'uploadParts',
     // Writing a link's bytes, and roots that overlap: This PC's alone.
-    'saveFromUrl', 'holds', 'trashTakes', 'showInFolder', 'openWithDefault',
+    'saveFromUrl', 'holds', 'trashTakes', 'showInFolder', 'openWithDefault', 'moveFolder',
+    'pinFolder', 'isPinnedRoot', 'unpinRoot', 'watchFolder', 'dragOut',
     // A file's history: S3's alone, and absent here, which is what makes Drive refuse it.
     'readVersioning', 'listVersions', 'restoreVersion', 'readVersion', 'versionStream', 'versionLink', 'versionHead',
     'versionProperties', 'readVersioningFacts', 'deleteVersion'];

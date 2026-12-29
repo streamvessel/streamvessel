@@ -424,6 +424,12 @@ public class ScopedStorageGateway implements StorageGateway {
     }
 
     @Override
+    public List<String> deleteEmptiedFolders(String bucket, List<String> folders) {
+        folders.forEach(folder -> require(bucket, folder, FileOperation.DELETE));
+        return relay(() -> delegate.deleteEmptiedFolders(bucket, folders));
+    }
+
+    @Override
     public List<BucketInfo> listBuckets() {
         List<BucketInfo> buckets = relay(delegate::listBuckets);
         return grant.grantedBuckets()

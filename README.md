@@ -2,9 +2,9 @@
 
 **Work with your files where they already are.**
 
-Stream Vessel is a workspace for the files in your own storage. Connect S3-compatible storage, a
-WebDAV server such as Nextcloud or a NAS, or your Zoom and Webex recordings. There is nothing to
-migrate. The workspace has these tools built in:
+Stream Vessel is a workspace for the files in your own storage. Connect S3-compatible storage, Azure
+Blob Storage, a WebDAV server such as Nextcloud or a NAS, or your Zoom and Webex recordings. There is
+nothing to migrate. The workspace has these tools built in:
 
 - **File manager**: work in several panes side by side, and copy between providers.
 - **Viewers and editor**: open documents, images, video, code and archives, and edit text.
@@ -17,7 +17,7 @@ migrate. The workspace has these tools built in:
 - **Recordings archive**: copy Zoom and Webex recordings to your storage on a schedule.
 - **Bucket care**: restore old versions, find public buckets and clean up unfinished uploads.
 
-It runs as a web app, a Chrome extension and a Windows desktop app. The
+It runs as a web app, a Chrome extension and a desktop app for Windows and Linux. The
 [table below](#ways-to-run-it) shows what each one can do. The quickest way to start is
 [Stream Vessel Cloud](#stream-vessel-cloud), the web app we host. You can also run it on your own
 server.
@@ -30,14 +30,15 @@ file contents on.
 
 ## Ways to run it
 
-| | Web app | Chrome extension | Desktop app (Windows) |
+| | Web app | Chrome extension | Desktop app (Windows, Linux) |
 |---|---|---|---|
 | **Where** | [app.streamvessel.com](https://app.streamvessel.com) or your own server | In your browser | On your computer |
 | **Account** | Required | Optional | None |
 | **Where connections are saved** | On the server, secret keys encrypted | In the browser, or in your account | On your computer, encrypted by the OS |
 | **S3-compatible storage** (AWS S3, Cloudflare R2, Backblaze B2, Wasabi, DigitalOcean Spaces, MinIO, Ceph and others) | Yes | Yes | Yes |
+| **Azure Blob Storage** | Yes | Yes | Yes |
 | **WebDAV** | No | Yes | Yes |
-| **This PC**, your computer's own files | No | No | Yes |
+| **This PC**, your computer's own files | No | No | Windows |
 | **Invites, public links, AI access** | Yes | With an account | No |
 | **Zoom and Webex recordings** | Yes | With an account | No |
 
@@ -84,10 +85,11 @@ each one works.
   seconds.
 - **Whole folders.** Upload, download, copy, move or delete a folder with everything in it. When a
   name is taken, choose Replace, Skip or Keep both.
+- **Azure Blob Storage.** Connect a storage account with its account key or a SAS token.
 - **WebDAV.** Connect Nextcloud, ownCloud, a NAS or any other WebDAV server. *Extension and desktop
   app only.*
 - **This PC.** Browse your computer's own files beside your storage, and copy between the two.
-  *Desktop app only.*
+  *Desktop app on Windows only.*
 - **Google Drive.** Import files from Drive into your storage, or send files to Drive. You cannot
   browse Drive as a connection. *Web app and extension, official edition only.*
 
@@ -104,14 +106,14 @@ each one works.
 
 ### Share files and give access
 
-*Invites, public links and AI access need an account and an S3 connection saved in it. They are not
-in the desktop app.*
+*Invites, public links and AI access need an account and a connection saved in it: S3 or Azure for
+invites and public links, S3 for AI access. They are not in the desktop app.*
 
 - **Invites.** Give someone access to a connection or one folder: Read only, Upload only, Read and
   write, or Full. They never see your keys.
 - **Public links.** Share a file or folder with anyone, with an optional expiry and password.
-- **Pre-signed links.** Create temporary S3 links to files. These work in all three apps, without an
-  account.
+- **Pre-signed links.** Create temporary links to files on S3 or Azure. These work in all three apps,
+  without an account. An Azure connection saved on your device needs the account key for them.
 - **AI access.** Stream Vessel has an MCP server, so Claude, ChatGPT or any other AI agent that
   supports MCP can work with your files without seeing your keys. Each access token has its own
   permissions, can be limited to the folders you choose, and expires. An activity log shows what
@@ -147,6 +149,7 @@ app passes through your device. The server passes file contents on only when it:
 
 - opens or saves a text file from a connection in your account;
 - answers a request from an AI client;
+- moves files of an Azure connection that is saved in an account with a SAS token;
 - archives a recording to your storage;
 - runs a background copy that was started through its API.
 
@@ -196,7 +199,7 @@ pnpm install
 pnpm start                  # dev server on http://localhost:4200
 pnpm run build              # web app
 pnpm run build-extension-community   # community extension, in dist/extension-community
-pnpm run build:electron     # Windows desktop installer
+pnpm run build:electron     # desktop app, for the system you build on
 
 # Backend
 cd backend

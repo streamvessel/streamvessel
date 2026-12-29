@@ -6,7 +6,7 @@ import { pipeline } from 'stream/promises';
 import type { ReadableStream as WebReadableStream } from 'stream/web';
 import { BinLimits, GONE, TrashCandidate, TrashVerdict, verdictOf } from './recycle-bin';
 import type { RunProgram } from './disk-ops';
-import { foldsCase } from './disk-paths';
+import { foldsCase, pathHolds } from './disk-paths';
 import { countBytes } from '../ipc/downloads';
 
 /** What the disk process fetches a link with: Electron's `net.fetch` there, Node's in the tests. */
@@ -28,6 +28,9 @@ const ZONE_MARK = '[ZoneTransfer]\r\nZoneId=3\r\n';
 const NAME_MAX = 255;
 /** A temporary file nothing has written to for this long was left by a write that never ended. */
 const STALE_TEMP_MS = 60 * 60 * 1000;
+/** Rename failures that changed nothing, so the folder is walked file by file instead. */
+const WALK_INSTEAD = new Set(['EXDEV', 'EEXIST', 'ENOTEMPTY', 'EPERM', 'EACCES', 'EBUSY']);
+
 /** What the journal holds a temporary file's path in: one file per write, named by its random tail. */
 const JOURNAL_ENTRY = /^[0-9a-f]{8}\.txt$/;
 
@@ -198,6 +201,28 @@ export class DiskWrites {
         }, signal);
         if (move) await fs.rm(from, { force: true });
         return { size };
+    }
+
+    /**
+     * One `fs.rename` where it can do the move. Never a merge: anything already at `to`, a link or
+     * junction, or a refused rename (`WALK_INSTEAD`) answers `moved: false` with nothing changed,
+     * and the page walks it.
+     */
+    async moveFolder(from: string, to: string): Promise<{ moved: boolean }> {
+        const own = await fs.lstat(from);
+        if (own.isSymbolicLink()) return { moved: false };
+        if (!own.isDirectory()) throw coded('ENOTDIR', 'This is not a folder.');
+        // The host's path syntax, as `fs` reads these paths, whatever platform the rules are for.
+        if (pathHolds(from, to, process.platform)) throw coded('EINVAL', 'A folder cannot be moved into itself.');
+        if (await fs.lstat(to).then(() => true, () => false)) return { moved: false };
+        await fs.mkdir(path.dirname(to), { recursive: true });
+        try {
+            await fs.rename(from, to);
+            return { moved: true };
+        } catch (error) {
+            if (WALK_INSTEAD.has((error as NodeJS.ErrnoException).code ?? '')) return { moved: false };
+            throw error;
+        }
     }
 
     /** Fetches an http(s) link and streams it to `to`, marked as from the internet. No byte passes the page. */

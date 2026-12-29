@@ -25,6 +25,13 @@ export const Channels = {
     DiskTrash: 'disk:trash',
     DiskShowInFolder: 'disk:showInFolder',
     DiskOpenWithDefault: 'disk:openWithDefault',
+    DiskPins: 'disk:pins',
+    DiskPin: 'disk:pin',
+    DiskUnpin: 'disk:unpin',
+    DiskWatch: 'disk:watch',
+    DiskUnwatch: 'disk:unwatch',
+    DiskChanged: 'disk:changed',
+    DiskDragOut: 'disk:dragOut',
 } as const;
 
 /**
