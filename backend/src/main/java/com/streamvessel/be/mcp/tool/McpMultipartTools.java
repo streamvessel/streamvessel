@@ -452,8 +452,8 @@ public class McpMultipartTools {
                         .formatted(uploadId, key, bucket));
             }
             if (ConnectorGuard.isAzure(access.connection())) {
-                return "Nothing was written to '%s', and there is nothing to discard. %s"
-                        .formatted(key, AZURE_DROPS_PARTS);
+                return "There is nothing to discard on Azure. %s If this upload was completed, its file is at '%s' and stays."
+                        .formatted(AZURE_DROPS_PARTS, key);
             }
             return "Upload %s discarded. Nothing was written to '%s'.".formatted(uploadId, key);
         });

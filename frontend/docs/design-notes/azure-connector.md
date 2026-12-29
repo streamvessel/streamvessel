@@ -17,6 +17,8 @@ and endpoint are unchanged, and on the device the kind of secret too (`keepsStor
 - Places are written `container/folder/`, never `s3://`. Automate stays S3's.
 - AI apps and the assistant work on an account connection. One on the device says to add it to the account.
 
+Every archive format S3 opens as a folder opens here too (`archiveKindOf`); how they are read is in `archives.md`.
+
 ## On the account (web's only place)
 
 `S3Connector` serves it; the backend speaks Azure (`backend/docs/design-notes/azure-connections.md`).

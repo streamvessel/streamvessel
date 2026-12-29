@@ -1117,13 +1117,13 @@ public class S3Service {
                         onProgress.accept(objects.size());
                         return true;
                     });
+            boolean removed = emptied.isEmpty()
+                    || removedFolders(
+                            request.sourceBucket(),
+                            () -> gw.deleteEmptiedFolders(request.sourceBucket(), List.copyOf(emptied))
+                                    .isEmpty());
             // A folder that still holds what was refused, or not looked at yet, is meant to stay.
-            boolean allMoved = undeleted.isEmpty() && !scan.truncated();
-            boolean foldersLeft = !emptied.isEmpty()
-                    && !removedFolders(request.sourceBucket(), () -> {
-                        List<String> kept = gw.deleteEmptiedFolders(request.sourceBucket(), List.copyOf(emptied));
-                        return kept.isEmpty() || !allMoved;
-                    });
+            boolean foldersLeft = !removed && undeleted.isEmpty() && !scan.truncated();
             return new PrefixCopyResult(copied[0], undeleted, scan.truncated(), foldersLeft);
         } catch (StorageException | ScopeDeniedException e) {
             if (copied[0] == 0) {

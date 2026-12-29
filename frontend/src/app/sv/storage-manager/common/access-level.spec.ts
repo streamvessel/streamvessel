@@ -266,11 +266,11 @@ describe('share history choices', () => {
     it('says restore only where the level can write it back', () => {
         expect(historyOptions('READ').map(option => option.label)).toEqual(['No history', 'See old versions']);
         expect(historyOptions('FULL').map(option => option.label))
-            .toEqual(['No history', 'See and restore old versions', 'Also delete versions for good']);
+            .toEqual(['No history', 'See and restore old versions', 'Also delete versions forever']);
         expect(historyLabel('WRITE', 'SEE')).toBe('See and restore old versions');
     });
 
-    it('says in the open list that deleting for good cannot be undone', () => {
+    it('says in the open list that deleting forever cannot be undone', () => {
         expect(historyOptions('FULL').map(option => option.detail))
             .toEqual([undefined, undefined, 'Cannot be undone. Each delete shows in Activity.']);
     });
@@ -286,7 +286,7 @@ describe('share history choices', () => {
     });
 
     it('names the Activity log in the purge consequence', () => {
-        expect(HISTORY_PURGE_CONSEQUENCE).toContain('for good');
+        expect(HISTORY_PURGE_CONSEQUENCE).toContain('forever');
         expect(HISTORY_PURGE_CONSEQUENCE).toContain('Activity');
     });
 
@@ -294,7 +294,7 @@ describe('share history choices', () => {
         expect(historyBadge('NONE')).toBeNull();
         expect(historyBadge(undefined)).toBeNull();
         expect(historyBadge('SEE')).toEqual({ label: 'History', severity: 'info' });
-        expect(historyBadge('PURGE')).toEqual({ label: 'History, delete for good', severity: 'danger' });
+        expect(historyBadge('PURGE')).toEqual({ label: 'History, delete forever', severity: 'danger' });
     });
 
     it('tells an older backend, which leaves history out, from one that sends it', () => {

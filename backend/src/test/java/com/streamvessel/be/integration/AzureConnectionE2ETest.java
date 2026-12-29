@@ -221,6 +221,19 @@ class AzureConnectionE2ETest extends AbstractS3E2ETest {
             assertThat(link).doesNotContain("sig=").doesNotContain(AzuriteSupport.ACCOUNT);
         }
 
+        // What the web app needs to open a shared archive: its size, then a part of it.
+        as(recipient)
+                .queryParam("bucket", container)
+                .queryParam("key", "shared/a.txt")
+                .when()
+                .get("/api/s3/connections/{id}/item", connectionId)
+                .then()
+                .statusCode(200)
+                .body("size", equalTo("shared/a.txt".length()));
+        HttpResponse<String> part = send("GET", link, Map.of("Range", "bytes=7-11"), null);
+        assertThat(part.statusCode()).isEqualTo(206);
+        assertThat(part.body()).isEqualTo("a.txt");
+
         downloadLink(recipient, "shared-not/secret.txt").then().statusCode(403);
         uploadLink(recipient, "shared/new.txt").then().statusCode(403);
         file(recipient, "shared/a.txt").when().delete("/api/s3/object").then().statusCode(403);

@@ -37,8 +37,8 @@ public record McpConnection(
 
     public static final String AZURE_LIMITS = "A bucket here is an Azure container and an object is a blob. "
             + "Not available on it: the public-access check, listing or discarding unfinished uploads in bulk, "
-            + "changing an access tier (the storage class; reading it works), and automations. File versions "
-            + "are not shown, so treat an overwrite or a delete as final. Metadata names are stored in "
+            + "changing an access tier (the storage class; reading it works), automations, and old versions or "
+            + "deleted files, so treat an overwrite or a delete as final. Metadata names are stored in "
             + "lowercase, with any character but letters, digits and _ turned into _. A name with a '.' or "
             + "'..' path segment cannot be reached.";
 

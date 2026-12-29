@@ -1,8 +1,11 @@
 /** The old file tier. The server still answers it beside the permissions, and accepts it as a preset. */
 export type McpScope = 'READ' | 'WRITE' | 'FULL';
 
-/** One of a key's four file permissions; none includes another. Mirrors the server's FilePermission. */
-export type FilePermission = 'LIST' | 'OPEN' | 'WRITE' | 'REPLACE_AND_DELETE';
+/**
+ * One of a key's file permissions; none includes another. Mirrors the server's FilePermission. The
+ * last two reach a file's history, and a server from before them never sends them.
+ */
+export type FilePermission = 'LIST' | 'OPEN' | 'WRITE' | 'REPLACE_AND_DELETE' | 'HISTORY' | 'PURGE_HISTORY';
 
 /**
  * Mirrors the server's McpTokenScopeDto: one place a token may operate. A missing `bucket` is every

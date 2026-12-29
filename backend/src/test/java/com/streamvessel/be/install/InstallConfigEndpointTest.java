@@ -47,6 +47,7 @@ class InstallConfigEndpointTest {
                 .andExpect(jsonPath("$.features.connectionReports").value(true))
                 .andExpect(jsonPath("$.features.maintenance").value(true))
                 .andExpect(jsonPath("$.features.shareHistory").value(true))
+                .andExpect(jsonPath("$.features.keyHistory").value(true))
                 .andExpect(jsonPath("$.features.versioning").doesNotExist())
                 .andExpect(jsonPath("$.features.scopedConnections").doesNotExist());
     }

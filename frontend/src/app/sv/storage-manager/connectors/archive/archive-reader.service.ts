@@ -71,8 +71,10 @@ export class ArchiveReaderService {
     private readonly cache = new Map<string, { at: number; index: Promise<ArchiveIndex> }>();
 
     /** `cacheKey` must name the archive uniquely across connections. `archiveName` names the file
-     *  inside a `.gz` or `.zst` (`loneFileName`). */
-    index(cacheKey: string, kind: ArchiveKind, bytes: ArchiveBytes, archiveName = ''): Promise<ArchiveIndex> {
+     *  inside a `.gz` or `.zst` (`loneFileName`). `revision` is asked once the listing is read, for the
+     *  revision `bytes` read it from. */
+    index(cacheKey: string, kind: ArchiveKind, bytes: ArchiveBytes, archiveName = '',
+          revision?: () => string | undefined): Promise<ArchiveIndex> {
         const cached = this.cache.get(cacheKey);
         if (cached && Date.now() - cached.at < INDEX_TTL_MS) {
             // Expiry counts from last use, so browsing a large tar for longer than the TTL does
@@ -80,7 +82,7 @@ export class ArchiveReaderService {
             cached.at = Date.now();
             return cached.index;
         }
-        const index = this.build(kind, bytes, archiveName);
+        const index = this.build(kind, bytes, archiveName, revision);
         // Expired indexes go now, not when four newer ones have pushed them out.
         for (const [key, entry] of this.cache) {
             if (Date.now() - entry.at >= INDEX_TTL_MS) { this.cache.delete(key); }
@@ -95,6 +97,11 @@ export class ArchiveReaderService {
             if (this.cache.get(cacheKey)?.index === index) { this.cache.delete(cacheKey); }
         });
         return index;
+    }
+
+    /** Drops an index that no longer describes the archive. */
+    forget(cacheKey: string): void {
+        this.cache.delete(cacheKey);
     }
 
     /** One entry's uncompressed bytes. */
@@ -121,13 +128,14 @@ export class ArchiveReaderService {
         return bytes('whole').then(decodeIfCompressed);
     }
 
-    private build(kind: ArchiveKind, bytes: ArchiveBytes, archiveName: string): Promise<ArchiveIndex> {
+    private build(kind: ArchiveKind, bytes: ArchiveBytes, archiveName: string,
+                  revision?: () => string | undefined): Promise<ArchiveIndex> {
         const listing = kind === 'zip' ? this.listZip(bytes)
             : kind === 'gz' ? this.listGzip(bytes, archiveName)
             // zstd keeps no time, and a frame's size is optional: nothing is worth a read here.
             : kind === 'zst' ? Promise.resolve([loneEntry(archiveName)])
             : this.listTar(kind, bytes);
-        return listing.then(entries => buildArchiveIndex(kind, entries));
+        return listing.then(entries => ({ ...buildArchiveIndex(kind, entries), revision: revision?.() }));
     }
 
     /**

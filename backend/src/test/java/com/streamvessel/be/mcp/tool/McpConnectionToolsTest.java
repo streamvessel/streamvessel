@@ -10,8 +10,12 @@ import com.streamvessel.be.mcp.McpCallContext;
 import com.streamvessel.be.mcp.McpTestAccess;
 import com.streamvessel.be.mcp.McpTestSecurityContext;
 import com.streamvessel.be.mcp.McpToolException;
+import com.streamvessel.be.mcp.dto.McpConnection;
+import com.streamvessel.be.mcp.token.FilePermission;
+import com.streamvessel.be.mcp.token.FilePermissions;
 import com.streamvessel.be.mcp.token.McpScope;
 import com.streamvessel.be.repository.entity.Connector;
+import com.streamvessel.be.repository.entity.HistoryAccess;
 import com.streamvessel.be.repository.entity.S3ConnectionEntity;
 import com.streamvessel.be.repository.entity.SharePermission;
 import com.streamvessel.be.repository.entity.User;
@@ -118,6 +122,30 @@ class McpConnectionToolsTest {
             assertThat(connection.allowed()).containsExactly("LIST", "OPEN");
             assertThat(connection.bucketPath()).isEqualTo("bucket/logs/");
         });
+    }
+
+    /** HISTORY and PURGE are listed where the key and the share both hold them, and only there. */
+    @Test
+    void historyIsListedWhereTheKeyAndTheShareBothHoldIt() {
+        McpTestSecurityContext.authenticate(
+                42L, FilePermissions.of(FilePermission.LIST, FilePermission.OPEN, FilePermission.HISTORY));
+        User user = McpTestAccess.userResolvedBy(userService, 42L);
+        S3ConnectionEntity shared = entity();
+        shared.setUserId(99L);
+        S3ConnectionEntity own = entity();
+        own.setId(UUID.randomUUID());
+        when(s3ConnectionService.getConnections(42L)).thenReturn(List.of(own));
+        when(connectionShareService.findReceived(user))
+                .thenReturn(List.of(new SharedConnection(
+                        shared,
+                        "owner@example.invalid",
+                        List.of(),
+                        new Grant(List.of(new ShareScope("bucket", "", SharePermission.FULL, HistoryAccess.NONE))))));
+
+        List<McpConnection> listed = tools.listConnections();
+
+        assertThat(listed.get(0).allowed()).containsExactly("LIST", "OPEN", "HISTORY");
+        assertThat(listed.get(1).allowed()).containsExactly("LIST", "OPEN");
     }
 
     /**

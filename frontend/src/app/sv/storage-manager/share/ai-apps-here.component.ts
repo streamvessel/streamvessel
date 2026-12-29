@@ -5,7 +5,7 @@ import { Observable } from 'rxjs';
 import { ButtonModule } from 'primeng/button';
 import { McpTokenService } from '../../common/service/mcp/mcp-token.service';
 import { McpToken } from '../../common/service/dto/McpToken';
-import { accessNameOf } from '../../common/service/mcp/mcp-file-permissions';
+import { accessWithHistoryOf } from '../../common/service/mcp/mcp-file-permissions';
 import { AiPlace, aiAppsHere, aiPlaceKind, scopeIsPlace } from './ai-place';
 
 /** A row of the list, with what it offers. */
@@ -96,7 +96,7 @@ export class AiAppsHereComponent implements OnChanges {
             : 'a place above this one';
         const action: HereRow['action'] = scopes.length === 1 ? 'revoke' : exact?.id ? 'remove' : 'manage';
         return {
-            token, signsIn: token.kind === 'OAUTH', level: accessNameOf(token), reach, action,
+            token, signsIn: token.kind === 'OAUTH', level: accessWithHistoryOf(token), reach, action,
             ...(action === 'remove' ? { scopeId: exact!.id } : {}),
         };
     }

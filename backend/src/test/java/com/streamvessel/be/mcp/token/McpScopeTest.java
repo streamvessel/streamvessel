@@ -21,7 +21,7 @@ class McpScopeTest {
 
     @Test
     void fullIsAllFour() {
-        assertThat(McpScope.FULL.filePermissions()).isEqualTo(FilePermissions.ALL);
+        assertThat(McpScope.FULL.filePermissions()).isEqualTo(FilePermissions.ON_CURRENT_FILE);
     }
 
     @Test

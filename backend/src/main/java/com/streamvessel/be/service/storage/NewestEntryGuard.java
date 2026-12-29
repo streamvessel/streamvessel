@@ -6,7 +6,7 @@ import java.util.Set;
 /**
  * What purging one entry of a key's history needs. An older entry needs HISTORY and PURGE alone.
  * Purging the newest entry is not just a purge: a latest real version rolls the file back, and an
- * id of {@code "null"} on a bucket that is not versioning deletes the file for good, so both also
+ * id of {@code "null"} on a bucket that is not versioning deletes the file forever, so both also
  * need DELETE; a latest delete marker brings the file back, so it also needs WRITE and REPLACE.
  * Checked in {@link V2StorageGateway} for every caller, since an owner gets the raw gateway.
  */

@@ -61,7 +61,7 @@ export interface RestoredVersion {
     restoredFromVersionId: string;
     /**
      * The version that was current before, which restoring undoes; absent when the file was deleted.
-     * The literal `'null'` means the bucket is suspended and the restore replaced it for good.
+     * The literal `'null'` means the bucket is suspended and the restore replaced it and kept no copy.
      */
     replacedVersionId?: string;
 }

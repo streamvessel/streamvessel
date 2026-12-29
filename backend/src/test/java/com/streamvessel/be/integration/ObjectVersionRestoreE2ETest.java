@@ -214,7 +214,7 @@ class ObjectVersionRestoreE2ETest extends AbstractS3E2ETest {
                 .extract()
                 .asString();
         assertThat(content).isEqualTo("one");
-        // A WRITE share cannot delete a version for good.
+        // A WRITE share cannot delete a version forever.
         as(recipient)
                 .queryParam("connectionId", connectionId.toString())
                 .queryParam("bucket", bucket)
@@ -243,7 +243,7 @@ class ObjectVersionRestoreE2ETest extends AbstractS3E2ETest {
                 .statusCode(403);
     }
 
-    /** Deleting versions for good needs Full, and Upload only takes no history. */
+    /** Deleting versions forever needs Full, and Upload only takes no history. */
     @Test
     void theShareApiRefusesPurgeBelowFullAndHistoryOnUploadOnly() {
         seedUser(RECIPIENT);

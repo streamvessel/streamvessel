@@ -4,6 +4,7 @@ import com.streamvessel.be.mcp.McpProperties;
 import com.streamvessel.be.mcp.McpToolException;
 import com.streamvessel.be.mcp.TextTypes;
 import com.streamvessel.be.mcp.dto.McpObjectContent;
+import com.streamvessel.be.mcp.dto.McpObjectVersionContent;
 import com.streamvessel.be.service.S3Service;
 import com.streamvessel.be.service.storage.ObjectMeta;
 import com.streamvessel.be.service.storage.StorageGateway;
@@ -246,6 +247,45 @@ public class ObjectReader {
                 false,
                 url,
                 "%s. The URL expires in %d minutes.".formatted(reason, minutes));
+    }
+
+    /**
+     * One old version's text whole, or as much of it as {@code maxBytes} allows and marked
+     * truncated; a binary version comes back as a download link for that version. No head, tail or
+     * byte window: an old version is read to be compared or restored, and either wants its start.
+     */
+    public McpObjectVersionContent readVersion(
+            StorageGateway gw, String bucket, String key, String versionId, Integer maxBytes) {
+        ObjectMeta meta = gw.getObjectVersionMetadata(bucket, key, versionId);
+        Call call = new Call(gw, bucket, key, meta.contentLength(), meta.contentType(), readLimits.clamp(maxBytes));
+        if (!TextTypes.isTextual(call.contentType())) {
+            int minutes = gw.effectivePresignMinutes(linkExpirationMinutes);
+            String url = s3Service.getVersionLink(gw, bucket, key, versionId, minutes, false);
+            return new McpObjectVersionContent(
+                    key,
+                    versionId,
+                    call.size(),
+                    call.contentType(),
+                    null,
+                    false,
+                    url,
+                    "binary content — use the download URL. The URL expires in %d minutes.".formatted(minutes));
+        }
+        byte[] bytes = readCapped(gw.getObjectVersion(bucket, key, versionId), call, call.limit());
+        boolean partial = incomplete(call, 0, bytes.length, call.limit());
+        String note = partial
+                ? "Only the first %d bytes; create_version_download_link gives the whole version."
+                        .formatted(bytes.length)
+                : null;
+        return new McpObjectVersionContent(
+                key,
+                versionId,
+                call.size(),
+                call.contentType(),
+                new String(bytes, StandardCharsets.UTF_8),
+                partial,
+                null,
+                note);
     }
 
     /**

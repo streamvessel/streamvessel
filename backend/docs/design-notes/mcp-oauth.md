@@ -19,13 +19,15 @@ argument and the open question.
   something the grant would not hold. It waits on the authorization row
   (`consent_automations`, `V046`) and is written to the grant row at code exchange; a row from
   before it is `NONE`. The n8n node's sign-in asks the user for `mcp:read` and `manage`.
-- **File permissions are OAuth scopes: `files:list`, `files:read`, `files:write`, `files:delete`**
-  (List, Open, Write, and Replace and delete; `mcp-server.md` § File permissions). `mcp:read`,
-  `mcp:write` and `mcp:full` stay, permanently, as shorthands: List+Open, List+Open+Write, and all
-  four. A grant holds the union of what its authorized scopes name (`FilePermissions#fromOAuthScopes`);
-  none of ours, or an empty union, is `invalid_scope`. Only `mcp:*` is advertised, in both metadata
-  documents, so Claude's Connectors Directory sign-in asks for exactly what it did; every client is
-  registered for all seven, so a client that knows `files:*` may ask for them.
+- **File permissions are OAuth scopes: `files:list`, `files:read`, `files:write`, `files:delete`,
+  `files:history`, `files:purge`** (List, Open, Write, Replace and delete, See history, Purge
+  history; `mcp-server.md` § File permissions). `mcp:read`, `mcp:write` and `mcp:full` stay,
+  permanently, as shorthands: List+Open, List+Open+Write, and the first four; no shorthand holds
+  history. A grant holds the union of what its authorized scopes name (`FilePermissions#fromOAuthScopes`);
+  none of ours, or an empty union, is `invalid_scope`. `mcp:*`, `files:history` and `files:purge`
+  are advertised, in both metadata documents: a sign-in that asks for `mcp:*` alone asks for exactly
+  what it did, and one that names a history scope is offered it unticked. Every client is registered
+  for all nine.
 - **A request is a ceiling.** The authorize converter (`offeringNarrowerSets`) adds each `files:*`
   scope inside the union the client asked for, and each `mcp:*` shorthand whose set fits inside it;
   no scope of ours asks for all four. The framework accepts a consent only within the requested
@@ -378,8 +380,9 @@ forwarded headers the ingress sends, ending in a tool call).
 
 ## Scopes and the consent screen
 
-`scopes_supported` is `mcp:read mcp:write mcp:full`; `files:list files:read files:write files:delete`
-are accepted and not advertised (rules above). The consent page offers the four file permissions
+`scopes_supported` is `mcp:read mcp:write mcp:full files:history files:purge`; `files:list
+files:read files:write files:delete` are accepted and not advertised (rules above). The consent page
+offers the file permissions
 that its `scope` lists as `files:*` (the ceiling), with the same presets as the token dialog, and
 submits the ones the user keeps as one `scope` each; the token response's `scope` reports them. A
 page built before this submits one `mcp:*` tier, which still works. Expiry is a preset (30, 90 or 365 days) or a custom

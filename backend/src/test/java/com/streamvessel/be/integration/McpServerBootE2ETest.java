@@ -118,6 +118,15 @@ class McpServerBootE2ETest extends AbstractMcpToolE2ETest {
                             "abort_unfinished_uploads",
                             "check_bucket_exposure",
                             "measure_bucket",
+                            "get_bucket_versioning",
+                            "list_object_versions",
+                            "read_object_version",
+                            "create_version_download_link",
+                            "get_object_version_metadata",
+                            "restore_object_version",
+                            "undelete_objects",
+                            "delete_object_version",
+                            "list_connection_activity",
                             // Listed whatever the token's automations permission: a refusal that
                             // says what to change helps an agent, a hidden tool does not.
                             "list_automations",

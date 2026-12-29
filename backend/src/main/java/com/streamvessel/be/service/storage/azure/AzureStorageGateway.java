@@ -414,21 +414,35 @@ public class AzureStorageGateway implements StorageGateway {
         return new CopiedObject(null, null, committed.header("ETag"));
     }
 
-    /** An ETag here says nothing about the parts, but a blob keeps the ids of the blocks it was made from. */
+    /**
+     * An ETag here says nothing about the parts, but a blob keeps the ids of the blocks it was made
+     * from. Parts sent again since would change it, so then it is not the result any more.
+     */
     @Override
     public boolean isResultOf(String bucket, String key, String uploadId, List<MultipartPart> parts) {
         AzureUpload upload = AzureUpload.parse(uploadId);
-        List<Integer> committed = partsIn(blocksOf(bucket, key, "committed"), "CommittedBlocks", upload).stream()
+        Element blocks;
+        try {
+            blocks = blocksOf(bucket, key);
+        } catch (StorageException e) {
+            // Gone, not readable with this token, or a blob not made of blocks.
+            if (Set.of(403, 404, 409).contains(e.getStatusCode())) {
+                return false;
+            }
+            throw e;
+        }
+        List<Integer> committed = partsIn(blocks, "CommittedBlocks", upload).stream()
                 .map(UploadedPart::partNumber)
                 .toList();
         return !committed.isEmpty()
+                && partsIn(blocks, "UncommittedBlocks", upload).isEmpty()
                 && committed.equals(
                         parts.stream().map(MultipartPart::partNumber).sorted().toList());
     }
 
-    private Element blocksOf(String bucket, String key, String type) {
+    private Element blocksOf(String bucket, String key) {
         return client.xml(
-                AzureRequest.blob("GET", bucket, key).query("comp", "blocklist").query("blocklisttype", type));
+                AzureRequest.blob("GET", bucket, key).query("comp", "blocklist").query("blocklisttype", "all"));
     }
 
     @Override
@@ -447,7 +461,7 @@ public class AzureStorageGateway implements StorageGateway {
         AzureUpload upload = AzureUpload.parse(uploadId);
         Element blocks;
         try {
-            blocks = blocksOf(bucket, key, "all");
+            blocks = blocksOf(bucket, key);
         } catch (StorageException e) {
             if ("NoSuchKey".equals(e.getErrorCode())) {
                 return List.of(); // opened, and no part has landed yet
@@ -1004,6 +1018,11 @@ public class AzureStorageGateway implements StorageGateway {
 
     @Override
     public HistoryAccess historyAt(String bucket, String key) {
+        return HistoryAccess.NONE;
+    }
+
+    @Override
+    public HistoryAccess highestHistoryIn(String bucket) {
         return HistoryAccess.NONE;
     }
 

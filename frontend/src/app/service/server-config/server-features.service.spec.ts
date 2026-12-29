@@ -77,6 +77,13 @@ describe('ServerFeatures', () => {
         expect(serverFeatures(build({}), configServing({ sharing: true, shareHistory: true })).servesShareHistory()).toBe(true);
     });
 
+    it('offers a key\'s History only where the server\'s answer says its keys take it', () => {
+        expect(serverFeatures(build({})).servesKeyHistory()).toBe(false);
+        expect(serverFeatures(build({}), { kind: 'older' }).servesKeyHistory()).toBe(false);
+        expect(serverFeatures(build({}), configServing({ mcp: true })).servesKeyHistory()).toBe(false);
+        expect(serverFeatures(build({}), configServing({ mcp: true, keyHistory: true })).servesKeyHistory()).toBe(true);
+    });
+
     it('gives the sign-in methods only from an answer', () => {
         expect(serverFeatures(build({})).signIn()).toBeNull();
         expect(serverFeatures(build({}), configServing({}, { google: false })).signIn())

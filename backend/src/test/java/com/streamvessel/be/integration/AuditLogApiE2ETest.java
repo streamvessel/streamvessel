@@ -46,7 +46,11 @@ class AuditLogApiE2ETest extends AbstractS3E2ETest {
         Long userId = seedUser("audit-api-page@example.com");
         UUID connection = seedConnection(userId, "Backups");
         UUID token = mcpTokenService
-                .mint(userId, "Claude Code", FilePermissions.ALL, Instant.now().plus(30, ChronoUnit.DAYS))
+                .mint(
+                        userId,
+                        "Claude Code",
+                        FilePermissions.ON_CURRENT_FILE,
+                        Instant.now().plus(30, ChronoUnit.DAYS))
                 .token()
                 .getId();
         for (int i = 0; i < 3; i++) {
