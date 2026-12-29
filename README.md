@@ -1,39 +1,106 @@
 # Stream Vessel
 
-A file manager for the storage you already own. Connect an S3-compatible account (AWS S3,
-Cloudflare R2, Backblaze B2, Wasabi, DigitalOcean Spaces, MinIO or any other), a WebDAV server or
-Google Drive, then browse, upload, download, preview, copy, move, delete and share files across
-all of them from one place. Zip, tar and gzip archives open as folders, and log files open in a
-viewer you can filter and query with SQL.
+Stream Vessel is a file manager for storage you already own. Connect an S3-compatible account (AWS
+S3, Cloudflare R2, Backblaze B2, Wasabi, DigitalOcean Spaces, MinIO, Ceph or any other S3 endpoint)
+and work with your buckets like folders on a disk: browse, upload, download, preview, edit, copy,
+move, rename and delete. It runs as a web app, a Chrome extension and a Windows desktop app.
 
-Stream Vessel never stores your files. Uploads and downloads go between your device and your
-storage directly. The server holds the connection details, with secret keys encrypted, and passes
-file contents only for work it does on your behalf, without keeping them: a copy between two
-connections, a text file opened or saved in the web app's editor, or an AI client's request.
+Stream Vessel does not store your files. Uploads and downloads go directly between your device and
+your storage. [Where your files go](#where-your-files-go) lists the few cases where a server passes
+file contents on.
 
 ## Ways to run it
 
-| | What it is | Where your connections live |
-|---|---|---|
-| **Web app** | The app at [app.streamvessel.com](https://app.streamvessel.com), or your own server | On the server, with an account |
-| **Chrome extension** | The same app as a browser extension | In the browser, no account needed |
-| **Desktop app** | The same app for Windows | On your computer, encrypted by the OS |
+| | Web app | Chrome extension | Desktop app (Windows) |
+|---|---|---|---|
+| **Where** | [app.streamvessel.com](https://app.streamvessel.com) or your own server | In your browser | On your computer |
+| **Account** | Required | Optional | None |
+| **Where connections are saved** | On the server, secret keys encrypted | In the browser, or in your account | On your computer, encrypted by the OS |
+| **S3-compatible storage** | Yes | Yes | Yes |
+| **WebDAV** | No | Yes | Yes |
+| **Invites, public links, AI access** | Yes | With an account | No |
 
 The extension and the desktop app talk to your storage straight from your machine, so they work
-without any Stream Vessel server. To use an account as well, they sign in to a server you name on
-their sign-in page: app.streamvessel.com or your own.
+without any Stream Vessel server. To use an account in the extension, sign in to app.streamvessel.com
+or to your own server.
 
-There are two editions. The **community edition** is built from this repository: every `v*` tag
+## Features
+
+### Browse and move files
+
+- **Side-by-side panes.** Open several places at once and drag files between them, also between
+  different providers. You can undo a move or a rename for a few seconds.
+- **Whole folders.** Upload, download, copy, move or delete a folder with everything in it. When a
+  name is taken, choose Replace, Skip or Keep both.
+- **WebDAV.** Connect Nextcloud, ownCloud, a NAS or any other WebDAV server. *Extension and desktop
+  app only.*
+- **Google Drive.** Import files from Drive into your storage, or send files to Drive. You cannot
+  browse Drive as a connection. *Web app and extension, official edition only.*
+
+### Open files in the app
+
+- **Viewers.** Preview PDF, Word, Excel, CSV, Markdown, images, video and audio.
+- **Text editor.** Edit text and code files and save them back to your storage.
+- **Archives.** Zip and tar archives open as read-only folders. *S3 connections only.*
+- **Log viewer.** Open a log file or a folder of logs, then filter, search or query it with SQL. The
+  queries run on your device.
+- **Compare.** See the differences between any two text files, even from different connections.
+
+### Share files and give access
+
+*Invites, public links and AI access need an account and an S3 connection saved in it. They are not
+in the desktop app.*
+
+- **Invites.** Give someone access to a connection or one folder: Read only, Upload only, Read and
+  write, or Full. They never see your keys.
+- **Public links.** Share a file or folder with anyone, with an optional expiry and password.
+- **Pre-signed links.** Create temporary S3 links to files. These work in all three apps, without an
+  account.
+- **AI access.** Stream Vessel has an MCP server, so AI clients such as Claude can work with your
+  files without seeing your keys. Each access token has its own permissions, can be limited to the
+  folders you choose, and expires. An activity log shows what each client did.
+
+### Look after your buckets
+
+*S3 connections only.*
+
+- **Version history.** List, open, compare and restore old versions of a file, and bring deleted
+  files back. The bucket must have versioning turned on.
+- **Maintenance.** See which buckets strangers can read, how much each one holds, and which unfinished
+  uploads you are still paying for.
+
+### Archive Webex recordings
+
+Browse your Webex meeting recordings and copy them to your S3 storage automatically. *Web app and
+extension, with an account. On your own server, you first
+[register a Webex integration](backend/docs/configuration.md).*
+
+## Where your files go
+
+File contents go straight between your device and your storage. A copy between two connections in the
+app passes through your device. The server passes file contents on only when it:
+
+- opens or saves a text file from a connection in your account;
+- answers a request from an AI client;
+- archives a recording to your storage;
+- runs a background copy that was started through its API.
+
+It does not keep those contents. For connections in your account, it stores the connection details,
+with secret keys encrypted.
+
+## Editions
+
+The **community edition** is built from this repository: every `v*` tag
 publishes a Docker image (web app and server) to the GitHub Container Registry, and the extension
 and the desktop app to a GitHub Release. The community extension loads under one fixed id and
 offers email sign-in; the community desktop app is unsigned, so Windows warns before the first
 run. The **official edition**, from the Chrome Web Store, the
 Microsoft Store and app.streamvessel.com, is the same product with the parts only our hosted
-service needs, such as analytics.
+service needs, such as analytics, and with Google Drive set up.
 
-Both editions also contain the **Enterprise features**: everyone's Zoom and Webex recordings through
-one company-wide connection, and a storage provider's own install, with its sign-in and brand. They
-are off until a server turns them on with `APP_ENTERPRISE_ENABLED=true`, and they have
+Both editions also contain the **Enterprise features**: everyone's Webex recordings through one
+company-wide connection, and a branded install for a storage provider, with the provider's own
+sign-in. They are off until a server turns them on with `APP_ENTERPRISE_ENABLED=true`, and they have
 [a license of their own](#license).
 
 ## Self-hosting

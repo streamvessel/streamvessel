@@ -144,8 +144,8 @@ Kubernetes manifest, publish 8080 alone. Inside the container, health is at
 5. Connect your storage. For S3 storage, the server sets the bucket's CORS rule for you when
    the access key allows it.
 
-The Chrome extension and the desktop app can use your server too: enter `PUBLIC_URL` on their
-sign-in page.
+The Chrome extension can use your server too: enter `PUBLIC_URL` on its sign-in page. The desktop
+app has no sign-in, so it does not use a server.
 
 To try it on your own machine without a proxy, set `PUBLIC_URL=http://localhost:8080`.
 
