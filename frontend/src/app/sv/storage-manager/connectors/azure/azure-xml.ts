@@ -70,10 +70,19 @@ function isDirectory(metadata: Element | undefined): boolean {
     return (text(metadata, 'hdi_isfolder') ?? '').toLowerCase() === 'true';
 }
 
-export function parseBlobListing(xml: string): BlobListing {
+function listing<T>(xml: string, read: (blob: Element) => T): { blobs: T[]; prefixes: string[]; nextMarker?: string } {
     const root = parse(xml).documentElement;
     const blobs = child(root, 'Blobs');
-    const listed = children(blobs, 'Blob').map(blob => {
+    const nextMarker = text(root, 'NextMarker');
+    return {
+        blobs: children(blobs, 'Blob').map(read),
+        prefixes: children(blobs, 'BlobPrefix').map(nameOf),
+        ...(nextMarker ? { nextMarker } : {}),
+    };
+}
+
+export function parseBlobListing(xml: string): BlobListing {
+    return listing(xml, blob => {
         const properties = child(blob, 'Properties');
         const metadata = child(blob, 'Metadata');
         const size = Number(text(properties, 'Content-Length'));
@@ -84,43 +93,30 @@ export function parseBlobListing(xml: string): BlobListing {
             directory: isDirectory(metadata),
         };
     });
-    const nextMarker = text(root, 'NextMarker');
-    return {
-        blobs: listed,
-        prefixes: children(blobs, 'BlobPrefix').map(nameOf),
-        ...(nextMarker ? { nextMarker } : {}),
-    };
 }
 
 /** A listing with `include=versions`. A blob written with versioning off has no version id. */
 export function parseVersionListing(xml: string): BlobVersionListing {
-    const root = parse(xml).documentElement;
-    const blobs = child(root, 'Blobs');
-    const nextMarker = text(root, 'NextMarker');
-    return {
-        blobs: children(blobs, 'Blob').map(blob => {
-            const properties = child(blob, 'Properties');
-            const versionId = text(blob, 'VersionId') || undefined;
-            const modified = Date.parse(text(properties, 'Last-Modified') ?? '');
-            const etag = text(properties, 'Etag');
-            const tier = text(properties, 'AccessTier');
-            return {
-                version: {
-                    key: nameOf(blob),
-                    versionId: versionId ?? NULL_VERSION_ID,
-                    latest: !versionId || text(blob, 'IsCurrentVersion')?.toLowerCase() === 'true',
-                    deleteMarker: false,
-                    size: Number(text(properties, 'Content-Length')) || 0,
-                    ...(Number.isNaN(modified) ? {} : { lastModified: new Date(modified).toISOString() }),
-                    ...(etag ? { etag: etag.startsWith('"') ? etag : `"${etag}"` } : {}),
-                    ...(tier ? { storageClass: tier } : {}),
-                },
-                directory: isDirectory(child(blob, 'Metadata')),
-            };
-        }),
-        prefixes: children(blobs, 'BlobPrefix').map(nameOf),
-        ...(nextMarker ? { nextMarker } : {}),
-    };
+    return listing(xml, blob => {
+        const properties = child(blob, 'Properties');
+        const versionId = text(blob, 'VersionId') || undefined;
+        const modified = Date.parse(text(properties, 'Last-Modified') ?? '');
+        const etag = text(properties, 'Etag');
+        const tier = text(properties, 'AccessTier');
+        return {
+            version: {
+                key: nameOf(blob),
+                versionId: versionId ?? NULL_VERSION_ID,
+                latest: !versionId || text(blob, 'IsCurrentVersion')?.toLowerCase() === 'true',
+                deleteMarker: false,
+                size: Number(text(properties, 'Content-Length')) || 0,
+                ...(Number.isNaN(modified) ? {} : { lastModified: new Date(modified).toISOString() }),
+                ...(etag ? { etag: etag.startsWith('"') ? etag : `"${etag}"` } : {}),
+                ...(tier ? { storageClass: tier } : {}),
+            },
+            directory: isDirectory(child(blob, 'Metadata')),
+        };
+    });
 }
 
 export function parseContainerListing(xml: string): ContainerListing {

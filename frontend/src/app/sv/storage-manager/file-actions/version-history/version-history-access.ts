@@ -13,11 +13,10 @@ export const HISTORY_NOT_SHARED = 'The owner has not shared this file\'s history
 /** Why a recipient may see a version but not delete it for good. */
 export const PURGE_NOT_SHARED = 'Deleting a version for good needs the owner to allow it on your share';
 
-/** An Azure account whose files are real folders and files keeps no versions at all. */
 export const HIERARCHICAL_KEEPS_NO_HISTORY =
     'This storage account has a hierarchical namespace, and Azure keeps no old versions in one';
 
-/** An S3 or Azure connection, outside a version's own read-only view: where history can exist at all. */
+/** A connection that keeps history (`keepsHistory`), outside a version's own read-only view. */
 function historyConnector(scope: ConnectionScope | null | undefined): boolean {
     return !!scope && keepsHistory(scope.connector) && !scope.version;
 }
@@ -34,8 +33,8 @@ export function historyAt(scope: ConnectionScope | null | undefined, item?: Pick
 }
 
 /**
- * Whether this connection's files have a Version history here: an S3 or Azure connection the user
- * owns, or one shared with them whose share holds history somewhere. Not inside a version's own
+ * Whether this connection's files have a Version history here: one that keeps history and that the
+ * user owns, or one shared with them whose share holds history somewhere. Not inside a version's own
  * read-only view. The server refuses every version operation where the caller holds no history.
  */
 export function historyOffered(scope: ConnectionScope | null | undefined): boolean {

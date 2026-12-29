@@ -9,7 +9,7 @@ import { ExplorerItem } from '../../common/explorer-item';
 import { Connector } from '../../connectors/connector';
 import { ConnectorRegistry } from '../../connectors/connector-registry.service';
 import { versionMediaUrl } from '../../connectors/version-views';
-import { BucketVersioningStatus, currentOf, ObjectVersion, RestoredVersion, VersionRef } from '../../service/dto/object-version';
+import { BucketVersioningStatus, currentOf, NULL_VERSION_ID, ObjectVersion, RestoredVersion, VersionRef } from '../../service/dto/object-version';
 import { BucketVersioningStore } from '../../service/bucket-versioning-store.service';
 import { isWriteConflict, WriteConflict } from '../../service/dto/stored-file';
 import { summarizeError } from '../../../../service/app-messages.service';
@@ -150,6 +150,7 @@ export class VersionHistoryComponent implements OnInit, OnDestroy {
         this.scope = config.data.scope;
         this.item = config.data.item;
         this.azure = this.scope.connector === 'azure';
+        this.status = this.azure ? 'NOT_REPORTED' : undefined;
         this.connector = this.connectors.for(this.scope);
         this.pager = new VersionPager(this.connector, this.scope, this.item.id);
         const relative = toRelativeKey(this.scope, this.item.id).split('/').filter(Boolean);
@@ -174,6 +175,8 @@ export class VersionHistoryComponent implements OnInit, OnDestroy {
         return this.azure && !this.loading
             ? unversionedNotice(this.versions(), this.complete, !!this.scope.ownsConnection) : null;
     }
+    /** A file Azure saved with versioning off has no id to show. */
+    get showsVersionId(): boolean { return !this.azure || this.selected?.version.versionId !== NULL_VERSION_ID; }
     get storageClass(): string { return this.selected?.version.storageClass || (this.azure ? '' : 'STANDARD'); }
     get selectedFullDate(): string { return this.selected ? fullDate(this.selected.version.lastModified) : ''; }
     get selectedAge(): string { return this.selected?.age ?? ''; }
@@ -191,7 +194,7 @@ export class VersionHistoryComponent implements OnInit, OnDestroy {
     ngOnInit(): void {
         // Read afresh, not from the session's answer: versioning may have changed in the console.
         this.subscriptions.add(this.store.refresh(this.scope).subscribe(status => {
-            this.status = status !== 'UNKNOWN' ? status : this.azure ? 'NOT_REPORTED' : undefined;
+            this.status = status === 'UNKNOWN' ? this.status : status;
             this.changeDetector.markForCheck();
         }));
         this.subscriptions.add(this.store.facts(this.scope).subscribe(facts => {
@@ -704,7 +707,7 @@ export class VersionHistoryComponent implements OnInit, OnDestroy {
         const held = this.heldPurge?.version.versionId;
         const gone = (version: ObjectVersion) => version.versionId === held || this.purged.has(version.versionId);
         this.rows = historyRows(versions.filter(version => !gone(version)), new Date(), this.restoredFrom,
-            undefined, this.azure ? 'NOT_REPORTED' : this.status);
+            undefined, this.status);
     }
 
     private loadPreview(): void {

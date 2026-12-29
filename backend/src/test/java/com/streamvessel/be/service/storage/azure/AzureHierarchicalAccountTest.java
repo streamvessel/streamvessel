@@ -8,8 +8,10 @@ import static org.mockito.Mockito.when;
 
 import com.streamvessel.be.controller.dto.S3ObjectBrief;
 import com.streamvessel.be.service.storage.FileOperation;
+import com.streamvessel.be.service.storage.NewestVersionArchivedException;
 import com.streamvessel.be.service.storage.ObjectPage;
 import com.streamvessel.be.service.storage.StorageException;
+import com.streamvessel.be.util.Base64Url;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -327,8 +329,38 @@ class AzureHierarchicalAccountTest {
         assertThatThrownBy(() -> gateway.getObjectVersionMetadata("logs", "a.txt", version))
                 .isInstanceOf(StorageException.class);
         sent.clear();
-        gateway.deleteObjectVersion("logs", "a.txt", version, FileOperation.all());
+        assertThatThrownBy(() -> gateway.deleteObjectVersion("logs", "a.txt", version, FileOperation.all()))
+                .isInstanceOf(StorageException.class);
         assertThat(sent).containsExactly("HEAD /logs/a.txt", "HEAD /logs/a.txt");
+    }
+
+    @Test
+    void anArchivedVersionIsNotCopiedBack() {
+        String listed = "<Blob><Name>a.txt</Name><VersionId>2026-01-01T00:00:00.1234567Z</VersionId>"
+                + "<Properties><Content-Length>1</Content-Length><AccessTier>Archive</AccessTier></Properties></Blob>";
+        answer(200, list("", listed));
+        answer(200, list("", listed));
+        String deletion = gateway.listKeyVersionsPage("logs", "a.txt", 1, null, null)
+                .versions()
+                .getFirst()
+                .versionId();
+        sent.clear();
+
+        assertThatThrownBy(() -> gateway.removeDeleteMarker("logs", "a.txt", deletion))
+                .isInstanceOf(NewestVersionArchivedException.class);
+        assertThat(sent).containsExactly("GET /logs");
+    }
+
+    @Test
+    void aFolderPositionWithoutItsVersionIsRefused() {
+        String forged = Base64Url.encode(
+                "{\"key\":\"a\",\"told\":false,\"newest\":{\"key\":\"a\"}}".getBytes(StandardCharsets.UTF_8));
+        answer(200, "", "x-ms-is-hns-enabled", "false");
+
+        assertThatThrownBy(() -> gateway.listVersionsPage("logs", "", "/", 10, forged, null))
+                .isInstanceOfSatisfying(
+                        StorageException.class,
+                        refusal -> assertThat(refusal.getStatusCode()).isEqualTo(400));
     }
 
     @Test

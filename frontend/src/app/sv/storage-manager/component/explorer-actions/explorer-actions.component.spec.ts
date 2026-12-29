@@ -128,7 +128,7 @@ describe('ExplorerActionsComponent', () => {
         fixture.detectChanges();
 
         const tooltip = fixture.debugElement.query(By.css('[data-testid="action-show-deleted"]')).injector.get(Tooltip);
-        expect(tooltip.content).toContain('none unless versioning is on for the Azure storage account');
+        expect(tooltip.content).toContain('none unless the Azure storage account keeps or kept versions');
     });
 
     it('emits search when the search button is clicked, with disabled forwarded', () => {

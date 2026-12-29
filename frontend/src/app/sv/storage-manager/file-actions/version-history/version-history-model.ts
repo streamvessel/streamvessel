@@ -29,8 +29,8 @@ export function versionMoment(version: Pick<ObjectVersion, 'lastModified'>, loca
     return when ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'medium' }).format(when) : '';
 }
 
-/** Azure's version ids are the time of the save, so its time of day tells two of one second apart. */
-const TIME_ID = /^\d{4}-\d\d-\d\dT(\d\d:\d\d:\d\d\.\d+)Z$/;
+/** Azure's version ids are the time of the save in UTC, so its fraction tells two of one second apart. */
+const TIME_ID = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)Z$/;
 
 /** A version id short enough for a sentence: its first eight characters. */
 export function shortVersionId(versionId: string): string {
@@ -82,7 +82,8 @@ function signedBytes(change: number): string {
 /**
  * What a `null` version is called. S3 gives that id to a file written while the bucket was not
  * versioning, before it was ever turned on or while it was suspended. A versioned save older than
- * it means suspended; otherwise either may be true, and the words cover both. Azure is not suspended, only off.
+ * it means suspended; otherwise either may be true, and the words cover both.
+ * Azure is not suspended, only off.
  */
 function nullVersionNote(olderVersioned: boolean, status: BucketVersioningStatus | undefined): string {
     return olderVersioned && status !== 'NOT_REPORTED' ? 'Saved while versioning was suspended' : 'Saved while versioning was off';
@@ -213,7 +214,8 @@ export function purgeConfirmation(version: ObjectVersion, fileName: string, amon
 /**
  * The confirmation a restore asks in the action bar, naming the version and what happens. On a
  * suspended bucket the copy writes the `null` version, which replaces a current `null` version for
- * good: that is said, and no Undo is offered afterwards. Azure tells only that the current file has no version id.
+ * good: that is said, and no Undo is offered afterwards.
+ * Azure tells only that the current file has no version id.
  */
 export function restoreConfirmation(version: ObjectVersion, current: ObjectVersion | undefined,
                                     status: BucketVersioningStatus | undefined, fileName: string,

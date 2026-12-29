@@ -16,6 +16,7 @@ import com.streamvessel.be.service.WriteConflictException;
 import com.streamvessel.be.service.storage.CopiedObject;
 import com.streamvessel.be.service.storage.DeleteMarkerNotLatestException;
 import com.streamvessel.be.service.storage.FileOperation;
+import com.streamvessel.be.service.storage.NewestVersionArchivedException;
 import com.streamvessel.be.service.storage.ObjectMeta;
 import com.streamvessel.be.service.storage.ObjectVersion;
 import com.streamvessel.be.service.storage.ObjectVersionPage;
@@ -250,6 +251,8 @@ public class ObjectVersionService {
                 removedOne = true;
             } catch (DeleteMarkerNotLatestException notLatest) {
                 return removedOne ? UndeleteOutcome.RESTORED : UndeleteOutcome.NOT_DELETED;
+            } catch (NewestVersionArchivedException archived) {
+                return UndeleteOutcome.ARCHIVED;
             }
         }
         return UndeleteOutcome.RESTORED;
@@ -258,24 +261,27 @@ public class ObjectVersionService {
     private enum UndeleteOutcome {
         RESTORED,
         NOTHING_TO_RESTORE,
-        NOT_DELETED
+        NOT_DELETED,
+        ARCHIVED
     }
 
     private static final class Undeleted {
         private final List<String> restored = new ArrayList<>();
         private final List<String> nothingToRestore = new ArrayList<>();
         private final List<String> notDeleted = new ArrayList<>();
+        private final List<String> archived = new ArrayList<>();
 
         void add(String key, UndeleteOutcome outcome) {
             switch (outcome) {
                 case RESTORED -> restored.add(key);
                 case NOTHING_TO_RESTORE -> nothingToRestore.add(key);
                 case NOT_DELETED -> notDeleted.add(key);
+                case ARCHIVED -> archived.add(key);
             }
         }
 
         UndeleteResultDto answer(String nextKeyMarker) {
-            return new UndeleteResultDto(restored, nothingToRestore, notDeleted, nextKeyMarker);
+            return new UndeleteResultDto(restored, nothingToRestore, notDeleted, archived, nextKeyMarker);
         }
     }
 

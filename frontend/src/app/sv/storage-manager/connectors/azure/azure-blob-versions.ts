@@ -1,12 +1,13 @@
 import { ConnectionScope } from '../../common/connection-scope';
 import { FolderHistoryPage } from '../../common/deleted-listing';
 import {
-    BucketVersioningStatus, ExpectedCurrent, NULL_VERSION_ID, ObjectVersion, ObjectVersionPage, RestoredVersion,
+    BucketVersioningStatus, ExpectedCurrent, isArchivedClass, NULL_VERSION_ID, ObjectVersion, ObjectVersionPage, RestoredVersion,
     VersionCursor, VersionRef,
 } from '../../service/dto/object-version';
 import { sameEtag } from '../../service/dto/etag';
 import { WriteConflict } from '../../service/dto/stored-file';
 import { userFacing } from '../../../../service/user-facing-error';
+import { noEarlierVersion, stillArchived } from '../deleted-rows';
 import { AzureBlobClientService } from './azure-blob-client.service';
 import { AzureCopyOptions, copyBlob } from './azure-copy';
 import { AzureBlobError } from './azure-errors';
@@ -20,8 +21,8 @@ const MAX_EMPTY_PAGES = 100;
 const MAX_VERSIONS_READ = 50_000;
 /** A version's id is the time it was written. */
 const VERSION_ID = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{1,9}Z$/;
-/** Names the deletion by what it hid, so a later deletion of the same file has another id. */
-const DELETION_ID = 'deleted-after-';
+/** Azure keeps no record of a deletion, so it has no id of its own. */
+const DELETION_ID = 'deleted';
 
 /**
  * Where a folder's listing goes on. A page of Azure's can end between two versions of one file, so the file is
@@ -44,7 +45,7 @@ function newer(a: ObjectVersion | undefined, b: ObjectVersion): ObjectVersion {
 
 /** Without a date, which Azure does not tell. */
 function deletionAfter(newest: ObjectVersion): ObjectVersion {
-    return { key: newest.key, versionId: DELETION_ID + newest.versionId, latest: true, deleteMarker: true };
+    return { key: newest.key, versionId: DELETION_ID, latest: true, deleteMarker: true };
 }
 
 /**
@@ -52,8 +53,6 @@ function deletionAfter(newest: ObjectVersion): ObjectVersion {
  * itself. Azure keeps no record of a deletion, only versions with no current one, so the deletion is made up here.
  */
 export class AzureBlobVersions {
-
-    private readonly hierarchical = new Map<string, Promise<boolean>>();
 
     constructor(private client: AzureBlobClientService) {
     }
@@ -162,7 +161,7 @@ export class AzureBlobVersions {
         return response;
     }
 
-    /** Deletes one old version for good. The current file and a deletion are refused, and one already gone is done. */
+    /** Deletes one old version for good. One already gone is done. */
     async purge(scope: ConnectionScope, ref: VersionRef): Promise<void> {
         const { auth, secret } = await this.client.credentials(scope.connectionId);
         const permissions = auth === 'sas' ? new URLSearchParams(secret).get('sp') : null;
@@ -171,15 +170,15 @@ export class AzureBlobVersions {
             throw plainError(403, 'AuthorizationPermissionMismatch',
                 'This connection\'s SAS token does not include the Delete version permission (x).');
         }
-        if (ref.versionId.startsWith(DELETION_ID) || ref.versionId === NULL_VERSION_ID) {
-            throw notAnOldVersion();
-        }
-        const current = await headBlob(this.client, scope, ref.key);
-        if (current?.headers.get('x-ms-version-id') === ref.versionId) {
+        if (ref.versionId === DELETION_ID || ref.versionId === NULL_VERSION_ID) {
             throw notAnOldVersion();
         }
         const query = versionQuery(ref.versionId);
-        const version = await headBlob(this.client, scope, ref.key, query);
+        const [current, version] = await Promise.all([
+            headBlob(this.client, scope, ref.key), headBlob(this.client, scope, ref.key, query)]);
+        if (current?.headers.get('x-ms-version-id') === ref.versionId) {
+            throw notAnOldVersion();
+        }
         if (!version) {
             return;
         }
@@ -198,10 +197,8 @@ export class AzureBlobVersions {
 
     /** Copies the version on top, only while the file is still what the caller saw. */
     async restore(scope: ConnectionScope, ref: VersionRef, expected?: ExpectedCurrent): Promise<RestoredVersion> {
-        const version = await this.head(scope, ref);
-        const current = await headBlob(this.client, scope, ref.key);
-        const currentId = current ? current.headers.get('x-ms-version-id') ?? NULL_VERSION_ID
-            : expected?.versionId ? (await this.historyOf(scope, ref.key))[0]?.versionId : undefined;
+        const [version, current] = await Promise.all([this.head(scope, ref), headBlob(this.client, scope, ref.key)]);
+        const currentId = current ? current.headers.get('x-ms-version-id') ?? NULL_VERSION_ID : DELETION_ID;
         if (expected?.versionId && expected.versionId !== currentId) {
             throw new WriteConflict();
         }
@@ -209,7 +206,7 @@ export class AzureBlobVersions {
         if (expected?.etag && !sameEtag(expected.etag, currentEtag)) {
             throw new WriteConflict();
         }
-        const written = await this.copyOnTop(scope, ref, version,
+        const written = await this.copyOnTop(scope, ref, version.headers.get('x-ms-access-tier') ?? undefined,
             currentEtag ? { 'if-match': currentEtag } : current ? {} : { 'if-none-match': '*' });
         const versionId = written.get('x-ms-version-id') ?? undefined;
         const modified = Date.parse(written.get('last-modified') ?? '');
@@ -227,15 +224,15 @@ export class AzureBlobVersions {
     /** Copies a deleted file's newest version back, and only where there is still no file. */
     async undelete(scope: ConnectionScope, key: string): Promise<void> {
         const [top, newest] = await this.historyOf(scope, key);
-        if (top?.deleteMarker) {
-            await this.bringBack(scope, newest);
-        }
+        if (!top) { throw noEarlierVersion(); }
+        if (!top.deleteMarker) { return; }
+        if (isArchivedClass(newest.storageClass)) { throw stillArchived(1, false); }
+        await this.bringBack(scope, newest);
     }
 
     async bringBack(scope: ConnectionScope, newest: ObjectVersion): Promise<void> {
-        const ref = { key: newest.key, versionId: newest.versionId };
         try {
-            await this.copyOnTop(scope, ref, await this.head(scope, ref), { 'if-none-match': '*' });
+            await this.copyOnTop(scope, newest, newest.storageClass, { 'if-none-match': '*' });
         } catch (error) {
             // A file made again since then stays.
             if (!(error instanceof WriteConflict)) {
@@ -245,9 +242,8 @@ export class AzureBlobVersions {
     }
 
     /** Keeps the version's tier: a copy that names none takes the replaced file's, or the account's. */
-    private async copyOnTop(scope: ConnectionScope, ref: VersionRef, version: Response,
+    private async copyOnTop(scope: ConnectionScope, ref: VersionRef, tier: string | undefined,
                             condition: Record<string, string>): Promise<Headers> {
-        const tier = version.headers.get('x-ms-access-tier');
         const options: AzureCopyOptions = {
             versionId: ref.versionId, headers: { ...condition, ...(tier ? { 'x-ms-access-tier': tier } : {}) },
         };
@@ -280,26 +276,17 @@ export class AzureBlobVersions {
         }
     }
 
-    /** Asked once: an account never loses its hierarchical namespace, and gains one only by a migration. */
-    private isHierarchical(scope: ConnectionScope): Promise<boolean> {
-        const key = JSON.stringify([scope.connectionId, scope.rootId]);
-        let answer = this.hierarchical.get(key);
-        if (answer === undefined) {
-            answer = this.client.send(scope.connectionId, {
+    private async isHierarchical(scope: ConnectionScope): Promise<boolean> {
+        try {
+            const response = await this.client.send(scope.connectionId, {
                 method: 'GET', container: scope.rootId, query: { restype: 'account', comp: 'properties' },
-            }).then(
-                response => response.headers.get('x-ms-is-hns-enabled')?.toLowerCase() === 'true',
-                error => {
-                    this.hierarchical.delete(key);
-                    // Refused to this token: not known, so nothing is ruled out.
-                    if (error instanceof AzureBlobError && error.status < 500) {
-                        return false;
-                    }
-                    throw error;
-                });
-            this.hierarchical.set(key, answer);
+            });
+            return response.headers.get('x-ms-is-hns-enabled')?.toLowerCase() === 'true';
+        } catch (error) {
+            // Refused to this token: not known, so nothing is ruled out.
+            if (error instanceof AzureBlobError && error.status < 500) { return false; }
+            throw error;
         }
-        return answer;
     }
 }
 

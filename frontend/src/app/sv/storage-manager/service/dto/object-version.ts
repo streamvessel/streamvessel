@@ -125,5 +125,7 @@ export interface UndeleteResult {
     nothingToRestore: string[];
     /** Not deleted: already back, or never deleted. */
     notDeleted: string[];
+    /** Azure: the newest version is in the Archive tier, which cannot be copied back. */
+    archived?: string[];
     nextKeyMarker?: string;
 }

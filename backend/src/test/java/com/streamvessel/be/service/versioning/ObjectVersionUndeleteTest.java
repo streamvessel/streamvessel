@@ -22,6 +22,7 @@ import com.streamvessel.be.controller.dto.UndeleteResultDto;
 import com.streamvessel.be.service.S3Service;
 import com.streamvessel.be.service.storage.DeleteMarkerNotLatestException;
 import com.streamvessel.be.service.storage.FileOperation;
+import com.streamvessel.be.service.storage.NewestVersionArchivedException;
 import com.streamvessel.be.service.storage.ObjectMeta;
 import com.streamvessel.be.service.storage.ObjectVersion;
 import com.streamvessel.be.service.storage.ObjectVersionPage;
@@ -65,6 +66,18 @@ class ObjectVersionUndeleteTest {
 
     private UndeleteResultDto undeleteKeys(String... keys) {
         return service.undelete(gw, ACTOR, BUCKET, new UndeleteRequest(List.of(keys), null, null));
+    }
+
+    @Test
+    void aFileWhoseNewestVersionIsArchivedStopsNoOther() {
+        history("a.txt", marker("a.txt", "m", true), version("a.txt", "v", false));
+        history("b.txt", marker("b.txt", "m", true), version("b.txt", "v", false));
+        doThrow(new NewestVersionArchivedException("a.txt")).when(gw).removeDeleteMarker(BUCKET, "a.txt", "m");
+
+        UndeleteResultDto result = undeleteKeys("a.txt", "b.txt");
+
+        assertThat(result.archived()).containsExactly("a.txt");
+        assertThat(result.restored()).containsExactly("b.txt");
     }
 
     @Test

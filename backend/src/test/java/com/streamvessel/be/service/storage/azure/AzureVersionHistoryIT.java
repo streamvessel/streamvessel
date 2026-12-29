@@ -285,13 +285,28 @@ class AzureVersionHistoryIT {
 
         assertThatThrownBy(() -> gateway.removeDeleteMarker(container, "a.txt", deletion))
                 .isInstanceOf(DeleteMarkerNotLatestException.class);
-        gateway.deleteObject(container, "a.txt");
-        assertThatThrownBy(() -> gateway.removeDeleteMarker(container, "a.txt", deletion))
-                .isInstanceOf(DeleteMarkerNotLatestException.class);
-        assertThat(gateway.doesObjectExist(container, "a.txt")).isFalse();
+        assertThat(text(gateway.getObject(container, "a.txt"))).isEqualTo("new");
     }
 
-    /** The two writes at the same key a deletion apart: a page ends inside, or right after, a key's versions. */
+    @Test
+    void aDeletedFileIsRestoredFromAListReadBeforeItsNewestVersionWent() throws Exception {
+        write("a.txt", "one");
+        write("a.txt", "two");
+        gateway.deleteObject(container, "a.txt");
+        List<ObjectVersion> shown = history("a.txt");
+        gateway.deleteObjectVersion(container, "a.txt", shown.get(1).versionId(), FileOperation.all());
+
+        service.restore(
+                gateway,
+                null,
+                container,
+                new VersionRestoreRequest(
+                        "a.txt", shown.get(2).versionId(), shown.getFirst().versionId(), null));
+
+        assertThat(text(gateway.getObject(container, "a.txt"))).isEqualTo("one");
+    }
+
+    /** Every file has two versions, so a page ends inside one file's versions or right after them. */
     @Test
     void aFoldersHistoryNamesEveryFileOnceWhereverAPageEnds() {
         for (String key : List.of("d/a.txt", "d/b.txt", "d/c.txt", "d/sub/x.txt", "e.txt")) {

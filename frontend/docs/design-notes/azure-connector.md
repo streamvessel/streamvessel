@@ -25,10 +25,9 @@ As for S3 (`version-history.md`), on both kinds of connection. Azure's differenc
   reason. For the rest Azure does not tell (`NOT_REPORTED`), so the dialog reads it from the file: a current file
   with no version id was saved with versioning off (`unversionedNotice`), and a delete says files can come back
   *if* the account keeps versions.
-- **A version is read only if Azure's answer names it** (`x-ms-version-id`), or the current file could pass for an
-  old one. A CORS rule must expose that header where the browser applies one.
+- **The storage account's CORS rule must expose `x-ms-version-id`**: a version is read only if Azure's answer
+  names it.
 - A device connection has no link to a version, as it has none to a file: the version is read here.
-- A deletion has no date. Delete version needs `x` in a SAS token.
 - Versioning is turned on in the Azure portal only, so Maintenance has no card for it.
 
 ## On the account (web's only place)

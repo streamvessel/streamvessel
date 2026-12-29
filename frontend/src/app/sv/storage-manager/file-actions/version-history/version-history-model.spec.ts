@@ -197,7 +197,7 @@ describe('the Version history model', () => {
 
         it('tells two saves of one second apart, notes a tier only where it is not Hot, and never says suspended', () => {
             const twin = version('2026-12-21T09:00:00.7654321Z', '2026-12-21T09:00:00');
-            expect(versionName(older, [older, twin])).toContain('(09:00:00.1234567)');
+            expect(versionName(older, [older, twin])).toContain('(.1234567)');
             const notes = historyRows([unversioned, { ...twin, storageClass: 'Hot' }, { ...older, storageClass: 'Cool' }],
                 NOW, new Map(), undefined, 'NOT_REPORTED').map(row => row.note);
             expect(notes).toEqual(['Saved while versioning was off', undefined, 'Cool']);

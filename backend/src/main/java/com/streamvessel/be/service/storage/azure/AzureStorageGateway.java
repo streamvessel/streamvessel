@@ -15,6 +15,7 @@ import com.streamvessel.be.service.storage.FileOperation;
 import com.streamvessel.be.service.storage.MultipartPart;
 import com.streamvessel.be.service.storage.MultipartUploadPage;
 import com.streamvessel.be.service.storage.NewestEntryGuard;
+import com.streamvessel.be.service.storage.NewestVersionArchivedException;
 import com.streamvessel.be.service.storage.NoncurrentVersionExpiry;
 import com.streamvessel.be.service.storage.ObjectAttributes;
 import com.streamvessel.be.service.storage.ObjectMeta;
@@ -66,10 +67,8 @@ import software.amazon.awssdk.utils.http.SdkHttpUtils;
 /** A container is the bucket, a blob name the key. Rules: {@code docs/design-notes/azure-connections.md}. */
 public class AzureStorageGateway implements StorageGateway {
 
-    private static final int MAX_LIST_RESULTS = 1000;
-
     /** Azure may answer a page with nothing on it and more to come; one call here reads past these. */
-    private static final int MAX_EMPTY_PAGES = 100;
+    static final int MAX_EMPTY_PAGES = 100;
 
     private static final int DELETES_IN_FLIGHT = 16;
 
@@ -80,7 +79,9 @@ public class AzureStorageGateway implements StorageGateway {
 
     static final String META = "x-ms-meta-";
 
-    private static final String VERSION_ID_HEADER = "x-ms-version-id";
+    static final String VERSION_ID_HEADER = "x-ms-version-id";
+
+    private static final String ARCHIVE_TIER = "Archive";
 
     /** Marks the blob that stands for a directory on an account with a hierarchical namespace. */
     private static final String DIRECTORY_MARK = "hdi_isfolder";
@@ -113,13 +114,7 @@ public class AzureStorageGateway implements StorageGateway {
     private record BlobPage(List<BlobItem> blobs, List<String> prefixes, String next) {}
 
     private BlobPage listBlobs(String container, String prefix, String delimiter, int maxResults, String marker) {
-        Element answer = client.xml(AzureRequest.container("GET", container)
-                .query("comp", "list")
-                .query("prefix", blankToNull(prefix))
-                .query("delimiter", blankToNull(delimiter))
-                .query("include", "metadata")
-                .query("maxresults", String.valueOf(Math.clamp(maxResults, 1, MAX_LIST_RESULTS)))
-                .query("marker", blankToNull(marker)));
+        Element answer = client.listBlobs(container, prefix, delimiter, "metadata", maxResults, marker);
         Element list = AzureXml.child(answer, "Blobs");
         List<BlobItem> blobs = AzureXml.children(list, "Blob").stream()
                 .map(AzureStorageGateway::blobItem)
@@ -160,7 +155,7 @@ public class AzureStorageGateway implements StorageGateway {
 
     private static ObjectPage toObjectPage(String bucket, String delimiter, BlobPage page) {
         Set<String> prefixes = new LinkedHashSet<>(page.prefixes());
-        if (blankToNull(delimiter) != null) {
+        if (AzureBlobClient.blankToNull(delimiter) != null) {
             // An empty directory has only its own blob to show for itself.
             page.blobs().stream()
                     .filter(BlobItem::directory)
@@ -238,7 +233,7 @@ public class AzureStorageGateway implements StorageGateway {
 
     @Override
     public List<String> listKeys(String bucket, String prefix) {
-        return listPage(bucket, prefix, null, MAX_LIST_RESULTS, null).objects().stream()
+        return listPage(bucket, prefix, null, AzureBlobClient.MAX_LIST_RESULTS, null).objects().stream()
                 .map(S3ObjectBrief::getKey)
                 .toList();
     }
@@ -669,7 +664,7 @@ public class AzureStorageGateway implements StorageGateway {
         if (from.length < 2) {
             throw StorageException.service("InvalidArgument", 400, "Not a position this listing gave", null);
         }
-        BlobPage page = listBlobs(bucket, prefix, null, MAX_LIST_RESULTS, from[0]);
+        BlobPage page = listBlobs(bucket, prefix, null, AzureBlobClient.MAX_LIST_RESULTS, from[0]);
         Set<String> directories = new LinkedHashSet<>();
         // Left by the page before, which could not tell whether they held more.
         pathsTo(from[1], prefix).filter(path -> isDirectory(bucket, path)).forEach(directories::add);
@@ -1028,15 +1023,18 @@ public class AzureStorageGateway implements StorageGateway {
             headVersion(bucket, key, versionId);
             client.run(AzureBlobVersions.request("DELETE", bucket, key, versionId));
         } catch (StorageException e) {
-            // Gone already is done, as on S3.
-            if (e.getStatusCode() != 404 || e.isNoSuchBucket()) {
+            // Gone already is done, as on S3. An answer for another version is not that.
+            boolean gone = e.getStatusCode() == 404
+                    && !e.isNoSuchBucket()
+                    && !AzureErrors.NO_SUCH_VERSION.equals(e.getErrorCode());
+            if (!gone) {
                 throw e;
             }
         }
     }
 
     private static StorageException notAnOldVersion(String message) {
-        return StorageException.service("NotAnOldVersion", 409, message, message, null, null);
+        return AzureErrors.saying("NotAnOldVersion", 409, message);
     }
 
     /** Null where the file is deleted, and {@code "null"} where it was written with versioning off. */
@@ -1056,19 +1054,19 @@ public class AzureStorageGateway implements StorageGateway {
     @Override
     public void removeDeleteMarker(String bucket, String key, String markerVersionId) {
         List<ObjectVersion> history = versions.historyOf(bucket, key);
-        if (history.isEmpty()
-                || !history.getFirst().deleteMarker()
-                || !history.getFirst().versionId().equals(markerVersionId)) {
+        if (history.isEmpty() || !history.getFirst().deleteMarker()) {
             throw new DeleteMarkerNotLatestException(key);
         }
-        String newest = history.get(1).versionId();
-        String tier = getObjectVersionMetadata(bucket, key, newest).storageClass();
+        ObjectVersion newest = history.get(1);
+        if (ARCHIVE_TIER.equals(newest.storageClass())) {
+            throw new NewestVersionArchivedException(key);
+        }
         AzureResponse started;
         try {
             started = client.run(AzureRequest.blob("PUT", bucket, key)
                     .slow()
-                    .header("x-ms-copy-source", copySource(bucket, key, newest))
-                    .header("x-ms-access-tier", tier)
+                    .header("x-ms-copy-source", copySource(bucket, key, newest.versionId()))
+                    .header("x-ms-access-tier", newest.storageClass())
                     .header("if-none-match", "*"));
         } catch (StorageException e) {
             if (e.isPreconditionFailed()) {
@@ -1089,8 +1087,10 @@ public class AzureStorageGateway implements StorageGateway {
         if (client.account().credential() instanceof AzureCredential.SasToken sas) {
             String permissions = sas.parameters().get("sp");
             if (permissions != null && !permissions.contains("x")) {
-                String message = "This connection's SAS token does not include the Delete version permission (x)";
-                throw StorageException.service("AccessDenied", 403, message, message, null, null);
+                throw AzureErrors.saying(
+                        "AccessDenied",
+                        403,
+                        "This connection's SAS token does not include the Delete version permission (x)");
             }
         }
     }
@@ -1222,10 +1222,6 @@ public class AzureStorageGateway implements StorageGateway {
     /** Callers may hold an ETag without its quotes, which Azure's conditions need. */
     static String quoted(String eTag) {
         return eTag == null || eTag.startsWith("\"") || eTag.equals("*") ? eTag : "\"" + eTag + "\"";
-    }
-
-    private static String blankToNull(String value) {
-        return value == null || value.isEmpty() ? null : value;
     }
 
     static Date httpDate(String value) {

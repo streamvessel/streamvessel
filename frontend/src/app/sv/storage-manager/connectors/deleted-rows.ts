@@ -3,6 +3,7 @@ import { ExplorerItem } from '../common/explorer-item';
 import { compareKeys, lastKey } from '../common/key-order';
 import { ItemCapabilities } from './capabilities';
 import { FolderPage } from './connector';
+import { userFacing } from '../../../service/user-facing-error';
 
 /**
  * What a deleted row (Show deleted) may do: be brought back, and a file's history read. A folder
@@ -15,6 +16,18 @@ const DELETED_CAPABILITIES: ItemCapabilities = Object.freeze({
 
 export function deletedRowCapabilities(item: ExplorerItem): ItemCapabilities {
     return item.isFolder ? { ...DELETED_CAPABILITIES, history: false } : DELETED_CAPABILITIES;
+}
+
+/** What to say after a restore that left `count` files deleted, since Azure cannot copy an archived version. */
+export function stillArchived(count: number, inFolder: boolean): Error {
+    return userFacing(new Error(!inFolder
+        ? 'This file\'s newest version is in the Archive tier. Move it to another tier in the Azure portal first.'
+        : `${count} ${count === 1 ? 'file stays' : 'files stay'} deleted: the newest version is in the Archive tier. `
+            + 'Move it to another tier in the Azure portal first.'));
+}
+
+export function noEarlierVersion(): Error {
+    return userFacing(new Error('This file has no earlier version to bring back.'));
 }
 
 /** How many pages of a folder's current sub-folders one Show deleted page reads, at most. */

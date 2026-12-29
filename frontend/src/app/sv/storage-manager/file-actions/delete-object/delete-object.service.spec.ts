@@ -798,5 +798,14 @@ describe('DeleteObjectService', () => {
                 expect.objectContaining({ parentId: folder.id, entryIsFolder: false }),
             ]);
         });
+
+        it('lists a folder again when only some of it came back', () => {
+            s3Service.restore!.mockReturnValue(throwError(() => new Error('1 file stays deleted')));
+
+            service.restore(owned, { ...folder, deleted: true });
+
+            expect(changes).toEqual([expect.objectContaining({ parentId: folder.id, entryIsFolder: false })]);
+            expect(lastToast()).toEqual(expect.objectContaining({ severity: 'error' }));
+        });
     });
 });

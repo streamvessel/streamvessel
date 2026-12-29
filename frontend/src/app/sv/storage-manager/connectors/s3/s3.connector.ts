@@ -8,7 +8,7 @@ import { FolderListing, FolderPage, ListOptions, Connector, PageOptions, QueuedC
 import { UploadingFile } from '../../service/dto/uploading-file';
 import { FileUploadService } from './file-upload.service';
 import { ConnectionScope, toAbsoluteKey, toRelativeKey } from '../../common/connection-scope';
-import { deletedRowCapabilities, markDeletedFolders } from '../deleted-rows';
+import { deletedRowCapabilities, markDeletedFolders, noEarlierVersion, stillArchived } from '../deleted-rows';
 import { DynamicS3Service } from './dynamic-s3.service';
 import { DynamicS3ConnectionService } from '../../service/dynamic-s3-connection.service';
 import { S3Object } from '../../service/dto/s3-object';
@@ -185,7 +185,6 @@ export class S3Connector implements Connector {
             switchMap(page => opts?.includeDeleted ? this.markDeletedFolders(scope, parentId, page) : of(page)));
     }
 
-    /** Which of a history page's folders hold only deleted files: see `markDeletedFolders`. */
     private markDeletedFolders(scope: ConnectionScope, parentId: string, page: FolderPage): Observable<FolderPage> {
         const base = toRelativeKey(scope, parentId).replace(/\/$/, '');
         return markDeletedFolders(page, token =>
@@ -204,9 +203,8 @@ export class S3Connector implements Connector {
         if (isArchivePath(id)) { return readOnlyArchive(); }
         if (!id.endsWith('/')) {
             return this.s3.undelete(scope, { keys: [id] }).pipe(map(result => {
-                if (result.nothingToRestore.length) {
-                    throw userFacing(new Error('This file has no earlier version to bring back.'));
-                }
+                if (result.nothingToRestore.length) { throw noEarlierVersion(); }
+                if (result.archived?.length) { throw stillArchived(1, false); }
                 return result;
             }));
         }
@@ -216,8 +214,10 @@ export class S3Connector implements Connector {
             reduce((total, result) => ({
                 restored: total.restored + result.restored.length,
                 nothingToRestore: total.nothingToRestore + result.nothingToRestore.length,
-            }), { restored: 0, nothingToRestore: 0 }),
-            map(total => {
+                archived: total.archived + (result.archived?.length ?? 0),
+            }), { restored: 0, nothingToRestore: 0, archived: 0 }),
+            map(({ archived, ...total }) => {
+                if (archived) { throw stillArchived(archived, true); }
                 if (total.restored === 0 && total.nothingToRestore > 0) {
                     throw userFacing(new Error('No file in this folder has an earlier version to bring back.'));
                 }

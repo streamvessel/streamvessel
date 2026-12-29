@@ -30,10 +30,10 @@ import { folderChain } from '../folder-chain';
 import { asFolderKey } from '../../common/folder-key';
 import { encodePathSegments } from '../../common/encode-path-segments';
 import { goesUpInOneRequest, SMALL_FILE_UPLOAD_CONCURRENCY } from '../../service/multipart-plan';
-import { deletedRowCapabilities, markDeletedFolders } from '../deleted-rows';
+import { deletedRowCapabilities, markDeletedFolders, stillArchived } from '../deleted-rows';
 import { deletedListingPage, versionCursorOf } from '../../common/deleted-listing';
 import {
-    BucketVersioningFacts, BucketVersioningStatus, ExpectedCurrent, ObjectVersionPage, RestoredVersion, VersionCursor,
+    BucketVersioningFacts, BucketVersioningStatus, ExpectedCurrent, isArchivedClass, ObjectVersionPage, RestoredVersion, VersionCursor,
     VersionRef,
 } from '../../service/dto/object-version';
 import { AzureBlobClientService, AzureRequest } from './azure-blob-client.service';
@@ -649,14 +649,18 @@ export class AzureBlobConnector implements Connector {
     }
 
     private async undeleteFolder(scope: ConnectionScope, prefix: string): Promise<void> {
+        let archived = 0;
         let next: VersionCursor | undefined;
         do {
             const page = await this.versions.folderPage(scope, prefix, undefined, next);
             // A deletion comes with the version it hid right after it.
             const hidden = page.entries.filter((_, index) => page.entries[index - 1]?.deleteMarker);
-            await this.sideBySide(hidden, version => this.versions.bringBack(scope, version));
+            const copyable = hidden.filter(version => !isArchivedClass(version.storageClass));
+            archived += hidden.length - copyable.length;
+            await this.sideBySide(copyable, version => this.versions.bringBack(scope, version));
             next = page.next;
         } while (next);
+        if (archived) { throw stillArchived(archived, true); }
     }
 
     listUnfinishedUploads(_scope: ConnectionScope): Observable<UnfinishedUpload[]> {

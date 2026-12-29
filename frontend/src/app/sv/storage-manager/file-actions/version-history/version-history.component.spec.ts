@@ -116,17 +116,18 @@ describe('VersionHistoryComponent', () => {
         expect(text('version-history-unversioned')).toContain('This file has no old versions');
         expect(text('version-history-status')).toBeUndefined();
         expect(text('version-facts')).not.toContain('STANDARD');
+        expect(text('version-id')).toBeUndefined();
     });
 
     it('shows a file deleted on Azure without a date, and offers to undo it', () => {
         scope = { ...scope, connector: 'azure' };
         facts = { status: 'NOT_REPORTED', canChange: false, deletedFiles: true };
-        create([{ versions: [{ key: 'notes.txt', versionId: 'deleted-after-v1', latest: true, deleteMarker: true }, version('v1', 5)] }],
+        create([{ versions: [{ key: 'notes.txt', versionId: 'deleted', latest: true, deleteMarker: true }, version('v1', 5)] }],
             'NOT_REPORTED');
         facts = null;
         press('ArrowUp');
 
-        expect(selectedId()).toBe('deleted-after-v1');
+        expect(selectedId()).toBe('deleted');
         expect(text('version-detail')).toContain('Deleted, date not known');
         expect(text('version-detail')).toContain('Azure does not say when');
         expect(text('version-history-undelete')).toBeDefined();

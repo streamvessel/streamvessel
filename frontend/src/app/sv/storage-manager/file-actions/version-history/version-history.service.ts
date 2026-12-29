@@ -27,7 +27,8 @@ export class VersionHistoryService {
     /**
      * Whether the item menu shows Version history on `item`: a file on a connector with history,
      * in a bucket that may keep it, where the caller holds history or a share could give it
-     * (greyed then, with `refusal`), or on an Azure account that cannot keep any (greyed too). A bucket not asked about yet is asked now (see `waitingOn`).
+     * (greyed then, with `refusal`), as on an Azure account that cannot keep any. A bucket not asked
+     * about yet is asked now (see `waitingOn`).
      * A recipient whose share holds no history anywhere is not asked about the bucket: the entry
      * is greyed whatever it keeps.
      */

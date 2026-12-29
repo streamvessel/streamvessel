@@ -375,7 +375,7 @@ export class ExplorerActionsComponent implements DoCheck, AfterViewInit, OnDestr
                 id: 'show-deleted', group: 'browse', label: this.showDeleted ? 'Hide deleted' : 'Show deleted',
                 icon: 'sv-icon sv-icon-archive-restore',
                 tooltip: this.showDeleted ? 'Hide deleted files' : 'Show deleted files, to restore them'
-                    + (this.versioningUnknown ? '. There are none unless versioning is on for the Azure storage account' : ''),
+                    + (this.versioningUnknown ? '. There are none unless the Azure storage account keeps or kept versions' : ''),
                 disabled: false, reason: '', pressed: this.showDeleted,
                 run: () => this.showDeletedChange.emit(!this.showDeleted),
             },

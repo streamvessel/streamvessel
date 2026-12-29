@@ -63,7 +63,7 @@ describe('AzureBlobConnector: old versions and deleted files', () => {
         account.delete('a.txt');
 
         const [deletion, version] = await historyOf('a.txt');
-        expect(deletion).toEqual({ key: 'a.txt', versionId: `deleted-after-${one}`, latest: true, deleteMarker: true });
+        expect(deletion).toEqual({ key: 'a.txt', versionId: 'deleted', latest: true, deleteMarker: true });
         expect(version).toEqual(expect.objectContaining({ versionId: one, latest: false }));
     });
 
@@ -143,9 +143,22 @@ describe('AzureBlobConnector: old versions and deleted files', () => {
 
             expect(account.body('a.txt')).toBe('one');
             expect(restored.replacedVersionId).toBeUndefined();
-            account.delete('a.txt');
+            account.put('a.txt', 'made again');
             await expect(firstValueFrom(connector.restoreVersion(scope, { key: 'a.txt', versionId: one },
                 { versionId: deletion.versionId }))).rejects.toBeInstanceOf(WriteConflict);
+            expect(account.body('a.txt')).toBe('made again');
+        });
+
+        it('restores a deleted file from a list read before its newest version was deleted for good', async () => {
+            const one = account.put('a.txt', 'one')!;
+            const two = account.put('a.txt', 'two')!;
+            account.delete('a.txt');
+            const [deletion] = await historyOf('a.txt');
+            await firstValueFrom(connector.deleteVersion(scope, { key: 'a.txt', versionId: two }));
+
+            await firstValueFrom(connector.restoreVersion(scope, { key: 'a.txt', versionId: one }, { versionId: deletion.versionId }));
+
+            expect(account.body('a.txt')).toBe('one');
         });
 
         it('offers nothing to undo to when versioning is off, since the current file is gone for good', async () => {
@@ -173,7 +186,7 @@ describe('AzureBlobConnector: old versions and deleted files', () => {
 
         it('refuses the current file and a deletion', async () => {
             const one = account.put('a.txt', 'one')!;
-            for (const versionId of [one, 'null', `deleted-after-${one}`]) {
+            for (const versionId of [one, 'null', 'deleted']) {
                 await expect(firstValueFrom(connector.deleteVersion(scope, { key: 'a.txt', versionId }))).rejects.toThrow('only old versions');
             }
             expect(account.body('a.txt')).toBe('one');
@@ -244,6 +257,22 @@ describe('AzureBlobConnector: old versions and deleted files', () => {
             expect(account.body('docs/sub/b.txt')).toBe('last docs/sub/b.txt');
             expect(account.body('docs/sub/c.txt')).toBe('made again');
             expect(account.body('other.txt')).toBeUndefined();
+        });
+
+        it('says when a file has no version left to bring back', async () => {
+            await expect(firstValueFrom(connector.restore(scope, 'docs/a.txt'))).rejects.toThrow('no earlier version');
+        });
+
+        it('leaves a file whose newest version is archived, brings back the rest, and says so', async () => {
+            for (const [name, tier] of [['docs/a.txt', 'Archive'], ['docs/b.txt', 'Hot']]) {
+                account.put(name, name, tier);
+                account.delete(name);
+            }
+
+            await expect(firstValueFrom(connector.restore(scope, 'docs/a.txt'))).rejects.toThrow('Archive tier');
+            await expect(firstValueFrom(connector.restore(scope, 'docs/'))).rejects.toThrow('1 file stays deleted');
+            expect(account.body('docs/a.txt')).toBeUndefined();
+            expect(account.body('docs/b.txt')).toBe('docs/b.txt');
         });
 
         it('offers a deleted row only to be restored, and its history on a file', () => {

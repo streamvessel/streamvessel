@@ -103,11 +103,13 @@
                     </ng-container>
 
                     <dl *ngIf="!selected.version.deleteMarker" class="vh-facts" data-testid="version-facts">
-                        <dt>Version ID</dt>
-                        <dd>
-                            <code data-testid="version-id">{{ selected.version.versionId }}</code>
-                            <button type="button" class="vh-copy" (click)="copyVersionId()" aria-label="Copy version ID">Copy</button>
-                        </dd>
+                        <ng-container *ngIf="showsVersionId">
+                            <dt>Version ID</dt>
+                            <dd>
+                                <code data-testid="version-id">{{ selected.version.versionId }}</code>
+                                <button type="button" class="vh-copy" (click)="copyVersionId()" aria-label="Copy version ID">Copy</button>
+                            </dd>
+                        </ng-container>
                         <ng-container *ngIf="selected.version.etag">
                             <dt>ETag</dt>
                             <dd><code>{{ selected.version.etag }}</code></dd>

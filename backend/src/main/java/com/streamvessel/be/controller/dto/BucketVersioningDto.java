@@ -4,8 +4,7 @@ import com.streamvessel.be.service.storage.BucketVersioning;
 import com.streamvessel.be.service.versioning.OldVersionExpiry;
 
 /**
- * One bucket's versioning: {@code ON}, {@code SUSPENDED}, {@code NEVER_ON},
- * {@code NOT_SUPPORTED}, or {@code NOT_REPORTED} for Azure, which does not tell.
+ * One bucket's versioning, as {@link BucketVersioning} names it.
  * The other fields are the owner's: a share recipient gets the status alone, with {@code canChange}
  * false and the rest null.
  *

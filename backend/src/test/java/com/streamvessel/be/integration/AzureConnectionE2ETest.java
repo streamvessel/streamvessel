@@ -377,7 +377,7 @@ class AzureConnectionE2ETest extends AbstractS3E2ETest {
         for (String route : List.of("content", "metadata", "link")) {
             version(recipient, "shared-not/secret.txt", outside, route).then().statusCode(403);
         }
-        // Neither is reached by asking for it as a place to go on from, or through a dot segment.
+        // Nor through a dot segment.
         version(recipient, "shared/../shared-not/secret.txt", outside, "content")
                 .then()
                 .statusCode(422);
