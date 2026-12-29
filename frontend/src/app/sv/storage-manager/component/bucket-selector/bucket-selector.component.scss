@@ -46,6 +46,38 @@
     flex: none;
 }
 
+// A folder pinned to This PC: its pin before the name, and Unpin at the row's end.
+.bucket-option-pin {
+    flex: none;
+    color: var(--p-text-muted-color);
+}
+
+.bucket-option-unpin {
+    flex: none;
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    padding: 0;
+    border: none;
+    border-radius: var(--p-content-border-radius);
+    background: transparent;
+    color: var(--p-text-muted-color);
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+        background: var(--p-content-hover-background);
+        color: var(--p-text-color);
+    }
+
+    .pi {
+        font-size: 0.75rem;
+    }
+}
+
 :host ::ng-deep .bucket-exposure-badge {
     font-size: 0.7rem;
     padding: 0.1rem 0.4rem;
