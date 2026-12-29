@@ -1053,7 +1053,7 @@ public class AzureStorageGateway implements StorageGateway {
     /** Copies the newest version back, and only where there is still no file. */
     @Override
     public void removeDeleteMarker(String bucket, String key, String markerVersionId) {
-        List<ObjectVersion> history = versions.historyOf(bucket, key);
+        List<ObjectVersion> history = versions.topOf(bucket, key, 1);
         if (history.isEmpty() || !history.getFirst().deleteMarker()) {
             throw new DeleteMarkerNotLatestException(key);
         }

@@ -216,6 +216,7 @@ export class S3ConnectionsComponent implements OnInit {
             connectionId: connection.connectionId,
             connectionName: connection.connectionName,
             owned,
+            ...(connection.connector ? { connector: connection.connector } : {}),
             ...(connection.bucketPath ? { bucketPath: connection.bucketPath } : {}),
         });
         if (owned) {

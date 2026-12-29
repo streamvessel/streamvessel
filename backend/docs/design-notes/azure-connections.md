@@ -95,7 +95,7 @@ the same (`versioning.md`). Where Azure differs:
   answer names it (`archived`) and the rest of the folder comes back.
 - **A restored file loses its blob index tags**: a copy does not carry them, and reading them needs a permission
   (`t`) of its own.
-- **Azure lists oldest first.** One file's history is read whole and sorted. A folder's page can end between two
+- **Azure lists oldest first.** One file's history is read whole and its newest versions kept. A folder's page can end between two
   versions of one file, so the cursor (`keyMarker`, opaque to the client) carries that file over.
 - **Every answer for a version must name that version** (`requireVersion`). A server that does not know versions
   ignores `versionid` and answers with the current file, which would then be shown, or deleted, as an old one.

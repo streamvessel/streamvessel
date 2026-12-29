@@ -10,6 +10,7 @@ import com.streamvessel.be.controller.dto.S3ObjectBrief;
 import com.streamvessel.be.service.storage.FileOperation;
 import com.streamvessel.be.service.storage.NewestVersionArchivedException;
 import com.streamvessel.be.service.storage.ObjectPage;
+import com.streamvessel.be.service.storage.ObjectVersion;
 import com.streamvessel.be.service.storage.StorageException;
 import com.streamvessel.be.util.Base64Url;
 import java.io.ByteArrayInputStream;
@@ -349,6 +350,24 @@ class AzureHierarchicalAccountTest {
         assertThatThrownBy(() -> gateway.removeDeleteMarker("logs", "a.txt", deletion))
                 .isInstanceOf(NewestVersionArchivedException.class);
         assertThat(sent).containsExactly("GET /logs");
+    }
+
+    /** One such file must not keep the rest of its deleted folder from coming back. */
+    @Test
+    void aFileWithAnyNumberOfVersionsStillShowsItsTop() {
+        String version = "<Blob><Name>a.txt</Name><VersionId>2026-01-01T00:00:00.%07dZ</VersionId>"
+                + "<Properties><Content-Length>1</Content-Length></Properties></Blob>";
+        for (int page = 0; page <= 50; page++) {
+            StringBuilder listed = new StringBuilder();
+            for (int i = 0; i < 1000; i++) {
+                listed.append(version.formatted(page * 1000 + i));
+            }
+            answer(200, list(page < 50 ? "more" : "", listed.toString()));
+        }
+
+        assertThat(gateway.listKeyVersionsPage("logs", "a.txt", 2, null, null).versions())
+                .extracting(ObjectVersion::versionId)
+                .containsExactly("deleted", "2026-01-01T00:00:00.0050999Z");
     }
 
     @Test

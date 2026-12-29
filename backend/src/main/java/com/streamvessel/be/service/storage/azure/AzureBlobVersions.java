@@ -12,6 +12,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
+import java.util.PriorityQueue;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import org.w3c.dom.Element;
 import tools.jackson.core.JacksonException;
@@ -23,8 +25,8 @@ import tools.jackson.databind.json.JsonMapper;
  */
 final class AzureBlobVersions {
 
-    /** Azure lists oldest first, so a history is read whole. Microsoft advises under 1000 versions. */
-    private static final int MAX_VERSIONS_READ = 50_000;
+    private static final Comparator<ObjectVersion> OLDEST_FIRST =
+            Comparator.comparing(ObjectVersion::latest).thenComparing(ObjectVersion::versionId);
 
     /** A version's id is the time it was written. */
     private static final Pattern VERSION_ID = Pattern.compile("\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{1,9}Z");
@@ -144,14 +146,17 @@ final class AzureBlobVersions {
 
     /** One page of a file's history, after {@code versionIdMarker}, which may have been deleted since. */
     ObjectVersionPage keyPage(String container, String key, int limit, String versionIdMarker) {
-        List<ObjectVersion> history = historyOf(container, key);
-        if (versionIdMarker != null) {
+        List<ObjectVersion> history;
+        if (versionIdMarker == null) {
+            history = topOf(container, key, limit + 1);
+        } else {
             // Neither a deletion nor a file without a version id is a time: only the top entry is passed then.
             boolean topmost = !VERSION_ID.matcher(versionIdMarker).matches();
-            history = history.stream()
-                    .dropWhile(entry ->
-                            entry.latest() || (!topmost && entry.versionId().compareTo(versionIdMarker) >= 0))
-                    .toList();
+            history = newestOf(
+                    container,
+                    key,
+                    limit + 1,
+                    entry -> !entry.latest() && (topmost || entry.versionId().compareTo(versionIdMarker) < 0));
         }
         if (history.size() <= limit) {
             return new ObjectVersionPage(history, List.of(), null, null);
@@ -160,9 +165,18 @@ final class AzureBlobVersions {
         return new ObjectVersionPage(page, List.of(), key, page.getLast().versionId());
     }
 
-    /** Newest first, with the deletion on top where the file is deleted. */
-    List<ObjectVersion> historyOf(String container, String key) {
-        List<ObjectVersion> history = new ArrayList<>();
+    /** The {@code count} newest versions, newest first, with the deletion on top where the file is deleted. */
+    List<ObjectVersion> topOf(String container, String key, int count) {
+        List<ObjectVersion> history = newestOf(container, key, count, entry -> true);
+        if (!history.isEmpty() && !history.getFirst().latest()) {
+            history.addFirst(deletionAfter(history.getFirst()));
+        }
+        return history;
+    }
+
+    /** Azure lists the oldest first, so all are read, but only {@code count} are kept: a file can have any number. */
+    private List<ObjectVersion> newestOf(String container, String key, int count, Predicate<ObjectVersion> wanted) {
+        PriorityQueue<ObjectVersion> kept = new PriorityQueue<>(OLDEST_FIRST);
         String marker = null;
         do {
             ListedPage page = list(container, key, null, AzureBlobClient.MAX_LIST_RESULTS, marker);
@@ -172,25 +186,17 @@ final class AzureBlobVersions {
                     marker = null; // a longer name, listed after every version of this one
                     break;
                 }
-                if (!blob.directory()) {
-                    history.add(blob.version());
+                if (!blob.directory() && wanted.test(blob.version())) {
+                    kept.add(blob.version());
+                    if (kept.size() > count) {
+                        kept.remove();
+                    }
                 }
             }
-            if (history.size() > MAX_VERSIONS_READ) {
-                throw AzureErrors.saying(
-                        "TooManyVersions",
-                        400,
-                        "This file has more than " + MAX_VERSIONS_READ
-                                + " old versions, too many to list here. Azure advises keeping under 1000.");
-            }
         } while (marker != null);
-        history.sort(Comparator.comparing(ObjectVersion::latest)
-                .thenComparing(ObjectVersion::versionId)
-                .reversed());
-        if (!history.isEmpty() && !history.getFirst().latest()) {
-            history.addFirst(deletionAfter(history.getFirst()));
-        }
-        return history;
+        List<ObjectVersion> newest = new ArrayList<>(kept);
+        newest.sort(OLDEST_FIRST.reversed());
+        return newest;
     }
 
     private ListedPage list(String container, String prefix, String delimiter, int maxResults, String marker) {

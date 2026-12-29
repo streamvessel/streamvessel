@@ -2206,7 +2206,8 @@ describe('S3ConnectionsComponent', () => {
         it('opens the Share dialog on an Azure connection', () => {
             component.onShare({ connectionId: 'z1', connectionName: 'Blobs', connector: 'azure', type: ConnectionTypeEnum.cloud,
                 owned: true } as unknown as S3Connection);
-            expect(shareDialog.openForConnection).toHaveBeenCalledWith({ connectionId: 'z1', connectionName: 'Blobs', owned: true });
+            expect(shareDialog.openForConnection).toHaveBeenCalledWith(
+                { connectionId: 'z1', connectionName: 'Blobs', connector: 'azure', owned: true });
         });
 
         it('draws one Share… on each row, wired to the dialog', () => {

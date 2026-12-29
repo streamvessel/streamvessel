@@ -26,6 +26,7 @@ import {
     ExistingAccess, ShareContext, ShareFix, ShareMethod, ShareMethodState, aiAppsAvailable, aiSolo, aiTitle, firstMethod,
     shareGate, shareMethods, shareTitle, usable,
 } from './share-options';
+import { ConnectorId } from '../connectors/connector-id';
 import { AiPlace, aiAppsCount, aiPlaceKind, aiPlaceOf } from './ai-place';
 import { addTrailingSlashIfStringIsNotEmpty } from '../common/key-path';
 import { AiAccessPanelComponent } from './ai-access-panel.component';
@@ -37,6 +38,7 @@ import { AiAccessPanelComponent } from './ai-access-panel.component';
 export interface ShareConnection {
     connectionId: string;
     connectionName: string;
+    connector?: ConnectorId;
     /** Yours: Invite people and AI apps. Shared with you: AI apps alone. */
     owned: boolean;
     /** `bucket` or `bucket/prefix`: a connection limited to it offers no other place. */
