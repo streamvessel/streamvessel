@@ -11,7 +11,7 @@ the folder), **Public link** (`PublicLinkPanelComponent`) and **Pre-signed link*
 (`PresignedLinkPanelComponent` for one file, `PresignedLinksPanelComponent` for several).
 `share-options.ts` is the one place that decides which ways a selection gets, and why not:
 
-- A way the build lacks (flag off, desktop) is left out. A way that exists but not here (a
+- A way the build lacks (flag off) is left out. A way that exists but not here (a
   device connection, one shared with you, a file for an invite, several items for a public link)
   shows disabled with its reason and, where there is one, a fix that re-targets the dialog (share
   the file's folder instead) or leads to Connections.
@@ -49,7 +49,7 @@ choices, labels, badges and clamp live in `access-level.ts`, the wire type in `h
 
 An owner publishes a file or folder of an **account connection they own, S3 or Azure** (`canManageAccess`) as
 a link anyone can open: the Share dialog's Public link panel (`public-link/panel/`, flag `PUBLIC_LINKS`,
-`ServerFeatures.shown('publicLinks')`, off on desktop), listed and revoked on the Public links page
+`ServerFeatures.shown('publicLinks')`), listed and revoked on the Public links page
 (`public-links`). The backend rules live in `backend/docs/design-notes/public-links.md`.
 
 The visitor's page is `/p/<token>` (`public-link/page/`), the one route under the root route a

@@ -8,6 +8,7 @@ import { registerUpdaterHandlers } from './updater';
 import { registerProbeHandlers } from './probe';
 import { registerDownloadsHandlers } from './downloads';
 import { registerDefaultAppHandlers } from './default-app';
+import { registerSignInHandlers } from './sign-in';
 import { registerMenuHandlers } from '../menu';
 import { registerDiskHandlers } from './disk';
 import { DiskHost, DiskReply, DiskRequest } from '../disk/disk-host';
@@ -109,6 +110,10 @@ function registerAll(ipcMain: FakeIpcMain, effects: Effects, refusals: string[])
         async () => { effects.calls.push('openPath'); return 'no'; },
         cleared as any,
     );
+    registerSignInHandlers(guarded, {
+        openExternal: async () => { effects.calls.push('openExternal'); },
+        showApp: effects.record('showApp'),
+    });
     registerMenuHandlers({
         ipc: guarded, Menu: Menu as any, BrowserWindow: noWindows,
         focusedWebContents: () => nativeContents, platform: 'linux', isPackaged: true,
@@ -161,6 +166,7 @@ const ARGS: Record<string, unknown[]> = {
     [Channels.DownloadsSave]: ['https://bucket.example/x', 'x.txt'],
     [Channels.DefaultAppOpen]: ['id', 'https://bucket.example/x', 'x.pdf'],
     [Channels.DefaultAppCancel]: ['id'],
+    [Channels.SignInOpen]: ['https://sv.example/be/oauth2/authorization/google'],
     [Channels.MenuSet]: [[{ menu: 'file', id: 'x', label: 'X' }]],
     [Channels.MenuState]: [{ x: true }],
     [Channels.MenuNative]: ['copy'],

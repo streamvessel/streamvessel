@@ -118,15 +118,17 @@ describe('ServerFeatures target rules', () => {
         return serverFeatures(allOn);
     };
 
-    it('hides granting, public links and connection reports on desktop, whatever the flag says', () => {
-        const server = on('desktop');
-        expect(server.state('sharing')).toBe('hidden');
-        expect(server.state('publicLinks')).toBe('hidden');
-        expect(server.state('connectionReports')).toBe('hidden');
+    it('hides connection reports on desktop, whatever the flag says', () => {
+        expect(on('desktop').state('connectionReports')).toBe('hidden');
     });
 
-    it('keeps receiving shares on every target', () => {
-        expect(on('desktop').shown('receiveShares')).toBe(true);
+    it('offers sharing both ways and public links on every target', () => {
+        for (const target of ['web', 'extension', 'desktop']) {
+            const server = on(target);
+            expect(server.shown('sharing'), target).toBe(true);
+            expect(server.shown('receiveShares'), target).toBe(true);
+            expect(server.shown('publicLinks'), target).toBe(true);
+        }
     });
 
     it('offers automations on the web app alone', () => {

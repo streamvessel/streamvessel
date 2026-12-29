@@ -84,10 +84,8 @@ describe('LoginService packaged sign-in', () => {
         environment.backEndUrl = 'https://app.streamvessel.test';
         environment.backEndPort = '';
 
-        webAuthFlow = spyObj<WebAuthFlow>('WebAuthFlow', ['getRedirectUri', 'launch']);
-        // Honours the path, so a path added at the call site fails here rather than
-        // as a 404 from the server's exact-match allowlist.
-        webAuthFlow.getRedirectUri.mockImplementation((path = '') => CALLBACK + path);
+        webAuthFlow = spyObj<WebAuthFlow>('WebAuthFlow', ['getRedirectUri', 'prepareRedirectUri', 'launch', 'cancel']);
+        webAuthFlow.prepareRedirectUri.mockResolvedValue(CALLBACK);
         webAuthFlow.launch.mockReturnValue(of(CALLBACK + '?code=one-shot-code'));
 
         origins = spyObj<PackagedOriginAccessService>('PackagedOriginAccessService', ['ensureOrigins']);
@@ -153,7 +151,6 @@ describe('LoginService packaged sign-in', () => {
 
         expect(url.origin + url.pathname).toBe(AUTHORIZE);
         expect(url.searchParams.get('client_callback')).toBe(CALLBACK);
-        expect(webAuthFlow.getRedirectUri).toHaveBeenCalledWith();
         // the server matches [A-Za-z0-9_-]{43} exactly; anything else 404s with nothing
         // on screen to explain it.
         expect(url.searchParams.get('code_challenge')).toMatch(/^[A-Za-z0-9_-]{43}$/);
@@ -214,13 +211,26 @@ describe('LoginService packaged sign-in', () => {
         expect(analytics.trackLogin).not.toHaveBeenCalled();
     });
 
-    it('refuses on the desktop app rather than navigating it away from itself', async () => {
+    it('signs the desktop app in the same way, on the callback its listener has', async () => {
         environment.target = 'desktop';
-        let errored = false;
+        const listener = 'http://127.0.0.1:49152/callback';
+        webAuthFlow.prepareRedirectUri.mockResolvedValue(listener);
+        webAuthFlow.launch.mockReturnValue(of(listener + '?code=desktop-code'));
 
-        service.login('google', 'welcome').subscribe({ error: () => errored = true });
+        const done = await reachExchange();
 
-        expect(errored).toBe(true);
-        expect(webAuthFlow.launch).not.toHaveBeenCalled();
+        const [authUrl] = vi.mocked(webAuthFlow.launch).mock.lastCall;
+        expect(new URL(authUrl).searchParams.get('client_callback')).toBe(listener);
+        const request = http.expectOne(EXCHANGE);
+        expect(request.request.body.code).toBe('desktop-code');
+        request.flush(TOKEN_BODY);
+        await new Promise(resolve => setTimeout(resolve));
+        expect(done.value).toBe(true);
+    });
+
+    it('passes a cancel on to the flow', () => {
+        service.cancel();
+
+        expect(webAuthFlow.cancel).toHaveBeenCalledTimes(1);
     });
 });

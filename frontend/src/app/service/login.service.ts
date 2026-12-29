@@ -1,6 +1,6 @@
 import { Inject, Injectable, DOCUMENT } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { EMPTY, Observable, defer, firstValueFrom, throwError } from 'rxjs';
+import { EMPTY, Observable, defer, firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { pkceChallenge } from '../utils/pkce-challenge';
 import { noRetry } from '../interceptors/http-context-tokens';
@@ -10,7 +10,7 @@ import { AnalyticsService } from './analytics.service';
 import type { LoginSource } from './login-source';
 import { AuthTokenService } from './auth-token.service';
 import { PackagedOriginAccessService } from './packaged-origin-access.service';
-import { BACKEND_GRANT_REASON, ClientTokenResponse, HostGrantDeniedError, toStoredToken, usesClientToken } from './client-token';
+import { BACKEND_GRANT_REASON, ClientTokenResponse, HostGrantDeniedError, toStoredToken } from './client-token';
 import { localOnlyClient } from './target';
 
 export type LoginProvider = 'google' | 'github';
@@ -38,23 +38,23 @@ export class LoginService {
             // Eager: the page navigates away, so no subscription is left to carry it.
             return EMPTY;
         }
-        if (!usesClientToken()) {
-            // Desktop needs a main-process loopback. Without this it would reach
-            // packagedLogin and throw out of DesktopWebAuthFlow instead.
-            return throwError(() => new Error('Provider sign-in is not available on the desktop app'));
-        }
         return this.packagedLogin(provider, source);
+    }
+
+    /** Gives up a sign-in waiting on the system browser (`WebAuthFlow.cancel`). */
+    cancel(): void {
+        this.webAuthFlow.cancel();
     }
 
     private packagedLogin(provider: LoginProvider, source: LoginSource): Observable<void> {
         return defer(async () => {
-            const clientCallback = this.webAuthFlow.getRedirectUri();
             const granted = await this.origins.ensureOrigins(
                 backendHostLabel(), [backendOriginPattern()], BACKEND_GRANT_REASON);
             if (!granted) {
                 throw new HostGrantDeniedError(backendHostLabel());
             }
 
+            const clientCallback = await this.webAuthFlow.prepareRedirectUri();
             const { code_verifier, code_challenge } = await pkceChallenge();
             const redirectUrl = await firstValueFrom(this.webAuthFlow.launch(
                 this.authorizationUrl(provider, clientCallback, code_challenge), true));

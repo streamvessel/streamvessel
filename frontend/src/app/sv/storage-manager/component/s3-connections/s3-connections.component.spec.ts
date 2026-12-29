@@ -250,8 +250,8 @@ describe('S3ConnectionsComponent', () => {
             packaged(() => expect(component.showAllTabs).toBe(false));
         });
 
-        it('is absent on desktop, which has no client token to sign in with', () => {
-            packaged(() => expect(component.showAllTabs).toBe(false), 'desktop');
+        it('is present on desktop too', () => {
+            packaged(() => expect(component.showAllTabs).toBe(true), 'desktop');
         });
 
         it('is present once a packaged target can reach an account', () => {
@@ -1181,6 +1181,7 @@ describe('S3ConnectionsComponent', () => {
         it('offers the device alone on an app with no account', () => {
             const wasTarget = environment.target;
             (environment as any).target = 'desktop';
+            flags['DISABLE_LOGIN'] = true;
             try {
                 create();
 
@@ -2188,8 +2189,8 @@ describe('S3ConnectionsComponent', () => {
             }));
         });
 
-        it('offers no Share access on desktop, whatever the flag says', () => packagedComponent(() => {
-            expect(component.canShareAccess(cloud)).toBe(false);
+        it('offers Share access on desktop', () => packagedComponent(() => {
+            expect(component.canShareAccess(cloud)).toBe(true);
         }, 'desktop'));
     });
 

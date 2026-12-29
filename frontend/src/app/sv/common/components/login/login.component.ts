@@ -5,11 +5,12 @@ import { AFTER_LOGIN_AND_REGISTRATION_PATH } from '../../../../route-constants';
 import { HttpErrorResponse } from '@angular/common/http';
 import { LoginProvider, LoginService } from "../../../../service/login.service";
 import { HostGrantDeniedError } from '../../../../service/client-token';
+import { SignInCancelled } from '../../../../service/runtime/web-auth-flow';
 import { ButtonModule } from "primeng/button";
 import { RippleModule } from "primeng/ripple";
 import { EmailLoginComponent } from './email-login/email-login.component';
 import { ServerAddressComponent } from './server-address/server-address.component';
-import { serverChangeable } from '../../../../service/target';
+import { desktopApp, serverChangeable } from '../../../../service/target';
 import { SignInMethods, signInMethods, signInMode } from '../../../../service/sign-in-methods';
 import { SignInMode } from '../../../../service/server-config/server-config';
 import { BrandingService } from '../../../../service/server-config/branding.service';
@@ -80,6 +81,12 @@ export class LoginComponent {
     consoleRefusal: string | null = null;
     signingIn = false;
 
+    /** Desktop signs in in the system browser, which cannot say its tab was closed: the page says
+     *  where to go on, and offers the way back. */
+    get waitingForBrowser(): boolean {
+        return this.signingIn && desktopApp();
+    }
+
     /** Captured once on arrival: the prompt the user actually clicked to get here. */
     readonly source: LoginSource;
     /** Whether the sign-in leads back to the MCP page or an AI app's consent screen, so the
@@ -124,7 +131,7 @@ export class LoginComponent {
             // or reporting. The flow itself still runs to completion and stores its token.
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
-                // Only the packaged flow emits; web redirects, desktop errors.
+                // Only the packaged flow emits; web redirects.
                 next: () => void this.router.navigate([AFTER_LOGIN_AND_REGISTRATION_PATH]),
                 error: (error: unknown) => {
                     this.signingIn = false;
@@ -133,11 +140,18 @@ export class LoginComponent {
                 complete: () => this.signingIn = false,
             });
     }
+
+    cancelSignIn(): void {
+        this.loginService.cancel();
+    }
 }
 
 const SIGN_IN_FAILED = 'Sign in didn\'t complete. Please try again.';
 
 function providerSignInMessage(error: unknown): string {
+    if (error instanceof SignInCancelled) {
+        return '';
+    }
     if (error instanceof HostGrantDeniedError) {
         return `Allow access to ${error.host} to sign in.`;
     }

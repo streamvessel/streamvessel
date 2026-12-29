@@ -57,7 +57,8 @@ describe('hydrateClientToken', () => {
     // gate: [target, loginDisabled, expected hydrate() calls]
     ([
         ['web', false, 0],
-        ['desktop', false, 0],
+        ['desktop', false, 1],
+        ['desktop', true, 0],
         ['extension', true, 0],
         ['extension', false, 1],
     ] as const).forEach(([target, loginDisabled, calls]) => {

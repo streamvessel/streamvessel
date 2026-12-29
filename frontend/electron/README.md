@@ -38,6 +38,22 @@ The window loads only the app, too: will-navigate admits a `file:` URL only insi
 (`url-guard.ts`), will-frame-navigate holds every frame in the page to the same (`frameMayLoad`), and `navigateOnDragDrop` stays off (`web-preferences.ts`), so a dropped file is
 never loaded.
 
+## Signing in to an account
+
+Optional: signed out, connections stay on the computer. The app starts on app.streamvessel.com
+(`backEndUrl` in `src/environments/environment.electron.ts`), and the sign-in page's Change link
+picks another server. An email code works with any server. Google and GitHub are offered on the
+default server only, and open in the system browser, because Google refuses embedded ones.
+
+`main/ipc/sign-in.ts` listens on `http://127.0.0.1:<free port>/callback` for the browser to come
+back, serves it a short page, and hands the address, with its one-time code, to the page, which
+exchanges it with the PKCE verifier it kept. The listener lives for one attempt: until the browser
+returns, the user cancels, or ten minutes pass. The account token is kept in the encrypted store.
+The server's side is in `backend/docs/design-notes/client-token-auth.md`. A server older than the
+desktop app's sign-in refuses the callback, so the server is deployed before a desktop release.
+
+`e2e/specs/electron-account-sign-in.spec.ts` covers both ways in.
+
 ## This PC: the disk process
 
 The computer's own files are served by a utility process (`main/disk/disk-process.ts`, forked on

@@ -22,7 +22,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 /**
- * Sign-in for packaged clients (the Chrome extension; the desktop app later). Unlike
+ * Sign-in for packaged clients (the Chrome extension and the desktop app). Unlike
  * {@code AuthController}'s OTP endpoints these establish no HttpSession — the client holds a bearer
  * token instead — and unlike them they are CSRF-exempt, which is safe only because nothing is
  * planted in the browser. The OTP endpoints go through LoginChallengeService so its ceilings still

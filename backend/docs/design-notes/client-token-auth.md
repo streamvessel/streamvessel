@@ -1,6 +1,7 @@
 # Client-token sign-in — design notes
 
-Bearer sign-in for packaged clients (the Chrome extension).
+Bearer sign-in for packaged clients (the Chrome extension and the desktop app). Where this note says
+"the extension", the desktop app does the same unless "The desktop app's callback" says otherwise.
 
 Rules first — what a change must not break. The sections after them carry the argument.
 
@@ -43,7 +44,9 @@ extension's opaque `svcs_` bearer (`client_access_token`, minted at `/auth/token
   trip, never a completed login with nowhere to go.
 - **Build the redirect from `ClientCallbacks.resolve`, never from the `client_callback` parameter**,
   and append nothing but `?code=`. Matching is exact string equality — a prefix match accepts
-  `https://<id>.chromiumapp.org.evil.com/`. It reads `app.chrome-extension.ids`; the singular
+  `https://<id>.chromiumapp.org.evil.com/`. The desktop app's `http://127.0.0.1:<port>/callback` is
+  the one entry with a variable part, and only the port, parsed as a number, is taken from the
+  request. It reads `app.chrome-extension.ids`; the singular
   `app.chrome-extension.id` switches on a credentialed `/**` CORS mapping as a side effect.
 - **The auth window shares the browser's cookie jar**, so the callback runs on the web app's session
   and Spring migrates it. End it *unless* it already belonged to the same person — invalidating
@@ -180,6 +183,19 @@ blank; setting it to reach this allowlist would switch that mapping on as a side
 allowed-headers list has no `Authorization` anyway. Parsing the singular key as a list is worse
 still: the origin literal becomes `chrome-extension://id1,id2`, matching nothing and silently
 killing the connection-report mapping.
+
+### The desktop app's callback
+
+The desktop app opens the same address in the system browser (Google refuses embedded ones) and
+listens on `http://127.0.0.1:<free port>/callback` for the redirect, as RFC 8252 describes. It needs
+no setting: the address is always the user's own computer, so there is no id to allowlist. The
+literal address is required, not `localhost`, which a hosts file can point elsewhere.
+
+Another program on the computer could listen there, and a crafted link could send a victim's code to
+a port of the attacker's choosing on the victim's own computer. PKCE is what makes that code
+worthless to the first, and the second also has to be running on that computer to see it.
+
+The browser is the user's own, so "The session the auth window borrows" applies as it stands.
 
 ### The session the auth window borrows
 
