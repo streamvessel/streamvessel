@@ -17,7 +17,7 @@ self-hosted server can switch some features off; the
 |---|---|---|---|
 | AWS S3, Cloudflare R2, Backblaze B2, Wasabi, DigitalOcean Spaces, MinIO, Ceph | Yes | Yes | Yes |
 | Any other S3-compatible endpoint | Yes | Yes | Yes |
-| Azure Blob Storage | Soon | Soon | Soon |
+| Azure Blob Storage | Yes | Yes | Yes |
 | WebDAV: Nextcloud, ownCloud, a NAS or another server | Soon | Yes | Yes |
 | This PC: your computer's own files | No | No | Windows |
 | Zoom and Webex recordings | Yes | Account | Soon |
@@ -30,9 +30,9 @@ On your own server, recordings also need
 
 | | Web app | Extension | Desktop | Storage |
 |---|---|---|---|---|
-| Save a connection on this device, without an account | No | Yes | Yes | S3, WebDAV |
-| Save a connection in your account and use it on any computer | Yes | Account | No | S3, Zoom, Webex |
-| Limit a connection to one bucket or folder | Yes | Yes | Yes | S3 |
+| Save a connection on this device, without an account | No | Yes | Yes | S3, Azure, WebDAV |
+| Save a connection in your account and use it on any computer | Yes | Account | No | S3, Azure, Zoom, Webex |
+| Limit a connection to one bucket or folder | Yes | Yes | Yes | S3, Azure (one container) |
 | Connect by assuming a role (AWS, MinIO, Ceph and other endpoints) | Yes | Yes | Yes | S3 |
 | Export and import the connections saved on this device | No | Yes | Yes | S3 |
 | Create buckets | Yes | Yes | Yes | S3 |
@@ -42,14 +42,14 @@ On your own server, recordings also need
 | | Web app | Extension | Desktop | Storage |
 |---|---|---|---|---|
 | Several panes side by side, each on its own connection | Yes | Yes | Yes | All |
-| Upload files and folders, also by drag and drop | Yes | Yes | Yes | S3, WebDAV |
-| Copy, move, rename and delete files and folders | Yes | Yes | Yes | S3, WebDAV |
-| Copy between two connections, also on different providers | Yes | Yes | Yes | All, into S3 or WebDAV |
-| Undo a move, a rename or a delete for a few seconds | Yes | Yes | Yes | S3, WebDAV |
-| Choose Replace, Skip or Keep both when a name is taken | Yes | Yes | Yes | S3, WebDAV |
+| Upload files and folders, also by drag and drop | Yes | Yes | Yes | S3, Azure, WebDAV |
+| Copy, move, rename and delete files and folders | Yes | Yes | Yes | S3, Azure, WebDAV |
+| Copy between two connections, also on different providers | Yes | Yes | Yes | All, into S3, Azure or WebDAV |
+| Undo a move, a rename or a delete for a few seconds | Yes | Yes | Yes | S3, Azure, WebDAV |
+| Choose Replace, Skip or Keep both when a name is taken | Yes | Yes | Yes | S3, Azure, WebDAV |
 | Download a whole folder | Chrome and Edge | Yes | Yes | All |
-| Search by name in a bucket or folder | Yes | Yes | Yes | S3, WebDAV |
-| Use F5 to F8 to copy, move, create a folder and delete | No | No | Yes | S3, WebDAV |
+| Search by name in a bucket or folder | Yes | Yes | Yes | S3, Azure, WebDAV |
+| Use F5 to F8 to copy, move, create a folder and delete | No | No | Yes | S3, Azure, WebDAV |
 
 In the desktop app on Windows you can also copy, move, rename and edit files on This PC. Deleted files go to the
 Recycle Bin.
@@ -61,7 +61,7 @@ Recycle Bin.
 | View PDF, images, video and audio | Yes | Yes | Yes | All |
 | View Word documents and Excel or OpenDocument spreadsheets, up to 25 MB | Yes | Yes | Yes | All |
 | View Markdown as a page, and CSV as a table | Yes | Yes | Yes | All |
-| Edit text and code, with a warning if someone else saved the file first | Yes | Yes | Yes | S3, WebDAV |
+| Edit text and code, with a warning if someone else saved the file first | Yes | Yes | Yes | S3, Azure, WebDAV |
 | Compare two files side by side | Yes | Yes | Yes | All |
 | Open zip and tar archives as read-only folders | Yes | Yes | Yes | S3 |
 | Open the file inside a `.gz` or `.zst` | Yes | Yes | Yes | All |
@@ -71,10 +71,10 @@ Recycle Bin.
 
 | | Web app | Extension | Desktop | Storage |
 |---|---|---|---|---|
-| Open a log file, or a folder of logs, plain or compressed | Yes | Yes | Yes | S3, WebDAV |
-| Filter by level, field and time, and search all fields | Yes | Yes | Yes | S3, WebDAV |
-| Query logs with SQL, on your device | Yes | Yes | Yes | S3, WebDAV |
-| Follow a folder and load new files as they arrive | Yes | Yes | Yes | S3, WebDAV |
+| Open a log file, or a folder of logs, plain or compressed | Yes | Yes | Yes | S3, Azure, WebDAV |
+| Filter by level, field and time, and search all fields | Yes | Yes | Yes | S3, Azure, WebDAV |
+| Query logs with SQL, on your device | Yes | Yes | Yes | S3, Azure, WebDAV |
+| Follow a folder and load new files as they arrive | Yes | Yes | Yes | S3, Azure, WebDAV |
 
 It reads JSON lines and text logs, and knows the file layouts of Cloudflare Logpush and Datadog
 archives.
@@ -83,12 +83,13 @@ archives.
 
 | | Web app | Extension | Desktop | Storage |
 |---|---|---|---|---|
-| Pre-signed links to files, valid for up to 7 days | Yes | Yes | Yes | S3 |
-| Invite people: Read only, Read and write, Full or Upload only | Yes | Account | No | S3 |
-| Public links to a file or folder, with an optional expiry and password | Yes | Account | No | S3 |
+| Pre-signed links to files, valid for up to 7 days | Yes | Yes | Yes | S3, Azure |
+| Invite people: Read only, Read and write, Full or Upload only | Yes | Account | No | S3, Azure |
+| Public links to a file or folder, with an optional expiry and password | Yes | Account | No | S3, Azure |
 | Let invited people see and restore old versions | Yes | Account | No | S3 |
 
-People you invite need an account. Anyone can open a public link without one.
+People you invite need an account. Anyone can open a public link without one. For pre-signed links, an
+Azure connection saved on this device needs the account key.
 
 ## AI apps and assistant
 

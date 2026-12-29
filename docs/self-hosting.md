@@ -119,11 +119,24 @@ server {
         proxy_pass http://127.0.0.1:8080/be/.well-known/oauth-authorization-server;
     }
 
+    # Files of an Azure connection with a SAS token: any size, and the address itself gives access,
+    # so it stays out of the log.
+    location /be/azure/blob/ {
+        proxy_pass http://127.0.0.1:8080;
+        access_log off;
+        client_max_body_size 0;
+        proxy_request_buffering off;
+        proxy_http_version 1.1;
+    }
+
     location / {
         proxy_pass http://127.0.0.1:8080;
     }
 }
 ```
+
+Whatever the proxy, keep addresses under `/be/azure/blob/` out of its access log: each one gives access to
+a file until it expires.
 
 The `/.well-known/` rule lets [AI apps](#ai-apps-mcp) sign in. Without it everything else still works.
 
