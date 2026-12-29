@@ -12,7 +12,8 @@ keys encrypted by `APP_PASSWORD`.
 
 **Contents:** [What you need](#what-you-need) · [Install](#install) · [Who can sign in](#who-can-sign-in) ·
 [Settings](#settings) · [Features](#features) · [Connecting storage](#connecting-storage) ·
-[AI apps](#ai-apps-mcp) · [The management port](#the-management-port) · [Backups](#backups) ·
+[AI apps](#ai-apps-mcp) · [The background worker](#the-background-worker) ·
+[The management port](#the-management-port) · [Backups](#backups) ·
 [Upgrades](#upgrades) · [Building the image yourself](#building-the-image-yourself) ·
 [Troubleshooting](#troubleshooting)
 
@@ -339,6 +340,61 @@ rule from [step 4](#step-4-put-https-in-front).
 An app that runs in its maker's cloud, as ChatGPT and Claude do on the web, calls your server from
 there, so the server must be reachable from the internet, with no bot check in front of `/be`.
 
+## The background worker
+
+The server has two parts, turned on by `SPRING_PROFILES_ACTIVE`:
+
+- **`server`**: the web app, the API, sign-in, email and AI apps. Everything you copy, move, upload or
+  download in the web app needs only this part: that work runs in your browser.
+- **`worker`**: jobs that run with no browser open:
+  - the archive of Webex recordings to your storage, on the schedule a user sets;
+  - copies and moves between connections started through the API (`/be/api/s3/transfers`), two at a time
+    (`TRANSFER_WORKER_MAX_CONCURRENT_JOBS`). The web app does not start these yet;
+  - automations, when `APP_AUTOMATIONS_ENABLED=true`: watching folders and sending new files to other
+    apps.
+
+`compose.yaml` runs both in one container (`server,worker`), which suits most installations. Without a
+worker the web app works, but these jobs wait until one runs.
+
+### Running it in its own container
+
+Do this when these jobs move a lot of data: they then cannot slow the web app down, and a restart of the
+server does not interrupt them. It takes about 400 MB more memory. Put this in
+`compose.override.yaml` next to `compose.yaml` (Docker Compose 2.24.4 or later):
+
+```yaml
+services:
+  streamvessel:
+    environment:
+      SPRING_PROFILES_ACTIVE: server
+    # The image's own command, with the small heap that is enough without the worker.
+    entrypoint: !reset null
+
+  worker:
+    extends:
+      file: compose.yaml
+      service: streamvessel
+    # The worker serves no pages.
+    ports: !reset []
+    environment:
+      SPRING_PROFILES_ACTIVE: worker
+      # Only the server updates the database tables, so the worker waits for it.
+      SPRING_FLYWAY_ENABLED: "false"
+    depends_on:
+      streamvessel:
+        condition: service_healthy
+```
+
+Then run `docker compose up -d --wait`. The worker uses the same image, database and `.env`, so both
+always have the same `APP_PASSWORD` and features. `docker compose logs worker` says
+`Transfer worker … started` when it is ready.
+
+When the worker stops, a running copy or move gets 30 seconds to finish. One that does not is picked up again
+about five minutes after a worker is back, and skips what it already copied.
+
+[`backend/docs/worker-deployment.md`](../backend/docs/worker-deployment.md) covers memory and
+running the worker on another machine.
+
 ## The management port
 
 The server also listens on port **8081** for health checks and metrics. Both answer without
@@ -366,7 +422,9 @@ Back up two things:
 Your files are not on the server, so there is nothing else to back up.
 
 To restore, stop the server, replace the database with an empty one, load the dump, then start
-the server again. This deletes what the database holds now:
+the server again. This deletes what the database holds now. If the
+[worker has its own container](#running-it-in-its-own-container), stop it too, with
+`docker compose stop streamvessel worker`:
 
 ```bash
 docker compose stop streamvessel
