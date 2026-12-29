@@ -139,7 +139,7 @@ test.describe('a volume mounted in a folder', () => {
         await expect(appPage.locator(sel.feRow('over-16mb.bin'))).toBeVisible({ timeout: 20_000 });
 
         await openFileRowKebab(appPage, 'over-16mb.bin');
-        await menuItem(appPage, 'Move to trash').click();
+        await menuItem(appPage, 'Move to Recycle Bin').click();
         await expect.poll(async () => (await asked(electronApp)).length, { timeout: 20_000 }).toBe(1);
         expect((await asked(electronApp))[0]).toContain('over-16mb.bin');
         await expect(appPage.locator(sel.undoDismiss)).toHaveCount(0);
@@ -148,7 +148,7 @@ test.describe('a volume mounted in a folder', () => {
         expect(fs.statSync(big).size, 'kept: Windows was never handed it').toBe(17 * MB);
 
         await openFileRowKebab(appPage, 'small.txt');
-        await menuItem(appPage, 'Move to trash').click();
+        await menuItem(appPage, 'Move to Recycle Bin').click();
         await expect.poll(async () => (await asked(electronApp)).length, { timeout: 20_000 }).toBe(2);
         expect((await asked(electronApp))[1]).toContain('small.txt');
         expect(fs.readFileSync(small, 'utf8')).toBe('twelve bytes');
