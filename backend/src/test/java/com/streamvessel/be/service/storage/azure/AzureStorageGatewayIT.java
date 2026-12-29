@@ -125,7 +125,10 @@ class AzureStorageGatewayIT {
     }
 
     private String write(String key, String text, ObjectAttributes attributes, String ifMatch) {
-        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+        return write(key, text.getBytes(StandardCharsets.UTF_8), attributes, ifMatch);
+    }
+
+    private String write(String key, byte[] bytes, ObjectAttributes attributes, String ifMatch) {
         return gateway.putObject(container, key, new ByteArrayInputStream(bytes), attributes, bytes.length, ifMatch);
     }
 
@@ -576,11 +579,6 @@ class AzureStorageGatewayIT {
                 answer.headers().firstValue("Content-Range").orElse(null));
     }
 
-    private String writeBytes(String key, byte[] bytes) {
-        return gateway.putObject(
-                container, key, new ByteArrayInputStream(bytes), ObjectAttributes.NONE, bytes.length, null);
-    }
-
     @Test
     void aLinkReadsAZipInPieces() throws Exception {
         ByteArrayOutputStream written = new ByteArrayOutputStream();
@@ -590,7 +588,7 @@ class AzureStorageGatewayIT {
         }
         byte[] bytes = written.toByteArray();
         int size = bytes.length;
-        String revision = writeBytes("a.zip", bytes);
+        String revision = write("a.zip", bytes, ObjectAttributes.NONE, null);
         String url = gateway.presignGet(container, "a.zip", 5, null, null);
 
         // The end record is a zip's last 22 bytes, and says where its index starts.
@@ -604,7 +602,7 @@ class AzureStorageGatewayIT {
                 .startsWith("PK\u0001\u0002")
                 .contains("docs/a.txt");
 
-        writeBytes("a.zip", "another file".getBytes(StandardCharsets.UTF_8));
+        write("a.zip", "another file");
         assertThat(part(url, "bytes=0-3", revision).status()).isEqualTo(412);
     }
 
@@ -618,7 +616,7 @@ class AzureStorageGatewayIT {
             tar.write("inside".getBytes(StandardCharsets.UTF_8));
             tar.closeArchiveEntry();
         }
-        String revision = writeBytes("a.tar", written.toByteArray());
+        String revision = write("a.tar", written.toByteArray(), ObjectAttributes.NONE, null);
         String url = gateway.presignGet(container, "a.tar", 5, null, null);
 
         Part whole = part(url, "bytes=0-", revision);

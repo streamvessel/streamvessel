@@ -70,6 +70,8 @@ for (const place of ['device', 'account'] as const) {
         let blob: FakeBlob;
         let connector: Connector;
         let sent: string[];
+        /** Runs once the archive's size was told, before its end is read. */
+        let onSized: () => void;
         const read = async (id: string) =>
             new TextDecoder().decode((await firstValueFrom(connector.readFile(scope, id))).bytes);
         const list = async (id: string) =>
@@ -78,10 +80,12 @@ for (const place of ['device', 'account'] as const) {
         beforeEach(() => {
             blob = new FakeBlob();
             sent = [];
+            onSized = () => undefined;
             const client = spyObj<AzureBlobClientService>('AzureBlobClientService', ['send', 'connection', 'credentials']);
             client.send.mockImplementation(async (_id: string, request: AzureRequest) => {
                 sent.push(`${request.method} ${request.blob}`);
                 const answer = blob.answer(request.method, request.headers?.['x-ms-range'], request.headers?.['if-match']);
+                if (request.method === 'HEAD') { onSized(); }
                 if (answer.status >= 300) { throw new AzureBlobError(answer.status, undefined, 'refused'); }
                 return answer;
             });
@@ -110,7 +114,9 @@ for (const place of ['device', 'account'] as const) {
                 vi.spyOn(backend, 'getInternalPresignedLink').mockReturnValue(of({ presignedLink: SIGNED }));
                 vi.spyOn(backend, 'describeObject').mockImplementation((_scope, key) => {
                     sent.push(`describe ${key}`);
-                    return of({ bucket: 'logs', key, size: blob.bytes.length, lastModified: '' });
+                    const size = blob.bytes.length;
+                    onSized();
+                    return of({ bucket: 'logs', key, size, lastModified: '' });
                 });
                 vi.spyOn(window, 'fetch').mockImplementation(async (_url, init) => {
                     const headers = new Headers(init?.headers);
@@ -170,6 +176,16 @@ for (const place of ['device', 'account'] as const) {
             blob.set(replaced);
             expect(await read('team/a.tar!/two.txt')).toBe('TWO');
             await expect(read('team/a.tar!/a/one.txt')).rejects.toThrowError(/not in the archive any more/);
+        });
+
+        it('opens an archive that shrank between its size and its end', async () => {
+            const small = await zip();
+            blob.set(await makeZip([{ name: 'big.txt', content: 'x'.repeat(200_000) }]));
+            onSized = () => {
+                onSized = () => undefined;
+                blob.set(small);
+            };
+            expect((await list('team/a.zip!/')).map(([id]) => id)).toEqual(['team/a.zip!/docs/', 'team/a.zip!/top.txt']);
         });
 
         it('gives up on an archive that changes at every read', async () => {

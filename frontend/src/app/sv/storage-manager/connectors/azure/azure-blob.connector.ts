@@ -204,8 +204,7 @@ export class AzureBlobConnector implements Connector {
         const asRow = (object: S3Object | undefined) => object ? mapListing(base, [object], scope).rows[0] : undefined;
         const inArchive = splitArchivePath(id);
         if (inArchive) {
-            // An archive's root (`a.zip!/`) is no entry of its own: nothing to read the index for.
-            return inArchive.entryPath ? this.archiveFolders.item(scope, inArchive).pipe(map(asRow)) : of(undefined);
+            return this.archiveFolders.item(scope, inArchive).pipe(map(asRow));
         }
         return defer(() => from(this.describe(scope, bare, id.endsWith('/')))).pipe(map(asRow), outsideZone(this.zone));
     }
@@ -698,7 +697,10 @@ export class AzureBlobConnector implements Connector {
                     },
                 });
             } catch (error) {
-                throw (error as AzureBlobError)?.status === 412 ? new ObjectChanged() : error;
+                const status = (error as AzureBlobError)?.status;
+                // Past the end of a blob whose size was just told: it has shrunk since.
+                const shrunk = status === 416 && span !== 'whole' && 'suffix' in span;
+                throw status === 412 || shrunk ? new ObjectChanged() : error;
             }
         };
         let revision = ifMatch;

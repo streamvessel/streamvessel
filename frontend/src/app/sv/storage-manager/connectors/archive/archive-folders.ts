@@ -1,10 +1,9 @@
 import { NgZone } from '@angular/core';
 import { catchError, defer, firstValueFrom, map, Observable, of, switchMap, throwError } from 'rxjs';
-import mime from 'mime';
 import { callInsideZone, outsideZone } from '../../../../utils/zone';
 import { ConnectionScope } from '../../common/connection-scope';
 import { ExplorerItem } from '../../common/explorer-item';
-import { getFileNameFromPath } from '../../common/key-path';
+import { mimeOf } from '../../common/file-types';
 import { readHeadToBlob, readToBlob } from '../../common/read-to-blob';
 import {
     ArchivePath, archiveKindOf, archiveRootId, isArchivePath, isLoneFileKind,
@@ -75,7 +74,7 @@ export class ArchiveFolders {
     /** The bytes are extracted here, so the link is an object URL, revoked by the viewers that open
      *  it, as they already do for a device connection's. */
     mediaUrl(scope: ConnectionScope, path: ArchivePath): Observable<{ presignedLink: string }> {
-        const type = mime.getType(getFileNameFromPath(path.entryPath)) ?? 'application/octet-stream';
+        const type = mimeOf(undefined, path.entryPath);
         return this.entry(scope, path).pipe(
             switchMap(stream => readToBlob(stream)),
             map(blob => ({ presignedLink: URL.createObjectURL(blob.slice(0, blob.size, type)) })),

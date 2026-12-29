@@ -4,8 +4,8 @@ import type { Page } from '@playwright/test';
 import { test, expect, WebMockBackend } from '../../fixtures/web';
 import { explorerRowByPath, explorerRowMenuByPath, sel } from '../../helpers/selectors';
 import { expandFolder, openExplorerView } from '../../helpers/explorer';
-import { makeTar } from '../../helpers/tar';
 import { makeZip } from '../../helpers/zip';
+import { makeTar } from '../../../src/app/sv/storage-manager/common/archive/testing/archive-fixtures';
 
 /**
  * A zip and a tar on an account's Azure connection open as folders, in both views. The container is a
@@ -16,7 +16,7 @@ const ENTRIES = [
     { name: 'docs/readme.txt', content: 'hello from inside the archive' },
     { name: 'top.txt', content: 'top level' },
 ];
-const BLOBS: Record<string, Buffer> = { 'bundle.zip': makeZip(ENTRIES), 'bundle.tar': makeTar(ENTRIES) };
+const BLOBS: Record<string, Buffer> = { 'bundle.zip': makeZip(ENTRIES), 'bundle.tar': Buffer.from(makeTar(ENTRIES)) };
 const ETAG = '"0x8DE0000000000AA"';
 
 let container: http.Server;
@@ -70,13 +70,8 @@ async function openContainer(page: Page, mockBackend: WebMockBackend): Promise<v
         serviceEndpoint: 'https://acct.blob.example.test',
     }).connectionId!;
     mockBackend.setBuckets(connectionId, ['logs']);
-    const rows = Object.entries(BLOBS).map(([key, body]) =>
-        ({ bucket: 'logs', key, size: body.length, lastModified: '2026-01-01T00:00:00Z' }));
-    mockBackend.seedListing(connectionId, 'logs', '', rows);
-    await page.route(/\/be\/api\/s3\/connections\/[^/?]+\/item(\?|$)/, route => {
-        const found = rows.find(row => row.key === new URL(route.request().url()).searchParams.get('key'));
-        return route.fulfill({ json: found ? { exists: true, isFolder: false, size: found.size } : { exists: false } });
-    });
+    mockBackend.seedBucketKeys(connectionId, 'logs',
+        Object.entries(BLOBS).map(([key, body]) => ({ key, size: body.length })));
     await page.route(/\/be\/api\/s3\/object(\?|$)/, route => route.fulfill({
         json: { presignedLink: `${containerUrl}/${new URL(route.request().url()).searchParams.get('key')}` },
     }));

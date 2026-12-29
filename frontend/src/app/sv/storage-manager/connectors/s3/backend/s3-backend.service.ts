@@ -1,7 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import { scopeParams } from './wire-params';
 import { AbstractApiService } from "../../../../common/service/abstract-api-service";
-import { catchError, defer, EMPTY, expand, Observable, shareReplay, switchMap, throwError, of } from "rxjs";
+import { catchError, defer, EMPTY, expand, forkJoin, Observable, of, shareReplay, switchMap, throwError } from "rxjs";
 import { DeletedObjects, DeleteFailure, DeleteSummary, StopSignal } from "../../../service/dto/delete-summary";
 import { totalFolderDelete } from "../../../service/total-folder-delete";
 import { fromFetch } from 'rxjs/fetch';
@@ -266,7 +266,8 @@ export class S3BackendService extends AbstractApiService implements S3Service{
         const read = (asked: ByteSpan | 'whole', size?: number) => this.fetched(storageDescriptor, key, asked, {
             // A name read again soon may hold another blob: never from the browser's cache.
             cache: 'no-store', ...(ifMatch ? { headers: { 'If-Match': ifMatch } } : {}),
-        }).pipe(map(response => {
+            // Past the end of a blob whose size was just told: it has shrunk since.
+        }, size === undefined ? [412] : [412, 416]).pipe(map(response => {
             const total = sizeInContentRange(response.headers.get('Content-Range'));
             if (size !== undefined && total !== undefined && total !== size) {
                 void response.body!.cancel();
@@ -275,7 +276,10 @@ export class S3BackendService extends AbstractApiService implements S3Service{
             return { stream: streamOf(response), etag: strongEtag(response.headers.get('ETag')) };
         }));
         if (span === 'whole' || !('suffix' in span)) { return read(span); }
-        return this.describeObject(storageDescriptor, key).pipe(switchMap(object => {
+        // The link is asked for beside the size, and kept for the read that follows.
+        return forkJoin([
+            this.describeObject(storageDescriptor, key), this.readLink(storageDescriptor, key).link$,
+        ]).pipe(switchMap(([object]) => {
             if (!object || object.key.endsWith('/')) {
                 return throwError(() => new Error('The object could not be read (404)'));
             }
@@ -284,22 +288,25 @@ export class S3BackendService extends AbstractApiService implements S3Service{
         }));
     }
 
-    /** One GET of the object through its read link, checked to hold what was asked for. */
+    /** One GET of the object through its read link, checked to hold what was asked for. A status in
+     *  `changed` says the object is another revision by now. */
     private fetched(storageDescriptor: ConnectionScope, key: string, span: ByteSpan | 'whole',
-                    init: { cache?: RequestCache; headers?: Record<string, string> } = {}): Observable<Response> {
+                    init: { cache?: RequestCache; headers?: Record<string, string> } = {},
+                    changed: number[] = []): Observable<Response> {
         const { cacheKey, link$ } = this.readLink(storageDescriptor, key);
         const whole = span === 'whole';
         let tried: string | undefined;
         return link$.pipe(
-            switchMap(link => fromFetch(tried = link, whole && !init.cache ? undefined
-                : { ...init, headers: { ...init.headers, ...(whole ? {} : { Range: rangeHeader(span) }) } })),
+            switchMap(link => fromFetch(tried = link, {
+                ...init, headers: { ...init.headers, ...(whole ? {} : { Range: rangeHeader(span) }) },
+            })),
             map(response => {
                 const length = response.headers.get('Content-Length');
                 if (whole ? !response.ok
                     : !answersSpan(span, response.status, length === null ? undefined : Number(length))) {
                     // Nothing will read it, and an unread body holds the connection open.
                     void response.body?.cancel();
-                    throw response.status === 412 ? new ObjectChanged()
+                    throw changed.includes(response.status) ? new ObjectChanged()
                         : response.ok ? new RangeNotHonoured()
                         : new Error(`The object could not be read (${response.status})`);
                 }
