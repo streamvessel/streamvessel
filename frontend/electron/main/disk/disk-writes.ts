@@ -212,7 +212,8 @@ export class DiskWrites {
         const own = await fs.lstat(from);
         if (own.isSymbolicLink()) return { moved: false };
         if (!own.isDirectory()) throw coded('ENOTDIR', 'This is not a folder.');
-        if (pathHolds(from, to, this.platform)) throw coded('EINVAL', 'A folder cannot be moved into itself.');
+        // The host's path syntax, as `fs` reads these paths, whatever platform the rules are for.
+        if (pathHolds(from, to, process.platform)) throw coded('EINVAL', 'A folder cannot be moved into itself.');
         if (await fs.lstat(to).then(() => true, () => false)) return { moved: false };
         await fs.mkdir(path.dirname(to), { recursive: true });
         try {
