@@ -7,8 +7,8 @@
             <span><app-card-text [parts]="card.title"></app-card-text></span>
         </div>
 
-        <p *ngFor="let line of card.lines" class="confirm-change-line" data-testid="confirm-change-line"><app-card-text
-            [parts]="line"></app-card-text></p>
+        <p *ngFor="let line of card.lines" class="confirm-change-line" data-testid="confirm-change-line"
+           [attr.data-weight]="weightOf(line)"><app-card-text [parts]="line"></app-card-text></p>
 
         <dl *ngIf="card.facts.length" class="confirm-change-facts" data-testid="confirm-change-facts">
             <div *ngFor="let fact of card.facts" class="confirm-change-fact">
@@ -33,6 +33,8 @@
                           [text]="choice.style === 'PLAIN'" data-testid="confirm-change-choice" [attr.data-choice]="choice.id"
                           [attr.data-style]="choice.style" (onClick)="choose(choice.id)"></p-button>
             </div>
+            <p *ngIf="card.footnote.length" class="confirm-change-footnote" data-testid="confirm-change-footnote"><app-card-text
+                [parts]="card.footnote"></app-card-text></p>
         </ng-container>
     </ng-container>
 

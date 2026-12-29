@@ -40,7 +40,8 @@ the transcript and input) over `@ag-ui/client`'s `HttpAgent` on the server's `PO
   `{confirmationId, choice}`, the id of the button pressed; a past answer may still name `decision`.
   A `value` part (a name the user or the model chose) is text in a `<bdi>`, never markup, with its
   control and text-direction characters shown as U+FFFD, and links when it has a `place`. An
-  unknown tone reads as WARN, an unknown style as PLAIN, an unknown offer is dropped
+  unknown tone reads as WARN, an unknown style as PLAIN, an unknown part `weight` as normal, a
+  `footnote` or `storageClass` the card does not get is left out, an unknown offer is dropped
   (`ConfirmChangeOffersComponent` knows TURN_ON_VERSIONING and ASK_OWNER), and a card that does
   not parse offers Don't allow (`DENY`) rather than waiting. The card takes the focus itself, never
   a button: the first choice may be the one that cannot be undone. The card parses its arguments

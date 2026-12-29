@@ -10,6 +10,8 @@ import com.streamvessel.be.assistant.run.ConfirmChangeArgs.CardText;
 import com.streamvessel.be.assistant.run.ConfirmChangeArgs.CardTone;
 import com.streamvessel.be.assistant.run.ConfirmChangeArgs.ChoiceStyle;
 import com.streamvessel.be.assistant.run.ConfirmChangeArgs.OfferType;
+import com.streamvessel.be.assistant.run.ConfirmChangeArgs.StorageClassChange;
+import com.streamvessel.be.assistant.run.ConfirmChangeArgs.Weight;
 import com.streamvessel.be.assistant.versioning.VersioningRequestService;
 import com.streamvessel.be.feature.ConditionalOnSwitch;
 import com.streamvessel.be.feature.FeatureSwitch;
@@ -72,12 +74,13 @@ public class ConfirmationCards {
                     case CardQuestion.ChangeStorageClass change -> storageClassCard(change);
                 };
         ConfirmChangeArgs.ConfirmChangeArgsBuilder card = draft.card();
-        List<List<CardText>> lines = new ArrayList<>(draft.consequences());
+        List<List<CardText>> lines = new ArrayList<>();
+        draft.consequences().forEach(line -> lines.add(weighted(line, Weight.STRONG)));
         if (!access.owner()) {
-            lines.add(sharedLine(card.build().kind(), versioningRequests.ownerName(access)));
+            lines.add(weighted(sharedLine(card.build().kind(), versioningRequests.ownerName(access)), Weight.STRONG));
         }
         if (draft.reason() != null) {
-            lines.add(draft.reason());
+            lines.add(weighted(draft.reason(), Weight.MUTED));
         }
         return card.confirmationId(UUID.randomUUID().toString())
                 .toolCallId(classified.call().id())
@@ -93,6 +96,26 @@ public class ConfirmationCards {
             ConfirmChangeArgs.ConfirmChangeArgsBuilder card,
             List<List<CardText>> consequences,
             List<CardText> reason) {}
+
+    private static List<CardText> weighted(List<CardText> line, Weight weight) {
+        return line.stream().map(part -> part.weighted(weight)).toList();
+    }
+
+    /**
+     * What Allow covers beyond the calls the card lists: the same kind of change in the same buckets,
+     * until the user's next message ({@code AssistantThread#allowChange}).
+     */
+    private static List<CardText> footnote(String others, CardText... places) {
+        List<CardText> footnote = new ArrayList<>(List.of(CardText.text("Covers the other " + others + " ")));
+        for (int place = 0; place < places.length; place++) {
+            if (place > 0) {
+                footnote.add(CardText.text(" to "));
+            }
+            footnote.add(places[place]);
+        }
+        footnote.add(CardText.text(" for this request. Your next message asks again."));
+        return footnote;
+    }
 
     /** On a shared connection: whose files these are, and that a change reaches the owner too. */
     private static List<CardText> sharedLine(CardKind kind, String owner) {
@@ -199,6 +222,10 @@ public class ConfirmationCards {
                                 bucket(connectionId, copy.destination()),
                                 CardText.text("?")))
                         .list(list(connectionId, copy.source(), copy.items()))
+                        .footnote(footnote(
+                                (copy.move() ? "moves" : "copies") + " from",
+                                bucket(connectionId, copy.source()),
+                                bucket(connectionId, copy.destination())))
                         .choices(List.of(
                                 new CardChoice(
                                         ALLOW,
@@ -245,6 +272,7 @@ public class ConfirmationCards {
         List<List<CardText>> consequences = new ArrayList<>();
         List<CardText> reason = state == null ? null : versioningReason(state);
         List<CardFact> facts = new ArrayList<>();
+        List<CardText> footnote;
         CardKind kind;
         String allowLabel;
         String denyLabel;
@@ -261,6 +289,7 @@ public class ConfirmationCards {
                 allowed = "Allowed: delete " + amount + " from " + CardText.shown(affected) + ".";
                 denied = "Not deleted. " + denied;
                 contents(loss).ifPresent(contents -> facts.add(new CardFact("", contents)));
+                footnote = footnote("deletes in", bucket(connectionId, affected));
             }
             case MOVE -> {
                 kind = CardKind.MOVE;
@@ -287,6 +316,8 @@ public class ConfirmationCards {
                 allowed = "Allowed: move " + amount + " to " + CardText.shown(destination) + ".";
                 denied = "Not moved. " + denied;
                 contents(loss).ifPresent(contents -> facts.add(new CardFact("", contents)));
+                footnote = footnote(
+                        "moves from", bucket(connectionId, args.sourceBucket()), bucket(connectionId, destination));
             }
             case ABORT_UPLOADS -> {
                 kind = CardKind.ABORT_UPLOADS;
@@ -302,6 +333,7 @@ public class ConfirmationCards {
                 denyLabel = "Keep them";
                 allowed = "Allowed: discard " + uploads + ".";
                 denied = "Kept.";
+                footnote = footnote("unfinished uploads discarded in", bucket(connectionId, affected));
             }
             default -> {
                 kind = CardKind.OVERWRITE;
@@ -328,6 +360,7 @@ public class ConfirmationCards {
                 denyLabel = "Don't replace";
                 allowed = "Allowed: replace " + replaced + " in " + CardText.shown(affected) + ".";
                 denied = "Not replaced. " + denied;
+                footnote = footnote("replacements in", bucket(connectionId, affected));
             }
         }
         title.add(CardText.text("?"));
@@ -347,6 +380,7 @@ public class ConfirmationCards {
                         .facts(facts.isEmpty() ? null : facts)
                         .list(list)
                         .offers(offers.isEmpty() ? null : offers)
+                        .footnote(footnote)
                         .choices(List.of(
                                 new CardChoice(ALLOW, allowLabel, ChoiceStyle.DANGER, allowed),
                                 new CardChoice(DENY, denyLabel, ChoiceStyle.PLAIN, denied))),
@@ -384,7 +418,9 @@ public class ConfirmationCards {
                                 bucket(change.connectionId(), change.bucket()),
                                 CardText.text("?")))
                         .facts(List.of(classFact(change, targets)))
+                        .storageClass(new StorageClassChange(sameFrom(change), target))
                         .list(list(change.connectionId(), change.bucket(), keys))
+                        .footnote(footnote("storage class changes in", bucket(change.connectionId(), change.bucket())))
                         .choices(List.of(
                                 new CardChoice(
                                         ALLOW,
@@ -400,6 +436,15 @@ public class ConfirmationCards {
                                 + " and what your storage provider charges."))),
                 List.of(CardText.text("In some storage classes a file must be restored before it opens, which can take"
                         + " hours. Your provider may also charge to read files, or to change or delete them early.")));
+    }
+
+    /** The class every file listed is in now; null when they differ or one could not be read. */
+    private static String sameFrom(CardQuestion.ChangeStorageClass change) {
+        List<String> from = change.changes().stream()
+                .map(CardQuestion.ClassChange::from)
+                .distinct()
+                .toList();
+        return from.size() == 1 && from.getFirst() != null ? CardText.shown(from.getFirst()) : null;
     }
 
     /**

@@ -524,4 +524,89 @@ class ConfirmationCardsTest {
                         user, classified("abort_unfinished_uploads", "\"bucket\":\"archive\",\"uploads\":[]")))
                 .isFalse();
     }
+
+    @Test
+    void theConsequenceIsStrongAndTheReasonMuted() {
+        ConfirmChangeArgs card =
+                loss("delete_prefix", "\"bucket\":\"photos\",\"keyPrefix\":\"logs/\"", new Count(3, 30L));
+
+        assertThat(card.lines())
+                .extracting(line -> line.getFirst().weight())
+                .containsExactly(ConfirmChangeArgs.Weight.STRONG, ConfirmChangeArgs.Weight.MUTED);
+        assertThat(card.title()).extracting(CardText::weight).containsOnlyNulls();
+    }
+
+    @Test
+    void aSharedLineIsStrongLikeTheConsequence() {
+        owned(false);
+        connection.setUserId(7L);
+
+        ConfirmChangeArgs card =
+                loss("delete_prefix", "\"bucket\":\"photos\",\"keyPrefix\":\"logs/\"", new Count(3, 30L));
+
+        assertThat(card.lines())
+                .extracting(line -> line.getFirst().weight())
+                .containsExactly(
+                        ConfirmChangeArgs.Weight.STRONG,
+                        ConfirmChangeArgs.Weight.STRONG,
+                        ConfirmChangeArgs.Weight.MUTED);
+    }
+
+    @Test
+    void aChangeCardSaysUnderItsButtonsWhatAllowCovers() {
+        ConfirmChangeArgs delete =
+                loss("delete_prefix", "\"bucket\":\"photos\",\"keyPrefix\":\"logs/\"", new Count(3, 30L));
+        ConfirmChangeArgs move = loss(
+                "move_object",
+                "\"sourceBucket\":\"photos\",\"sourceKey\":\"a\",\"destinationBucket\":\"archive\","
+                        + "\"destinationKey\":\"a\",\"overwrite\":true",
+                new Count(1, null));
+
+        assertThat(words(delete.footnote()))
+                .isEqualTo("Covers the other deletes in photos for this request. Your next message asks again.");
+        assertThat(delete.footnote()).extracting(CardText::value).contains("photos");
+        assertThat(words(move.footnote()))
+                .isEqualTo(
+                        "Covers the other moves from photos to archive for this request. Your next message asks again.");
+    }
+
+    @Test
+    void aReadCardHasNoFootnoteBecauseItIsAskedOnceForTheBucket() {
+        ConfirmChangeArgs card = card(
+                classified("list_objects", "\"bucket\":\"photos\""), new CardQuestion.ReadBucket(CONNECTION, "photos"));
+
+        assertThat(card.footnote()).isNull();
+    }
+
+    @Test
+    void aStorageClassCardCarriesBothClassesForTheWebApp() {
+        ConfirmChangeArgs card = card(
+                classified("set_storage_class", "\"bucket\":\"photos\",\"key\":\"a\",\"storageClass\":\"GLACIER\""),
+                new CardQuestion.ChangeStorageClass(
+                        CONNECTION, "photos", List.of(new CardQuestion.ClassChange("a", "STANDARD", "GLACIER"))));
+        ConfirmChangeArgs unknown = card(
+                classified("set_storage_class", "\"bucket\":\"photos\",\"key\":\"a\",\"storageClass\":\"GLACIER\""),
+                new CardQuestion.ChangeStorageClass(
+                        CONNECTION, "photos", List.of(new CardQuestion.ClassChange("a", null, "GLACIER"))));
+
+        assertThat(card.storageClass()).isEqualTo(new ConfirmChangeArgs.StorageClassChange("STANDARD", "GLACIER"));
+        assertThat(unknown.storageClass()).isEqualTo(new ConfirmChangeArgs.StorageClassChange(null, "GLACIER"));
+    }
+
+    /** An older web app reads the fields it knows; the new ones are only added, and only where set. */
+    @Test
+    void theNewFieldsOnlyAddToWhatOlderAppsRead() {
+        ConfirmChangeArgs card =
+                loss("delete_prefix", "\"bucket\":\"photos\",\"keyPrefix\":\"logs/\"", new Count(3, 30L));
+
+        tools.jackson.databind.JsonNode json = JSON.valueToTree(card);
+
+        assertThat(json.propertyNames())
+                .contains("kind", "tone", "title", "lines", "choices", "footnote")
+                .doesNotContain("storageClass");
+        assertThat(json.get("title").get(0).has("weight")).isFalse();
+        assertThat(json.get("title").get(0).get("text").asString()).isEqualTo("Delete 1 folder from ");
+        assertThat(json.get("lines").get(0).get(0).get("weight").asString()).isEqualTo("STRONG");
+        assertThat(json.get("choices").get(0).get("id").asString()).isEqualTo("ALLOW");
+    }
 }

@@ -76,6 +76,7 @@ class AssistantOpenApiContractTest {
             Map.entry(ConfirmChangeArgs.CardList.class, "CardList"),
             Map.entry(ConfirmChangeArgs.CardChoice.class, "CardChoice"),
             Map.entry(ConfirmChangeArgs.CardOffer.class, "CardOffer"),
+            Map.entry(ConfirmChangeArgs.StorageClassChange.class, "StorageClassChange"),
             Map.entry(RunAgentInput.ExplorerView.class, "ExplorerView"),
             Map.entry(RunAgentInput.ForwardedProps.class, "AssistantForwardedProps"),
             Map.entry(AgUiEvent.RunStarted.class, "RunStartedEvent"),
@@ -102,7 +103,8 @@ class AssistantOpenApiContractTest {
             ConfirmChangeArgs.CardKind.class, "CardKind",
             ConfirmChangeArgs.CardTone.class, "CardTone",
             ConfirmChangeArgs.ChoiceStyle.class, "ChoiceStyle",
-            ConfirmChangeArgs.OfferType.class, "OfferType");
+            ConfirmChangeArgs.OfferType.class, "OfferType",
+            ConfirmChangeArgs.Weight.class, "CardTextWeight");
 
     @Autowired
     @Qualifier("requestMappingHandlerMapping")

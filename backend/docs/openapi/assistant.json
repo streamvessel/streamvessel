@@ -1092,7 +1092,7 @@
               }
             },
             "maxItems": 6,
-            "description": "What the user should know before answering, one line per entry."
+            "description": "What the user should know before answering, one line per entry: first what is lost or shared (STRONG parts), then why (MUTED parts)."
           },
           "facts": {
             "type": "array",
@@ -1118,6 +1118,16 @@
               "$ref": "#/components/schemas/CardOffer"
             },
             "description": "Actions the app may add when it knows the type, and ignore otherwise."
+          },
+          "footnote": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CardText"
+            },
+            "description": "Shown under the buttons: what Allow covers beyond what the card lists, until the user's next message. Absent when it covers no more."
+          },
+          "storageClass": {
+            "$ref": "#/components/schemas/StorageClassChange"
           }
         },
         "required": [
@@ -1847,9 +1857,34 @@
           },
           "place": {
             "$ref": "#/components/schemas/CardPlace"
+          },
+          "weight": {
+            "$ref": "#/components/schemas/CardTextWeight"
           }
         },
         "description": "Exactly one of text or value. With place, the value links to that bucket, folder or file."
+      },
+      "CardTextWeight": {
+        "type": "string",
+        "enum": [
+          "STRONG",
+          "MUTED"
+        ],
+        "description": "STRONG (bold): what is lost or shared. MUTED: why, or what to know besides. Absent, or a weight the app does not know, reads as normal."
+      },
+      "StorageClassChange": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "The storage class every listed file is in now, as the server read it; absent when they differ or one could not be read."
+          },
+          "to": {
+            "type": "string",
+            "description": "The new storage class; absent when the files go to different ones."
+          }
+        },
+        "description": "The storage class card's change, for an app that adds what it knows of the connection's provider. The card's facts say the same in words."
       },
       "CardPlace": {
         "type": "object",

@@ -11,7 +11,9 @@ import lombok.Builder;
  * the question. Never sent to the AI service. A name the user or the model chose appears only as a
  * {@link CardText} value. {@code toolCallId} is the call's own tool call. {@code kind} is for tests
  * and analytics; the app needs only the words and choices. The answer names one of {@code choices}
- * by its id.
+ * by its id. {@code footnote}, shown under the buttons, says what Allow covers beyond what the card
+ * lists; {@code storageClass} is the storage class card's change. An app that does not know a field
+ * ignores it.
  */
 @Builder(toBuilder = true)
 @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -25,7 +27,9 @@ public record ConfirmChangeArgs(
         List<CardFact> facts,
         CardList list,
         List<CardChoice> choices,
-        List<CardOffer> offers) {
+        List<CardOffer> offers,
+        List<CardText> footnote,
+        StorageClassChange storageClass) {
 
     /** What the card asks about. */
     public enum CardKind {
@@ -52,27 +56,48 @@ public record ConfirmChangeArgs(
      * read as {@code exe.pdf}); the place keeps the exact name.
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record CardText(String text, String value, CardPlace place) {
+    public record CardText(String text, String value, CardPlace place, Weight weight) {
 
         private static final Pattern HIDDEN_CHARACTERS =
                 Pattern.compile("[\\p{Cc}\\u061C\\u200E\\u200F\\u202A-\\u202E\\u2066-\\u2069]");
 
         public static CardText text(String text) {
-            return new CardText(text, null, null);
+            return new CardText(text, null, null, null);
         }
 
         public static CardText value(String value) {
-            return new CardText(null, shown(value), null);
+            return new CardText(null, shown(value), null, null);
         }
 
         public static CardText value(String value, CardPlace place) {
-            return new CardText(null, shown(value), place);
+            return new CardText(null, shown(value), place, null);
+        }
+
+        /** The same part, shown with {@code weight}. */
+        public CardText weighted(Weight weight) {
+            return new CardText(text, value, place, weight);
         }
 
         static String shown(String value) {
             return value == null ? null : HIDDEN_CHARACTERS.matcher(value).replaceAll("\uFFFD");
         }
     }
+
+    /** How a part is shown: absent is normal. An app reads a weight it does not know as normal. */
+    public enum Weight {
+        /** What is lost or shared: bold. */
+        STRONG,
+        /** Why, or what the user may want to know besides: muted. */
+        MUTED
+    }
+
+    /**
+     * The storage class card's change: {@code from} the class every listed file is in now, absent when
+     * they differ or one could not be read; {@code to} the new class, absent when the files go to
+     * different ones.
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record StorageClassChange(String from, String to) {}
 
     /** A bucket, folder or file: {@code path} empty for the bucket root, a folder ending in '/'. */
     public record CardPlace(UUID connectionId, String bucket, String path) {}

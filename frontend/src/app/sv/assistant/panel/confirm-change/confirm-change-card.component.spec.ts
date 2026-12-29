@@ -16,7 +16,7 @@ import { PlaceLinksComponent } from '../places/place-links.component';
 import { CardTextComponent } from './card-text.component';
 import { ConfirmChangeCardComponent } from './confirm-change-card.component';
 import { ConfirmChangeOffersComponent } from './confirm-change-offers.component';
-import { ConfirmChangeResult, UNREADABLE_CARD } from './confirm-change';
+import { CONFIRM_CHANGE_ARGS, ConfirmChangeResult, UNREADABLE_CARD } from './confirm-change';
 
 describe('ConfirmChangeCardComponent', () => {
     let fixture: ComponentFixture<ConfirmChangeCardComponent>;
@@ -183,6 +183,16 @@ describe('ConfirmChangeCardComponent', () => {
             expect(page().querySelector('[data-testid="confirm-change-offer-versioning"]')).not.toBeNull();
         });
 
+        it('shows what is lost strongly, the reason muted, and what Allow covers under the buttons', async () => {
+            await show(DELETE_CARD);
+            expect(all('confirm-change-line').map(line => line.dataset['weight'])).toEqual(['STRONG', 'MUTED']);
+            expect(text('confirm-change-footnote'))
+                .toBe('Covers the other deletes in app-logs for this request. Your next message asks again.');
+            const answers = page().querySelector('.confirm-change-answers');
+            expect(answers.compareDocumentPosition(page().querySelector('[data-testid="confirm-change-footnote"]')))
+                .toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+        });
+
         it('says what was allowed once answered', async () => {
             await show(DELETE_CARD, 'complete', JSON.stringify({ confirmationId: 'c3', choice: 'ALLOW' }));
             expect(text('confirm-change-outcome')).toBe('Allowed: delete 8 folders from app-logs.');
@@ -200,6 +210,31 @@ describe('ConfirmChangeCardComponent', () => {
             expect(card().querySelector('.confirm-change-tone').classList).toContain('pi-exclamation-triangle');
             expect(text('confirm-change-title')).toBe('Warning: Let the assistant read photos?');
             expect(choices()[0]).toEqual({ id: 'ALLOW', label: 'Go', style: 'PLAIN', danger: false });
+        });
+
+        it('reads a card from an older server, with no weights, footnote or storage class', async () => {
+            await show(READ_CARD);
+            expect(all('confirm-change-line').map(line => line.dataset['weight'] ?? null)).toEqual([null, null]);
+            expect(page().querySelector('[data-testid="confirm-change-footnote"]')).toBeNull();
+            expect(choices().length).toBe(2);
+        });
+
+        it('reads an unknown weight as normal, and a footnote or storage class it cannot read as absent', async () => {
+            await show({
+                ...DELETE_CARD, lines: [[{ text: 'Deleted files cannot be brought back.', weight: 'SHOUTING' }]],
+                footnote: 'not a list of parts', storageClass: { from: 3 },
+            });
+            expect(all('confirm-change-line').map(line => line.dataset['weight'] ?? null)).toEqual([null]);
+            expect(page().querySelector('[data-testid="confirm-change-footnote"]')).toBeNull();
+            expect(choices().map(choice => choice.label)).toEqual(['Delete', 'Don\'t delete']);
+        });
+
+        it('reads a storage class change, with the class the files are in when the server knows it', () => {
+            expect(CONFIRM_CHANGE_ARGS.parse({ ...DELETE_CARD, storageClass: { from: 'STANDARD', to: 'GLACIER' } }).storageClass)
+                .toEqual({ from: 'STANDARD', to: 'GLACIER' });
+            expect(CONFIRM_CHANGE_ARGS.parse({ ...DELETE_CARD, storageClass: { to: 'GLACIER' } }).storageClass)
+                .toEqual({ to: 'GLACIER' });
+            expect(CONFIRM_CHANGE_ARGS.parse(READ_CARD).storageClass).toBeUndefined();
         });
 
         it('leaves out an offer it does not know', async () => {

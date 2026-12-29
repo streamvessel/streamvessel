@@ -10,10 +10,13 @@ import { PlaceLink } from '../places/place';
 
 const CARD_PLACE = z.object({ connectionId: z.string(), bucket: z.string(), path: z.string() });
 
+/** How a part is shown; absent, or a weight this build does not know, is normal. */
+const CARD_WEIGHT = z.enum(['STRONG', 'MUTED']).nullish().catch(null);
+
 /** One part of a line: words the server wrote, or a value (a bucket, a key, an owner), linked when it names a place. */
 const CARD_TEXT = z.union([
-    z.object({ value: z.string(), place: CARD_PLACE.nullish() }),
-    z.object({ text: z.string() }),
+    z.object({ value: z.string(), place: CARD_PLACE.nullish(), weight: CARD_WEIGHT }),
+    z.object({ text: z.string(), weight: CARD_WEIGHT }),
 ]);
 
 const CARD_CHOICE = z.object({
@@ -43,6 +46,10 @@ export const CONFIRM_CHANGE_ARGS = z.object({
     facts: z.array(z.object({ label: z.string(), value: z.string() })).nullish().transform(facts => facts ?? []),
     list: z.object({ items: z.array(CARD_TEXT), more: z.number().int().min(0).catch(0) }).nullish(),
     choices: z.array(CARD_CHOICE).min(1),
+    /** Under the buttons: what Allow covers beyond what the card lists. */
+    footnote: z.array(CARD_TEXT).nullish().catch(null).transform(footnote => footnote ?? []),
+    /** On a storage class card: the class the files are in (absent when unknown or mixed) and the one they go to. */
+    storageClass: z.object({ from: z.string().nullish(), to: z.string() }).nullish().catch(null),
     /** An offer this build does not know is left out. */
     offers: z.array(z.unknown()).nullish().catch([]).transform(offers => (offers ?? []).flatMap(offer => {
         const known = CARD_OFFER.safeParse(offer);
@@ -55,6 +62,7 @@ export type CardText = z.infer<typeof CARD_TEXT>;
 export type CardChoice = z.infer<typeof CARD_CHOICE>;
 export type CardOffer = z.infer<typeof CARD_OFFER>;
 export type CardTone = ConfirmChangeArgs['tone'];
+export type CardWeight = 'STRONG' | 'MUTED';
 
 /** The answer, the tool message's content: one of the card's choices by its id. */
 export interface ConfirmChangeResult {
@@ -90,6 +98,11 @@ const HIDDEN_CHARACTERS = /[\u0000-\u001F\u007F-\u009F\u061C\u200E\u200F\u202A-\
 /** A value as the card shows it: hidden characters as U+FFFD. The server does the same; this holds for an older one. */
 export function shownValue(value: string): string {
     return value.replace(HIDDEN_CHARACTERS, '\uFFFD');
+}
+
+/** A line's weight: its first part's, since the server weights a line as a whole. */
+export function lineWeight(line: readonly CardText[]): CardWeight | null {
+    return line[0]?.weight ?? null;
 }
 
 /** Parts as one string: the card's accessible name. */

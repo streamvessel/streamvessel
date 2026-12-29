@@ -61,6 +61,19 @@
 
 .confirm-change-line {
     font-size: 0.875rem;
+
+    &[data-weight='STRONG'] {
+        font-weight: 600;
+    }
+
+    &[data-weight='MUTED'] {
+        color: var(--p-text-muted-color);
+    }
+}
+
+.confirm-change-footnote {
+    color: var(--p-text-muted-color);
+    font-size: 0.8125rem;
 }
 
 // A name the user or the model chose. A plain one shows whole and wraps anywhere.

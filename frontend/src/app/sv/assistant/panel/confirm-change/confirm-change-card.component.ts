@@ -3,8 +3,8 @@ import {
 } from '@angular/core';
 import { ChatToolCall } from '../chat/chat-rows';
 import {
-    ALLOW, CardChoice, CardTone, CONFIRM_CHANGE_ARGS, ConfirmChangeArgs, ConfirmChangeResult, confirmationIdOf, DENY, NO_ANSWER, plainText,
-    UNREADABLE_CARD,
+    ALLOW, CardChoice, CardText, CardTone, CardWeight, CONFIRM_CHANGE_ARGS, ConfirmChangeArgs, ConfirmChangeResult, confirmationIdOf, DENY,
+    lineWeight, NO_ANSWER, plainText, UNREADABLE_CARD,
 } from './confirm-change';
 import { versioningOutcome, VersioningTurnedOn } from './confirm-change-offers.component';
 
@@ -95,6 +95,10 @@ export class ConfirmChangeCardComponent {
             focused = true;
             afterNextRender(() => host.nativeElement.querySelector<HTMLElement>('.confirm-change-card')?.focus(), { injector });
         });
+    }
+
+    protected weightOf(line: readonly CardText[]): CardWeight | null {
+        return lineWeight(line);
     }
 
     protected severity(choice: CardChoice): 'danger' | 'secondary' | undefined {

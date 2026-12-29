@@ -193,6 +193,12 @@ needs no change in the web app. A name the user or the model chose appears only 
 shown as plain text. The answer names a choice by its id; one the card did not offer refuses. What
 Allow does stays on the server (`CardQuestion`).
 
+A line's parts carry a `weight`: `STRONG` for what is lost or shared, `MUTED` for the reason. A
+change card's `footnote`, shown under the buttons, says what Allow covers beyond what it lists. A
+storage class card sends `storageClass {from, to}` (from absent when unknown or mixed) so the web
+app can add what it knows of a provider. All three are only added: an older app ignores them, and
+an unknown weight reads as normal.
+
 ### Checking what the rules cost
 
 After changing a rule, run `ASSISTANT_SIMULATION=true gradle test --tests
