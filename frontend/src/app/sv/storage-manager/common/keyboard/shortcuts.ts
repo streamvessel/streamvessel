@@ -18,7 +18,7 @@ export interface KeyChord {
 }
 
 export type CommandAction =
-    'selectAll' | 'rename' | 'delete' | 'copy' | 'cut' | 'paste' | 'properties' | 'newFolder' | 'search' | 'help'
+    'selectAll' | 'rename' | 'delete' | 'deleteForGood' | 'copy' | 'cut' | 'paste' | 'properties' | 'newFolder' | 'search' | 'help'
     | 'copyToPane' | 'moveToPane' | 'focusPane' | 'upload' | 'download' | 'refresh' | 'newConnection';
 
 export type ListAction =
@@ -93,6 +93,11 @@ export const SHORTCUTS: readonly Shortcut[] = [
         needsRows: true,
         refusals: { unavailable: 'This connection cannot delete items.',
             root: 'The top folder of a connection cannot be deleted.' } },
+    // Only the desktop app has a disk to delete from past a bin, and it is the one with a menu bar.
+    { action: 'deleteForGood', kind: 'command', group: 'actions', label: 'Delete permanently',
+        keys: both({ key: 'Delete', shift: true, menuBar: true }), needsRows: true,
+        refusals: { unavailable: 'Only items on This PC have a permanent delete of their own. Use Delete here.',
+            root: 'The top folder of a connection cannot be deleted.' } },
     { action: 'copy', kind: 'command', group: 'actions', label: 'Copy',
         keys: both({ key: 'c', mod: true }), needsRows: true,
         refusals: { unavailable: 'This connection cannot copy items.',
@@ -157,6 +162,12 @@ export function matchCommand(event: KeyboardEvent, platform: KeyPlatform, paneKe
                              menuBar = false): CommandShortcut | null {
     return SHORTCUTS.find((s): s is CommandShortcut => s.kind === 'command'
         && chordsFor(s, platform, paneKeys, menuBar).some(chord => matchesChord(event, chord, platform))) ?? null;
+}
+
+/** Whether `event` is one of the keys shown for `action`. */
+export function matchesShortcut(event: KeyboardEvent, action: ShortcutAction, platform: KeyPlatform, paneKeys: boolean,
+                                menuBar = false): boolean {
+    return chordsFor(shortcutFor(action), platform, paneKeys, menuBar).some(chord => matchesChord(event, chord, platform));
 }
 
 function matchesChord(event: KeyboardEvent, chord: KeyChord, platform: KeyPlatform): boolean {

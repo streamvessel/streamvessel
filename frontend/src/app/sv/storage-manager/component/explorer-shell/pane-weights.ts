@@ -32,3 +32,21 @@ export function dragWeights(left: PaneSide, right: PaneSide, dx: number, minWidt
         right: sum * (right.width - d) / total,
     };
 }
+
+/**
+ * The widths once a pane is added after the last one: the last keeps what it shows (`used`, its
+ * folder tree and the list, which ends where its columns do) and the new pane takes the room beside
+ * that. Null where that room holds no pane of `minWidth`: the row is then shared out instead.
+ */
+export function widthsWithNewPane(widths: readonly number[], used: number, minWidth: number, gutter: number): number[] | null {
+    const last = widths[widths.length - 1];
+    const kept = Math.max(used, minWidth);
+    const added = last - gutter - kept;
+    return used > 0 && added >= minWidth ? [...widths.slice(0, -1), kept, added] : null;
+}
+
+/** Widths as shares that average 1, the share of a pane that has none of its own. */
+export function toShares(widths: readonly number[]): number[] {
+    const total = widths.reduce((sum, width) => sum + width, 0);
+    return widths.map(width => width * widths.length / total);
+}

@@ -147,6 +147,11 @@ export function canDeleteConnection(c: Connection): boolean {
     return c.owned !== false && !isFederated(c) && !isBuiltIn(c);
 }
 
+/** Delete's own name where it moves things to `trashName`: "Move to Recycle Bin". */
+export function moveToTrashLabel(trashName?: string): string {
+    return `Move to ${trashName?.replace(/^the /, '') ?? 'trash'}`;
+}
+
 /**
  * Where a connector's Delete moves things, when it moves them to a trash: 'the Zoom trash'. A
  * connector no connection can be (`public`) has no type and gets 'the trash'.

@@ -11,6 +11,11 @@ export interface ExplorerPane {
     prefix?: string;
     /** The folder pane's share of the split, as a percentage. Absent means the default. */
     folderPaneSize?: number;
+    /**
+     * What `folderPaneSize` was before a pane added beside this one narrowed it and raised the share
+     * to keep the folder pane's width. Put back once this is the only pane again.
+     */
+    folderPaneSizeAlone?: number;
     /** This pane's share of the row. Absent means an equal share. */
     weight?: number;
 }
@@ -39,6 +44,16 @@ export const REVEAL_TTL_MS = 15_000;
 export const PANE_ID = new InjectionToken<string>('PANE_ID');
 
 export const MIN_PANE_WIDTH = 520;
+
+/** The folder pane's share of a pane that remembers none, as a percentage. */
+export const FOLDER_PANE_DEFAULT = 28;
+
+/** How the row is shared out as a pane is added: a share per pane, the new one last. */
+export interface NewPaneRoom {
+    weights: readonly number[];
+    /** How many times narrower the pane before the new one gets. */
+    narrowed: number;
+}
 
 @Injectable()
 export class ExplorerPanesService {
@@ -74,6 +89,12 @@ export class ExplorerPanesService {
     private readonly revealSubject = new BehaviorSubject<PaneReveal | null>(null);
 
     readonly reveal$: Observable<PaneReveal | null> = this.revealSubject.asObservable();
+
+    /**
+     * The room beside what the last pane shows, measured by the shell, which draws the row. Null
+     * where it holds no pane: the new one then takes an equal share.
+     */
+    roomForNewPane: () => NewPaneRoom | null = () => null;
 
     constructor(private state: S3StateService, private analytics: AnalyticsService) {
         this.whenHydrated = this.hydrate();
@@ -136,10 +157,36 @@ export class ExplorerPanesService {
         // The whole descriptor, scope included: dropping rootPrefix listed the bucket
         // root of a connection that was scoped away from it.
         const pane = newPane(sd ? { ...sd } : null, focused?.prefix);
-        this.paneList = [...this.paneList, pane];
+        this.paneList = this.withPane(pane);
         this.focusedIdSubject.next(pane.id);
         this.persist();
         this.analytics.trackPaneAdded(this.paneList.length);
+    }
+
+    /** The panes with `added` after the last, which keeps its width and its folder pane's where there is room. */
+    private withPane(added: ExplorerPane): ExplorerPane[] {
+        const room = this.roomForNewPane();
+        if (!room) {
+            if (this.paneList.every(pane => pane.weight === undefined)) {
+                return [...this.paneList, added];
+            }
+            // The mean, not 1: closing panes leaves the others with shares that no longer average 1.
+            const mean = this.paneList.reduce((sum, pane) => sum + (pane.weight ?? 1), 0) / this.paneList.length;
+            return [...this.paneList, { ...added, weight: mean }];
+        }
+        const last = this.paneList.length - 1;
+        return [...this.paneList, added].map((pane, i) => {
+            const sized = { ...pane, weight: room.weights[i] };
+            if (i !== last) {
+                return sized;
+            }
+            const size = pane.folderPaneSize ?? FOLDER_PANE_DEFAULT;
+            return {
+                ...sized,
+                folderPaneSize: Math.min(100, size * room.narrowed),
+                folderPaneSizeAlone: pane.folderPaneSizeAlone ?? size,
+            };
+        });
     }
 
     remove(id: string): void {
@@ -151,6 +198,10 @@ export class ExplorerPanesService {
             return;
         }
         this.paneList = this.paneList.filter(pane => pane.id !== id);
+        if (this.paneList.length === 1) {
+            this.paneList = this.paneList.map(({ folderPaneSizeAlone, ...pane }) =>
+                folderPaneSizeAlone === undefined ? pane : { ...pane, folderPaneSize: folderPaneSizeAlone });
+        }
         if (this.displacedFocus === id) {
             this.displacedFocus = null;
         }
@@ -222,7 +273,9 @@ export class ExplorerPanesService {
     }
 
     setFolderPaneSize(id: string, folderPaneSize: number): void {
-        this.paneList = this.paneList.map(pane => pane.id === id ? { ...pane, folderPaneSize } : pane);
+        // Set by hand, it is the size to keep, alone or not.
+        this.paneList = this.paneList.map(pane =>
+            pane.id === id ? { ...pane, folderPaneSize, folderPaneSizeAlone: undefined } : pane);
         this.persist();
     }
 
@@ -293,13 +346,14 @@ export class ExplorerPanesService {
         }
         const shown = newPane({ ...scope }, prefix);
         if (inNewPane && this.canAdd) {
-            this.paneList = [...this.paneList, shown];
+            this.paneList = this.withPane(shown);
             this.analytics.trackPaneAdded(this.paneList.length);
         } else {
             // A new id, so the shell draws the pane afresh; its size stays.
-            const { weight, folderPaneSize } = focused;
+            const { weight, folderPaneSize, folderPaneSizeAlone } = focused;
             this.paneList = this.paneList.map((pane, i) => i === index
-                ? { ...shown, ...(weight !== undefined ? { weight } : {}), ...(folderPaneSize !== undefined ? { folderPaneSize } : {}) }
+                ? { ...shown, ...(weight !== undefined ? { weight } : {}), ...(folderPaneSize !== undefined ? { folderPaneSize } : {}),
+                    ...(folderPaneSizeAlone !== undefined ? { folderPaneSizeAlone } : {}) }
                 : pane);
         }
         this.focusedIdSubject.next(shown.id);
@@ -324,13 +378,14 @@ function newPane(storageDescriptor: ConnectionScope | null = null, prefix?: stri
 }
 
 function toPane(stored: PersistedPane): ExplorerPane {
-    const { prefix, permission, folderPaneSize, weight, ...scope } = stored;
+    const { prefix, permission, folderPaneSize, folderPaneSizeAlone, weight, ...scope } = stored;
     return {
         id: crypto.randomUUID(),
         // null is unrestricted; absent is unknown, and unknown is not a licence to write.
         storageDescriptor: { ...scope, permission: permission === null ? undefined : (permission ?? 'READ') },
         ...(prefix !== undefined ? { prefix } : {}),
         ...(folderPaneSize !== undefined ? { folderPaneSize } : {}),
+        ...(folderPaneSizeAlone !== undefined ? { folderPaneSizeAlone } : {}),
         ...(weight !== undefined ? { weight } : {}),
     };
 }
@@ -343,6 +398,7 @@ function toPersisted(pane: ExplorerPane): PersistedPane {
         ...(permission !== undefined ? { permission } : (scope.rootId ? { permission: null } : {})),
         ...(pane.prefix !== undefined ? { prefix: pane.prefix } : {}),
         ...(pane.folderPaneSize !== undefined ? { folderPaneSize: pane.folderPaneSize } : {}),
+        ...(pane.folderPaneSizeAlone !== undefined ? { folderPaneSizeAlone: pane.folderPaneSizeAlone } : {}),
         ...(pane.weight !== undefined ? { weight: pane.weight } : {}),
     };
 }

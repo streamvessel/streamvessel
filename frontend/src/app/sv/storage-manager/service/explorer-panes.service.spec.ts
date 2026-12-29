@@ -834,4 +834,44 @@ describe('ExplorerPanesService', () => {
             expect(vi.mocked(save).mock.lastCall[0].panes[0].weight).toBe(1.2);
         });
     });
+
+    describe('the room a new pane takes', () => {
+        it('is what the shell measured, and the folder pane keeps its width', () => {
+            svc.roomForNewPane = () => ({ weights: [0.8, 1.2], narrowed: 2 });
+
+            svc.add();
+
+            expect(svc.panes.map(p => p.weight)).toEqual([0.8, 1.2]);
+            expect(svc.panes[0].folderPaneSize).toBe(56);
+            expect(svc.panes[1].folderPaneSize).toBeUndefined();
+        });
+
+        it('is given back to the folder pane once one pane is left', () => {
+            svc.roomForNewPane = () => ({ weights: [0.8, 1.2], narrowed: 2 });
+            svc.add();
+
+            svc.remove(svc.panes[1].id);
+
+            expect(svc.panes[0].folderPaneSize).toBe(28);
+        });
+
+        it('leaves a folder pane the user resized since as they set it', () => {
+            svc.roomForNewPane = () => ({ weights: [0.8, 1.2], narrowed: 2 });
+            svc.add();
+            svc.setFolderPaneSize(svc.panes[0].id, 40);
+
+            svc.remove(svc.panes[1].id);
+
+            expect(svc.panes[0].folderPaneSize).toBe(40);
+        });
+
+        it('is an equal share where there is none to spare', () => {
+            svc.add();
+            expect(svc.panes.map(p => p.weight)).toEqual([undefined, undefined]);
+
+            svc.setWeights([{ id: svc.panes[0].id, weight: 1.5 }, { id: svc.panes[1].id, weight: 0.9 }]);
+            svc.add();
+            expect(svc.panes[2].weight).toBeCloseTo(1.2, 5);
+        });
+    });
 });

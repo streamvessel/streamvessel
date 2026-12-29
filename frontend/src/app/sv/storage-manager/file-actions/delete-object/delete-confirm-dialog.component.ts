@@ -4,6 +4,7 @@ import { catchError, EMPTY, from, mergeMap, Subscription, takeWhile, tap } from 
 import { ConnectionScope } from '../../common/connection-scope';
 import { ExplorerItem } from '../../common/explorer-item';
 import { ConnectorRegistry } from '../../connectors/connector-registry.service';
+import { moveToTrashLabel } from '../../connectors/connection-types';
 import { callInsideZone, outsideZone } from '../../../../utils/zone';
 import { DeleteQuestion } from './delete-confirm.service';
 
@@ -63,6 +64,10 @@ export class DeleteConfirmDialogComponent implements AfterViewInit, OnDestroy {
         if (this.folders > 0) {
             this.count(config.data.storageDescriptor, registry, zone);
         }
+    }
+
+    get acceptLabel(): string {
+        return this.trashName ? moveToTrashLabel(this.trashName) : 'Delete';
     }
 
     get afterwards(): string {

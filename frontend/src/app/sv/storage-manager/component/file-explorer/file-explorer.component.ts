@@ -3,7 +3,7 @@ import { CompareOffer } from '../../file-actions/compare/compare-selection.servi
 import { aiAppsAvailable, aiEntryOffered, shareGate, shareOffered } from '../../share/share-options';
 import { ServerFeatures } from '../../../../service/server-config/server-features.service';
 import { BreadcrumbShare, BreadcrumbSharing } from './explorer-breadcrumb/explorer-breadcrumb.component';
-import { AfterViewInit, Component, DestroyRef, ElementRef, NgZone, OnDestroy, OnInit, TemplateRef, ViewChild, inject, ChangeDetectionStrategy } from '@angular/core';
+import { AfterViewInit, Component, DestroyRef, ElementRef, Input, NgZone, OnDestroy, OnInit, TemplateRef, ViewChild, inject, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { PANE_KEYS } from '../../common/keyboard/pane-keys';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -32,7 +32,7 @@ import { S3StateService } from '../../service/s3-state.service';
 import { LocateRequest, SearchScope } from '../../search/types';
 import { ItemMenuEvent, SelectionMenu } from '../item-menu/ItemMenuEvent';
 import { ExplorerToolbarSlotService } from '../../service/explorer-toolbar-slot.service';
-import { ExplorerPanesService, PANE_ID, PaneReveal, REVEAL_TTL_MS } from '../../service/explorer-panes.service';
+import { ExplorerPanesService, FOLDER_PANE_DEFAULT, PANE_ID, PaneReveal, REVEAL_TTL_MS } from '../../service/explorer-panes.service';
 import { revealTarget, RevealTarget } from './reveal-target';
 import { baseName } from '../../common/file-types';
 import { renameRefusal } from '../../common/rename-refusal';
@@ -65,7 +65,6 @@ const RELOAD_THROTTLE_MS = 300;
 /** `down` runs from the folder on screen to the changed folder, both included. */
 type PathPlace = { at: 'here' } | { at: 'above' } | { at: 'below'; down: ExplorerItem[] };
 
-const FOLDER_PANE_DEFAULT = 28;
 
 @Component({
     selector: 'app-file-explorer',
@@ -139,6 +138,7 @@ export class FileExplorerComponent implements OnInit, AfterViewInit, OnDestroy {
             scope: this.sd,
             caps: this.sd?.rootId ? rowCaps(this.storage.for(this.sd), rows.map(row => row.item)) : NO_CAPABILITIES,
             connectorCaps: this.caps,
+            deletesForGood: !!this.sd?.rootId && !!this.storage.for(this.sd).deleteForGood,
             held: this.actions.clipboard.contents,
             destination: this.writeDestination(from),
         }),
@@ -271,6 +271,14 @@ export class FileExplorerComponent implements OnInit, AfterViewInit, OnDestroy {
         const size = Math.round(Math.min(Math.max(folder, 0), 100));
         this.panelSizes = [size, 100 - size];
         this.panes.setFolderPaneSize(this.paneId, size);
+    }
+
+    /** The pane's record moves without a drag here when a pane is added beside it, or closed. */
+    @Input() set folderPaneSize(size: number | undefined) {
+        const folder = size ?? FOLDER_PANE_DEFAULT;
+        if (folder !== this.panelSizes[0]) {
+            this.panelSizes = [folder, 100 - folder];
+        }
     }
 
     private restoreSplit(): void {
@@ -1072,6 +1080,10 @@ export class FileExplorerComponent implements OnInit, AfterViewInit, OnDestroy {
 
     get toolbarCaps(): EffectiveCapabilities { return this.placeHere.caps; }
 
+    get trashName(): string | undefined {
+        return this.sd ? this.storage.for(this.sd).trashName : undefined;
+    }
+
     /** False inside an archive: the write controls are left out, not greyed. */
     private get writeConnector(): Connector | undefined {
         return this.sd?.rootId ? this.storage.for(this.sd) : undefined;
@@ -1260,6 +1272,7 @@ export class FileExplorerComponent implements OnInit, AfterViewInit, OnDestroy {
         switch (action) {
             case 'rename': this.rename(items); break;
             case 'delete': this.deleteItems(items); break;
+            case 'deleteForGood': this.deleteItems(items, true); break;
             case 'copy': this.copyItems(items); break;
             case 'cut': this.cutItems(items); break;
             case 'paste': this.pasteInto(this.writeDestination(from).id); break;
@@ -1338,13 +1351,13 @@ export class FileExplorerComponent implements OnInit, AfterViewInit, OnDestroy {
         }
     }
 
-    deleteItems(items: readonly ExplorerItem[]): void {
+    deleteItems(items: readonly ExplorerItem[], forGood = false): void {
         if (!this.sd) { return; }
         if (items.length === 0) {
             this.messageService.add({ severity: 'warn', summary: 'Select at least one item to delete.', life: 4000 });
             return;
         }
-        this.actions.delete.delete({ storageDescriptor: this.sd, items: [...items] });
+        this.actions.delete.delete({ storageDescriptor: this.sd, items: [...items], ...(forGood ? { forGood } : {}) });
     }
 
     copyItems(items: readonly ExplorerItem[]): void {

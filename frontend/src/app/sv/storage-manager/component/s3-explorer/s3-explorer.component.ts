@@ -625,6 +625,7 @@ export class S3ExplorerComponent implements OnInit, AfterViewChecked, AfterViewI
                 ? rowCaps(this.storage.for(this.storageDescriptor), rows.map(row => row.item))
                 : NO_CAPABILITIES,
             connectorCaps: this.caps,
+            deletesForGood: !!this.storageDescriptor?.rootId && !!this.storage.for(this.storageDescriptor).deleteForGood,
             held: this.fileActionService.clipboard.contents,
             destination: this.writeDestination(from),
         }),
@@ -754,6 +755,10 @@ export class S3ExplorerComponent implements OnInit, AfterViewChecked, AfterViewI
     }
 
     get toolbarCaps(): EffectiveCapabilities { return this.placeHere.caps; }
+
+    get trashName(): string | undefined {
+        return this.storageDescriptor ? this.storage.for(this.storageDescriptor).trashName : undefined;
+    }
 
     /** False with a row inside an archive selected: the write controls are left out, not greyed. */
     private get writeConnector(): Connector | undefined {
@@ -1149,6 +1154,7 @@ export class S3ExplorerComponent implements OnInit, AfterViewChecked, AfterViewI
         switch (action) {
             case 'rename': this.rename(items); break;
             case 'delete': this.deleteItems(items); break;
+            case 'deleteForGood': this.deleteItems(items, true); break;
             case 'copy': this.copyItems(items); break;
             case 'cut': this.cutItems(items); break;
             case 'paste':
@@ -1305,12 +1311,12 @@ export class S3ExplorerComponent implements OnInit, AfterViewChecked, AfterViewI
         });
     }
 
-    deleteItems(items: readonly ExplorerItem[]): void {
+    deleteItems(items: readonly ExplorerItem[], forGood = false): void {
         if (items.length === 0) {
             this.messageService.add({ severity: 'warn', summary: 'Select at least one item to delete.', life: 4000 });
             return;
         }
-        this.fileActionService.delete.delete({ storageDescriptor: this.storageDescriptor, items: [...items] });
+        this.fileActionService.delete.delete({ storageDescriptor: this.storageDescriptor, items: [...items], ...(forGood ? { forGood } : {}) });
     }
 
     copyItems(items: readonly ExplorerItem[]): void {

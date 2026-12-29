@@ -73,30 +73,40 @@ export async function trashOrAsk(files: readonly string[], deps: DiskShellDeps):
         }
     }
     if (offered.length === 0) return outcomes;
-    const named = offered.map(i => files[i]);
+    const answers = await removeIfSure(offered.map(i => files[i]), 'cannot go', deps);
+    offered.forEach((i, at) => {
+        outcomes[i] = answers?.[at] ?? { ...(outcomes[i] as { reason: string }), outcome: 'kept', declined: true };
+    });
+    return outcomes;
+}
+
+/** Delete permanently, as the person chose it: the bin is not tried, and the same native dialog asks first. */
+export async function deleteForGood(files: readonly string[], deps: DiskShellDeps): Promise<TrashOutcome[]> {
+    return await removeIfSure(files, 'will not go', deps)
+        ?? files.map((): TrashOutcome => ({ outcome: 'kept', reason: 'Nothing was deleted.', declined: true }));
+}
+
+/** Deletes `files` for good on the native dialog's yes; null where the person kept them. */
+async function removeIfSure(files: readonly string[], why: 'cannot go' | 'will not go', deps: DiskShellDeps): Promise<TrashOutcome[] | null> {
     const bin = binOf(deps.platform);
-    const one = offered.length === 1;
+    const one = files.length === 1;
     const { response } = await deps.ask({
         type: 'warning',
         title: 'Delete permanently?',
-        message: one ? `Delete ${nameOf(named[0], deps.platform)} permanently?` : `Delete ${offered.length} items permanently?`,
+        message: one ? `Delete ${nameOf(files[0], deps.platform)} permanently?` : `Delete ${files.length} items permanently?`,
         detail: one
-            ? `It cannot go to ${bin}, so it cannot be restored.`
-            : `They cannot go to ${bin}, so they cannot be restored.\n\n${namesFor(named, deps.platform)}`,
+            ? `It ${why} to ${bin}, so it cannot be restored.`
+            : `They ${why} to ${bin}, so they cannot be restored.\n\n${namesFor(files, deps.platform)}`,
         buttons: ['Delete permanently', 'Keep'],
         defaultId: 1,
         cancelId: 1,
     });
-    if (response !== 0) {
-        for (const i of offered) outcomes[i] = { ...(outcomes[i] as { reason: string }), outcome: 'kept', declined: true };
-        return outcomes;
-    }
-    const answers = await deps.remove(named);
-    offered.forEach((i, at) => {
+    if (response !== 0) return null;
+    const answers = await deps.remove([...files]);
+    return files.map((_, at): TrashOutcome => {
         const failed = answers[at];
-        outcomes[i] = failed ? { outcome: 'kept', reason: failed } : { outcome: 'deleted' };
+        return failed ? { outcome: 'kept', reason: failed } : { outcome: 'deleted' };
     });
-    return outcomes;
 }
 
 /**

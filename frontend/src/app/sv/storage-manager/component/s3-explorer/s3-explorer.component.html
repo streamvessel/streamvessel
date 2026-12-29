@@ -7,7 +7,7 @@
                                (filesSelected)="uploadFiles($event, selectedNodes[0])"></app-upload-button>
         </app-deny-tooltip>
         <app-explorer-actions
-            [caps]="toolbarCaps"
+            [caps]="toolbarCaps" [trashName]="trashName"
             [foldable]="!isMobileLayout"
             [writableHere]="writableHere"
             [folderKeys]="false"
