@@ -11,6 +11,7 @@ import { DynamicS3ConnectionService } from '../../storage-manager/service/dynami
 import { ExplorerPanesService } from '../../storage-manager/service/explorer-panes.service';
 import { ExplorerToolbarSlotRegistry } from '../../storage-manager/service/explorer-toolbar-slot-registry.service';
 import { ExplorerView } from './api/assistant-api.types';
+import { NotedProvider, notedProviderOf } from './confirm-change/storage-class-notes';
 
 /** At most this many selected keys go with a run (the server's `ExplorerView.selectedKeys`). */
 const MAX_SELECTED_KEYS = 100;
@@ -72,6 +73,12 @@ export class AssistantContextService {
     lacksVersioning(connectionId: string): boolean {
         const connection = this.connections().get(connectionId);
         return !!connection && isS3Connection(connection) && providerLacksVersioning(connection.serviceEndpoint);
+    }
+
+    /** The connection's provider, where the storage class notes know it; null for an unknown connection. */
+    notedProvider(connectionId: string): NotedProvider | null {
+        const connection = this.connections().get(connectionId);
+        return !!connection && isS3Connection(connection) ? notedProviderOf(connection.serviceEndpoint) : null;
     }
 
     nameOf(connectionId: string): string | null {

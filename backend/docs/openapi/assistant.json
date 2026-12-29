@@ -1881,10 +1881,10 @@
           },
           "to": {
             "type": "string",
-            "description": "The new storage class; absent when the files go to different ones."
+            "description": "The new storage class."
           }
         },
-        "description": "The storage class card's change, for an app that adds what it knows of the connection's provider. The card's facts say the same in words."
+        "description": "Sent only when every listed file goes to one class. The storage class card's change, for an app that adds what it knows of the connection's provider. The card's facts say the same in words."
       },
       "CardPlace": {
         "type": "object",

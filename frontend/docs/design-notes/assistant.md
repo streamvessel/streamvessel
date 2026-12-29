@@ -51,7 +51,14 @@ the transcript and input) over `@ag-ui/client`'s `HttpAgent` on the server's `PO
   list shows 5 rows, then "and N more · show all" (the server still sends up to 20), a long name cut
   in the middle so its extension shows. The tone shows without colour too: danger a filled
   triangle, a warning an outlined one, a note a circle. An answered card is one row, its answer,
-  which opens to the question. The card parses its arguments
+  which opens to the question.
+- **A storage class card may say what the class means on the connection's provider**
+  (`confirm-change/storage-class-notes.ts`), in place of its general muted line. The server holds
+  no provider's behaviour; the web app knows the provider from the endpoint's host, only where it is
+  the provider's own (no endpoint is AWS), and reads the class from `storageClass.to`. A note is
+  added only for a provider and class checked against the provider's documentation, with that source
+  in its test. Notes give no prices or day counts. Scaleway is not in it: its documentation could
+  not be read to check. The card parses its arguments
   against `CONFIRM_CHANGE_ARGS` before drawing them, since a call is shown while they stream. A
   card names the write it asks about
   (`toolCallId`), which the server sends only once the card is settled; a write whose result starts

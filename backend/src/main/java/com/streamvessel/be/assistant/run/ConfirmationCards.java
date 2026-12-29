@@ -418,7 +418,7 @@ public class ConfirmationCards {
                                 bucket(change.connectionId(), change.bucket()),
                                 CardText.text("?")))
                         .facts(List.of(classFact(change, targets)))
-                        .storageClass(new StorageClassChange(sameFrom(change), target))
+                        .storageClass(target == null ? null : new StorageClassChange(sameFrom(change), target))
                         .list(list(change.connectionId(), change.bucket(), keys))
                         .footnote(footnote("storage class changes in", bucket(change.connectionId(), change.bucket())))
                         .choices(List.of(

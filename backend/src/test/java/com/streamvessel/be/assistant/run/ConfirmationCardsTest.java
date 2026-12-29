@@ -499,6 +499,8 @@ class ConfirmationCardsTest {
         assertThat(twoTargets.facts())
                 .extracting(ConfirmChangeArgs.CardFact::label, ConfirmChangeArgs.CardFact::value)
                 .containsExactly(Tuple.tuple("New storage classes", "GLACIER, STANDARD_IA"));
+        assertThat(twoTargets.storageClass()).isNull();
+        assertThat(mixed.storageClass()).isEqualTo(new ConfirmChangeArgs.StorageClassChange(null, "GLACIER"));
         assertThat(twoTargets.choices().getFirst().answered())
                 .isEqualTo("Allowed: change the storage class of 2 files.");
     }

@@ -6,7 +6,9 @@ import {
     ALLOW, CardChoice, CardText, CardTone, CardWeight, CONFIRM_CHANGE_ARGS, ConfirmChangeArgs, ConfirmChangeResult, confirmationIdOf, DENY,
     lineWeight, NO_ANSWER, plainText, UNREADABLE_CARD,
 } from './confirm-change';
+import { AssistantContextService } from '../assistant-context.service';
 import { versioningOutcome, VersioningTurnedOn } from './confirm-change-offers.component';
+import { storageClassNote } from './storage-class-notes';
 
 /** Danger draws its own filled triangle. */
 const TONE_ICONS: Record<CardTone, string> = { INFO: 'pi-info-circle', WARN: 'pi-exclamation-triangle', DANGER: 'pi-exclamation-triangle' };
@@ -56,6 +58,18 @@ export class ConfirmChangeCardComponent {
         const result = CONFIRM_CHANGE_ARGS.safeParse(this.toolCall().args);
         return result.success ? result.data : null;
     });
+    /**
+     * The card's lines, where a storage class change on a provider the notes know says what that class
+     * means there in place of the general reason (the muted line).
+     */
+    protected readonly lines = computed<readonly (readonly CardText[])[]>(() => {
+        const card = this.card();
+        if (!card) return [];
+        const connectionId = card.title.flatMap(part => 'value' in part && part.place ? [part.place.connectionId] : [])[0];
+        const note = connectionId ? storageClassNote(this.context.notedProvider(connectionId), card.storageClass?.to) : null;
+        if (!note) return card.lines;
+        return card.lines.map(line => lineWeight(line) === 'MUTED' ? [{ text: note, weight: 'MUTED' as const }] : line);
+    });
     /** The arguments have all come, and do not parse. */
     protected readonly unreadable = computed(() => !this.card() && this.toolCall().status !== 'in-progress');
     protected readonly waiting = computed(() => (!!this.card() || this.unreadable()) && this.toolCall().status === 'executing');
@@ -98,7 +112,7 @@ export class ConfirmChangeCardComponent {
         return { items, hidden, more: list.more + hidden };
     });
 
-    constructor() {
+    constructor(private context: AssistantContextService) {
         // A card that comes up asking takes focus once, so the keyboard reaches its answers. The card
         // itself, never a button: the first choice may be the one that cannot be undone.
         const host: ElementRef<HTMLElement> = inject(ElementRef);

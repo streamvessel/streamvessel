@@ -18,7 +18,7 @@
                 <span><app-card-text [parts]="card.title"></app-card-text></span>
             </div>
 
-            <p *ngFor="let line of card.lines" class="confirm-change-line" data-testid="confirm-change-line"
+            <p *ngFor="let line of lines()" class="confirm-change-line" data-testid="confirm-change-line"
                [attr.data-weight]="weightOf(line)"><app-card-text [parts]="line"></app-card-text></p>
 
             <dl *ngIf="card.facts.length" class="confirm-change-facts" data-testid="confirm-change-facts">

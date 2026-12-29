@@ -221,3 +221,20 @@ export const DELETE_CARD = {
     footnote: [{ text: 'Covers the other deletes in ' }, { value: 'app-logs', place: { connectionId: 'c-1', bucket: 'app-logs', path: '' } },
         { text: ' for this request. Your next message asks again.' }],
 };
+
+/** A storage class card as the server words it. */
+export const STORAGE_CLASS_CARD = {
+    confirmationId: 'c4', toolCallId: 't4', kind: 'STORAGE_CLASS', tone: 'WARN',
+    title: [{ text: 'Change the storage class of 1 file in ' }, { value: 'photos', place: { connectionId: 'c-1', bucket: 'photos', path: '' } },
+        { text: '?' }],
+    lines: [[{ text: 'This can change how fast this file opens and what your storage provider charges.', weight: 'STRONG' }],
+        [{ text: 'In some storage classes a file must be restored before it opens, which can take hours. Your provider may also '
+            + 'charge to read files, or to change or delete them early.', weight: 'MUTED' }]],
+    facts: [{ label: 'Storage class', value: 'STANDARD → GLACIER' }],
+    list: { items: [{ value: 'a.jpg', place: { connectionId: 'c-1', bucket: 'photos', path: 'a.jpg' } }], more: 0 },
+    choices: [{ id: 'ALLOW', label: 'Change storage class', style: 'PRIMARY', answered: 'Allowed: change 1 file to GLACIER.' },
+        { id: 'DENY', label: 'Keep current class', style: 'PLAIN', answered: 'Kept the current class.' }],
+    footnote: [{ text: 'Covers the other storage class changes in ' }, { value: 'photos', place: { connectionId: 'c-1', bucket: 'photos', path: '' } },
+        { text: ' for this request. Your next message asks again.' }],
+    storageClass: { from: 'STANDARD', to: 'GLACIER' },
+};

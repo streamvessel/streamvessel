@@ -7,7 +7,7 @@ import { ButtonModule } from 'primeng/button';
 import { MessageService } from 'primeng/api';
 import { AssistantApiService } from '../api/assistant-api.service';
 import { AssistantContextService } from '../assistant-context.service';
-import { COPY_CARD, DELETE_CARD, READ_CARD } from '../assistant-testing';
+import { COPY_CARD, DELETE_CARD, READ_CARD, STORAGE_CLASS_CARD } from '../assistant-testing';
 import { ChatToolCall, choiceOf, NotRun } from '../chat/chat-rows';
 import { OldVersionDaysModule } from '../../versioning-requests/old-version-days.component';
 import { AssistantPlaces } from '../places/assistant-places.service';
@@ -25,19 +25,22 @@ describe('ConfirmChangeCardComponent', () => {
     let opened: Place[];
     /** The connection's provider documents no versioning (the endpoint kit's fact). */
     let lacksVersioning: boolean;
+    /** The connection's provider, as the storage class notes know it. */
+    let notedProvider: string | null;
 
     beforeEach(() => {
         TestBed.configureTestingModule({
             declarations: [ConfirmChangeCardComponent, ConfirmChangeOffersComponent, CardTextComponent, PlaceLinksComponent],
             imports: [CommonModule, FormsModule, ButtonModule, OldVersionDaysModule],
             providers: [provideHttpClient(), provideHttpClientTesting(), AssistantApiService, MessageService,
-                { provide: AssistantContextService, useValue: { lacksVersioning: () => lacksVersioning } },
+                { provide: AssistantContextService, useValue: { lacksVersioning: () => lacksVersioning, notedProvider: () => notedProvider } },
                 { provide: AssistantPlaces, useValue: { open: (place: Place) => opened.push(place) } }],
         });
         http = TestBed.inject(HttpTestingController);
         answers = [];
         opened = [];
         lacksVersioning = false;
+        notedProvider = null;
     });
 
     afterEach(() => http.verify());
@@ -341,6 +344,36 @@ describe('ConfirmChangeCardComponent', () => {
             list: { items: [{ value: 'logs/a.txt' }], more: 0 } });
         expect(text('confirm-change-list')).toBe('logs/a.txt');
         expect(text('confirm-change-title')).toBe(`Danger: Delete from ${long}?`);
+    });
+
+    describe('a storage class card', () => {
+        const GENERAL = 'In some storage classes a file must be restored before it opens, which can take hours. Your provider may '
+            + 'also charge to read files, or to change or delete them early.';
+
+        it('says what the class means on a provider whose docs were checked, in place of the general line', async () => {
+            notedProvider = 'aws';
+            await show(STORAGE_CLASS_CARD);
+            expect(all('confirm-change-line').map(spoken)).toEqual([
+                'This can change how fast this file opens and what your storage provider charges.',
+                'On AWS, a file in GLACIER must be restored before it opens. AWS charges to restore it, and for a minimum time stored.',
+            ]);
+            expect(all('confirm-change-line').map(line => line.dataset['weight'])).toEqual(['STRONG', 'MUTED']);
+        });
+
+        it('keeps the general line for a provider or class nobody checked', async () => {
+            notedProvider = null;
+            await show(STORAGE_CLASS_CARD);
+            expect(spoken(all('confirm-change-line')[1])).toBe(GENERAL);
+            notedProvider = 'r2';
+            await show(STORAGE_CLASS_CARD);
+            expect(spoken(all('confirm-change-line')[1])).toBe(GENERAL);
+        });
+
+        it('keeps the general line when the server sent no single new class', async () => {
+            notedProvider = 'aws';
+            await show({ ...STORAGE_CLASS_CARD, storageClass: undefined });
+            expect(spoken(all('confirm-change-line')[1])).toBe(GENERAL);
+        });
     });
 
     describe('its layout', () => {
