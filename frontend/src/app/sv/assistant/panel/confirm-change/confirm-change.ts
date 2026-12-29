@@ -19,17 +19,23 @@ const CARD_TEXT = z.union([
     z.object({ text: z.string(), weight: CARD_WEIGHT }),
 ]);
 
+/** Parts an older server does not send, or sends unreadable, are absent: the plain line is shown. */
+const ANSWERED_PARTS = z.array(CARD_TEXT).min(1).nullish().catch(null);
+
 const CARD_CHOICE = z.object({
     id: z.string(),
     label: z.string(),
     /** A style this build does not know draws as PLAIN. */
     style: z.enum(['PRIMARY', 'DANGER', 'PLAIN']).catch('PLAIN'),
     answered: z.string(),
+    /** The same line in parts, names as values. */
+    answeredParts: ANSWERED_PARTS,
 });
 
 const OFFER_PLACE = { connectionId: z.string(), bucket: z.string() };
 const CARD_OFFER = z.union([
-    z.object({ type: z.literal('TURN_ON_VERSIONING'), ...OFFER_PLACE }),
+    /** answered: the Allow line once versioning is on, without the bucket the versioning line names. */
+    z.object({ type: z.literal('TURN_ON_VERSIONING'), ...OFFER_PLACE, answered: ANSWERED_PARTS }),
     z.object({ type: z.literal('ASK_OWNER'), ...OFFER_PLACE, owner: z.string().nullish() }),
 ]);
 

@@ -197,6 +197,107 @@ test('a change asks first, and its choice is the whole answer', async ({ page, m
     expect(runs[1].body.threadId).toBe(runs[0].body.threadId);
 });
 
+/** A delete card of eight folders as the server now writes it: weights, a footnote, answered parts and a turn-on offer. */
+function foldersArgs(connectionId: string): object {
+    const at = (path: string) => ({ connectionId, bucket: MOCK_BUCKET, path });
+    const folders = Array.from({ length: 8 }, (_, month) => `logs/2026-0${month + 1}/`);
+    return deleteArgs(connectionId, {
+        tone: 'DANGER',
+        title: [{ text: 'Delete 8 folders from ' }, { value: MOCK_BUCKET, place: at('') }, { text: '?' }],
+        lines: [[{ text: 'Deleted files cannot be brought back.', weight: 'STRONG' }],
+            [{ text: 'This bucket keeps no old versions of files.', weight: 'MUTED' }]],
+        list: { items: folders.map(folder => ({ value: folder, place: at(folder) })), more: 0 },
+        footnote: [{ text: 'Covers the other deletes in ' }, { value: MOCK_BUCKET, place: at('') },
+            { text: ' for this request. Your next message asks again.' }],
+        offers: [{ type: 'TURN_ON_VERSIONING', connectionId, bucket: MOCK_BUCKET, answered: [{ text: 'Allowed: delete 8 folders.' }] }],
+        choices: [{
+            id: 'ALLOW', label: 'Delete', style: 'DANGER', answered: `Allowed: delete 8 folders from ${MOCK_BUCKET}.`,
+            answeredParts: [{ text: 'Allowed: delete 8 folders from ' }, { value: MOCK_BUCKET, place: at('') }, { text: '.' }],
+        }, { id: 'DENY', label: 'Don\'t delete', style: 'PLAIN', answered: 'Not deleted. Nothing was changed.' }],
+    });
+}
+
+test('a card reads in one order, lists five, and folds to its answer once answered', async ({ page, mockBackend }) => {
+    const connectionId = await openExplorer(page, mockBackend);
+    mockBackend.assistant.answer = scripted(
+        run => ({ events: confirmAnswer(run, foldersArgs(connectionId)) }),
+        run => ({ events: textAnswer(run, 'Deleted.') }),
+    );
+
+    const chat = await openChat(page);
+    await ask(chat, 'Delete the 2026 logs');
+    const card = chat.getByTestId('confirm-change-card');
+    await expect(card.getByTestId('confirm-change-title')).toContainText(`Delete 8 folders from ${MOCK_BUCKET}?`);
+    await expect.soft(card.getByTestId('confirm-change-line').first()).toHaveAttribute('data-weight', 'STRONG');
+    await expect.soft(card.getByTestId('confirm-change-line').last()).toHaveAttribute('data-weight', 'MUTED');
+    await expect.soft(card.locator('[data-testid="confirm-change-list"] li')).toHaveCount(6);
+    await expect.soft(card.getByTestId('confirm-change-more')).toContainText('and 3 more');
+    await card.getByTestId('confirm-change-show-all').click();
+    await expect.soft(card.locator('[data-testid="confirm-change-list"] li')).toHaveCount(8);
+    // Title, lines, list, buttons, footnote: each below the one before.
+    const tops = await Promise.all(['confirm-change-title', 'confirm-change-line', 'confirm-change-list', 'confirm-change-answers',
+        'confirm-change-footnote'].map(async id => (await card.getByTestId(id).first().boundingBox())!.y));
+    expect(tops).toEqual([...tops].sort((a, b) => a - b));
+    await expect.soft(card.getByTestId('confirm-change-footnote'))
+        .toHaveText(`Covers the other deletes in ${MOCK_BUCKET} for this request. Your next message asks again.`);
+
+    await card.locator('[data-choice="ALLOW"]').click();
+    const summary = card.getByTestId('confirm-change-summary');
+    await expect(summary).toHaveAttribute('aria-expanded', 'false');
+    await expect(summary.getByTestId('confirm-change-outcome')).toHaveText(`Allowed: delete 8 folders from ${MOCK_BUCKET}.`);
+    await expect.soft(summary.getByTestId('card-value')).toHaveText([MOCK_BUCKET]);
+    await expect(card.getByTestId('confirm-change-title')).toBeHidden();
+    await summary.click();
+    await expect(summary).toHaveAttribute('aria-expanded', 'true');
+    await expect(card.getByTestId('confirm-change-title')).toBeVisible();
+    await expect(card.locator('[data-choice="ALLOW"]')).toHaveCount(0);
+});
+
+test('turning versioning on from a card takes the buttons\' place, Back brings them back, and it then allows', async ({ page, mockBackend }) => {
+    const connectionId = await openExplorer(page, mockBackend);
+    mockBackend.assistant.answer = scripted(
+        run => ({ events: confirmAnswer(run, foldersArgs(connectionId)) }),
+        run => ({ events: textAnswer(run, 'Deleted.') }),
+    );
+
+    const chat = await openChat(page);
+    await ask(chat, 'Delete the 2026 logs');
+    const card = chat.getByTestId('confirm-change-card');
+    await expect(card.getByTestId('confirm-change-choice')).toHaveText(['Delete', 'Don\'t delete']);
+    await card.getByTestId('confirm-change-offer-versioning').click();
+    await expect(card.getByTestId('confirm-change-turn-on-step')).toContainText(`Turn on versioning in ${MOCK_BUCKET}`);
+    await expect(card.getByTestId('confirm-change-answers')).toHaveCount(0);
+    await card.getByTestId('confirm-change-back').click();
+    await expect(card.getByTestId('confirm-change-answers')).toBeVisible();
+    await expect(card.getByTestId('confirm-change-turn-on-step')).toHaveCount(0);
+
+    await card.getByTestId('confirm-change-offer-versioning').click();
+    await card.getByTestId('confirm-change-turn-on').click();
+    await expect(card.getByTestId('confirm-change-summary').getByTestId('confirm-change-outcome'))
+        .toHaveText(`Versioning is on in ${MOCK_BUCKET}. Allowed: delete 8 folders. They can be brought back for 30 days.`);
+    expect(mockBackend.assistant.versioningChanges).toEqual([
+        { connectionId, bucket: MOCK_BUCKET, body: { enabled: true, expireOldVersionsAfterDays: 30 } },
+    ]);
+    await expect(chat.getByTestId('assistant-answer').last()).toContainText('Deleted.');
+    expect(toolResult(mockBackend.assistant.runs[1].body)).toEqual({ confirmationId: 'conf-1', choice: 'ALLOW' });
+});
+
+test('at a phone\'s width, a card\'s buttons stack full width with the refusal last', async ({ page, mockBackend }) => {
+    const connectionId = await openExplorer(page, mockBackend);
+    mockBackend.assistant.answer = scripted(run => ({ events: confirmAnswer(run, foldersArgs(connectionId)) }));
+
+    const chat = await openChat(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await ask(chat, 'Delete the 2026 logs');
+    const answers = chat.getByTestId('confirm-change-answers');
+    await expect(answers).toBeVisible();
+    const row = (await answers.boundingBox())!;
+    const buttons = ['[data-choice="ALLOW"]', '[data-testid="confirm-change-offer-versioning"]', '[data-choice="DENY"]'];
+    const boxes = await Promise.all(buttons.map(async button => (await answers.locator(button).locator('button').first().boundingBox())!));
+    for (const box of boxes) expect(box.width).toBeGreaterThan(row.width - 2);
+    expect(boxes.map(box => box.y)).toEqual([...boxes.map(box => box.y)].sort((a, b) => a - b));
+});
+
 test('an owner sees requests to turn on versioning, and answers them', async ({ page, mockBackend }) => {
     mockBackend.installConfig = SERVING_ASSISTANT;
     const connectionId = mockBackend.seedConnection(MOCK_CONNECTION).connectionId!;

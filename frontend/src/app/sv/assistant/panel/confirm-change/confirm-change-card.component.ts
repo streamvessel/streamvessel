@@ -14,14 +14,21 @@ import { storageClassNote } from './storage-class-notes';
 const TONE_ICONS: Record<CardTone, string> = { INFO: 'pi-info-circle', WARN: 'pi-exclamation-triangle', DANGER: 'pi-exclamation-triangle' };
 const TONE_WORDS: Record<CardTone, string> = { INFO: 'Note', WARN: 'Warning', DANGER: 'Danger' };
 
-/** The line an answered card keeps. */
-export function outcomeLine(call: ChatToolCall, args: ConfirmChangeArgs | null): string | null {
+/**
+ * The line an answered card keeps, in parts. A name in it is a value, unlinked: the line sits inside the
+ * button that opens the card.
+ */
+export function outcomeLine(call: ChatToolCall, args: ConfirmChangeArgs | null): CardText[] | null {
     if (call.status !== 'complete' || call.choice === undefined) return null;
-    if (call.choice === NO_ANSWER) return 'Skipped: you sent a new message. Nothing was changed.';
-    if (call.choice === ALLOW && call.writeNotRun) return `Allowed, but not done: ${call.writeNotRun.why}`;
+    if (call.choice === NO_ANSWER) return [{ text: 'Skipped: you sent a new message. Nothing was changed.' }];
+    if (call.choice === ALLOW && call.writeNotRun) return [{ text: `Allowed, but not done: ${call.writeNotRun.why}` }];
     const chosen = args?.choices.find(choice => choice.id === call.choice);
-    if (chosen) return chosen.answered;
-    return call.choice === DENY ? 'Not allowed.' : 'Answered.';
+    if (chosen) return unlinked(chosen.answeredParts ?? [{ text: chosen.answered }]);
+    return [{ text: call.choice === DENY ? 'Not allowed.' : 'Answered.' }];
+}
+
+function unlinked(parts: readonly CardText[]): CardText[] {
+    return parts.map(part => 'value' in part ? { value: part.value } : { text: part.text });
 }
 
 /** How many files a card lists before it counts the rest. */
@@ -84,11 +91,17 @@ export class ConfirmChangeCardComponent {
     /** The label of the choice an offer answers with, when the card has it. */
     protected readonly allowLabel = computed(() => this.card()?.choices.find(choice => choice.id === ALLOW)?.label ?? null);
     protected readonly denyLabel = computed(() => this.card()?.choices.find(choice => choice.id === DENY)?.label ?? null);
-    protected readonly outcome = computed(() => {
+    protected readonly outcomeParts = computed(() => {
         const line = outcomeLine(this.toolCall(), this.card());
         const turnedOn = this.turnedOn();
-        return line && turnedOn && this.toolCall().choice === ALLOW && !this.toolCall().writeNotRun
-            ? versioningOutcome(line, turnedOn) : line;
+        if (!line || !turnedOn || this.toolCall().choice !== ALLOW || this.toolCall().writeNotRun) return line;
+        const offer = this.card()?.offers.find(known => known.type === 'TURN_ON_VERSIONING' && known.bucket === turnedOn.bucket);
+        const answered = offer?.type === 'TURN_ON_VERSIONING' && offer.answered ? unlinked(offer.answered) : line;
+        return versioningOutcome(answered, turnedOn);
+    });
+    protected readonly outcome = computed(() => {
+        const parts = this.outcomeParts();
+        return parts ? plainText(parts) : null;
     });
     /** Answered: the card is the one row of its answer. */
     protected readonly answered = computed(() => !!this.card() && this.outcome() !== null);

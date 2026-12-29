@@ -215,8 +215,17 @@ export const DELETE_CARD = {
         [{ text: 'This bucket keeps no old versions of files.', weight: 'MUTED' }]],
     facts: [{ label: '', value: '6,400 files · 12.8 GB' }],
     list: { items: [{ value: 'logs/2026-01/', place: { connectionId: 'c-1', bucket: 'app-logs', path: 'logs/2026-01/' } }], more: 7 },
-    offers: [{ type: 'TURN_ON_VERSIONING', connectionId: 'c-1', bucket: 'app-logs' }],
-    choices: [{ id: 'ALLOW', label: 'Delete', style: 'DANGER', answered: 'Allowed: delete 8 folders from app-logs.' },
+    offers: [{
+        type: 'TURN_ON_VERSIONING', connectionId: 'c-1', bucket: 'app-logs', answered: [{ text: 'Allowed: delete 8 folders.' }],
+    }],
+    choices: [{
+        id: 'ALLOW', label: 'Delete', style: 'DANGER', answered: 'Allowed: delete 8 folders from app-logs.',
+        answeredParts: [
+            { text: 'Allowed: delete 8 folders from ' },
+            { value: 'app-logs', place: { connectionId: 'c-1', bucket: 'app-logs', path: '' } },
+            { text: '.' },
+        ],
+    },
         { id: 'DENY', label: 'Don\'t delete', style: 'PLAIN', answered: 'Not deleted. Nothing was changed.' }],
     footnote: [{ text: 'Covers the other deletes in ' }, { value: 'app-logs', place: { connectionId: 'c-1', bucket: 'app-logs', path: '' } },
         { text: ' for this request. Your next message asks again.' }],
