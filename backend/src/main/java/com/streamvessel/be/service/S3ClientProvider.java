@@ -28,6 +28,7 @@ import jakarta.annotation.PreDestroy;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -402,7 +403,10 @@ public class S3ClientProvider {
     /** With the caller's own timeouts on every call. */
     private StorageGateway rawGateway(S3ConnectionEntity connection, ClientTimeouts timeouts) {
         if (ConnectorGuard.isAzure(connection)) {
-            return azureGateway(accountOf(connection), connection.getId(), timeouts, timeouts);
+            // The Azure client's limit is for each attempt, not for the whole call.
+            Duration attempt = timeouts.apiCallAttemptTimeout();
+            ClientTimeouts perCall = new ClientTimeouts(attempt, attempt);
+            return azureGateway(accountOf(connection), connection.getId(), perCall, perCall);
         }
         return createGeneralGateway(
                 keySourceOf(connection),
@@ -417,6 +421,11 @@ public class S3ClientProvider {
     private AzureAccount accountOf(S3ConnectionEntity connection) {
         return AzureAccount.of(
                 connection.getAccessKey(), connection.getServiceEndpoint(), connectionSecrets.secretKeyOf(connection));
+    }
+
+    /** An Azure connection's {@link AzureAccount#tokenExpiry}; empty for any other. */
+    public Optional<Instant> azureTokenExpiry(S3ConnectionEntity connection) {
+        return ConnectorGuard.isAzure(connection) ? accountOf(connection).tokenExpiry() : Optional.empty();
     }
 
     private static SdkHttpClient azurePool(StorageEndpointPolicy endpointPolicy) {
