@@ -390,6 +390,15 @@ export interface Connector {
     watchFolder?(scope: ConnectionScope, folderId: string): Observable<void>;
 
     /**
+     * Hands a drag of these rows to the OS, from the `dragstart` that began it, so they can be
+     * dropped on another program, which copies them. True when it started one: the caller then
+     * cancels the page's own drag, and a drop back into the app arrives as the OS's files. False
+     * for rows the OS cannot take (inside an archive), which keep the page's own drag. Absent where
+     * there are no files on this computer.
+     */
+    dragOut?(scope: ConnectionScope, items: readonly ExplorerItem[]): boolean;
+
+    /**
      * Why the browser refused a read straight from storage, and the fix this user may apply.
      * Absent where reads are never refused that way.
      */

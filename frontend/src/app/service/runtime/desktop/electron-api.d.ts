@@ -63,6 +63,8 @@ export interface ElectronAPI {
         unpin(id: string): Promise<void>;
         watch(rootId: string, relPath: string): Promise<string | undefined>;
         unwatch(id: string): void;
+        /** Hands a row drag to the OS: main finds each item's path and starts the drag. */
+        dragOut(items: { rootId: string; path: string }[]): void;
         onChanged(listener: (id: string) => void): () => void;
         /** Bytes a call has written so far; returns the unsubscribe. */
         onProgress(listener: (callId: string, bytes: number) => void): () => void;

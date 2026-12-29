@@ -30,6 +30,8 @@ export interface DiskDeps {
     pickFolder(): Promise<string | undefined>;
     /** The folders the page's panes show, watched for a change made outside the app. */
     watches: FolderWatches;
+    /** Starts the OS's own drag of these files and folders from the page that asked (`webContents.startDrag`). */
+    dragOut(sender: DiskCaller, files: string[]): void;
     /** Electron's `shell` and a native dialog, reached when a call needs them. */
     shell: {
         trashItem(file: string): Promise<void>;
@@ -62,6 +64,7 @@ const SHELL_NAME = 'Windows cannot open this name. Rename it first.';
  * - `disk:pins()`, `disk:pin()`, `disk:unpin(id)`: the pinned folders, by id and name. A pin is added
  *   only through main's own folder picker, so the page never names a path to pin.
  * - `disk:watch(rootId, relPath)`, `disk:unwatch(id)`: a folder a pane shows, told on `disk:changed`.
+ * - `disk:dragOut(items)`: a row drag the page hands to the OS, by root and id; main finds the paths.
  */
 
 export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
@@ -339,6 +342,23 @@ export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
 
     ipc.on(Channels.DiskUnwatch, ({ sender }: { sender: DiskCaller }, id: unknown) => {
         if (typeof id === 'string') deps.watches.stop(sender.id, id);
+    });
+
+    // Fire and forget, as Electron's own drag-out example: the OS drag must start while the button
+    // is still down, and a refusal has no one to tell (the page has already cancelled its own drag).
+    ipc.on(Channels.DiskDragOut, ({ sender }: { sender: DiskCaller }, items: unknown) => {
+        let files: string[];
+        try {
+            if (!Array.isArray(items) || items.length === 0 || items.length > TRASH_BATCH) refuse('Name what to drag.');
+            files = (items as DiskItem[]).map(item => {
+                // A place itself is not dragged out: a drop would copy the whole of Home or a drive.
+                if (!item || item.path === '') refuse('A place on this computer cannot be dragged.');
+                return forShell(item.rootId, item.path);
+            });
+        } catch {
+            return;
+        }
+        deps.dragOut(sender, files);
     });
 
     ipc.handle(Channels.DiskShowInFolder, async (_event: unknown, rootId: unknown, relPath: unknown): Promise<void> => {

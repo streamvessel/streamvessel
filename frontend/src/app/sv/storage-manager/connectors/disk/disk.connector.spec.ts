@@ -170,6 +170,12 @@ class FakeDisk extends LocalDisk {
         return () => { entry.stopped = true; };
     }
     async openWithDefault(rootId: string, path: string): Promise<boolean> { this.writes.push(`open ${rootId}:${path}`); return true; }
+    /** Each drag handed to the OS, by its items' root and id. */
+    readonly draggedOut: string[][] = [];
+    dragOut(items: DiskItem[]): boolean {
+        this.draggedOut.push(items.map(item => `${item.rootId}:${item.path}`));
+        return true;
+    }
 
     private page(open: { entries: DiskEntry[]; at: number }): DiskPage {
         const entries = open.entries.slice(open.at, open.at + this.pageSize);
@@ -414,6 +420,27 @@ describe('DiskConnector', () => {
             disks.watchFolder(scope, 'in/a.zip!/docs/').subscribe();
             await Promise.resolve();
             expect(disk.watching.length).toBe(1);
+        });
+    });
+
+    describe('dragging out', () => {
+        const row = (id: string) => ({ id, name: id, isFolder: id.endsWith('/') } as ExplorerItem);
+
+        it('hands the rows to the OS by root and id, and says it did', () => {
+            const disk = new FakeDisk({});
+            expect(connector(disk).dragOut(scope, [row('docs/'), row('docs/a.txt')])).toBe(true);
+            expect(disk.draggedOut).toEqual([['home:docs/', 'home:docs/a.txt']]);
+        });
+
+        it('keeps the page\'s own drag for a row inside an archive, a place itself, or nothing', () => {
+            const disk = new FakeDisk({});
+            const disks = connector(disk);
+            expect(disks.dragOut(scope, [row('a.txt'), row('in/a.zip!/docs/b.txt')])).toBe(false);
+            expect(disks.dragOut(scope, [row('')])).toBe(false);
+            expect(disks.dragOut(scope, [])).toBe(false);
+            expect(disk.draggedOut).toEqual([]);
+            // The archive's own file is a file on this computer.
+            expect(disks.dragOut(scope, [row('in/a.zip')])).toBe(true);
         });
     });
 

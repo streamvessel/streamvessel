@@ -16,7 +16,7 @@ describe('fakeConnector', () => {
         // Left out on purpose: with both, a relay moves in parts; with saveFromUrl, by link; with
         // holds, a copy between two roots is checked; with removeEmptiedFolders, a moved folder is
         // removed. A spec asks for any of them.
-        expect(missing).toEqual(['moveFolder', 'removeEmptiedFolders', 'readRange', 'uploadParts', 'saveFromUrl', 'holds', 'trashTakes', 'showInFolder', 'openWithDefault', 'pinFolder', 'isPinnedRoot', 'unpinRoot', 'watchFolder']);
+        expect(missing).toEqual(['moveFolder', 'removeEmptiedFolders', 'readRange', 'uploadParts', 'saveFromUrl', 'holds', 'trashTakes', 'showInFolder', 'openWithDefault', 'pinFolder', 'isPinnedRoot', 'unpinRoot', 'watchFolder', 'dragOut']);
     });
 
     it('answers capabilities() and itemCapabilities() without extra stubbing', () => {

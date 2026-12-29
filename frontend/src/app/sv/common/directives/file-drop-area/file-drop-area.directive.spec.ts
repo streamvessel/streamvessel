@@ -309,6 +309,36 @@ describe('FileDropAreaDirective.onNodeDragStart', () => {
 
         expect(setData).not.toHaveBeenCalled();
     });
+
+    // This PC's rows are files on this computer: the OS drags them, so another program can take
+    // them, and the page's own drag is cancelled so nothing in the app reads it as a move.
+    describe('on a connector that hands its drags to the OS', () => {
+        function osDragging(started: boolean) {
+            const connector = fakeConnector();
+            connector.dragOut = vi.fn().mockReturnValue(started);
+            const directive = newDirective(undefined, undefined, fakeRegistry(connector));
+            directive.storageDescriptor = SOURCE;
+            const selection = [fileItem('a/one.txt'), fileItem('a/two.txt')];
+            directive.item = selection[0];
+            directive.draggedItems = selection;
+            const event = { dataTransfer: { setData: vi.fn(), effectAllowed: '' }, preventDefault: vi.fn(), stopPropagation: vi.fn() };
+            directive.onNodeDragStart(event as any);
+            return { connector, event, selection };
+        }
+
+        it('hands the whole selection to the OS, and starts no drag of its own', () => {
+            const { connector, event, selection } = osDragging(true);
+            expect(connector.dragOut).toHaveBeenCalledWith(SOURCE, selection);
+            expect(event.preventDefault).toHaveBeenCalled();
+            expect(event.dataTransfer.setData).not.toHaveBeenCalled();
+        });
+
+        it('keeps its own drag for rows the OS cannot take', () => {
+            const { event } = osDragging(false);
+            expect(event.preventDefault).not.toHaveBeenCalled();
+            expect(event.dataTransfer.setData).toHaveBeenCalledWith(EXPLORER_DRAG_TYPE, expect.any(String));
+        });
+    });
 });
 
 function namedFile(name: string, content: string): any {

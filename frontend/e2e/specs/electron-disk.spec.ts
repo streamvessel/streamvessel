@@ -205,3 +205,42 @@ test('a file made in the folder on screen by another program shows up on its own
         fs.rmSync(made, { force: true });
     }
 });
+
+// A This PC row is dragged by the OS (Electron's startDrag, stubbed here to record what it was
+// given), so Explorer can take it. The page names the rows by id; main finds the paths.
+test('a row dragged out of This PC is handed to the OS on the paths main finds, with no drag of the page\'s own', async ({ electronApp, appPage }) => {
+    await useTempHome(electronApp);
+    await electronApp.evaluate(({ webContents }) => {
+        const contents = webContents.getAllWebContents()[0];
+        const record = globalThis as unknown as { svDragged?: unknown[]; svStartDrag?: unknown };
+        const prototype = Object.getPrototypeOf(contents);
+        record.svDragged = [];
+        record.svStartDrag = prototype.startDrag;
+        prototype.startDrag = function (item: { file: string; files?: string[] }) {
+            record.svDragged!.push({ file: item.file, files: item.files });
+        };
+    });
+    try {
+        await appPage.reload();
+        await openHome(appPage);
+        const view = VIEWS[1];
+        const row = appPage.locator(view.nameCell('clip.webm')).locator('xpath=ancestor::*[@draggable][1]');
+
+        const pageDrag = await row.evaluate(element => {
+            const dataTransfer = new DataTransfer();
+            const event = new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer });
+            element.dispatchEvent(event);
+            return { cancelled: event.defaultPrevented, types: [...dataTransfer.types] };
+        });
+        expect(pageDrag.cancelled, 'the page\'s own drag is cancelled').toBe(true);
+        expect(pageDrag.types, 'and carries nothing').toEqual([]);
+
+        await expect.poll(() => electronApp.evaluate(() => (globalThis as unknown as { svDragged: unknown[] }).svDragged))
+            .toEqual([{ file: path.join(home, 'clip.webm'), files: [path.join(home, 'clip.webm')] }]);
+    } finally {
+        await electronApp.evaluate(({ webContents }) => {
+            const record = globalThis as unknown as { svStartDrag?: unknown };
+            Object.getPrototypeOf(webContents.getAllWebContents()[0]).startDrag = record.svStartDrag;
+        });
+    }
+});

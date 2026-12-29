@@ -71,6 +71,15 @@ path under it (`disk-ids.ts`), so `rootPrefix` is never set. Rules that are load
   network drive. Main tells the page 500 ms after the last change of a burst, and the pane re-lists
   quietly, as a transfer's reloads do (`reloadRequest$`). A write of the app's own is seen too, which
   costs one more quiet listing.
+- **Dragging a This PC row copies it, always.** The OS drags it (`Connector.dragOut`,
+  `FileDropAreaDirective`), so Explorer, the desktop or another program can take it, and the page's
+  own drag is cancelled. A drop back into the app, onto This PC or any other pane, arrives as the
+  OS's files and lands as an upload does: a copy, by path onto This PC (`copyFromFile`), with
+  `WritePreflightService` asking about a name already there. A drag never moves a This PC item:
+  Cut and Paste, or the item menu, does. The page names the rows by root and id; main finds the
+  paths and starts the drag (`disk:dragOut`). A row inside an archive has no path of its own, so a
+  drag holding one stays the page's own (a copy too: an archive is read-only), and a place itself
+  (Home, a drive, a pin) is never dragged out. Every other connection keeps the page's own drag.
 - **A move within This PC is the disk process's** (a rename on one drive). A folder moves whole by
   one rename first (`Connector.moveFolder`, consulted by `FileCopyMoveService` before the walk, as
   Rename consults `rename`): the disk process answers `moved: false`, having changed nothing, where

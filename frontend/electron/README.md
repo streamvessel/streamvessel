@@ -96,6 +96,13 @@ below it, with `fs.watch` in main, and sends `disk:changed` with the watch's id 
 A share, or a drive letter `fsutil fsinfo drivetype` calls remote, is not watched. `disk:unwatch`
 ends one, and a page that reloads or closes ends all of its own.
 
+`disk:dragOut` hands a row drag to the OS (`main/disk/disk-drag.ts`): the page sends the rows' roots
+and ids from its `dragstart`, which it cancels; main resolves each as it does a delete's (no place
+itself, no name the shell would misread) and calls `webContents.startDrag` on the page that asked,
+with the OS's icon for the first file, or a plain one if none comes within `ICON_WAIT_MS`. It answers
+nothing: one bad item starts no drag. A drop back into the window is the OS's files, which the page
+copies as it does any.
+
 All of it sits behind `DISK_SWITCH` (`main/disk/disk-switch.ts`), on for `win32` alone; an
 unpackaged app also serves the disk for `SV_DISK_FOR_TESTS=1`, which is how
 `e2e/specs/electron-disk.spec.ts` and `electron-disk-writes.spec.ts` run on Linux (and on

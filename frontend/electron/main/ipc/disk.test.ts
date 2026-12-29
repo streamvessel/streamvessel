@@ -25,6 +25,7 @@ function noPins() {
     return {
         pins: new DiskPins('/data/disk-pins.json', 'linux', { read: () => undefined, write: () => undefined }),
         pickFolder: async () => undefined,
+        dragOut: () => undefined,
         watches: new FolderWatches({
             watch: () => ({ close: () => undefined }), isNetwork: async () => false,
             setTimeout: () => undefined, clearTimeout: () => undefined,
@@ -48,6 +49,7 @@ describe('disk channels', () => {
     let answerDialog: number;
     let pins: DiskPins;
     let picked: string | undefined;
+    let dragged: { sender: number; files: string[] }[];
     let watched: { folder: string; changed: () => void; closed: boolean }[];
     let timers: (() => void)[];
     const call = (...args: unknown[]) => handlers[Channels.DiskCall]({ sender: page }, ...args) as Promise<unknown>;
@@ -64,6 +66,7 @@ describe('disk channels', () => {
         const files: PinsFiles = { read: file => stored.get(file), write: (file, text) => { stored.set(file, text); } };
         pins = new DiskPins('/data/disk-pins.json', 'linux', files);
         picked = undefined;
+        dragged = [];
         watched = [];
         timers = [];
         const watches = new FolderWatches({
@@ -86,6 +89,7 @@ describe('disk channels', () => {
             pins,
             pickFolder: async () => picked,
             watches,
+            dragOut: (sender, files) => { dragged.push({ sender: sender.id, files }); },
             platform: 'linux',
             shell: {
                 trashItem: async file => { shellCalls.push(`trash ${file}`); },
@@ -137,6 +141,27 @@ describe('disk channels', () => {
             await handlers[Channels.DiskUnpin]({ sender: page }, pin!.id);
             assert.deepEqual(await handlers[Channels.DiskPins]({ sender: page }), []);
             await assert.rejects(call('c1', 'stat', { rootId: pin!.id, path: 'a.txt' }), /no such place/);
+        });
+    });
+
+    describe('dragging out', () => {
+        const dragOut = (items: unknown, sender: DiskCaller = page) => handlers[Channels.DiskDragOut]({ sender }, items);
+
+        it('starts the OS drag from the page that asked, on the paths main finds for its ids', () => {
+            dragOut([{ rootId: 'home', path: 'Docs/' }, { rootId: 'home', path: 'Docs/a.txt' }]);
+            assert.deepEqual(dragged, [{ sender: 7, files: ['/home/u/Docs', '/home/u/Docs/a.txt'] }]);
+        });
+
+        it('starts nothing for a path, a place itself, a root there is none of, or nothing named', () => {
+            dragOut([{ rootId: 'home', path: '../etc/passwd' }]);
+            dragOut([{ rootId: 'home', path: '/etc/passwd' }]);
+            dragOut([{ rootId: 'home', path: '' }]);
+            dragOut([{ rootId: 'drive-z', path: 'a.txt' }]);
+            dragOut([]);
+            dragOut('/home/u/a.txt');
+            // One bad item stops the whole drag: the page dragged them as one.
+            dragOut([{ rootId: 'home', path: 'a.txt' }, { rootId: 'home', path: '../b.txt' }]);
+            assert.deepEqual(dragged, []);
         });
     });
 

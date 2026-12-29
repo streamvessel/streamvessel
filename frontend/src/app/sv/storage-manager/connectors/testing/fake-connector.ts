@@ -9,7 +9,7 @@ import { ExplorerItem, parentOf, rowFor } from '../../common/explorer-item';
 export const CONNECTOR_METHODS = [
     'listRoots', 'createRoot', 'capabilities', 'itemCapabilities', 'openAsFolder', 'viewAs', 'list', 'listItems', 'listItemsPage', 'item', 'ancestors', 'locationAddresses', 'listPaged', 'createFolder',
     'delete', 'deletePrefix', 'rename', 'moveFolder', 'restore', 'copy', 'sameBucket', 'upload', 'uploadConcurrency', 'uploadsQueued', 'copiesQueued', 'removeEmptiedFolders', 'releaseBatch', 'releaseAll',
-    'downloadStream', 'mediaUrl', 'streamingUrl', 'tabUrl', 'saveUrl', 'signsLinks', 'readHead', 'readRange', 'uploadParts', 'saveFromUrl', 'holds', 'trashTakes', 'showInFolder', 'openWithDefault', 'pinFolder', 'isPinnedRoot', 'unpinRoot', 'watchFolder', 'readFile', 'relativeRoot', 'writeFile',
+    'downloadStream', 'mediaUrl', 'streamingUrl', 'tabUrl', 'saveUrl', 'signsLinks', 'readHead', 'readRange', 'uploadParts', 'saveFromUrl', 'holds', 'trashTakes', 'showInFolder', 'openWithDefault', 'pinFolder', 'isPinnedRoot', 'unpinRoot', 'watchFolder', 'dragOut', 'readFile', 'relativeRoot', 'writeFile',
     'diagnoseBrowserRead', 'allowBrowserRead', 'applyCorsRule',
     'getProperties', 'setProperties', 'share', 'shareBatch',
     'listUnfinishedUploads', 'measureUnfinishedUpload', 'abortMultipartUpload',
@@ -100,6 +100,7 @@ export function fakeConnector(overrides: Partial<MockedObject<Connector>> = {}):
     delete fake.isPinnedRoot;
     delete fake.unpinRoot;
     delete fake.watchFolder;
+    delete fake.dragOut;
     Object.assign(fake, overrides);
     return fake;
 }

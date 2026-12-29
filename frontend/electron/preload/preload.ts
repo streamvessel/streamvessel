@@ -38,6 +38,7 @@ const DISK_UNPIN = 'disk:unpin';
 const DISK_WATCH = 'disk:watch';
 const DISK_UNWATCH = 'disk:unwatch';
 const DISK_CHANGED = 'disk:changed';
+const DISK_DRAG_OUT = 'disk:dragOut';
 
 /** Duplicated from `electron/main/ipc/probe.ts` — a sandboxed preload can only `require()`
  *  Electron's own built-ins, so an import reaching into `electron/main/` would fail to resolve
@@ -166,6 +167,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
         /** A folder a pane shows, watched until `unwatch`; undefined for one that is not watched. */
         watch: (rootId: string, relPath: string): Promise<string | undefined> => ipcRenderer.invoke(DISK_WATCH, rootId, relPath),
         unwatch: (id: string): void => ipcRenderer.send(DISK_UNWATCH, id),
+        /** Hands a row drag to the OS, by root and id: main finds the paths and starts the drag. */
+        dragOut: (items: { rootId: string; path: string }[]): void => ipcRenderer.send(DISK_DRAG_OUT, items),
         /** A watched folder changed; returns the unsubscribe. */
         onChanged: (listener: (id: string) => void): (() => void) => {
             const wrapped = (_event: unknown, id: string) => listener(id);

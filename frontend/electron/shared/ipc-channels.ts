@@ -31,6 +31,7 @@ export const Channels = {
     DiskWatch: 'disk:watch',
     DiskUnwatch: 'disk:unwatch',
     DiskChanged: 'disk:changed',
+    DiskDragOut: 'disk:dragOut',
 } as const;
 
 /**

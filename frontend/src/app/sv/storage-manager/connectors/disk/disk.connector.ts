@@ -711,6 +711,19 @@ export class DiskConnector implements Connector {
         return this.ask(() => this.disk.showInFolder(scope.rootId, onDisk(splitArchivePath(id)?.archiveKey ?? id)));
     }
 
+    /**
+     * Hands a drag of these rows to the OS (main finds their paths), so another program can take
+     * them; a drop back into the app arrives as the OS's files, a copy. Rows inside an archive have
+     * no path of their own, so a drag holding one stays the page's own, and a place itself (a root
+     * folder) is never dragged out.
+     */
+    dragOut(scope: ConnectionScope, items: readonly ExplorerItem[]): boolean {
+        if (items.length === 0 || items.some(item => isArchivePath(item.id) || onDisk(item.id) === '')) {
+            return false;
+        }
+        return this.disk.dragOut(items.map(item => ({ rootId: scope.rootId, path: onDisk(item.id) })));
+    }
+
     /** Opens the item with its default program; main asks first for anything that could run. */
     openWithDefault(scope: ConnectionScope, id: string): Observable<boolean> {
         return this.ask(() => this.disk.openWithDefault(scope.rootId, onDisk(id)));

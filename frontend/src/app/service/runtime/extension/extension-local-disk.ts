@@ -36,4 +36,5 @@ export class ExtensionLocalDisk extends LocalDisk {
     pin(): Promise<never> { return this.refuse(); }
     unpin(): Promise<never> { return this.refuse(); }
     watch(): Promise<never> { return this.refuse(); }
+    dragOut(): boolean { return false; }
 }

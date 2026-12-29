@@ -133,6 +133,7 @@ function registerAll(ipcMain: FakeIpcMain, effects: Effects, refusals: string[])
             remove: () => { effects.calls.push('pins.remove'); return false; },
         } as unknown as DiskPins,
         pickFolder: async () => { effects.calls.push('pickFolder'); return undefined; },
+        dragOut: () => { effects.calls.push('startDrag'); },
         watches: new FolderWatches({
             watch: () => { effects.calls.push('fs.watch'); return { close: () => undefined }; },
             isNetwork: async () => false,
@@ -174,6 +175,7 @@ const ARGS: Record<string, unknown[]> = {
     [Channels.DiskUnpin]: ['pin-abcdefghij'],
     [Channels.DiskWatch]: ['home', ''],
     [Channels.DiskUnwatch]: ['watch-1'],
+    [Channels.DiskDragOut]: [[{ rootId: 'home', path: 'a.txt' }]],
 };
 
 /** The channels main sends to the page rather than answers on. */
@@ -237,7 +239,7 @@ describe('guardIpcMain with rendererCaller, over every handler', () => {
         assert.deepEqual(refusals, []);
         for (const reached of ['kv.get', 'kv.set', 'kv.remove', 'kv.getAllWithPrefix', 'updater.quitAndInstall',
             'updater.checkForUpdates', 'probe fetch', 'downloadsDir', 'default-app cleared', 'Menu.setApplicationMenu', 'copy', 'disk process',
-            'pins.list', 'pickFolder', 'pins.remove', 'fs.watch']) {
+            'pins.list', 'pickFolder', 'pins.remove', 'fs.watch', 'startDrag']) {
             assert.ok(effects.calls.includes(reached), `${reached} was not reached`);
         }
     });

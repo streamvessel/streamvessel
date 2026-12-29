@@ -21,6 +21,7 @@ export interface StartDiskDeps {
     /** Where the pinned folders are kept, under `userData`: never in the page's own store. */
     pinsFile: string;
     pickFolder: DiskDeps['pickFolder'];
+    dragOut: DiskDeps['dragOut'];
 }
 
 /** Brings This PC up: the disk process (forked on first use), its channels and `svfile:`. Only while the switch is on. */
@@ -31,7 +32,7 @@ export function startDisk(deps: StartDiskDeps): void {
     const pins = new DiskPins(deps.pinsFile, deps.platform);
     const watches = new FolderWatches(realWatchDeps(deps.platform));
     registerDiskHandlers(deps.ipc, {
-        host, tokens, places, pins, watches, pickFolder: deps.pickFolder,
+        host, tokens, places, pins, watches, pickFolder: deps.pickFolder, dragOut: deps.dragOut,
         platform: deps.platform, shell: deps.shell, ask: deps.ask,
     });
     deps.protocol.handle(SVFILE_SCHEME, request => svfileResponse(request, {

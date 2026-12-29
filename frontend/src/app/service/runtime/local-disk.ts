@@ -153,4 +153,11 @@ export abstract class LocalDisk {
      * watch (a network drive) the stop does nothing and `changed` is never called.
      */
     abstract watch(rootId: string, path: string, changed: () => void): Promise<() => void>;
+
+    /**
+     * Hands a row drag to the OS, by root and id: main finds the paths and starts the drag, which
+     * Explorer, the desktop or another program can take. Called from the page's `dragstart`, which
+     * the caller then cancels; false where there is no OS drag to start, and the page keeps its own.
+     */
+    abstract dragOut(items: DiskItem[]): boolean;
 }
