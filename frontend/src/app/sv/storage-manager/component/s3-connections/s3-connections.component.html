@@ -256,6 +256,17 @@
                 <i class="pi pi-lock-open"></i>{{ exposureBadge.count }}
             </button>
         </span>
+        <button pButton
+                *ngIf="offersActivity(s3Connection)"
+                [attr.aria-label]="'Activity on ' + s3Connection.connectionName"
+                data-testid="connection-row-activity"
+                class="p-button-rounded p-button-text"
+                style="font-size: 1.5rem"
+                pTooltip="Activity — restores, deleted versions, versioning and sharing changes"
+                tooltipPosition="top"
+                (click)="onActivity(s3Connection)">
+            <i class="pi pi-history" style="font-size: 1.5rem"></i>
+        </button>
         <!-- The storage provider manages a federated connection: no Edit, no Delete, a lock in their place. -->
         <span *ngIf="locked(s3Connection)" class="connection-locked"
               data-testid="connection-row-locked"

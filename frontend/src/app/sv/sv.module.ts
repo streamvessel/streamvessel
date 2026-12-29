@@ -145,6 +145,9 @@ import { RecordingsConnectComponent } from './storage-manager/component/recordin
 import { RecordingsConnectDialogService } from './storage-manager/component/recordings-connect/recordings-connect-dialog.service';
 import { RecordingsArchiveComponent } from './storage-manager/component/recordings-archive/recordings-archive.component';
 import { RecordingsArchiveDialogService } from './storage-manager/component/recordings-archive/recordings-archive-dialog.service';
+import { ConnectionActivityComponent } from './storage-manager/component/connection-activity/connection-activity.component';
+import { ConnectionActivityDialogService } from './storage-manager/component/connection-activity/connection-activity-dialog.service';
+import { NearViewportDirective } from './common/components/mcp/audit-log/near-viewport.directive';
 import { WebDavConnectionComponent } from './storage-manager/component/webdav-connection/webdav-connection.component';
 import { GitHubConnectDialogService } from './storage-manager/component/github-connect/github-connect-dialog.service';
 import { HostUnreachableComponent } from './storage-manager/component/s3-local-connection/host-unreachable.component';
@@ -299,6 +302,7 @@ import { CorsPauseComponent, CorsPausePrompt } from './storage-manager/common/co
         GitHubConnectComponent,
         RecordingsConnectComponent,
         RecordingsArchiveComponent,
+        ConnectionActivityComponent,
         WebDavConnectionComponent,
         AddConnectionComponent,
         HostUnreachableComponent,
@@ -325,6 +329,7 @@ import { CorsPauseComponent, CorsPausePrompt } from './storage-manager/common/co
     ],
     imports: [
         ResizeEdgeDirective,
+        NearViewportDirective,
         OldVersionDaysModule,
         SvRoutingModule,
         ManageAccessComponent,
@@ -437,6 +442,7 @@ import { CorsPauseComponent, CorsPausePrompt } from './storage-manager/common/co
         GitHubConnectDialogService,
         RecordingsConnectDialogService,
         RecordingsArchiveDialogService,
+        ConnectionActivityDialogService,
         CreateBucketDialogService,
         PromoteConnectionService,
     ],

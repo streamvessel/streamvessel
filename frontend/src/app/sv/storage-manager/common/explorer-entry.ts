@@ -23,6 +23,7 @@ export function fileEntry(sd: ConnectionScope | undefined, parentId: string, obj
         size: obj.size,
         lastModified: obj.lastModified,
         permission: obj.permission,
+        ...(obj.history ? { history: obj.history } : {}),
         ...(obj.deleted ? { deleted: true as const } : {}),
     };
 }

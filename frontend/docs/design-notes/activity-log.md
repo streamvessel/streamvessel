@@ -18,3 +18,13 @@ formats times. Rules that are load-bearing:
   moves with the clock, so a fresh query would skip rows.
 - A custom range counts its days on the clock shown (Local or UTC), so it matches the day headings.
 - "audit log" in code and the server, "Activity log" on screen.
+
+## A connection's Activity
+
+An owned account S3 connection's row on the connections page opens its Activity
+(`storage-manager/component/connection-activity/`), a dialog that reads the server's `/api/s3/activity`
+(`ConnectionActivityService`): restores, undeletes, versions deleted for good, versioning switched on
+or suspended, and a share's access to old versions changed. It is not behind the `MCP` flag. It shares
+the Activity log's row styles (`_activity-rows.scss`), day headings (`dayStarts`) and times, and
+pages the same way, by `before`/`nextBefore`. A 404 (not the owner, or an older server) says the
+activity is not available, with no retry. Its wording lives in `connection-activity-wording.ts`.

@@ -18,6 +18,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.streamvessel.be.repository.entity.HistoryAccess;
 import com.streamvessel.be.repository.entity.SharePermission;
 import com.streamvessel.be.service.share.Grant;
 import com.streamvessel.be.service.share.ShareScope;
@@ -844,7 +845,7 @@ class ScopedStorageGatewayTest {
      * presign and multipart included; the reflection keeps that true as the interface grows.
      */
     @ParameterizedTest(name = "{0}")
-    @MethodSource("operationsReachingStorage")
+    @MethodSource("operationsReachingTheOwnersStorage")
     void everyOperationHandsARecipientTheRefusalWithTheOwnersAccountMasked(Method operation) {
         StorageGateway refusing = refusingStorage();
 
@@ -927,9 +928,10 @@ class ScopedStorageGatewayTest {
             "isObjectLockOn",
             "effectivePresignMinutes",
             "permissionAt",
+            "historyAt",
             "capabilities");
 
-    /** What a recipient or a visitor reaches: everything relayed but a file's history, which they are refused. */
+    /** What a visitor reaches: everything relayed but a file's history, which a visitor is refused. */
     static Stream<Method> operationsReachingStorage() {
         return gatewayOperationsExcept(NOT_RELAYED_FOR_A_SHARE).filter(method -> !readsHistory(method));
     }
@@ -939,14 +941,16 @@ class ScopedStorageGatewayTest {
     }
 
     /**
-     * The gateway methods that reach a file's history: the version reads, undelete and purge, and a
-     * copy from a named version.
+     * The gateway methods that reach a file's history: the version reads, undelete and purge and
+     * their checks, and a copy from a named version.
      */
     private static final Set<String> VERSION_READS = Set.of(
             "listVersionsPage",
             "listKeyVersionsPage",
             "deleteObjectVersion",
             "removeDeleteMarker",
+            "requireMayRemoveDeleteMarker",
+            "requireMayPurge",
             "presignGetVersion",
             "getObjectVersion",
             "getObjectVersionMetadata");
@@ -961,14 +965,17 @@ class ScopedStorageGatewayTest {
         return gatewayOperationsExcept(Set.of()).filter(ScopedStorageGatewayTest::readsHistory);
     }
 
-    // --- a file's history: the owner's alone ------------------------------------------------------
+    // --- a file's history: where the scope holds it ------------------------------------------------
 
-    /** A recipient holds the history of nothing, whatever the share's level: even a whole-connection FULL share. */
+    /** A share with No history holds the history of nothing, whatever its level: even a whole-connection FULL share. */
     @ParameterizedTest(name = "{0}")
     @MethodSource("historyOperations")
-    void aRecipientIsRefusedEveryVersionOperation(Method operation) {
+    void aShareWithNoHistoryIsRefusedEveryVersionOperation(Method operation) {
         assertEveryOperationDenied(
-                new ScopedStorageGateway(delegate, Grant.UNRESTRICTED, ScopedStorageGateway.Caller.SHARE_RECIPIENT),
+                new ScopedStorageGateway(
+                        delegate,
+                        new Grant(List.of(scope("", "", SharePermission.FULL))),
+                        ScopedStorageGateway.Caller.SHARE_RECIPIENT),
                 operation);
     }
 
@@ -1172,14 +1179,14 @@ class ScopedStorageGatewayTest {
     }
 
     /**
-     * {@code permissionAt} is the question itself, not an operation; {@code listBuckets} answers an
+     * {@code permissionAt} and {@code historyAt} are the question itself, not an operation; {@code listBuckets} answers an
      * empty list rather than denying, because "you were granted no buckets" is a complete answer;
      * {@code effectivePresignMinutes} reports this gateway's own ceiling and touches no storage, and
      * {@code capabilities} reports what the provider honours, which no grant changes.
      * Everything else must deny — adding a name here is how a real operation would slip the grant.
      */
     private static final Set<String> NOT_DENIALS =
-            Set.of("permissionAt", "listBuckets", "effectivePresignMinutes", "capabilities");
+            Set.of("permissionAt", "historyAt", "listBuckets", "effectivePresignMinutes", "capabilities");
 
     static Stream<Method> mediatedOperations() {
         return gatewayOperationsExcept(NOT_DENIALS);
@@ -1263,6 +1270,7 @@ class ScopedStorageGatewayTest {
     /** What a caller's operations do not gate: bucket-level calls and the questions about the gateway. */
     private static final Set<String> NOT_FILE_OPERATIONS = Set.of(
             "permissionAt",
+            "historyAt",
             "listBuckets",
             "effectivePresignMinutes",
             "capabilities",
@@ -1572,5 +1580,108 @@ class ScopedStorageGatewayTest {
         verify(delegate).createMultipartUpload(BUCKET, "team/big.bin", ObjectAttributes.NONE);
         assertThat(gateway.permissionAt(BUCKET, "team/big.bin")).isEqualTo(SharePermission.WRITE);
         assertForbidden(() -> gateway.deleteObject(BUCKET, "team/big.bin"));
+    }
+    // --- a share's History setting ------------------------------------------------------------------
+
+    private ScopedStorageGateway recipientWith(ShareScope... scopes) {
+        return new ScopedStorageGateway(
+                delegate, new Grant(List.of(scopes)), ScopedStorageGateway.Caller.SHARE_RECIPIENT);
+    }
+
+    @Test
+    void aReadAndWriteShareWithHistoryRestoresAndUndeletes() {
+        var editor = recipientWith(new ShareScope(BUCKET, "team/", SharePermission.WRITE, HistoryAccess.SEE));
+
+        editor.copyObject(BUCKET, "team/a.txt", "v1", BUCKET, "team/a.txt", null, null, "\"e\"");
+        editor.removeDeleteMarker(BUCKET, "team/a.txt", "m1");
+
+        verify(delegate).copyObject(BUCKET, "team/a.txt", "v1", BUCKET, "team/a.txt", null, null, "\"e\"");
+        verify(delegate).removeDeleteMarker(BUCKET, "team/a.txt", "m1");
+        // Removing a "null" marker can purge a file written since, which only DELETE allows.
+        assertForbidden(() -> editor.removeDeleteMarker(BUCKET, "team/a.txt", "null"));
+    }
+
+    /** Can view a/ and edit b/: an old version of a/x copied into b/ would be read there, so the source needs history. */
+    @Test
+    void aCopyFromAVersionNeedsHistoryAtItsSource() {
+        var caller = recipientWith(
+                new ShareScope(BUCKET, "a/", SharePermission.READ),
+                new ShareScope(BUCKET, "b/", SharePermission.WRITE, HistoryAccess.SEE));
+
+        assertForbidden(() -> caller.copyObject(BUCKET, "a/x", "v1", BUCKET, "b/x", null, null, null));
+        assertForbidden(() -> caller.uploadPartCopy(BUCKET, "b/x", "u", 1, BUCKET, "a/x", "v1", 0, 9, null));
+        verify(delegate, never()).copyObject(any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void aFullShareWithThePurgeChoicePurgesAndHandsTheGuardTheEffectsOperations() {
+        var full = recipientWith(new ShareScope(BUCKET, "", SharePermission.FULL, HistoryAccess.PURGE));
+
+        full.deleteObjectVersion(BUCKET, "a.txt", "v1", FileOperation.all());
+
+        verify(delegate).deleteObjectVersion(eq(BUCKET), eq("a.txt"), eq("v1"), eq(FileOperation.all()));
+    }
+
+    /** The checks an undelete of several files and a purge run first refuse as the change would, and change nothing. */
+    @Test
+    void theChecksBeforeAChangeRefuseWhereTheChangeWould() {
+        var reader = recipientWith(new ShareScope(BUCKET, "", SharePermission.READ, HistoryAccess.SEE));
+
+        assertForbidden(() -> reader.requireMayRemoveDeleteMarker(BUCKET, "a.txt", "m1"));
+        assertForbidden(() -> reader.requireMayPurge(BUCKET, "a.txt"));
+        verifyNoInteractions(delegate);
+    }
+
+    @Test
+    void aFullShareWithoutThePurgeChoiceCannotPurge() {
+        var full = recipientWith(new ShareScope(BUCKET, "", SharePermission.FULL, HistoryAccess.SEE));
+
+        assertForbidden(() -> full.deleteObjectVersion(BUCKET, "a.txt", "v1", FileOperation.all()));
+        verifyNoInteractions(delegate);
+    }
+
+    /** Entries and folders outside the history scope are dropped, so a deleted folder never shows where history is not shared. */
+    @Test
+    void aVersionListingShowsOnlyWhatTheHistoryScopeCovers() {
+        var caller = recipientWith(
+                new ShareScope(BUCKET, "team/", SharePermission.READ, HistoryAccess.SEE),
+                new ShareScope(BUCKET, "team/private/", SharePermission.FULL));
+        when(delegate.listVersionsPage(BUCKET, "team/", "/", 10, null, null))
+                .thenReturn(new ObjectVersionPage(
+                        List.of(new ObjectVersion("team/a.txt", "v1", true, false, 1L, null, "\"e\"", null)),
+                        List.of("team/old/", "team/private/"),
+                        "team/z",
+                        "v9"));
+
+        ObjectVersionPage page = caller.listVersionsPage(BUCKET, "team/", "/", 10, null, null);
+
+        assertThat(page.versions()).extracting(ObjectVersion::key).containsExactly("team/a.txt");
+        assertThat(page.commonPrefixes()).containsExactly("team/old/", "team/private/");
+        assertThat(page.nextKeyMarker()).isEqualTo("team/z");
+    }
+
+    @Test
+    void aVersionListingAboveTheHistoryScopeShowsOnlyTheWayDown() {
+        var caller = recipientWith(
+                new ShareScope(BUCKET, "team/seen/", SharePermission.READ, HistoryAccess.SEE),
+                new ShareScope(BUCKET, "team/plain/", SharePermission.FULL));
+
+        ObjectVersionPage page = caller.listVersionsPage(BUCKET, "team/", "/", 10, null, null);
+
+        assertThat(page.commonPrefixes()).containsExactly("team/seen/");
+        assertThat(page.versions()).isEmpty();
+        assertForbidden(() -> caller.listVersionsPage(BUCKET, "team/plain/", "/", 10, null, null));
+        verifyNoInteractions(delegate);
+    }
+
+    /** What a row reports is the lower of the share's history and the connection's own. */
+    @Test
+    void historyAtIsTheLowerOfTheGrantAndTheDelegate() {
+        when(delegate.historyAt(anyString(), anyString())).thenReturn(HistoryAccess.SEE);
+        var full = recipientWith(new ShareScope(BUCKET, "", SharePermission.FULL, HistoryAccess.PURGE));
+        var plain = recipientWith(new ShareScope(BUCKET, "", SharePermission.FULL));
+
+        assertThat(full.historyAt(BUCKET, "a.txt")).isEqualTo(HistoryAccess.SEE);
+        assertThat(plain.historyAt(BUCKET, "a.txt")).isEqualTo(HistoryAccess.NONE);
     }
 }

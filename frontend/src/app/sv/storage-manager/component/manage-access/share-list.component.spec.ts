@@ -315,4 +315,49 @@ describe('ShareListComponent', () => {
         expect(fixture.nativeElement.querySelector('[data-testid="share-row-accepted"]')).toBeNull();
         expect(rows()[0].textContent).not.toMatch(/accept/i);
     });
+
+    describe('history', () => {
+        const historySelects = () => fixture.debugElement.queryAll(By.css('[data-testid="share-row-history"]'));
+
+        it('offers no history control to rows from a backend that sends none', () => {
+            expect(historySelects().length).toBe(0);
+            expect(fixture.nativeElement.querySelector('[data-testid="share-row-history-badge"]')).toBeNull();
+        });
+
+        it('offers each row the history its level can hold, and emits a change', () => {
+            component.shares = [row({ permission: 'FULL', history: 'SEE' }), row({ shareId: 's2', permission: 'READ', history: 'NONE' })];
+            fixture.detectChanges();
+            const selects = historySelects().map(debug => debug.componentInstance as Select);
+            expect(selects.length).toBe(2);
+            expect((selects[0].options as { value: string }[]).map(option => option.value)).toEqual(['NONE', 'SEE', 'PURGE']);
+            expect((selects[1].options as { label: string }[]).map(option => option.label)).toEqual(['No history', 'See old versions']);
+
+            const seen: unknown[] = [];
+            component.changeHistory.subscribe(change => seen.push(change));
+            historySelects()[0].triggerEventHandler('onChange', { value: 'PURGE' });
+            expect(seen).toEqual([{ share: component.shares[0], history: 'PURGE' }]);
+        });
+
+        it('greys an Upload only row\'s history with the reason', () => {
+            component.shares = [row({ permission: 'WRITE_ONLY', history: 'NONE' })];
+            fixture.detectChanges();
+            const select = historySelects()[0].componentInstance as Select;
+            expect(select.$disabled()).toBe(true);
+            expect(historySelects()[0].nativeElement.getAttribute('aria-label')).toContain('Upload only shows no files');
+        });
+
+        it('greys the history of a share added from a public link, which may hold none', () => {
+            component.shares = [row({ permission: 'READ', history: 'NONE', publicLinkId: 'l1' })];
+            fixture.detectChanges();
+            const select = historySelects()[0].componentInstance as Select;
+            expect(select.$disabled()).toBe(true);
+            expect(historySelects()[0].nativeElement.getAttribute('aria-label')).toContain('Added from a public link');
+        });
+
+        it('wears the badge the page gave the row', () => {
+            component.shares = [row({ history: 'SEE', historyBadge: { label: 'History', severity: 'info' } })];
+            fixture.detectChanges();
+            expect(fixture.nativeElement.querySelector('[data-testid="share-row-history-badge"]').textContent).toContain('History');
+        });
+    });
 });

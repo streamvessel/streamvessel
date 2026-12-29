@@ -150,13 +150,20 @@
                     data-testid="version-history-open" (click)="open()"></button>
             <button *ngIf="showsCompare()" pButton type="button" class="p-button-outlined" label="Compare with current"
                     icon="sv-icon sv-icon-git-compare" data-testid="version-history-compare" (click)="compareWithCurrent()"></button>
-            <button *ngIf="actions.purge" pButton type="button" class="p-button-text p-button-danger" label="Delete version"
-                    icon="sv-icon sv-icon-trash-2" [disabled]="restoring" data-testid="version-history-purge"
-                    (click)="askPurge()"></button>
-            <button *ngIf="actions.restore" pButton type="button" label="Restore this version" icon="sv-icon sv-icon-rotate-ccw"
-                    [disabled]="restoring" data-testid="version-history-restore" (click)="askRestore()"></button>
-            <button *ngIf="actions.undelete" pButton type="button" label="Undo deletion" icon="sv-icon sv-icon-rotate-ccw"
-                    [loading]="restoring" data-testid="version-history-undelete" (click)="undelete()"></button>
+            <!-- A greyed button shows no tooltip of its own, so its reason sits on the wrapper. -->
+            <span *ngIf="actions.purge" [pTooltip]="actions.purgeRefused" tooltipPosition="top" data-testid="version-history-purge-reason">
+                <button pButton type="button" class="p-button-text p-button-danger" label="Delete version"
+                        icon="sv-icon sv-icon-trash-2" [disabled]="restoring || !!actions.purgeRefused" data-testid="version-history-purge"
+                        (click)="askPurge()"></button>
+            </span>
+            <span *ngIf="actions.restore" [pTooltip]="actions.restoreRefused" tooltipPosition="top" data-testid="version-history-restore-reason">
+                <button pButton type="button" label="Restore this version" icon="sv-icon sv-icon-rotate-ccw"
+                        [disabled]="restoring || !!actions.restoreRefused" data-testid="version-history-restore" (click)="askRestore()"></button>
+            </span>
+            <span *ngIf="actions.undelete" [pTooltip]="actions.restoreRefused" tooltipPosition="top" data-testid="version-history-undelete-reason">
+                <button pButton type="button" label="Undo deletion" icon="sv-icon sv-icon-rotate-ccw"
+                        [disabled]="!!actions.restoreRefused" [loading]="restoring" data-testid="version-history-undelete" (click)="undelete()"></button>
+            </span>
         </ng-template>
     </footer>
 </div>

@@ -86,6 +86,32 @@ describe('ConnectionShareService', () => {
         expect(analytics.trackSharePermissionChanged).toHaveBeenCalledWith('FULL');
     });
 
+    it('sends history with the level only when asked to', () => {
+        service.updatePermission('s1', 'FULL', 'PURGE').subscribe();
+        const req = httpMock.expectOne('/be/api/s3/shares/s1');
+        expect(req.request.body).toEqual({ permission: 'FULL', history: 'PURGE' });
+        req.flush({});
+    });
+
+    it('learns the backend knows history from any share answer that names it', () => {
+        service.list('c1').subscribe();
+        httpMock.expectOne('/be/api/s3/shares?connectionId=c1').flush([]);
+        expect(service.servesHistory()).toBe(false);
+
+        service.list('c1').subscribe();
+        httpMock.expectOne('/be/api/s3/shares?connectionId=c1').flush([{ shareId: 's1' }]);
+        expect(service.servesHistory()).toBe(false);
+
+        service.grant(buildShareRequest('c1', 'a@b.io', '', 'READ')).subscribe();
+        httpMock.expectOne('/be/api/s3/shares').flush({ shareId: 's2', history: 'NONE' });
+        expect(service.servesHistory()).toBe(true);
+    });
+
+    it('leaves history out of a grant unless one is given', () => {
+        expect(buildShareRequest('c1', 'a@b.io', '', 'READ')).toEqual({ connectionId: 'c1', recipientEmail: 'a@b.io', permission: 'READ' });
+        expect(buildShareRequest('c1', 'a@b.io', '', 'FULL', 'PURGE').history).toBe('PURGE');
+    });
+
     it('revokes a share, and does not retry it', () => {
         service.revoke('s1').subscribe();
         const req = httpMock.expectOne('/be/api/s3/shares/s1');

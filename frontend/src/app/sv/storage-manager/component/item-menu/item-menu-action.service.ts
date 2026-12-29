@@ -1,3 +1,4 @@
+import { restoreRefusal } from '../../file-actions/version-history/version-history-access';
 import { Inject, Injectable, Injector, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ServerFeatures } from '../../../../service/server-config/server-features.service';
@@ -218,9 +219,12 @@ export class ItemMenuActionService {
                 .subscribe({ error: error => this.failed(error, `Could not show ${e.item.name}`) }) },
         { itemType: 'object', group: 'open', name: 'Properties', action: 'properties', shortcut: 'properties', icon: 'sv-icon sv-icon-info',
             available: (e, c) => c.properties },
-        // Left out rather than greyed where it is not offered: no grant would make it work.
+        // Greyed for a recipient whose share holds no history there, since the owner could give it;
+        // left out wherever no grant would make it work.
         { itemType: 'object', group: 'open', name: 'Version history', icon: 'sv-icon sv-icon-history',
             available: (e, c) => !!this.history?.offered(e.storageDescriptor, e.item, c),
+            permitted: e => !this.history?.refusal(e.storageDescriptor, e.item),
+            reason: e => this.history?.refusal(e.storageDescriptor, e.item) ?? '',
             command: e => this.history?.open(e.storageDescriptor, e.item) },
         { itemType: 'folder', group: 'open', name: 'Search', action: 'searchFolder', icon: 'sv-icon sv-icon-search',
             available: (e, c) => c.search !== 'none',
@@ -292,8 +296,11 @@ export class ItemMenuActionService {
             reason: renameRefusalAt },
         // Not an action: it moves out of a trash, or brings back a deleted S3 file; itemCapabilities gates it, no level does.
         // It undoes a delete, so it is not set apart in the delete group's colour.
+        // A deleted S3 file comes back by its history, which a share may not allow there.
         { itemType: 'all', group: 'organise', name: 'Restore', icon: 'sv-icon sv-icon-rotate-ccw',
             available: (e, c) => c.restore,
+            permitted: e => !e.item.deleted || !restoreRefusal(e.storageDescriptor, e.item),
+            reason: e => restoreRefusal(e.storageDescriptor, e.item),
             command: e => this.actionsService.delete.restore(e.storageDescriptor, e.item) },
         { itemType: 'all', group: 'delete', name: 'Delete', action: 'delete', shortcut: 'delete', icon: 'sv-icon sv-icon-trash-2',
             label: c => c.trash ? 'Move to trash' : 'Delete',

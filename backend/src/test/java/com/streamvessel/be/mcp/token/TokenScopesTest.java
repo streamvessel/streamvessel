@@ -43,9 +43,7 @@ class TokenScopesTest {
         TokenScopes scopes = TokenScopes.of(List.of(row(CONNECTION, "b", "logs/"), row(CONNECTION, "b", "reports/")));
 
         assertThat(scopes.grantFor(CONNECTION).scopes())
-                .containsExactlyInAnyOrder(
-                        new ShareScope("b", "logs/", SharePermission.FULL),
-                        new ShareScope("b", "reports/", SharePermission.FULL));
+                .containsExactlyInAnyOrder(ShareScope.place("b", "logs/"), ShareScope.place("b", "reports/"));
     }
 
     /**

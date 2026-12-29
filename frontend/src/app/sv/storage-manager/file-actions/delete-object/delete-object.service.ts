@@ -27,7 +27,7 @@ import { FolderDeleteState } from "./folder-delete-dialog.component";
 import { PageFlush } from '../../common/page-flush';
 import { isUserFacing } from '../../../../service/user-facing-error';
 import { BucketVersioningStore } from '../../service/bucket-versioning-store.service';
-import { historyOffered, restorableNote } from '../version-history/version-history-access';
+import { historyAt, historyOffered, restorableNote } from '../version-history/version-history-access';
 
 /** How many objects a folder delete took, where the storage says: S3 answers a DeleteSummary. */
 function deletedCount(summary: unknown): number | null {
@@ -99,7 +99,7 @@ export class DeleteObjectService {
             return;
         }
         const trashName = this.trashName(event.storageDescriptor);
-        const restorable = this.restorable(event.storageDescriptor);
+        const restorable = this.restorable(event.storageDescriptor, event.items);
         this.confirm.ask({ ...event, ...(trashName ? { trashName } : {}), ...(restorable ? { restorable } : {}) }).subscribe(confirmed => {
             // Another delete may have started on one of these while the prompt was open.
             const ready = confirmed ? this.withoutBusy(event) : null;
@@ -163,7 +163,7 @@ export class DeleteObjectService {
         event.items.forEach(item => this.publishRow(event.storageDescriptor, item, true, true));
         const what = this.what(event);
         const trashName = this.trashName(event.storageDescriptor);
-        const restorable = trashName ? null : this.restorable(event.storageDescriptor);
+        const restorable = trashName ? null : this.restorable(event.storageDescriptor, event.items);
         this.undo.offer({
             message: trashName ? `Moved ${what} to ${trashName}` : `Deleted ${what}`,
             ...(restorable ? { note: restorable } : {}),
@@ -376,10 +376,14 @@ export class DeleteObjectService {
         });
     }
 
-    /** That Show deleted can bring a delete here back, as `restorableNote` words it; null where it is for good. */
-    private restorable(scope: ConnectionScope): string | null {
-        // Only the owner of storage with history can see deleted files: nobody else is asked.
+    /**
+     * That Show deleted can bring a delete here back, as `restorableNote` words it; null where it is
+     * for good, or where the caller cannot see the history of every item deleted.
+     */
+    private restorable(scope: ConnectionScope, items: readonly ExplorerItem[]): string | null {
+        // Only a caller who can see deleted files is told they can come back: nobody else is asked.
         if (!historyOffered(scope) || !this.storage.for(scope).capabilities().history) { return null; }
+        if (items.some(item => historyAt(scope, item) === 'NONE')) { return null; }
         return restorableNote(scope, this.versioning.peekFacts(scope));
     }
 
