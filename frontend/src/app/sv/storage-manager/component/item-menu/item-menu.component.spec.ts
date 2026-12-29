@@ -1,3 +1,4 @@
+import type { Mock } from 'vitest';
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
@@ -14,12 +15,14 @@ describe('ItemMenuComponent', () => {
     let component: ItemMenuComponent;
     let requests: Subject<ItemMenuEvent>;
     let entriesKnown: Subject<void> | null;
+    let entryForKey: MenuItem | undefined;
 
     const MENU_NAME = 'Item actions. You have read only access here';
 
     beforeEach(() => {
         requests = new Subject<ItemMenuEvent>();
         entriesKnown = null;
+        entryForKey = undefined;
         TestBed.configureTestingModule({
             declarations: [ItemMenuComponent],
             imports: [TieredMenuModule, NoopAnimationsModule],
@@ -29,6 +32,7 @@ describe('ItemMenuComponent', () => {
                         getItemActionMenuItems: (event: ItemMenuEvent) => [{ label: 'Delete ' + event.item.name }],
                         menuAriaLabel: () => MENU_NAME,
                         whenEntriesKnown: () => entriesKnown,
+                        entryForKey: () => entryForKey,
                     },
                 }],
         });
@@ -62,6 +66,45 @@ describe('ItemMenuComponent', () => {
         openMenu();
 
         expect(component.shareContextMenuItems.map(i => i.label)).toEqual(['Delete x.txt']);
+    });
+
+    describe('the keys it shows', () => {
+        const press = (key: string) => {
+            const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+            document.body.dispatchEvent(event);
+            return event;
+        };
+        let hide: Mock;
+
+        beforeEach(() => hide = vi.spyOn(component.menu, 'hide').mockImplementation(() => undefined) as unknown as Mock);
+
+        it('run their entry and close the menu while it is open', () => {
+            const command = vi.fn();
+            entryForKey = { label: 'Rename', command };
+            openMenu();
+            component.menu.visible = true;
+
+            expect(press('F2').defaultPrevented).toBe(true);
+            expect(command).toHaveBeenCalledTimes(1);
+            expect(hide).toHaveBeenCalled();
+        });
+
+        it('do nothing while it is closed', () => {
+            const command = vi.fn();
+            entryForKey = { label: 'Rename', command };
+
+            expect(press('F2').defaultPrevented).toBe(false);
+            expect(command).not.toHaveBeenCalled();
+        });
+
+        it('leave the menu open on a greyed entry, which says why', () => {
+            entryForKey = { label: 'Rename', disabled: true };
+            openMenu();
+            component.menu.visible = true;
+
+            expect(press('F2').defaultPrevented).toBe(true);
+            expect(hide).not.toHaveBeenCalled();
+        });
     });
 
     // One menu serves every item: a late answer for the first must not rebuild it for the second.

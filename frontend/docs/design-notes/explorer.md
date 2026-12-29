@@ -17,6 +17,25 @@ drops it makes a scoped connection ignore its own change events.
 
 **Do not reintroduce `TreeNode` into `src/app/sv/storage-manager/file-actions/` or the drop directive** — that coupling is what kept the Explorer read-only, and it grew a new leak every time a feature touched those services.
 
+## Adding a pane
+
+**A new pane takes the free room beside what the last one shows**, and the last keeps the width of
+its folder tree and its list. A list ends where its columns do, so an equal split narrowed the tree
+and left a gap beside the list. The shell measures the room (`ExplorerPanesService.roomForNewPane`,
+`widthsWithNewPane`); where it holds no pane of `MIN_PANE_WIDTH`, the new pane takes an equal share.
+The folder tree's size is a percentage, so keeping its width raises it; `folderPaneSizeAlone` is what
+it goes back to once the pane after it closes, unless the user has resized it since.
+
+## The item menu's keys
+
+**A key the open menu shows works while it is open**, on the menu's own item. The explorer leaves
+every key to an open popup, so `ItemMenuComponent` handles them itself, on the document in the capture
+phase: focus enters the menu only once it has faded in, and PrimeNG would take Alt+Enter as Enter. A
+plain Enter stays the highlighted entry's.
+
+**The menu never opens over its own button** while there is room beside it (`moveOffTarget`). Where it
+fits neither above nor below, PrimeNG lays it over the button, which put the pointer on Delete.
+
 ## The URL
 
 **Storage owns the screen; the URL is mail.** The persisted workspace (`explorer_workspace`)

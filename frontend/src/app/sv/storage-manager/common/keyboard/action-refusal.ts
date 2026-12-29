@@ -19,6 +19,8 @@ export interface ActionFacts {
     caps: EffectiveCapabilities;
     /** The connector's own capabilities, which Paste answers to whatever rows are selected. */
     connectorCaps: EffectiveCapabilities;
+    /** The connector has a delete past its trash (`Connector.deleteForGood`). */
+    deletesForGood: boolean;
     held: ClipboardContents | null;
     destination: Destination;
 }
@@ -156,7 +158,8 @@ export function actionRefusal(action: CommandAction, rows: readonly ActionRow[],
             if (!caps.move) { return text.unavailable; }
             return root ? text.root : changeDenial(items, scope) || null;
         case 'delete':
-            if (!caps.delete) { return text.unavailable; }
+        case 'deleteForGood':
+            if (!caps.delete || (action === 'deleteForGood' && !facts.deletesForGood)) { return text.unavailable; }
             return root ? text.root : changeDenial(items, scope) || null;
         case 'rename':
             if (!caps.rename) { return text.unavailable; }

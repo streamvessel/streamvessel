@@ -357,6 +357,13 @@ export interface Connector {
      */
     trashTakes?(scope: ConnectionScope, ids: readonly string[]): Observable<boolean[]>;
 
+    /**
+     * Deletes an item past the trash that `delete` moves it to, a folder with all it holds. It asks
+     * the person itself (This PC, in main's native dialog); where they keep the item it fails with
+     * `DeleteDeclinedError`. Absent: `delete` is the only delete there is.
+     */
+    deleteForGood?(scope: ConnectionScope, id: string): Observable<unknown>;
+
     /** Where Delete moves things, worded where this runs ('the Trash' off Windows); absent: the type's. */
     readonly trashName?: string;
 

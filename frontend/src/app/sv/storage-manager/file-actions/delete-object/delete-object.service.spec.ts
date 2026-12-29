@@ -693,6 +693,42 @@ describe('DeleteObjectService', () => {
             expect(changes.filter(change => change.staged)).toEqual([]);
         });
 
+        describe('deleted for good', () => {
+            let forGood: Mock;
+            beforeEach(() => {
+                forGood = vi.fn(() => of(null));
+                (s3Service as any).deleteForGood = forGood;
+            });
+
+            it('sends a file at once: the connector asks, so no prompt here and no Undo', async () => {
+                service.delete({ storageDescriptor: disk, items: [file], forGood: true });
+                await settled();
+
+                expect(forGood).toHaveBeenCalledWith(disk, file.id);
+                expect(s3Service.delete).not.toHaveBeenCalled();
+                expect(confirm.ask).not.toHaveBeenCalled();
+                expect(undo.offer).not.toHaveBeenCalled();
+            });
+
+            it('deletes a folder the same way, and says deleted, not moved', async () => {
+                service.delete({ storageDescriptor: disk, items: [folder], forGood: true });
+                await settled();
+
+                expect(forGood).toHaveBeenCalledWith(disk, folder.id);
+                expect(s3Service.deletePrefix).not.toHaveBeenCalled();
+                expect(confirm.ask).not.toHaveBeenCalled();
+                expect(dialog!.value.outcome?.title).toMatch(/^Deleted /);
+            });
+
+            it('says a file was kept where the person answers Keep', async () => {
+                forGood.mockReturnValue(throwError(() => new DeleteDeclinedError('Nothing was deleted.')));
+                service.delete({ storageDescriptor: disk, items: [file], forGood: true });
+                await settled();
+
+                expect(lastToast()).toEqual(expect.objectContaining({ severity: 'info', summary: 'Kept notes.txt. Nothing was deleted.' }));
+            });
+        });
+
         it('shows nothing as gone where the check fails: the delete itself runs and asks', async () => {
             (s3Service as any).trashTakes = vi.fn(() => throwError(() => new Error('the disk service restarted')));
             service.delete({ storageDescriptor: disk, items: [big] });

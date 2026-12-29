@@ -116,6 +116,13 @@ path under it (`disk-ids.ts`), so `rootPrefix` is never set. Rules that are load
   not a failure: the page says "Kept …" in an info toast. A name Windows' shell would read as
   another file (a trailing dot or space) is refused before the shell sees it, here and by Show in
   folder and Open.
+- **Delete permanently is an entry of its own** (`Connector.deleteForGood`, Shift+Delete), beside Move
+  to Recycle Bin. It is the same `disk:trash` with `forGood`, which skips the bin and always asks in
+  the same native dialog, so the page still has no way to delete for good without it. The page adds
+  no prompt of its own and offers no Undo. Each kind goes in calls of its own: one dialog never asks
+  about both.
+- **The log viewer opens files here.** The connector has no Download, as its files are on the computer
+  already, so whatever only reads bytes asks for `view` or `download`, never `download` alone.
 - **Show in folder and Open with default app** are item-menu entries for This PC alone. Open asks in
   a native dialog first for anything not a plain document or medium (`disk-shell.ts`), since a
   program would run as the user. Inside an archive Open is not offered, and Show in folder shows the

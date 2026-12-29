@@ -70,14 +70,14 @@ test('a file the bin can take goes to the Recycle Bin; one too big for it is kep
     await dialogKeeps(electronApp);
 
     await openFileRowKebab(appPage, 'small.txt');
-    await menuItem(appPage, 'Move to trash').click();
+    await menuItem(appPage, 'Move to Recycle Bin').click();
     await sendHeldDelete(appPage);
     await expect.poll(() => fs.existsSync(path.join(home, 'small.txt')), { timeout: 20_000 }).toBe(false);
     expect(binnedSizes(volume.root), 'in the Recycle Bin, not deleted for good').toContain(12);
 
     // Checked before Undo is offered: a file the bin will not take is never shown as moved there.
     await openFileRowKebab(appPage, 'big.bin');
-    await menuItem(appPage, 'Move to trash').click();
+    await menuItem(appPage, 'Move to Recycle Bin').click();
     await expect.poll(async () => (await asked(electronApp)).length, { timeout: 20_000 }).toBe(1);
     expect((await asked(electronApp))[0]).toContain('big.bin');
     await expect(appPage.locator(sel.undoDismiss)).toHaveCount(0);

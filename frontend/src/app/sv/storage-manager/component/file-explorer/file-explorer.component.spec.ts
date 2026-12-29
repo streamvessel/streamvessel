@@ -3414,6 +3414,7 @@ describe('FileExplorerComponent restores its own pane folder', () => {
         expect(component.panelSizes).toEqual([15, 85]);
 
         const reopened = TestBed.createComponent(FileExplorerComponent);
+        reopened.componentRef.setInput('folderPaneSize', TestBed.inject(ExplorerPanesService).panes[0].folderPaneSize);
         reopened.detectChanges();
 
         expect(reopened.componentInstance.panelSizes).toEqual([15, 85]);
@@ -3440,6 +3441,7 @@ describe('FileExplorerComponent restores its own pane folder', () => {
         fixture.componentInstance.onSplitResize({ sizes: [0, 100] });
 
         const reopened = TestBed.createComponent(FileExplorerComponent);
+        reopened.componentRef.setInput('folderPaneSize', TestBed.inject(ExplorerPanesService).panes[0].folderPaneSize);
         reopened.detectChanges();
 
         const splitter = reopened.debugElement.query(By.directive(Splitter)).componentInstance as Splitter;

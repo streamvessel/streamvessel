@@ -65,7 +65,7 @@ describe('DeleteConfirmDialogComponent', () => {
 
         expect(text(el, 'delete-confirm-summary'))
             .toBe("These 2 items will be moved to the Zoom trash. You'll have 5 seconds to undo.");
-        expect(text(el, 'delete-confirm-accept')).toBe('Move to trash');
+        expect(text(el, 'delete-confirm-accept')).toBe('Move to Zoom trash');
     });
 
     // Enter must never be the key that deletes.

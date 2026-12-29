@@ -126,8 +126,9 @@ export abstract class LocalDisk {
     /** Whether the folder `path` under `rootId` is or holds `innerPath` under `innerRootId`: two roots can name one place. */
     abstract holds(rootId: string, path: string, innerRootId: string, innerPath: string): Promise<boolean>;
 
-    /** To the Recycle Bin; what it will not take is deleted for good only on the native dialog's yes. */
-    abstract trash(items: DiskItem[]): Promise<TrashOutcome[]>;
+    /** To the Recycle Bin; what it will not take is deleted for good only on the native dialog's yes.
+     *  `forGood` skips the bin and asks in that same dialog. */
+    abstract trash(items: DiskItem[], forGood?: boolean): Promise<TrashOutcome[]>;
 
     /** Shows the item in the system's file manager. */
     abstract showInFolder(rootId: string, path: string): Promise<void>;

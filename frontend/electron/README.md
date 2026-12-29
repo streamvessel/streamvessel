@@ -78,7 +78,8 @@ an hour. Bytes written so far come back as
 `disk:progress`, and a page that reloads or closes cancels its calls in flight. Delete is `disk:trash`: the disk process checks each item against its
 volume's Recycle Bin (`main/disk/recycle-bin.ts`), main hands what passes to `shell.trashItem`, and
 names the rest in one native dialog (`main/disk/disk-shell.ts`), whose Delete permanently alone
-deletes for good, each item answered on its own. `disk:trashable` asks the same check ahead, so the
+deletes for good, each item answered on its own. With `forGood` (the page's Delete permanently) the
+bin is skipped and the same dialog always asks. `disk:trashable` asks the same check ahead, so the
 page offers Undo only for what the bin will take. Off Windows no size is held back. One `disk:trash` runs at a time, so two dialogs never show at once. `disk:showInFolder` and `disk:openWithDefault` (which asks first for anything
 that could run) complete the set.
 
@@ -119,7 +120,7 @@ preload (`--sv-disk-served=`), which offers the page `electronAPI.disk` only the
 pnpm run build:electron
 ```
 
-Outputs `release/Stream-Vessel-Community-Setup-1.0.0.exe`.
+Outputs `release/Stream-Vessel-Windows-Setup-<version>.exe`.
 
 The packaged app is `electron/`, not the project root. electron-builder packs the production
 dependencies of the app directory's `package.json` whatever `files` says, so `electron/` is a pnpm
@@ -148,7 +149,7 @@ AppImage's `hicolor` icon theme.
 pnpm run build:electron   # on Linux
 ```
 
-Outputs `release/Stream-Vessel-Community-linux-x86_64.AppImage` and `latest-linux.yml`.
+Outputs `release/Stream-Vessel-Linux.AppImage` and `latest-linux.yml`.
 AppImage is the one Linux format electron-updater replaces without root. `.deb` and `.rpm` would
 update only through a `pkexec` password prompt.
 
@@ -243,6 +244,11 @@ failed download is reported with a toast; a failed check is written only to the 
 machine would be told so at every launch. The process sets the AppUserModelID the installer gave
 its shortcuts (`extraMetadata.appUserModelId`), without which Windows shows no notification for an
 app that was not started from a shortcut.
+
+On Windows an update downloads the whole installer. Downloading only what changed needs a
+`.exe.blockmap` file beside each installer, which the release leaves out to keep its list of files
+short (`nsis.differentialPackage`, and `disableDifferentialDownload` in `ipc/updater.ts`). An
+AppImage carries its block map inside, so Linux still downloads only what changed.
 
 ## Menu bar
 

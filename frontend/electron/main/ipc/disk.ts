@@ -6,7 +6,7 @@ import { DiskError, DiskHost } from '../disk/disk-host';
 import { isCanonicalRelPath, pathHolds, Place, resolveIn, rootPath } from '../disk/disk-paths';
 import { ReadTokens } from '../disk/read-tokens';
 import { windowsNameProblem, windowsPathProblem } from '../disk/windows-names';
-import { AskNatively, DiskShellDeps, openWithDefault, trashOrAsk } from '../disk/disk-shell';
+import { AskNatively, deleteForGood, DiskShellDeps, openWithDefault, trashOrAsk } from '../disk/disk-shell';
 import { DiskPins, isPinId } from '../disk/disk-pins';
 import { FolderWatches } from '../disk/disk-watch';
 
@@ -294,15 +294,17 @@ export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
     };
 
     /**
-     * `disk:trash(items)`: to the Recycle Bin, or, for what it will not take, deleted for good
-     * only after the native dialog's yes (`disk-shell.ts`). The page has no channel that deletes
+     * `disk:trash(items, forGood)`: to the Recycle Bin, or, for what it will not take, deleted for
+     * good only after the native dialog's yes (`disk-shell.ts`). `forGood` skips the bin (Delete
+     * permanently) and asks in the same dialog. The page has no channel that deletes
      * for good without that dialog.
      */
-    ipc.handle(Channels.DiskTrash, async (_event: unknown, items: unknown): Promise<TrashOutcome[]> => {
+    ipc.handle(Channels.DiskTrash, async (_event: unknown, items: unknown, forGood?: unknown): Promise<TrashOutcome[]> => {
         const checked = toTrash(items);
         const files = checked.filter((file): file is string => typeof file === 'string');
         const run = trashing.then(async () => {
-            const asked = files.length ? await trashOrAsk(files, shellDeps) : [];
+            const send = forGood === true ? deleteForGood : trashOrAsk;
+            const asked = files.length ? await send(files, shellDeps) : [];
             let at = 0;
             return checked.map((file): TrashOutcome => typeof file === 'string'
                 ? asked[at++]

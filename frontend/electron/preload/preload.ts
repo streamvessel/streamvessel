@@ -154,7 +154,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
         cancel: (callId: string): void => ipcRenderer.send(DISK_CANCEL, callId),
         token: (rootId: string, relPath: string, lifetime: 'fetch' | 'viewer'): Promise<string> =>
             ipcRenderer.invoke(DISK_TOKEN, rootId, relPath, lifetime),
-        trash: (items: { rootId: string; path: string }[]): Promise<unknown> => ipcRenderer.invoke(DISK_TRASH, items),
+        trash: (items: { rootId: string; path: string }[], forGood?: boolean): Promise<unknown> =>
+            ipcRenderer.invoke(DISK_TRASH, items, forGood),
         showInFolder: (rootId: string, relPath: string): Promise<void> =>
             ipcRenderer.invoke(DISK_SHOW_IN_FOLDER, rootId, relPath),
         openWithDefault: (rootId: string, relPath: string): Promise<boolean> =>

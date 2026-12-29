@@ -315,6 +315,22 @@ describe('disk channels', () => {
         assert.equal(await call('m', 'removeEmptied', { rootId: 'home', paths: ['Docs/A/'] }), 1);
     });
 
+    it('skips the bin for Delete permanently, behind the same dialog, and only for a plain true', async () => {
+        const trash = (forGood: unknown) =>
+            handlers[Channels.DiskTrash]({ sender: page }, [{ rootId: 'home', path: 'a.txt' }], forGood) as Promise<unknown>;
+        child.answer = request => request.op === 'binCheck' ? [{ trash: true }] : request.op === 'remove' ? [undefined] : null;
+        assert.deepEqual(await trash(true), [{ outcome: 'kept', reason: 'Nothing was deleted.', declined: true }]);
+        assert.deepEqual(shellCalls, ['ask Delete permanently?']);
+        assert.equal(child.sent.filter(m => 'op' in m && m.op === 'remove').length, 0);
+
+        answerDialog = 0;
+        assert.deepEqual(await trash(true), [{ outcome: 'deleted' }]);
+
+        shellCalls = [];
+        assert.deepEqual(await trash('yes'), [{ outcome: 'trashed' }]);
+        assert.deepEqual(shellCalls, ['trash /home/u/a.txt']);
+    });
+
     it('trashes what the bin takes and deletes the rest only on the dialog\'s yes', async () => {
         const trash = (items: unknown) => handlers[Channels.DiskTrash]({ sender: page }, items) as Promise<unknown>;
         child.answer = request => request.op === 'binCheck'
