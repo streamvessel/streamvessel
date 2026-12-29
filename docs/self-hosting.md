@@ -19,7 +19,7 @@ keys encrypted by `APP_PASSWORD`.
 
 ## What you need
 
-- A machine with Docker and Docker Compose, and about 1.5 GB of memory free for the server and
+- A machine with Docker and Docker Compose v2 (`docker compose version`), and about 1.5 GB of memory free for the server and
   its database. The published image is for x86-64 (`linux/amd64`); on ARM,
   [build it yourself](#building-the-image-yourself).
 - A domain name for the server, such as `files.example.com`, and a reverse proxy that serves it over
@@ -47,7 +47,8 @@ If there is no release yet, or you want to run your own changes,
 ### Step 2: Write the settings
 
 This creates a file named `.env` next to `compose.yaml`, with a new key and database password in it.
-Run it once: running it again would replace both.
+Run it once: running it again would replace both. It uses `VERSION` from step 1, so set that again if you
+opened a new shell.
 
 ```bash
 (umask 077; cat > .env <<EOF
@@ -84,7 +85,8 @@ within a minute or two. If it fails, `docker compose logs streamvessel` says why
 The server listens on `127.0.0.1:8080`, which only the machine itself can reach. Point your reverse
 proxy there. The proxy must:
 
-- keep the `Host` header, and set `X-Forwarded-Proto`, so links and sign-in use your address;
+- keep the `Host` header and set `X-Forwarded-Proto`, so links and sign-in use your address;
+- set or remove `X-Forwarded-Host`, never pass on a visitor's own: the server would take it for its address;
 - set `X-Forwarded-For`, so the limit on sign-in emails counts each visitor on their own.
 
 With **Caddy**, which also gets the certificate, this is the whole configuration:
@@ -108,6 +110,7 @@ server {
     client_max_body_size 25m;
 
     proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Host $host;
     proxy_set_header X-Forwarded-For $remote_addr;
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_buffering off;
@@ -223,10 +226,11 @@ The server uses it in two ways:
 it inside PostgreSQL as well.
 
 To use a PostgreSQL 16 server of your own, remove the `postgres` service, its volume and the
-`depends_on` block from `compose.yaml`, and set `SPRING_DATASOURCE_URL` (for example
-`jdbc:postgresql://db.example.com:5432/streamvessel?sslmode=require`), `SPRING_DATASOURCE_USERNAME`
-and `SPRING_DATASOURCE_PASSWORD` in the `environment` of the `streamvessel` service. The user must own
-the database: the server creates and updates its tables itself.
+`depends_on` block from `compose.yaml`. In the `environment` of the `streamvessel` service, change
+`SPRING_DATASOURCE_URL` (for example `jdbc:postgresql://db.example.com:5432/streamvessel?sslmode=require`)
+and `SPRING_DATASOURCE_USERNAME`. The password stays in `.env`, as `POSTGRES_PASSWORD`. The user must own
+the database: the server creates and updates its tables itself. Back it up with that server's own tools:
+the commands under [Backups](#backups) are for the `postgres` container.
 
 ### Email
 
@@ -254,13 +258,13 @@ SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GOOGLE_CLIENTSECRET=
 ```
 
 Add only the pair you use: the server does not start with an empty client ID. The button appears on the
-sign-in page once its pair is set.
+sign-in page as soon as the client ID is set, right or wrong, so try it.
 
 ### Every other setting
 
 [`backend/docs/configuration.md`](../backend/docs/configuration.md) describes every server setting with
-its default. One named there with dots (`app.email.smtp.host`) is set in capitals with underscores and
-without dashes (`APP_EMAIL_SMTP_HOST`).
+its default. Use the name in capitals where it gives one. A setting named only with dots
+(`app.email.smtp.host`) is set in capitals with underscores (`APP_EMAIL_SMTP_HOST`).
 
 ## Features
 
@@ -303,11 +307,14 @@ users' browsers as well as from the server**, and over HTTPS when the web app is
 **Storage on a private network**, such as MinIO on your LAN: by default an endpoint must resolve to a
 public address, so users cannot point the server at its own network. To allow private ones, set
 `APP_STORAGE_ALLOW_PRIVATE_ENDPOINTS=true`. Everyone who can sign in can then reach that network
-through the server.
+through the server, and by default [anyone can sign up](#who-can-sign-in): do this only on a server that
+strangers cannot open.
 
 **Storage on the same machine:** do not use `localhost` in the endpoint. For the server, which runs in a
 container, that is the container itself. Use the machine's network address, such as
 `http://192.168.1.10:9000`, make sure the storage listens on it, and allow private addresses as above.
+A plain `http` address works only while the web app is on `http` too, as in a local trial. Behind HTTPS,
+give the storage an HTTPS address as well, or browsers block it.
 
 **When the access key may not change CORS**, set the rule on the bucket yourself:
 
@@ -359,8 +366,9 @@ worker the web app works, but these jobs wait until one runs.
 ### Running it in its own container
 
 Do this when these jobs move a lot of data: they then cannot slow the web app down, and a restart of the
-server does not interrupt them. It takes about 400 MB more memory. Put this in
-`compose.override.yaml` next to `compose.yaml` (Docker Compose 2.24.4 or later):
+server does not interrupt them. It takes about 400 MB more memory. Add this to
+`compose.override.yaml` next to `compose.yaml` (Docker Compose 2.24.4 or later). If you already have that
+file, put these services under its one `services:` line:
 
 ```yaml
 services:
@@ -389,8 +397,8 @@ Then run `docker compose up -d --wait`. The worker uses the same image, database
 always have the same `APP_PASSWORD` and features. `docker compose logs worker` says
 `Transfer worker … started` when it is ready.
 
-When the worker stops, a running copy or move gets 30 seconds to finish. One that does not is picked up again
-about five minutes after a worker is back, and skips what it already copied.
+When the worker stops, a running copy or move gets 30 seconds to finish. One that does not is picked up
+again once a worker runs and five minutes have passed since it was cut off. It skips what it already copied.
 
 [`backend/docs/worker-deployment.md`](../backend/docs/worker-deployment.md) covers memory and
 running the worker on another machine.
@@ -419,22 +427,21 @@ Back up two things:
   docker compose exec -T postgres pg_dump -U streamvessel -Fc streamvessel > streamvessel-$(date +%F).dump
   ```
 
-Your files are not on the server, so there is nothing else to back up.
+Keep the dumps as private as `.env`, and apart from it: they hold accounts and signed-in sessions. Your
+files are not on the server, so there is nothing else to back up.
 
 To restore, stop the server, replace the database with an empty one, load the dump, then start
-the server again. This deletes what the database holds now. If the
-[worker has its own container](#running-it-in-its-own-container), stop it too, with
-`docker compose stop streamvessel worker`:
+the server again. This deletes what the database holds now:
 
 ```bash
-docker compose stop streamvessel
+docker compose stop streamvessel   # and worker, if it has its own container
 docker compose exec -T postgres dropdb -U streamvessel streamvessel
 docker compose exec -T postgres createdb -U streamvessel streamvessel
 docker compose exec -T postgres pg_restore -U streamvessel -d streamvessel < streamvessel-2026-01-31.dump
 docker compose up -d --wait
 ```
 
-On a new machine, copy `compose.yaml` and `.env` there, start only the database with
+On a new machine, copy `compose.yaml`, `.env` and any `compose.override.yaml` there, start only the database with
 `docker compose up -d --wait postgres`, and run the same commands. The restored server needs the
 `APP_PASSWORD` of the one that made the backup.
 
@@ -450,8 +457,13 @@ On a new machine, copy `compose.yaml` and `.env` there, start only the database 
    docker compose up -d --wait
    ```
 
+   If the [worker has its own container](#running-it-in-its-own-container), run
+   `docker compose stop worker` before `up`, so the old version does not work on the new tables. `up`
+   starts it again.
+
 The server updates the database tables when it starts. That cannot be undone by running the old
-image again: to go back, restore the backup you took in step 2 and start the old version.
+image again. To go back, set `STREAMVESSEL_VERSION` to the old version, put your old `compose.yaml` back
+if you changed it, and [restore](#backups) the backup from step 2.
 
 Stay on PostgreSQL 16: a newer major version cannot read the old one's data volume.
 
@@ -467,9 +479,10 @@ cd streamvessel
 docker build -t ghcr.io/streamvessel/streamvessel:local .
 ```
 
-Then follow [Install](#install) with the `compose.yaml` of this checkout and `VERSION=local`. To
-upgrade, run `git pull`, build again and run `docker compose up -d --wait`; leave out
-`docker compose pull`, which would look for the image online.
+Then run `VERSION=local` and follow [Install](#install) from step 2 in this directory, which already has
+`compose.yaml`. To upgrade, back up the database, run `git pull`, build again and run
+`docker compose up -d --wait`; leave out `docker compose pull`, which would look for the image online. Stop
+a separate worker before `up`, as in [Upgrades](#upgrades).
 
 If others use a server with your own changes, the [AGPL](../LICENSE_AGPL) asks you to offer them its
 source code.
