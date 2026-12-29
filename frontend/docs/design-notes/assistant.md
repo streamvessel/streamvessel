@@ -129,3 +129,53 @@ the transcript and input) over `@ag-ui/client`'s `HttpAgent` on the server's `PO
 - **One rxjs.** `@ag-ui/client` pins rxjs 7.8.1 exactly; an override keeps one copy. The specs'
   bundler takes `uuid`'s Node build, so `vitest-base.config.ts` aliases it to the browser one, as the
   app's build resolves it.
+
+## On a phone
+
+Below 768 px (`NARROW_SCREEN_QUERY`) the assistant is a full-screen sheet over the explorer, not a
+dock beside it. `AssistantSheet` (`sv/assistant/assistant-sheet.service.ts`, provided by the shell)
+holds whether it is closed, open or peeking, and its history.
+
+- **It opens from the bottom strip.** At this width the shell's status strip is always there when
+  the assistant is offered, with a 44 px Assistant button at its end; the selection and the
+  clipboard stay on its left. The strip is the shell's and is under both views, so the button
+  survives a place link turning the tree-table into the Explorer view. A dot on it says an answer is
+  running or a card is waiting (`AssistantSheet.activity`, set by the panel), so a hidden chat is
+  never silent.
+- **The sheet covers the whole page, the app's top bar too** (`position: fixed`), since with the
+  keyboard up about 400 px are left. It is sized to `visualViewport` (its height and `offsetTop`, on
+  `resize` and `scroll`), which shrinks under the keyboard on iOS Safari and on Android Chrome's
+  default alike, so the viewport tag stays as it is: `interactive-widget` would change every dialog.
+  The input is 16 px, or iOS zooms on focus; the sheet takes `overscroll-behavior: contain`, so a
+  pull cannot reload the page under a running answer. No `viewport-fit=cover`: the browser keeps the
+  page inside the safe area, and the input bar pads `env(safe-area-inset-bottom)` anyway.
+- **One header.** A back arrow ("Back to files", the same as Back), the title with the context line
+  under it, then New conversation and Settings, each 44 px. In settings it is a back arrow to the
+  chat and "Settings" alone. Opening does not focus the input, whose keyboard would hide the
+  transcript; it focuses the heading. Closing focuses the Assistant button.
+- **The explorer stays mounted under it**, its scroll and selection kept, and is `inert` while the
+  sheet is open; the sheet traps the focus. It is no `aria-modal` dialog: the selects append their
+  lists to the body, which a modal would hide from VoiceOver.
+- **Cards keep their layout.** On a touch screen (`pointer: coarse`) their buttons are 44 px tall
+  and a file link's eye has a wider hit area, padded away from the link. Below 768 px the input asks
+  "Answer above, or type", which fits.
+- **A place link peeks.** Tapping one hides the sheet and opens the place; the strip becomes a
+  "Back to assistant" bar that says whether an answer is running or a card waits, beside the
+  selection the link made. Peeking is not moving on: the run goes on and a waiting card stays
+  answerable. While peeking the sheet is `inert` and its focus trap is off. The eye opens the viewer
+  above the sheet, which stays.
+- **Back closes what the user opened, and nothing the URL says changes.** Opening the sheet narrow
+  pushes an entry with the same URL (its `?path=` too) and a marker in `history.state`
+  (`svAssistant: 'chat'`); a place link pushes one marked `'peek'` before the pane pushes its own.
+  Landing on a `'chat'` entry shows the chat, on a `'peek'` entry peeks; leaving a `'chat'` entry
+  for an unmarked one closes the sheet; an unmarked step while peeking is the explorer's own folder
+  Back. The close arrow goes back when it stands on a `'chat'` entry, and otherwise only closes; the
+  return bar goes back onto a `'peek'` entry's chat, and otherwise pushes a fresh `'chat'`. Each
+  marker carries the sheet's generation (`svAssistantGen`), raised by every close and return:
+  entries left from an earlier opening are stale and read as unmarked, or Back would open a chat the
+  user closed. Back in settings closes the sheet, which opens on settings again. A reload or Forward
+  onto a current marker opens the sheet. Wide, nothing is pushed, but Back from a `'chat'` entry still
+  closes the dock.
+- **Crossing 768 px keeps everything**: the conversation, the draft and a running answer live in
+  the panel; only the layout changes. Going narrow with the dock open pushes a `'chat'` entry unless
+  the current one is one; going wide ends a peek, as the dock beside the panes shows both.
