@@ -14,6 +14,7 @@ import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
@@ -218,13 +219,18 @@ public class McpToolCallRecorder implements BeanPostProcessor {
         return entry;
     }
 
-    /** Where a copy or move went; else the automation acted on, with its new {@code targetUrl} if
-     *  given; else a new automation's {@code targetUrl}. Built from raw, unvalidated arguments. */
+    /** Where a copy or move went; else a comparison's to side; else the automation acted on, with
+     *  its new {@code targetUrl} if given; else a new automation's {@code targetUrl}. Built from
+     *  raw, unvalidated arguments. */
     private static String target(Map<String, Object> arguments) {
         String bucket = text(arguments, "destinationBucket");
         String key = text(arguments, "destinationKey");
         if (bucket != null && key != null) {
             return bucket + "/" + key;
+        }
+        String comparedTo = comparedTo(arguments);
+        if (comparedTo != null) {
+            return comparedTo;
         }
         String automationId = text(arguments, "automationId");
         String targetUrl = text(arguments, "targetUrl");
@@ -232,6 +238,25 @@ public class McpToolCallRecorder implements BeanPostProcessor {
             return targetUrl;
         }
         return targetUrl == null ? "automation " + automationId : "automation " + automationId + " -> " + targetUrl;
+    }
+
+    /**
+     * A comparison's to side as {@code toConnectionId/toBucket/toKey@toVersionId}, each part left
+     * out of the call taken from the from side, as the tool takes it. Null when the call names no
+     * to side, so other tools' rows are unchanged.
+     */
+    private static String comparedTo(Map<String, Object> arguments) {
+        String connectionId = text(arguments, "toConnectionId");
+        String bucket = text(arguments, "toBucket");
+        String key = text(arguments, "toKey");
+        String versionId = text(arguments, "toVersionId");
+        if (connectionId == null && bucket == null && key == null && versionId == null) {
+            return null;
+        }
+        return Objects.requireNonNullElse(connectionId, String.valueOf(arguments.get("connectionId")))
+                + "/" + Objects.requireNonNullElse(bucket, String.valueOf(arguments.get("bucket")))
+                + "/" + Objects.requireNonNullElse(key, String.valueOf(arguments.get("key")))
+                + (versionId == null ? "" : "@" + versionId);
     }
 
     /** The first of {@code names} the call actually carried — tools spell the same thing

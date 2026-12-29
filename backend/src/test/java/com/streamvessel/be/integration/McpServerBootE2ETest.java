@@ -127,6 +127,7 @@ class McpServerBootE2ETest extends AbstractMcpToolE2ETest {
                             "undelete_objects",
                             "delete_object_version",
                             "list_connection_activity",
+                            "compare_objects",
                             // Listed whatever the token's automations permission: a refusal that
                             // says what to change helps an agent, a hidden tool does not.
                             "list_automations",

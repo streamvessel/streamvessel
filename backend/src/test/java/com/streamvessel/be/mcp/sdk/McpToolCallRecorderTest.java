@@ -27,18 +27,19 @@ class McpToolCallRecorderTest {
 
     private final AuditLogWriter writer = mock(AuditLogWriter.class);
 
-    @Test
-    void anExplicitCallersRowNamesItsKindAndToken() {
+    private McpToolCallRecorder recorder() {
         StaticListableBeanFactory beans = new StaticListableBeanFactory();
         beans.addBean("rateLimiter", new McpRateLimiter(McpTestProperties.defaults()));
         beans.addBean("auditLogWriter", writer);
         beans.addBean("meterRegistry", new SimpleMeterRegistry());
-        McpToolCallRecorder recorder = new McpToolCallRecorder(
+        return new McpToolCallRecorder(
                 beans.getBeanProvider(McpRateLimiter.class),
                 beans.getBeanProvider(AuditLogWriter.class),
                 beans.getBeanProvider(MeterRegistry.class));
-        UUID tokenId = UUID.randomUUID();
-        McpTokenCaller caller = new McpTokenCaller(
+    }
+
+    private static McpTokenCaller caller(UUID tokenId) {
+        return new McpTokenCaller(
                 42L,
                 McpScope.READ.filePermissions(),
                 tokenId,
@@ -47,6 +48,19 @@ class McpToolCallRecorderTest {
                 McpTokenKind.PERSONAL,
                 McpAutomationPermission.NONE,
                 "agent");
+    }
+
+    private AuditLogEntry writtenRow() {
+        ArgumentCaptor<AuditLogEntry> row = ArgumentCaptor.forClass(AuditLogEntry.class);
+        verify(writer).write(row.capture());
+        return row.getValue();
+    }
+
+    @Test
+    void anExplicitCallersRowNamesItsKindAndToken() {
+        McpToolCallRecorder recorder = recorder();
+        UUID tokenId = UUID.randomUUID();
+        McpTokenCaller caller = caller(tokenId);
 
         String answer = recorder.recordedCall(caller, "read_object", Map.of("bucket", "photos"), () -> "done");
 
@@ -57,5 +71,61 @@ class McpToolCallRecorderTest {
         assertThat(row.getValue().getTokenId()).isEqualTo(tokenId);
         assertThat(row.getValue().getUserId()).isEqualTo(42L);
         assertThat(row.getValue().getOutcome()).isEqualTo(AuditOutcome.OK);
+    }
+
+    @Test
+    void aTwoConnectionCompareRecordsBothSidesInTheAuditRow() {
+        UUID from = UUID.randomUUID();
+        UUID to = UUID.randomUUID();
+
+        recorder()
+                .recordedCall(
+                        caller(UUID.randomUUID()),
+                        "compare_objects",
+                        Map.of(
+                                "connectionId", from.toString(),
+                                "bucket", "cfg",
+                                "key", "config.yaml",
+                                "toConnectionId", to.toString(),
+                                "toBucket", "cfg-backup",
+                                "toVersionId", "v2"),
+                        () -> "done");
+
+        AuditLogEntry row = writtenRow();
+        assertThat(row.getConnectionId()).isEqualTo(from);
+        assertThat(row.getBucket()).isEqualTo("cfg");
+        assertThat(row.getObjectKey()).isEqualTo("config.yaml");
+        assertThat(row.getTarget()).isEqualTo(to + "/cfg-backup/config.yaml@v2");
+    }
+
+    @Test
+    void aCompareOfAVersionOnOneConnectionRecordsTheToSideFromTheFromSide() {
+        UUID connection = UUID.randomUUID();
+
+        recorder()
+                .recordedCall(
+                        caller(UUID.randomUUID()),
+                        "compare_objects",
+                        Map.of(
+                                "connectionId", connection.toString(),
+                                "bucket", "cfg",
+                                "key", "config.yaml",
+                                "versionId", "v1",
+                                "toVersionId", "v2"),
+                        () -> "done");
+
+        assertThat(writtenRow().getTarget()).isEqualTo(connection + "/cfg/config.yaml@v2");
+    }
+
+    @Test
+    void aCallWithoutAToSideKeepsItsTarget() {
+        recorder()
+                .recordedCall(
+                        caller(UUID.randomUUID()),
+                        "copy_object",
+                        Map.of("sourceBucket", "a", "sourceKey", "x", "destinationBucket", "b", "destinationKey", "y"),
+                        () -> "done");
+
+        assertThat(writtenRow().getTarget()).isEqualTo("b/y");
     }
 }

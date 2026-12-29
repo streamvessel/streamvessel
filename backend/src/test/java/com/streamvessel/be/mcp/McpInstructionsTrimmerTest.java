@@ -100,6 +100,7 @@ class McpInstructionsTrimmerTest {
                         "get_object_version_metadata",
                         "restore_object_version",
                         "delete_object_version",
-                        "list_connection_activity");
+                        "list_connection_activity",
+                        "use compare_objects rather than reading both");
     }
 }
