@@ -318,5 +318,5 @@ function noSuchVersion(ref: VersionRef): AzureBlobError {
 }
 
 function notAnOldVersion(): AzureBlobError {
-    return plainError(409, 'NotAnOldVersion', 'Azure deletes only old versions for good, not the current file or a deletion.');
+    return plainError(409, 'NotAnOldVersion', 'Only an old version can be deleted forever, not the current file or a deletion.');
 }

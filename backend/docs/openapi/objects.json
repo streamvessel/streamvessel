@@ -2031,7 +2031,7 @@
             "$ref" : "#/components/responses/NoAnswer"
           }
         },
-        "summary" : "Delete one version or delete marker for good",
+        "summary" : "Delete one version or delete marker forever",
         "tags" : [ "Version history" ]
       },
       "get" : {

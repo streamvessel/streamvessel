@@ -772,7 +772,7 @@ public class ConnectionShareService {
 
     /**
      * Refuses history a level cannot hold: an Upload only share sees nothing to have a history of,
-     * and deleting versions for good needs Full.
+     * and deleting versions forever needs Full.
      */
     private static void requireHistoryFits(HistoryAccess history, SharePermission permission) {
         if (history == null || permission == null || history.within(permission) == history) {
@@ -781,7 +781,7 @@ public class ConnectionShareService {
         throw new ResponseStatusException(
                 HttpStatus.BAD_REQUEST,
                 history == HistoryAccess.PURGE && HistoryAccess.most(permission) == HistoryAccess.SEE
-                        ? "Only a Full share can delete versions for good"
+                        ? "Only a Full share can delete versions forever"
                         : "This level cannot be given history: Upload only shows no files");
     }
 

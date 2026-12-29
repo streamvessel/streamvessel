@@ -20,6 +20,7 @@ import com.streamvessel.be.service.storage.NewestVersionArchivedException;
 import com.streamvessel.be.service.storage.ObjectMeta;
 import com.streamvessel.be.service.storage.ObjectVersion;
 import com.streamvessel.be.service.storage.ObjectVersionPage;
+import com.streamvessel.be.service.storage.ScopeDeniedException;
 import com.streamvessel.be.service.storage.ServerSideMultipartCopy;
 import com.streamvessel.be.service.storage.StorageException;
 import com.streamvessel.be.service.storage.StorageGateway;
@@ -40,7 +41,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * A file's version history: list it a page at a time, read one version, restore one by copying it
- * on top of the current file, bring a deleted file back, and delete one version for good. Who may do this is the gateway's to decide; see
+ * on top of the current file, bring a deleted file back, and delete one version forever. Who may do this is the gateway's to decide; see
  * docs/design-notes/versioning.md.
  */
 @Slf4j
@@ -307,14 +308,15 @@ public class ObjectVersionService {
     }
 
     /**
-     * When a version was written, or null where the provider answers none: a delete marker has no
-     * metadata to read, and a failed read must not stop a purge the caller may make.
+     * When a version was written, or null where it cannot be read: a delete marker has no metadata,
+     * a key that may purge but not open reads none, and a failed read must not stop a purge the
+     * caller may make.
      */
     private static Instant lastModifiedOrNull(StorageGateway gw, String bucket, String key, String versionId) {
         try {
             ObjectMeta version = gw.getObjectVersionMetadata(bucket, key, versionId);
             return version == null ? null : version.lastModified();
-        } catch (StorageException e) {
+        } catch (StorageException | ScopeDeniedException e) {
             log.debug(
                     "No date for version {} of {} in {} before its purge: {}", versionId, key, bucket, e.getMessage());
             return null;

@@ -740,7 +740,23 @@ public class ScopedStorageGateway implements StorageGateway {
             return HistoryAccess.NONE;
         }
         HistoryAccess here = HistoryAccess.lower(grant.historyAt(bucket, key), delegate.historyAt(bucket, key));
-        return operations.contains(FileOperation.PURGE) ? here : HistoryAccess.lower(here, HistoryAccess.SEE);
+        return heldOf(here);
+    }
+
+    /**
+     * The lower of the two layers' highest in {@code bucket}: a ceiling, since the two may reach
+     * different folders. Capped by what the caller holds, as {@link #historyAt} is.
+     */
+    @Override
+    public HistoryAccess highestHistoryIn(String bucket) {
+        if (caller == Caller.PUBLIC_LINK_VISITOR || !operations.contains(FileOperation.HISTORY)) {
+            return HistoryAccess.NONE;
+        }
+        return heldOf(HistoryAccess.lower(grant.highestHistoryIn(bucket), delegate.highestHistoryIn(bucket)));
+    }
+
+    private HistoryAccess heldOf(HistoryAccess allowed) {
+        return operations.contains(FileOperation.PURGE) ? allowed : HistoryAccess.lower(allowed, HistoryAccess.SEE);
     }
 
     /** The provider's, unchanged: a scope narrows what may be reached, not what the provider honours. */

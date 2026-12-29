@@ -177,7 +177,7 @@ export interface RowActions {
     explanation?: string;
     /** Why the shown Restore this version or Undo deletion is greyed: the share's level or history refuses it. */
     restoreRefused?: string;
-    /** Why the shown Delete version is greyed: the share does not allow deleting versions for good. */
+    /** Why the shown Delete version is greyed: the share does not allow deleting versions forever. */
     purgeRefused?: string;
 }
 
@@ -199,10 +199,10 @@ export function actionsFor(row: HistoryRow): RowActions {
     return { restore: true, read: true, purge: true };
 }
 
-/** The inline confirmation of Delete version, in red: what goes, the space it frees, and that it is for good. */
+/** The inline confirmation of Delete version, in red: what goes, the space it frees, and that it cannot be undone. */
 export function purgeConfirmation(version: ObjectVersion, fileName: string, among: readonly ObjectVersion[] = [],
                                   locale?: string, status?: BucketVersioningStatus): string {
-    const question = `Delete the ${versionName(version, among, locale)} version of ${fileName} for good?`;
+    const question = `Delete the ${versionName(version, among, locale)} version of ${fileName} forever?`;
     // Azure does not say whether soft delete is on, which keeps the version, and its space, for a while.
     if (status === 'NOT_REPORTED') {
         return `${question} It cannot be restored here afterwards. If blob soft delete is on, Azure keeps it for the days set there.`;
@@ -260,7 +260,7 @@ export function statusTag(status: BucketVersioningStatus | undefined): { label: 
 export function unversionedNotice(versions: readonly ObjectVersion[], complete: boolean, owner: boolean): string | null {
     if (!versions.some(version => version.latest && version.versionId === NULL_VERSION_ID)) { return null; }
     if (versions.length > 1) {
-        return 'Versioning was off when this file was last saved. While it is off, a save or a delete replaces the file for good. '
+        return 'Versioning was off when this file was last saved. While it is off, a save or a delete keeps no copy of the old file. '
             + 'Versions kept before are still here.';
     }
     if (!complete) { return null; }

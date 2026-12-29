@@ -10,8 +10,8 @@ import { map, Observable, of, switchMap } from 'rxjs';
 /** Why a recipient whose share holds no history here cannot open it: a grant could change that. */
 export const HISTORY_NOT_SHARED = 'The owner has not shared this file\'s history with you';
 
-/** Why a recipient may see a version but not delete it for good. */
-export const PURGE_NOT_SHARED = 'Deleting a version for good needs the owner to allow it on your share';
+/** Why a recipient may see a version but not delete it forever. */
+export const PURGE_NOT_SHARED = 'Deleting a version forever needs the owner to allow it on your share';
 
 export const HIERARCHICAL_KEEPS_NO_HISTORY =
     'This storage account has a hierarchical namespace, and Azure keeps no old versions in one';
@@ -61,7 +61,7 @@ export function restoreRefusal(scope: ConnectionScope | null | undefined,
     return level === undefined || levelCovers(level, 'WRITE') ? '' : `Restoring needs ${accessPhrase(ACCESS_NAMES.WRITE)}`;
 }
 
-/** Why Delete version is refused at `item`, or '' where the caller may delete a version for good. */
+/** Why Delete version is refused at `item`, or '' where the caller may delete a version forever. */
 export function purgeRefusal(scope: ConnectionScope | null | undefined, item: Pick<ExplorerItem, 'history'>): string {
     return historyAt(scope, item) === 'PURGE' ? '' : PURGE_NOT_SHARED;
 }
@@ -96,7 +96,7 @@ export function deleteVersionOffered(facts: BucketVersioningFacts | null | undef
 /**
  * What a delete says on a bucket that keeps versions, for a caller who can see them: that the
  * files can come back from Show deleted, for as long as the bucket's rule keeps them. Null where
- * a delete is for good (not versioned, suspended, no history here), and the wording stays as it was.
+ * a delete cannot be undone (not versioned, suspended, no history here), and the wording stays as it was.
  * Azure does not say whether it keeps versions, so there it is an "if".
  */
 export function restorableNote(scope: ConnectionScope | null | undefined,

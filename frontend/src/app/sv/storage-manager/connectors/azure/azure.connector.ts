@@ -5,6 +5,7 @@ import { blobAddresses, AzureBlobConnector, foldersByDepth } from './azure-blob.
 import { Connector, FolderListing, FolderPage, ListOptions, PageOptions, QueuedCopy } from '../connector';
 import { ConnectorCapabilities, ItemCapabilities } from '../capabilities';
 import { LocationAddresses } from '../location-addresses';
+import { archiveCopyRefusal } from '../archive/archive-folders';
 import { relayCopy } from '../relay-copy';
 import { S3Connector } from '../s3/s3.connector';
 import { AzureEmptiedFoldersService } from './azure-emptied-folders.service';
@@ -61,6 +62,10 @@ export class AzureConnector implements Connector {
 
     itemCapabilities(item: ExplorerItem): ItemCapabilities {
         return this.device.itemCapabilities(item);
+    }
+
+    openAsFolder(item: ExplorerItem): string | undefined {
+        return this.device.openAsFolder(item);
     }
 
     listRoots(connectionId: string): Observable<string[]> {
@@ -121,6 +126,8 @@ export class AzureConnector implements Connector {
     /** Within one place its connector copies; between the device and the account the bytes come through here. */
     copy(scope: ConnectionScope, sourceObject: S3Object, destinationRootId: string, destinationId: string,
          deleteAfterCopy: boolean, destinationScope?: ConnectionScope, onProgress?: BytesMoved): Observable<FileCopiedMoved> {
+        const refusal = archiveCopyRefusal(sourceObject.key, destinationId);
+        if (refusal) { return refusal; }
         const destination: ConnectionScope = { ...(destinationScope ?? scope), rootId: destinationRootId };
         return this.ends(scope, destination).pipe(switchMap(({ from, to }) => {
             if (from === to) {

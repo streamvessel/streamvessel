@@ -79,7 +79,7 @@ public class ConnectionActivityRecorder {
 
     /**
      * Writes a purge's row as attempted, committed before the purge is sent. A row that cannot be
-     * written refuses the purge with 503, so no version is deleted for good unrecorded.
+     * written refuses the purge with 503, so no version is deleted forever unrecorded.
      * {@code versionLastModified} is null where the provider gave none, as for a delete marker.
      */
     public Long startPurge(

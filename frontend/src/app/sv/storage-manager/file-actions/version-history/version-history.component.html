@@ -34,7 +34,7 @@
                 <span *ngIf="!loading" class="vh-muted" data-testid="version-history-kept">{{ keptInHistory }}</span>
             </div>
             <div *ngIf="status === 'SUSPENDED'" class="vh-notice warn vh-suspended" role="note" data-testid="version-history-suspended">
-                Versioning is suspended. New saves and deletes replace the file for good. Versions kept before it was suspended are still here.
+                Versioning is suspended. New saves and deletes replace the file and keep no copy of the old one. Versions kept before it was suspended are still here.
             </div>
             <div *ngIf="unversioned" class="vh-notice warn vh-suspended" role="note" data-testid="version-history-unversioned">{{ unversioned }}</div>
             <div class="vh-rows" role="listbox" tabindex="0" aria-label="Versions" data-testid="version-history-rows"

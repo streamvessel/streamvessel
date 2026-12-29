@@ -151,15 +151,15 @@ describe('the Version history model', () => {
         expect(actionsFor(below)).toEqual({ restore: true, read: true, purge: true });
     });
 
-    it('says what Delete version frees, and that it is for good', () => {
+    it('says what Delete version frees, and that it cannot be undone', () => {
         const old = version('v1', '2026-12-21T09:00:00', { size: 2048 });
         const text = purgeConfirmation(old, 'notes.txt');
-        expect(text).toMatch(/^Delete the .+ version of notes\.txt for good\?/);
+        expect(text).toMatch(/^Delete the .+ version of notes\.txt forever\?/);
         expect(text).toContain(`It frees ${formatBytes(2048)}.`);
         expect(text).toContain('It cannot be restored afterwards.');
     });
 
-    it('says a suspended bucket\'s restore replaces the current file for good, and then offers no Undo', () => {
+    it('says a suspended bucket\'s restore keeps no copy of the current file, and then offers no Undo', () => {
         const older = version('v1', '2026-12-21T09:00:00');
         const current = version('null', '2026-12-21T14:00:00', { latest: true });
 

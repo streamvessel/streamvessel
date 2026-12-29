@@ -187,7 +187,7 @@ describe('AzureBlobConnector: old versions and deleted files', () => {
         it('refuses the current file and a deletion', async () => {
             const one = account.put('a.txt', 'one')!;
             for (const versionId of [one, 'null', 'deleted']) {
-                await expect(firstValueFrom(connector.deleteVersion(scope, { key: 'a.txt', versionId }))).rejects.toThrow('only old versions');
+                await expect(firstValueFrom(connector.deleteVersion(scope, { key: 'a.txt', versionId }))).rejects.toThrow('Only an old version');
             }
             expect(account.body('a.txt')).toBe('one');
         });

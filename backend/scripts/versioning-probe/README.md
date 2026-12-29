@@ -14,7 +14,7 @@ so far.
 - `If-Match` and `If-None-Match` on `PutObject` and `CopyObject` (412).
 - Delete markers: a plain delete adds one, a second stacks another, removing both brings the file
   back, a read of a marker's id answers 405.
-- Deleting a version for good, then reading it (404 `NoSuchVersion`), and a malformed id (400).
+- Deleting a version forever, then reading it (404 `NoSuchVersion`), and a malformed id (400).
 - `ListObjectVersions`: paging with `MaxKeys`, `Delimiter='/'` (folders as `CommonPrefixes`), and
   the order of two writes and a delete made in the same second.
 - An archived storage class (`--archive-class`, default `GLACIER`): listed, headed, and refused on

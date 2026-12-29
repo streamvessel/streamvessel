@@ -1016,7 +1016,7 @@ public class AzureStorageGateway implements StorageGateway {
             throw notAnOldVersion("Azure keeps no record of a deletion, so there is nothing to delete");
         }
         if (versionId.equals(current) || NewestEntryGuard.NULL_VERSION_ID.equals(versionId)) {
-            throw notAnOldVersion("Azure deletes only old versions for good, and this is the current file");
+            throw notAnOldVersion("Only an old version can be deleted forever, and this is the current file");
         }
         try {
             // Without this a server that ignores the id would delete the current file.
@@ -1098,6 +1098,11 @@ public class AzureStorageGateway implements StorageGateway {
     @Override
     public HistoryAccess historyAt(String bucket, String key) {
         return HistoryAccess.PURGE;
+    }
+
+    @Override
+    public HistoryAccess highestHistoryIn(String bucket) {
+        return HistoryAccess.NONE;
     }
 
     @Override

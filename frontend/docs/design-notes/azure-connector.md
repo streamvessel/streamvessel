@@ -16,6 +16,8 @@ and endpoint are unchanged, and on the device the kind of secret too (`keepsStor
 - Public links and invites need a connection on the account, as for S3 (`sharing.md`).
 - Places are written `container/folder/`, never `s3://`. MCP, AI apps and Automate stay S3's.
 
+Every archive format S3 opens as a folder opens here too (`archiveKindOf`); how they are read is in `archives.md`.
+
 ## Version history
 
 As for S3 (`version-history.md`), on both kinds of connection. Azure's differences are the backend's
