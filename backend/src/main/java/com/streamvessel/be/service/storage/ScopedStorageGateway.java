@@ -836,11 +836,6 @@ public class ScopedStorageGateway implements StorageGateway {
         }
     }
 
-    /** Whether this gateway serves someone the connection was shared with. */
-    public boolean servesShareRecipient() {
-        return caller == Caller.SHARE_RECIPIENT;
-    }
-
     /** Whether provider refusals reach this gateway's caller with the owner's account masked. */
     public boolean masksOwnerAccount() {
         return caller != Caller.OWNER;
