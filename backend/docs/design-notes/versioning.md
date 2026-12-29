@@ -132,6 +132,27 @@ recipient): `ON`, `SUSPENDED`, `NEVER_ON` or `NOT_SUPPORTED`, and for the owner 
 `expireOldVersionsAfterDays`. `POST` on the same route (owner-only, `{enabled,
 expireOldVersionsAfterDays?}`) turns it on or suspends it; there is no way to ask for "never on".
 
+## MCP tools
+
+`McpVersionTools` calls the same `ObjectVersionService` as the routes above, behind no switch but
+MCP's own. Each declares its operations before it reads an argument, and the gateway checks them
+again per key, with the share's History on a shared connection.
+
+| Tool | Operations |
+|---|---|
+| `get_bucket_versioning` | `LIST`; the status, and the key's history at the bucket's root |
+| `list_object_versions` | `LIST` + `HISTORY` |
+| `read_object_version`, `create_version_download_link`, `get_object_version_metadata` | `OPEN` + `HISTORY` |
+| `restore_object_version` | `OPEN` + `HISTORY` + `WRITE` + `REPLACE` |
+| `undelete_objects` | `LIST` + `HISTORY` + `WRITE` + `REPLACE`; a `"null"` marker also `DELETE` |
+| `delete_object_version` | `HISTORY` + `PURGE`; the newest entry also what deleting the file needs |
+| `list_connection_activity` | `LIST`, the owner's whole-connection key only |
+
+Old versions are read by tools of their own, not by an argument on `read_object`, so a client
+that turns a tool off cannot reach history through another. `undelete_objects` lists each key's
+history to find its markers, so it needs `LIST` too. The mutations keep `destructiveHint=true`
+but `undelete_objects`, which only removes delete markers: a hint cannot depend on the bucket.
+
 ## Why
 
 History is off on a share by default because an owner who replaced or deleted a file in a shared

@@ -72,4 +72,34 @@ class McpInstructionsTrimmerTest {
                 .contains("list_connections", "delete_prefix", "abort_unfinished_uploads");
         assertThat(instructions.length() - trimmed.length()).isBetween(400, 1000);
     }
+
+    /** Version history has no switch of its own: with every switch off its tools are still served and still named. */
+    @Test
+    void everySwitchOffKeepsTheVersionToolsAndTheirPermissions() throws Exception {
+        Properties shipped = PropertiesLoaderUtils.loadProperties(
+                new FileSystemResource("src/main/resources/application.properties"));
+        MockEnvironment everySwitchOff = new MockEnvironment();
+        for (FeatureSwitch featureSwitch : FeatureSwitch.values()) {
+            everySwitchOff.withProperty(featureSwitch.property(), "false");
+        }
+        var processor = new McpInstructionsTrimmer();
+        processor.setEnvironment(everySwitchOff);
+        var properties = new McpServerProperties();
+        properties.setInstructions(shipped.getProperty("spring.ai.mcp.server.instructions"));
+        processor.postProcessBeforeInitialization(properties, "mcpServerProperties");
+
+        assertThat(properties.getInstructions())
+                .contains(
+                        "HISTORY to see old versions and deleted files",
+                        "PURGE to delete versions for good",
+                        "Call get_bucket_versioning first; on a versioned bucket deleted objects can be "
+                                + "restored with undelete_objects.",
+                        "list_object_versions",
+                        "read_object_version",
+                        "create_version_download_link",
+                        "get_object_version_metadata",
+                        "restore_object_version",
+                        "delete_object_version",
+                        "list_connection_activity");
+    }
 }

@@ -104,7 +104,8 @@ class ExplicitToolCallerTest {
                 TokenScopes.UNRESTRICTED,
                 false,
                 McpTokenKind.PERSONAL,
-                McpAutomationPermission.NONE);
+                McpAutomationPermission.NONE,
+                "agent");
     }
 
     private static S3ConnectionEntity connection() {

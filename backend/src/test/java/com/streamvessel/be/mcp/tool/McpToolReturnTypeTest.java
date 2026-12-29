@@ -251,6 +251,17 @@ class McpToolReturnTypeTest {
             // Not idempotent for the same reason list_multipart_uploads isn't: objects can be
             // added or removed between calls, so a repeat is not guaranteed to answer the same.
             Map.entry("measure_bucket", new ToolHints(true, false, false)),
+            Map.entry("get_bucket_versioning", new ToolHints(true, false, true)),
+            Map.entry("list_object_versions", new ToolHints(true, false, false)),
+            Map.entry("read_object_version", new ToolHints(true, false, false)),
+            Map.entry("create_version_download_link", new ToolHints(true, false, false)),
+            Map.entry("get_object_version_metadata", new ToolHints(true, false, false)),
+            // Destructive: on a suspended bucket the copy replaces the current file for good.
+            Map.entry("restore_object_version", new ToolHints(false, true, false)),
+            // Not destructive: it only removes delete markers, and a file written since is left as it is.
+            Map.entry("undelete_objects", new ToolHints(false, false, true)),
+            Map.entry("delete_object_version", new ToolHints(false, true, false)),
+            Map.entry("list_connection_activity", new ToolHints(true, false, true)),
             Map.entry("list_automations", new ToolHints(true, false, false)),
             Map.entry("get_automation", new ToolHints(true, false, false)),
             Map.entry("list_automation_deliveries", new ToolHints(true, false, false)),

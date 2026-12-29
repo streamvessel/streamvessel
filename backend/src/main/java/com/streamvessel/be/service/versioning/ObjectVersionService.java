@@ -19,6 +19,7 @@ import com.streamvessel.be.service.storage.FileOperation;
 import com.streamvessel.be.service.storage.ObjectMeta;
 import com.streamvessel.be.service.storage.ObjectVersion;
 import com.streamvessel.be.service.storage.ObjectVersionPage;
+import com.streamvessel.be.service.storage.ScopeDeniedException;
 import com.streamvessel.be.service.storage.ScopedStorageGateway;
 import com.streamvessel.be.service.storage.ServerSideMultipartCopy;
 import com.streamvessel.be.service.storage.StorageException;
@@ -329,14 +330,15 @@ public class ObjectVersionService {
     }
 
     /**
-     * When a version was written, or null where the provider answers none: a delete marker has no
-     * metadata to read, and a failed read must not stop a purge the caller may make.
+     * When a version was written, or null where it cannot be read: a delete marker has no metadata,
+     * a key that may purge but not open reads none, and a failed read must not stop a purge the
+     * caller may make.
      */
     private static Instant lastModifiedOrNull(StorageGateway gw, String bucket, String key, String versionId) {
         try {
             ObjectMeta version = gw.getObjectVersionMetadata(bucket, key, versionId);
             return version == null ? null : version.lastModified();
-        } catch (StorageException e) {
+        } catch (StorageException | ScopeDeniedException e) {
             log.debug(
                     "No date for version {} of {} in {} before its purge: {}", versionId, key, bucket, e.getMessage());
             return null;
