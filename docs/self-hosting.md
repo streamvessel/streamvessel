@@ -311,9 +311,9 @@ APP_ZOOM_PERSONAL_CLIENT_SECRET=
 APP_ZOOM_REDIRECT_URIS=https://files.example.com/assets/oauth2-callback.html
 ```
 
-**Not in the community web app yet:** Google Drive, GitHub repositories and Azure Blob Storage. The server
-also has settings for features the web app does not show yet, such as automations and the assistant;
-they are off by default.
+**Not in the community web app yet:** Google Drive and GitHub repositories. The server also has
+settings for features the web app does not show yet, such as automations and the assistant; they are
+off by default.
 
 **Enterprise features** are company-wide Webex and Zoom connections, and a storage provider's own
 install. They stay off until you set `APP_ENTERPRISE_ENABLED=true`, which accepts the
