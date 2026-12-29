@@ -2,8 +2,8 @@
     <p class="mt-0 mb-0 text-600">{{ audience }}</p>
     <div class="sv-note" data-testid="public-link-note">
         <i class="sv-icon sv-icon-info" aria-hidden="true"></i>
-        <span>This is a Stream Vessel link, not a link to your bucket. It looks like <code>{{ linkHost }}</code>.
-            Your bucket stays private: Stream Vessel checks the link, its expiry and its password on every visit,
+        <span>This is a Stream Vessel link, not a link to your {{ root }}. It looks like <code>{{ linkHost }}</code>.
+            Your {{ root }} stays private: Stream Vessel checks the link, its expiry and its password on every visit,
             and stops it the moment you revoke it.</span>
     </div>
 

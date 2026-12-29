@@ -1,2 +1,5 @@
 __pycache__/
 /.worktrees/
+# A self-hosted server run from this checkout (docs/self-hosting.md): its secrets and local changes.
+/.env
+/compose.override.yaml

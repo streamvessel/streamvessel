@@ -161,7 +161,8 @@ class DedicatedInstallContextTest {
                 .andExpect(jsonPath("$.features.webex.personal").value(false))
                 .andExpect(jsonPath("$.features.webex.company").value(false))
                 .andExpect(jsonPath("$.features.connectionReports").value(false))
-                .andExpect(jsonPath("$.features.maintenance").value(false));
+                .andExpect(jsonPath("$.features.maintenance").value(false))
+                .andExpect(jsonPath("$.features.shareHistory").value(false));
     }
 
     // Older apps ask before offering the connector, and say "not set up" rather than show an error.

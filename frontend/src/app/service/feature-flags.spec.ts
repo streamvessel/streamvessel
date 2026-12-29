@@ -30,6 +30,7 @@ type EnvWithFlags = {
         RECEIVE_SHARED_CONNECTIONS: FlagValue;
         DISABLE_LOGIN: FlagValue;
         WEBDAV: FlagValue;
+        AZURE_BLOB: FlagValue;
         LOCAL_DISK: FlagValue;
         MCP: FlagValue;
         MAINTENANCE: FlagValue;
@@ -165,18 +166,14 @@ describe('feature flags across environments', () => {
         });
     });
 
-    // Not approved for release yet, so its tile says Coming soon; `?features=ZOOM` turns it on to test.
-    ENVIRONMENTS.forEach(([name, env]) => {
-        it(`${name} keeps ZOOM coming soon`, () => {
-            expect(env.features.ZOOM).toBe('coming-soon');
-        });
-    });
-
-    // Webex signs in through the backend, which the web app and the extension reach and the desktop
+    // Zoom and Webex sign in through the backend, which the web app and the extension reach and the desktop
     // app does not; SERVER_FEATURES makes desktop coming soon by target too, and this keeps the two from
-    // drifting apart. The connect dialog still asks the server whether it has the integration
-    // configured (`/api/webex/availability`).
+    // drifting apart. The connect dialog still asks the server whether it has the app or
+    // integration configured (`/api/zoom/availability`, `/api/webex/availability`).
     ENVIRONMENTS.forEach(([name, env]) => {
+        it(`${name} enables ZOOM only on web and the extension, coming soon elsewhere`, () => {
+            expect(env.features.ZOOM).toBe(ACCOUNT_TARGETS.includes(env.target) ? 'on' : 'coming-soon');
+        });
         it(`${name} enables WEBEX only on web and the extension, coming soon elsewhere`, () => {
             expect(env.features.WEBEX).toBe(ACCOUNT_TARGETS.includes(env.target) ? 'on' : 'coming-soon');
         });
@@ -193,10 +190,16 @@ describe('feature flags across environments', () => {
         });
     });
 
-    // Off until the disk's writes land; desktop alone ever reads it (`diskEnabled`).
     ENVIRONMENTS.forEach(([name, env]) => {
-        it(`${name} keeps LOCAL_DISK off`, () => {
-            expect(env.features.LOCAL_DISK).toBe('off');
+        it(`${name} turns AZURE_BLOB on`, () => {
+            expect(env.features.AZURE_BLOB).toBe('on');
+        });
+    });
+
+    // On everywhere; desktop alone reads it, and only where main serves the disk (`diskEnabled`).
+    ENVIRONMENTS.forEach(([name, env]) => {
+        it(`${name} turns LOCAL_DISK on`, () => {
+            expect(env.features.LOCAL_DISK).toBe('on');
         });
     });
 

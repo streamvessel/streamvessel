@@ -1,0 +1,139 @@
+@use '../../../common/components/mcp/mcp-stacked-table' as stacked;
+@use '../../../common/components/mcp/audit-log/activity-rows' as rows;
+
+@include rows.activity-rows('connection-activity-table');
+
+:host ::ng-deep .connection-activity-table .connection-activity-row > td {
+    vertical-align: top;
+}
+
+.activity-col-who {
+    width: 13rem;
+}
+
+.activity-note {
+    display: block;
+    color: var(--p-text-muted-color);
+    font-size: 0.8rem;
+    overflow-wrap: anywhere;
+}
+
+.activity-gone {
+    color: var(--p-text-muted-color);
+}
+
+.activity-sentence {
+    overflow-wrap: anywhere;
+}
+
+// The sentence and its outcome tag: a tag that wraps starts its own line flush with the sentence.
+.activity-headline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.5rem;
+}
+
+// One line, ending in an ellipsis; the whole value is in the title.
+.activity-outcome-hint {
+    display: block;
+    margin-top: 0.15rem;
+    color: var(--p-text-muted-color);
+    font-size: 0.8rem;
+}
+
+.activity-outcome-hint-warn {
+    color: var(--p-warn-strong-color);
+}
+
+.activity-detail {
+    display: block;
+    max-width: 30rem;
+    margin-top: 0.15rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--p-text-muted-color);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.8rem;
+}
+
+// Inside the dialog's scrolling content the column titles and each day's heading stay in view, so a
+// row far down still says which day it is. Opaque: the rows scroll beneath them. The table's wrapper
+// must not scroll, or nothing sticks to the dialog; PrimeNG sets its overflow inline, hence important.
+$sticky-head: 2.6rem;
+
+:host ::ng-deep .connection-activity-table {
+    .p-datatable-table-container {
+        overflow: visible !important;
+    }
+
+    .p-datatable-thead > tr > th {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        height: $sticky-head;
+    }
+
+    .audit-log-day > td {
+        position: sticky;
+        top: $sticky-head;
+        z-index: 1;
+        background: linear-gradient(var(--p-faint-background), var(--p-faint-background)), var(--p-content-background);
+    }
+}
+
+@include stacked.stacked-table;
+
+// Keep in sync with NARROW_SCREEN_QUERY (layout/service/app.layout.service.ts).
+@media (max-width: 767.98px) {
+    .activity-col-who,
+    .audit-col-time {
+        width: auto;
+    }
+
+    .activity-col-what {
+        flex-wrap: wrap;
+    }
+
+    .activity-detail {
+        max-width: none;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    // A card reads top to bottom, left aligned, with no column titles: the time and how long ago on
+    // one line, then who, then what. As specific as the stacked-table rules it overrides.
+    :host ::ng-deep .connection-activity-table.p-datatable .p-datatable-tbody > tr {
+        // A cell sticks only inside its row, and a card's row is a block: the row itself sticks.
+        &.audit-log-day {
+            position: sticky;
+            top: 0;
+            z-index: 1;
+        }
+
+        &.audit-log-day > td {
+            display: block;
+            position: static;
+            text-align: left;
+        }
+
+        &.connection-activity-row > td {
+            display: block;
+            padding: 0.15rem 0.75rem;
+            text-align: left;
+
+            &::before {
+                content: none;
+            }
+        }
+
+        &.connection-activity-row > td.audit-col-time {
+            display: flex;
+            align-items: baseline;
+            gap: 0.5rem;
+            color: var(--p-text-muted-color);
+            font-size: 0.85rem;
+        }
+    }
+}

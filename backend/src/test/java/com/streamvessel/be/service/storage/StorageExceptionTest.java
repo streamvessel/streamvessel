@@ -6,6 +6,7 @@ import static com.streamvessel.be.service.storage.OwnerAccountRefusals.refusal;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.UnknownHostException;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -185,5 +186,16 @@ class StorageExceptionTest {
 
         assertThat(unreachable.isNoSuchBucket()).isFalse();
         assertThat(unreachable.isAccessDenied()).isFalse();
+    }
+
+    @Test
+    void theNamesAStorageGaveForItsOwnerAreMaskedThroughEveryCopy() {
+        StorageException refusal = StorageException.service(
+                        "AuthorizationFailure", 403, "acme.blob.example.test refused acme", null)
+                .namingOwner(List.of("acme", "acme.blob.example.test"));
+
+        assertThat(refusal.getMessage()).contains("acme");
+        assertThat(refusal.withOwnerAccountMasked().getMessage()).doesNotContain("acme");
+        assertThat(refusal.fromSts(false).withOwnerAccountMasked().getMessage()).doesNotContain("acme");
     }
 }

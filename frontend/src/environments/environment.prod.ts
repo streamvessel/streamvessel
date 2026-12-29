@@ -29,10 +29,11 @@ export const environment = {
     features: {
         GOOGLE_DRIVE: 'on',
         GITHUB: 'coming-soon',
-        ZOOM: 'coming-soon',
+        ZOOM: 'on',
         WEBEX: 'on',
         WEBDAV: 'coming-soon',
-        LOCAL_DISK: 'off',
+        AZURE_BLOB: 'on',
+        LOCAL_DISK: 'on',
         CONNECTION_ISSUE_REPORT: 'off',
         CONNECTION_SHARING: 'on',
         PUBLIC_LINKS: 'on',

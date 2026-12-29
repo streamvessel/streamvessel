@@ -2,7 +2,10 @@ package com.streamvessel.be.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
+import com.streamvessel.be.activity.ConnectionActivityRecorder;
+import com.streamvessel.be.activity.ConnectionActor;
 import com.streamvessel.be.controller.dto.RestoredVersionDto;
 import com.streamvessel.be.controller.dto.VersionRestoreRequest;
 import com.streamvessel.be.service.WriteConflictException;
@@ -18,15 +21,19 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
 
 /** A file's history read, paged and restored against a real versioned bucket. */
 class ObjectVersionGatewayIT extends AbstractMiniStackGatewayIT {
+    private static final ConnectionActor ACTOR =
+            ConnectionActor.owner(UUID.fromString("00000000-0000-0000-0000-000000000001"), 1L);
+    private final ConnectionActivityRecorder activity = mock(ConnectionActivityRecorder.class);
 
     /** Restore takes no link, so the service needs nothing that signs one. */
-    private final ObjectVersionService service = new ObjectVersionService(null);
+    private final ObjectVersionService service = new ObjectVersionService(null, activity);
 
     /** A bucket per test: versioning, once on, cannot be taken off a bucket. */
     private String bucket;
@@ -151,6 +158,7 @@ class ObjectVersionGatewayIT extends AbstractMiniStackGatewayIT {
 
         RestoredVersionDto restored = service.restore(
                 gateway(),
+                ACTOR,
                 bucket,
                 new VersionRestoreRequest("notes.txt", first.versionId(), current.versionId(), current.eTag()));
 
@@ -174,6 +182,7 @@ class ObjectVersionGatewayIT extends AbstractMiniStackGatewayIT {
 
         assertThatThrownBy(() -> service.restore(
                         gateway(),
+                        ACTOR,
                         bucket,
                         new VersionRestoreRequest(
                                 "notes.txt",

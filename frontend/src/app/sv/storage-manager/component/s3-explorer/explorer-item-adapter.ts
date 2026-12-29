@@ -37,6 +37,7 @@ export function toExplorerItem(node: TreeNode<S3ObjectNode>, sd: ConnectionScope
         size: data.size,
         lastModified: data.lastModified,
         permission: data.permission,
+        ...(data.history ? { history: data.history } : {}),
         ...(data.deleted ? { deleted: true as const } : {}),
     };
 }

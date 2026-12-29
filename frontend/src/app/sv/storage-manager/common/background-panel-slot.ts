@@ -27,9 +27,9 @@ export function attachPanelSlot(
     observer.observe(container);
 
     slots.offsetFor(slot).pipe(takeUntil(destroyed$)).subscribe(offset => {
-        // Clearing, not writing 0: PrimeNG's positioned-dialog rule is margin .75rem
+        // Clearing, not writing 0: PrimeNG's positioned-dialog rule is margin 1rem
         // and an inline margin-bottom REPLACES it, so slot 0 must never write.
-        container.style.marginBottom = offset ? `calc(0.75rem + ${offset}px)` : '';
+        container.style.marginBottom = offset ? `calc(1rem + ${offset}px)` : '';
     });
 
     destroyed$.subscribe(() => {

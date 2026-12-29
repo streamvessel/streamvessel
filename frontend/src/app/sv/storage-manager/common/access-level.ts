@@ -1,6 +1,7 @@
 import type { Tag } from 'primeng/tag';
 import { ACCESS_NAMES, accessPhrase } from '../../common/access-names';
 import { AccessLevel } from '../service/dto/connection-share';
+import { HistoryAccess } from './history-access';
 
 export type TagSeverity = NonNullable<Tag['severity']>;
 
@@ -150,4 +151,77 @@ export function weakestPermission(levels: readonly (PlacePermission | null | und
 export function weakestPermissionAt(items: readonly { permission?: PlacePermission | null }[],
                                     connectionMax?: PlacePermission | null): PlacePermission | undefined {
     return weakestPermission(items.map(item => permissionAt(item?.permission, connectionMax)));
+}
+
+/** The history each level can hold, as the server clamps it: Upload only sees no files, so it has none. */
+const HISTORY_BY_LEVEL: Record<AccessLevel, readonly HistoryAccess[]> = {
+    READ: ['NONE', 'SEE'],
+    WRITE_ONLY: ['NONE'],
+    WRITE: ['NONE', 'SEE'],
+    FULL: ['NONE', 'SEE', 'PURGE'],
+};
+
+/** From most to least, so a clamp steps down to the first one a level holds. */
+const HISTORY_ORDER: readonly HistoryAccess[] = ['PURGE', 'SEE', 'NONE'];
+
+/** What a purge lets the recipient do, shown under the choice while it is picked. */
+export const HISTORY_PURGE_CONSEQUENCE =
+    'They can delete old versions for good, which cannot be undone. Each delete shows in this connection’s Activity.';
+
+/** Why Upload only offers no history. Greyed rather than hidden: another level would offer it. */
+export const HISTORY_UPLOAD_ONLY_REASON = 'Upload only shows no files, so it has no history.';
+
+/** Why a share someone added from a public link offers no history. */
+export const HISTORY_PUBLIC_LINK_REASON = 'Added from a public link, so it has no history. Share the folder with them to give it.';
+
+/** Read only cannot restore, so its SEE says only what it lets them do. */
+export function historyLabel(level: AccessLevel, history: HistoryAccess): string {
+    switch (history) {
+        case 'SEE': return level === 'READ' ? 'See old versions' : 'See and restore old versions';
+        case 'PURGE': return 'Also delete versions for good';
+        default: return 'No history';
+    }
+}
+
+/** What picking a choice means, under it in the open list; while the list is open it covers the line below. */
+export const HISTORY_PURGE_OPTION_DETAIL = 'Cannot be undone. Each delete shows in Activity.';
+
+/** The history choices a level offers, in the order the select shows them. */
+export function historyOptions(level: AccessLevel): { value: HistoryAccess; label: string; detail?: string }[] {
+    return HISTORY_BY_LEVEL[level].map(value => ({
+        value,
+        label: historyLabel(level, value),
+        ...(value === 'PURGE' ? { detail: HISTORY_PURGE_OPTION_DETAIL } : {}),
+    }));
+}
+
+/** The most of `history` that `level` holds: Full with PURGE lowered to Read and write keeps SEE. */
+export function clampHistory(level: AccessLevel, history: HistoryAccess | null | undefined): HistoryAccess {
+    const allowed = HISTORY_BY_LEVEL[level];
+    const from = Math.max(0, HISTORY_ORDER.indexOf(history ?? 'NONE'));
+    return HISTORY_ORDER.slice(from).find(step => allowed.includes(step)) ?? 'NONE';
+}
+
+/** A row's history lowered to a new level, or undefined for a row that names none (an older server). */
+export function historyAtLevel(level: AccessLevel, history: HistoryAccess | undefined): HistoryAccess | undefined {
+    return history === undefined ? undefined : clampHistory(level, history);
+}
+
+export interface HistoryBadge {
+    label: string;
+    severity: TagSeverity;
+}
+
+/** The badge a share row wears for its history, or null for none (or a backend that sends none). */
+export function historyBadge(history: HistoryAccess | null | undefined): HistoryBadge | null {
+    switch (history) {
+        case 'SEE': return { label: 'History', severity: 'info' };
+        case 'PURGE': return { label: 'History, delete for good', severity: 'danger' };
+        default: return null;
+    }
+}
+
+/** Whether a backend answer names history at all: an older server leaves the field out. */
+export function carriesHistory(shares: readonly { history?: HistoryAccess }[] | null | undefined): boolean {
+    return !!shares?.some(share => share?.history !== undefined);
 }

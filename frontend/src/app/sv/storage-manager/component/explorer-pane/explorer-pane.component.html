@@ -5,7 +5,7 @@
 </div>
 
 <app-s3-explorer *ngIf="view === 'tree-table'"></app-s3-explorer>
-<app-file-explorer *ngIf="view === 'explorer'">
+<app-file-explorer *ngIf="view === 'explorer'" [folderPaneSize]="pane?.folderPaneSize">
     <button *ngIf="multiPane" pButton type="button"
             class="p-button-text p-button-sm" icon="pi pi-times"
             data-testid="pane-close" pTooltip="Close pane" tooltipPosition="bottom"

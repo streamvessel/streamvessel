@@ -10,10 +10,12 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.streamvessel.be.controller.dto.FolderDeletePageDto;
 import com.streamvessel.be.controller.dto.S3ObjectBrief;
+import com.streamvessel.be.repository.entity.SharePermission;
 import com.streamvessel.be.service.model.DeleteResult;
 import com.streamvessel.be.service.storage.BulkDeleteResponse;
 import com.streamvessel.be.service.storage.DeleteFailure;
@@ -170,6 +172,44 @@ class S3ServiceRefusedKeyTest {
         assertThat(last.deleted()).isEqualTo(1);
         assertThat(last.deletedKeys()).containsExactly("bulk/z.txt");
         assertThat(last.nextContinuationToken()).isNull();
+    }
+
+    @Test
+    void emptyFoldersArePagedAfterTheFiles() {
+        when(gw.listPageAfter("b", "bulk/", S3Service.MAX_PAGE_SIZE, null))
+                .thenReturn(page(List.of("bulk/a.txt"), null));
+        when(gw.bulkDelete("b", List.of("bulk/a.txt")))
+                .thenReturn(new BulkDeleteResponse(List.of("bulk/a.txt"), List.of()));
+        when(gw.permissionAt("b", "bulk/")).thenReturn(SharePermission.FULL);
+        when(gw.deleteEmptyFolders("b", "bulk/", null)).thenReturn("second");
+
+        FolderDeletePageDto files = s3Service.deleteFolderPage(gw, "b", "bulk/", null);
+        assertThat(files.deletedKeys()).containsExactly("bulk/a.txt");
+
+        FolderDeletePageDto folders = s3Service.deleteFolderPage(gw, "b", "bulk/", files.nextContinuationToken());
+        assertThat(folders.deleted()).isZero();
+        assertThat(folders.nextContinuationToken()).isNull();
+        verify(gw).deleteEmptyFolders("b", "bulk/", "second");
+    }
+
+    /** A share may reach below a moved folder without covering it. */
+    @Test
+    void onlyEmptiedFoldersTheCallerFullyHoldsAreRemoved() {
+        when(gw.permissionAt("b", "a/")).thenReturn(null);
+        when(gw.permissionAt("b", "a/mine/")).thenReturn(SharePermission.FULL);
+        when(gw.deleteEmptiedFolders("b", List.of("a/mine/"))).thenReturn(List.of("a/mine/"));
+
+        assertThat(s3Service.deleteEmptiedFolders(gw, "b", List.of("a/", "a/mine/")))
+                .containsExactly("a/", "a/mine/");
+    }
+
+    /** Without its folder name the address would be the whole bucket's. */
+    @Test
+    void anEmptiedFolderMustBeNamedAsAFolder() {
+        for (String notAFolder : List.of("", "/", "a", "//")) {
+            assertThatThrownBy(() -> s3Service.deleteEmptiedFolders(gw, "b", List.of("a/", notAFolder)))
+                    .isInstanceOf(ResponseStatusException.class);
+        }
     }
 
     /** A provider that ignores StartAfter answers the same refused page forever. */

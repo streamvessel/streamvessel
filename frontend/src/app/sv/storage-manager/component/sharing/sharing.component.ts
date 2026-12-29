@@ -1,6 +1,6 @@
 import { IconFieldModule } from 'primeng/iconfield';
 import { InputIconModule } from 'primeng/inputicon';
-import { isS3Connection } from '../../service/dto/connection';
+import { isObjectStorage, isS3Connection } from '../../service/dto/connection';
 import { Component, DestroyRef, OnDestroy, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -23,6 +23,8 @@ import { ShareListComponent, ShareRow } from '../manage-access/share-list.compon
 import { ConnectionShareService } from '../../connectors/s3/backend/connection-share.service';
 import { DynamicS3ConnectionService } from '../../service/dynamic-s3-connection.service';
 import { AccessLevel, isInvitationResendLimit, revokeSucceeded } from '../../service/dto/connection-share';
+import { historyAtLevel } from '../../common/access-level';
+import { HistoryAccess } from '../../common/history-access';
 import { McpTokenService } from '../../../common/service/mcp/mcp-token.service';
 import { McpTokenPlacesService } from '../../../common/service/mcp/mcp-token-places.service';
 import { ServerFeatures } from '../../../../service/server-config/server-features.service';
@@ -265,8 +267,15 @@ export class SharingComponent implements OnInit, OnDestroy {
             .subscribe(() => this.load());
     }
 
+    /** A row that names its history sends it lowered to the new level, so the PUT says what the row will hold. */
     changePermission(share: ShareRow, permission: AccessLevel): void {
-        this.rowAction(this.busyShareIds, share.shareId, this.shareService.updatePermission(share.shareId, permission));
+        this.rowAction(this.busyShareIds, share.shareId, this.shareService.updatePermission(
+            share.shareId, permission, historyAtLevel(permission, share.history)));
+    }
+
+    changeHistory(share: ShareRow, history: HistoryAccess): void {
+        this.rowAction(this.busyShareIds, share.shareId,
+            this.shareService.updatePermission(share.shareId, share.permission, history));
     }
 
     revoke(share: ShareRow): void {
@@ -374,9 +383,8 @@ export class SharingComponent implements OnInit, OnDestroy {
             .subscribe({
                 next: ({ shares, connections, keys }) => {
                     if (generation !== this.generation) return;
-                    const owned = connections.filter(isS3Connection);
-                    this.rows = toSharingRows(shares, owned);
-                    this.aiRows = keys ? toAiShareRows(keys.own, keys.others, owned) : [];
+                    this.rows = toSharingRows(shares, connections.filter(isObjectStorage));
+                    this.aiRows = keys ? toAiShareRows(keys.own, keys.others, connections.filter(isS3Connection)) : [];
                     this.connectionOptions = sharingConnectionOptions([...this.rows, ...this.aiRows]);
                     // Revoking a connection's last grant takes it out of the list; left selected,
                     // it would filter to nothing with nothing on screen saying why.

@@ -3493,7 +3493,7 @@ describe('S3ExplorerComponent keyboard actions', () => {
 
         const item = expect.objectContaining({ id: 'docs/a.txt' });
         expect(actions.rename.openDialog).toHaveBeenCalledWith({ storageDescriptor: sd, item });
-        expect(actions.delete.delete).toHaveBeenCalledWith({ storageDescriptor: sd, items: [item] });
+        expect(actions.delete.delete).toHaveBeenCalledWith({ storageDescriptor: sd, items: [item], forGood: false });
         expect(actions.clipboard.contents?.action).toBe('move');
         expect(actions.handleItemMenuClick).toHaveBeenCalledWith({ action: 'properties', storageDescriptor: sd, item });
     });

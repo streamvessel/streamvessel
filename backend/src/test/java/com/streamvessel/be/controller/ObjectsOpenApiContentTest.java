@@ -63,7 +63,8 @@ class ObjectsOpenApiContentTest {
 
         spec.path("paths")
                 .forEach(path -> path.forEach(operation -> {
-                    if (!Set.of("readBucketMetrics", "checkBucketExposure")
+                    // The activity is read from the database alone; it makes no storage call.
+                    if (!Set.of("readBucketMetrics", "checkBucketExposure", "connectionActivity")
                             .contains(operation.path("operationId").asString())) {
                         assertThat(operation.path("responses").propertyNames())
                                 .as(operation.path("operationId").asString())

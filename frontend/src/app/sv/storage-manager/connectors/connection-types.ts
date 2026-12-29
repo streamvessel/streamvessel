@@ -6,6 +6,7 @@ import { ServerFeature, ServerFeatures, Visibility } from '../../../service/serv
 import { Connection, ConnectionTypeEnum, isBuiltIn } from '../service/dto/connection';
 import { ConnectionConnectorId, ConnectorId, DEFAULT_CONNECTOR } from './connector-id';
 import { isFederated } from '../common/federated-connection';
+import { diskRootLabel } from './disk/disk-ids';
 
 export interface ConnectionTypeInfo<C extends Connection> {
     label: string;
@@ -26,6 +27,10 @@ export interface ConnectionTypeInfo<C extends Connection> {
     maintenance: boolean;
     /** Where its Delete moves things, where that is not "the <label> trash" ('the Webex recycle bin'). */
     trashName?: string;
+    /** A root's name on screen, where it is not the root's id (This PC's `home` is Home). */
+    rootLabel?(rootId: string): string;
+    /** Its roots are folders, drawn as one, not buckets. */
+    rootsAreFolders?: boolean;
 }
 
 type ConnectionOf<K extends ConnectionConnectorId> = Extract<Connection, { connector?: K }>;
@@ -50,6 +55,15 @@ export const CONNECTION_TYPES: { [K in ConnectionConnectorId]: ConnectionTypeInf
         endpoint: c => hostOf(c.baseUrl),
         account: c => c.username,
         // Typed, not signed in: the address and app password go stale and need Edit.
+        editable: true, reauthorizes: false, maintenance: false,
+    },
+    azure: {
+        label: 'Azure Blob Storage', tag: 'Azure',
+        blurb: 'A storage account\'s containers, with a SAS token or the account key.',
+        setup: 'form', places: [ConnectionTypeEnum.local, ConnectionTypeEnum.cloud],
+        offered: server => server.buildVisibility('AZURE_BLOB'),
+        endpoint: c => hostOf(c.endpoint),
+        account: c => c.accountName,
         editable: true, reauthorizes: false, maintenance: false,
     },
     github: {
@@ -92,7 +106,10 @@ export const CONNECTION_TYPES: { [K in ConnectionConnectorId]: ConnectionTypeInf
         endpoint: () => '',
         account: () => '',
         editable: false, reauthorizes: false, maintenance: false,
+        // The word on screen is main's, by platform (`DiskConnector.trashName`); this the fallback.
         trashName: 'the Recycle Bin',
+        rootLabel: diskRootLabel,
+        rootsAreFolders: true,
     },
     drive: {
         label: 'Google Drive', tag: 'Drive', blurb: '',
@@ -130,14 +147,23 @@ export function canDeleteConnection(c: Connection): boolean {
     return c.owned !== false && !isFederated(c) && !isBuiltIn(c);
 }
 
+/** Delete's own name where it moves things to `trashName`: "Move to Recycle Bin", "Move 2 items to Zoom trash". */
+export function moveToTrashLabel(trashName: string, what?: string): string {
+    return `Move ${what ? `${what} ` : ''}to ${trashName.replace(/^the /, '')}`;
+}
+
 /**
  * Where a connector's Delete moves things, when it moves them to a trash: 'the Zoom trash'. A
  * connector no connection can be (`public`) has no type and gets 'the trash'.
  */
 export function trashNameOf(connector: ConnectorId | undefined): string {
-    const id = connector ?? DEFAULT_CONNECTOR;
-    const type = id in CONNECTION_TYPES ? CONNECTION_TYPES[id as ConnectionConnectorId] : undefined;
+    const type = typeOf(connector);
     return type?.trashName ?? (type?.label ? `the ${type.label} trash` : 'the trash');
+}
+
+/** `connector`'s own word for its trash where it has one (This PC's, by platform), else its kind's. */
+export function trashNameFor(connector: { readonly trashName?: string }, id: ConnectorId | undefined): string {
+    return connector.trashName ?? trashNameOf(id);
 }
 
 /** The kinds the Add picker shows a tile for: a place to save one, and not left out by the build or the server. */
@@ -185,4 +211,19 @@ export function turnedOffOnServer(server: ServerFeatures, c: Connection): boolea
 export function turnedOffOnServerNow(server: ServerFeatures, c: Connection): boolean {
     const feature = connectionTypeOf(c).serverFeature;
     return !!feature && server.switchedOffNow(feature);
+}
+
+function typeOf(connector: ConnectorId | undefined): ConnectionTypeInfo<Connection> | undefined {
+    const id = connector ?? DEFAULT_CONNECTOR;
+    return id in CONNECTION_TYPES ? CONNECTION_TYPES[id as ConnectionConnectorId] as ConnectionTypeInfo<Connection> : undefined;
+}
+
+/** A root's name on screen: its id, unless its type words it (This PC's `home` is Home). */
+export function rootLabelOf(connector: ConnectorId | undefined, rootId: string): string {
+    return typeOf(connector)?.rootLabel?.(rootId) ?? rootId;
+}
+
+/** Whether a connector's roots are folders (This PC's), drawn as one rather than as a bucket. */
+export function rootsAreFolders(connector: ConnectorId | undefined): boolean {
+    return !!typeOf(connector)?.rootsAreFolders;
 }

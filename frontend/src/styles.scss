@@ -287,15 +287,10 @@ body.has-ext-update-banner.has-engagement-banner {
 
 // The Share dialog (share-dialog.service.ts): its content is a column whose panel alone scrolls,
 // so the dialog holds a height and the content does not scroll itself. On a phone it is the whole
-// screen, the head at the top and the panel's action at the bottom.
-.p-dialog.sv-share-dialog {
-    max-height: min(92vh, 56rem);
-
-    // One height for every way and step, so switching tabs or creating a key does not move the dialog.
-    @media screen and (min-width: 576px) {
-        height: min(86vh, 44rem);
-    }
-
+// screen, the head at the top and the panel's action at the bottom. The Azure connection dialog
+// works the same way: its fields alone scroll.
+.p-dialog.sv-share-dialog,
+.p-dialog.sv-azure-dialog {
     .p-dialog-content {
         display: flex;
         flex-direction: column;
@@ -306,8 +301,27 @@ body.has-ext-update-banner.has-engagement-banner {
     }
 }
 
+.p-dialog.sv-azure-dialog {
+    max-height: calc(100vh - 2rem);
+    max-height: calc(100dvh - 2rem);
+
+    .p-dialog-content {
+        padding: 0;
+    }
+}
+
+.p-dialog.sv-share-dialog {
+    max-height: min(92vh, 56rem);
+
+    // One height for every way and step, so switching tabs or creating a key does not move the dialog.
+    @media screen and (min-width: 576px) {
+        height: min(86vh, 44rem);
+    }
+}
+
 @media screen and (max-width: 575.98px) {
-    .p-dialog.sv-share-dialog {
+    .p-dialog.sv-share-dialog,
+    .p-dialog.sv-azure-dialog {
         top: 0 !important;
         left: 0 !important;
         width: 100vw !important;
@@ -316,10 +330,45 @@ body.has-ext-update-banner.has-engagement-banner {
         max-height: none;
         margin: 0 !important;
         border-radius: 0;
+    }
 
-        .p-dialog-content {
-            padding: 0 1rem;
-        }
+    .p-dialog.sv-share-dialog .p-dialog-content {
+        padding: 0 1rem;
+    }
+
+    .p-dialog.sv-azure-dialog .p-dialog-header {
+        padding: 1rem;
+    }
+}
+
+// A share's History choice with what it means under it (the open list is appended to the body).
+.history-option {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    white-space: normal;
+
+    .history-option-detail {
+        color: var(--p-text-muted-color);
+        font-size: 0.8rem;
+    }
+}
+
+// A connection's Activity (connection-activity-dialog.service.ts): the dialog stays within the
+// window and its list scrolls inside it, the header and the close button staying in view. The
+// height cap is above the phone breakpoint only: on a phone it is a sheet, the whole screen high.
+@media screen and (min-width: 768px) {
+    .p-dialog.sv-activity-dialog {
+        max-height: min(90vh, 60rem);
+    }
+}
+
+.p-dialog.sv-activity-dialog {
+
+    .p-dialog-content {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
     }
 }
 
@@ -579,7 +628,8 @@ body.has-ext-update-banner.has-engagement-banner .layout-main-container:has(app-
 $sv-icons: upload, folder-plus, clipboard-paste, refresh-cw, search, eye, download, copy,
            scissors, link, trash-2, file-pen, info, users, folder, plus, drive,
            square-check, folder-tree, panel-left, database, chevron-down, pencil-line, scroll-text,
-           file-text, type, binary, ellipsis, rotate-ccw, globe, share-2, lock, zap, sparkles, git-compare, pin, history, save, archive-restore;
+           file-text, type, binary, ellipsis, rotate-ccw, globe, share-2, lock, zap, sparkles, git-compare, pin, history, save,
+           archive-restore, external-link, folder-open, x;
 
 .sv-icon {
     display: inline-block;

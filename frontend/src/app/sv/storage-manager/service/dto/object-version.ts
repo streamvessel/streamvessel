@@ -1,3 +1,6 @@
+import type { PlacePermission } from '../../common/access-level';
+import type { HistoryAccess } from '../../common/history-access';
+
 /**
  * A bucket's versioning as the server's `GET /api/s3/connections/{id}/versioning` answers it.
  * `NEVER_ON` and `SUSPENDED` differ: a bucket that was ever versioned keeps its old versions.
@@ -29,6 +32,10 @@ export interface ObjectVersion {
     lastModified?: string;
     etag?: string;
     storageClass?: string;
+    /** The caller's level at the key, stamped by a backend that shares history; 'NONE' where they may only see it. */
+    permission?: PlacePermission;
+    /** What the caller may do with the key's history, stamped by a backend that shares it. */
+    history?: HistoryAccess;
 }
 
 /** Where the next page of a history starts; both markers come from the page before. */

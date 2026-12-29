@@ -1,0 +1,130 @@
+# Features
+
+What Stream Vessel does, and which app does it.
+
+- **Yes**: works in this app.
+- **Account**: works once you sign in, on a connection saved in your account.
+- **Soon**: shown in the app as Coming soon, and does not work yet.
+- **No**: not in this app.
+
+The web app always needs an account. The desktop app is for Windows and Linux (x86-64) and has no sign-in. A
+self-hosted server can switch some features off; the
+[configuration guide](../backend/docs/configuration.md) lists the switches.
+
+## Storage you can connect
+
+| | Web app | Extension | Desktop |
+|---|---|---|---|
+| AWS S3, Cloudflare R2, Backblaze B2, Wasabi, DigitalOcean Spaces, MinIO, Ceph | Yes | Yes | Yes |
+| Any other S3-compatible endpoint | Yes | Yes | Yes |
+| Azure Blob Storage | Yes | Yes | Yes |
+| WebDAV: Nextcloud, ownCloud, a NAS or another server | Soon | Yes | Yes |
+| This PC: your computer's own files | No | No | Windows |
+| Zoom and Webex recordings | Yes | Account | Soon |
+| Google Drive: import files from it and send files to it, without browsing it | Official edition | Official edition | No |
+
+On your own server, recordings also need
+[a Zoom app or a Webex integration that you register](../backend/docs/configuration.md).
+
+## Connections
+
+| | Web app | Extension | Desktop | Storage |
+|---|---|---|---|---|
+| Save a connection on this device, without an account | No | Yes | Yes | S3, Azure, WebDAV |
+| Save a connection in your account and use it on any computer | Yes | Account | No | S3, Azure, Zoom, Webex |
+| Limit a connection to one bucket or folder | Yes | Yes | Yes | S3, Azure (one container) |
+| Connect by assuming a role (AWS, MinIO, Ceph and other endpoints) | Yes | Yes | Yes | S3 |
+| Export and import the connections saved on this device | No | Yes | Yes | S3 |
+| Create buckets | Yes | Yes | Yes | S3 |
+
+## Browse and move files
+
+| | Web app | Extension | Desktop | Storage |
+|---|---|---|---|---|
+| Several panes side by side, each on its own connection | Yes | Yes | Yes | All |
+| Upload files and folders, also by drag and drop | Yes | Yes | Yes | S3, Azure, WebDAV |
+| Copy, move, rename and delete files and folders | Yes | Yes | Yes | S3, Azure, WebDAV |
+| Copy between two connections, also on different providers | Yes | Yes | Yes | All, into S3, Azure or WebDAV |
+| Undo a move, a rename or a delete for a few seconds | Yes | Yes | Yes | S3, Azure, WebDAV |
+| Choose Replace, Skip or Keep both when a name is taken | Yes | Yes | Yes | S3, Azure, WebDAV |
+| Download a whole folder | Chrome and Edge | Yes | Yes | All |
+| Search by name in a bucket or folder | Yes | Yes | Yes | S3, Azure, WebDAV |
+| Use F5 to F8 to copy, move, create a folder and delete | No | No | Yes | S3, Azure, WebDAV |
+
+In the desktop app on Windows you can also copy, move, rename and edit files on This PC. Deleted files go to the
+Recycle Bin.
+
+## Open and edit files
+
+| | Web app | Extension | Desktop | Storage |
+|---|---|---|---|---|
+| View PDF, images, video and audio | Yes | Yes | Yes | All |
+| View Word documents and Excel or OpenDocument spreadsheets, up to 25 MB | Yes | Yes | Yes | All |
+| View Markdown as a page, and CSV as a table | Yes | Yes | Yes | All |
+| Edit text and code, with a warning if someone else saved the file first | Yes | Yes | Yes | S3, Azure, WebDAV |
+| Compare two files side by side | Yes | Yes | Yes | All |
+| Open zip and tar archives as read-only folders | Yes | Yes | Yes | S3 |
+| Open the file inside a `.gz` or `.zst` | Yes | Yes | Yes | All |
+| Open a file in the computer's default program, as a read-only copy | No | No | Yes | All |
+
+## Logs
+
+| | Web app | Extension | Desktop | Storage |
+|---|---|---|---|---|
+| Open a log file, or a folder of logs, plain or compressed | Yes | Yes | Yes | S3, Azure, WebDAV |
+| Filter by level, field and time, and search all fields | Yes | Yes | Yes | S3, Azure, WebDAV |
+| Query logs with SQL, on your device | Yes | Yes | Yes | S3, Azure, WebDAV |
+| Follow a folder and load new files as they arrive | Yes | Yes | Yes | S3, Azure, WebDAV |
+
+It reads JSON lines and text logs, and knows the file layouts of Cloudflare Logpush and Datadog
+archives.
+
+## Share
+
+| | Web app | Extension | Desktop | Storage |
+|---|---|---|---|---|
+| Pre-signed links to files, valid for up to 7 days | Yes | Yes | Yes | S3, Azure |
+| Invite people: Read only, Read and write, Full or Upload only | Yes | Account | No | S3, Azure |
+| Public links to a file or folder, with an optional expiry and password | Yes | Account | No | S3, Azure |
+| Let invited people see and restore old versions | Yes | Account | No | S3 |
+
+People you invite need an account. Anyone can open a public link without one. For pre-signed links, an
+Azure connection saved on this device needs the account key.
+
+## AI apps and assistant
+
+| | Web app | Extension | Desktop | Storage |
+|---|---|---|---|---|
+| Connect an AI app through the MCP server | Yes | Account | No | S3 |
+| Give each app its own permissions, and limit it to a connection, bucket or folder | Yes | Account | No | S3 |
+| Activity log of what each app did, with a CSV download | Yes | Account | No | S3 |
+| Chat with the built-in assistant, on your own AI service (Anthropic or OpenAI-compatible) | Off by default | No | No | S3 |
+
+There are setup steps for ChatGPT, Claude, Claude Code, Codex, Cursor, VS Code, Gemini CLI and
+others. An access key always expires, after a year at most.
+
+## Look after your buckets
+
+| | Web app | Extension | Desktop | Storage |
+|---|---|---|---|---|
+| See, open, compare and restore old versions of a file | Yes | Yes | Yes | S3 |
+| Show deleted files and bring them back | Yes | Yes | Yes | S3 |
+| Turn versioning on, or suspend it | Yes | Account | No | S3 |
+| Check whether strangers can read a bucket | Yes | Yes | Yes | S3 |
+| Find unfinished uploads and discard them | Yes | Yes | Yes | S3 |
+| Measure how much a bucket holds | Yes | Yes | Yes | S3 |
+| View a file's properties and edit its metadata | Yes | Yes | Yes | S3 |
+
+Old versions and deleted files need a bucket that keeps versions. Some providers, such as
+Cloudflare R2, do not offer that.
+
+## Meeting recordings
+
+| | Web app | Extension | Desktop |
+|---|---|---|---|
+| Browse, play and download Zoom and Webex recordings | Yes | Account | Soon |
+| Archive Zoom and Webex recordings to your S3 storage on a schedule | Yes | Account | Soon |
+| Everyone's recordings through one company-wide connection | Enterprise | Enterprise | No |
+
+Enterprise features are off until a server turns them on, and have
+[a license of their own](../LICENSE.md).

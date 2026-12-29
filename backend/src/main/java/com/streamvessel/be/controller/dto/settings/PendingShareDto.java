@@ -1,5 +1,6 @@
 package com.streamvessel.be.controller.dto.settings;
 
+import com.streamvessel.be.repository.entity.Connector;
 import com.streamvessel.be.service.share.PendingShare;
 import java.util.List;
 import java.util.UUID;
@@ -14,16 +15,22 @@ import java.util.UUID;
  * why the declined list is not rendered. A recipient also cannot answer an invitation they cannot identify.
  */
 public record PendingShareDto(
-        UUID connectionId, String ownerEmail, String connectionName, List<SharedScopeDto> scopes) {
+        UUID connectionId, Connector connector, String ownerEmail, String connectionName, List<SharedScopeDto> scopes) {
 
     public static PendingShareDto fromPendingShare(PendingShare pending) {
         return new PendingShareDto(
                 pending.connectionId(),
+                pending.connector(),
                 pending.ownerEmail(),
                 pending.connectionName(),
                 pending.rows().stream()
                         .map(row -> new SharedScopeDto(
-                                row.shareId(), row.bucket(), row.keyPrefix(), row.permission(), false))
+                                row.shareId(),
+                                row.bucket(),
+                                row.keyPrefix(),
+                                row.permission(),
+                                false,
+                                row.historyAccess().within(row.permission())))
                         .toList());
     }
 }

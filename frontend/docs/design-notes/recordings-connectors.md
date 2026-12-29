@@ -10,7 +10,7 @@ only**: the backend holds the tokens and every read goes through `/be/api/zoom/*
 Each root is a Zoom user (`me` on a personal connection), and the ids encode `recordings|trash /
 year / month / <encoded meeting uuid> / <file name>` (`recordings/recording-id.ts`; a file is named, not keyed by its
 Zoom id, so a meeting copied as a folder lands under readable names). Delete moves to Zoom's trash:
-`capabilities().trash` is what turns the menus, toolbar and confirmation to "Move to trash", and
+`capabilities().trash` is what turns the menus, toolbar and confirmation to "Move to Zoom trash" (`trashNameFor`), and
 the `restore` capability with the optional `Connector.restore` adds Restore under Trash. Rows are
 stamped `FULL` under Recordings (so `canDelete` offers the trash) and `READ` elsewhere;
 `writeControlsShown` leaves Upload and New folder out where a never-writing connector's level would

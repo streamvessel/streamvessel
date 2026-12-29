@@ -10,8 +10,8 @@ import { AnalyticsService } from '../../../../service/analytics.service';
 import { ServerFeatures } from '../../../../service/server-config/server-features.service';
 import { LayoutService } from '../../../../layout/service/app.layout.service';
 import { ExplorerToolbarSlotRegistry } from '../../service/explorer-toolbar-slot-registry.service';
-import { ExplorerPane, ExplorerPanesService, MIN_PANE_WIDTH } from '../../service/explorer-panes.service';
-import { dragWeights } from './pane-weights';
+import { ExplorerPane, ExplorerPanesService, MIN_PANE_WIDTH, NewPaneRoom } from '../../service/explorer-panes.service';
+import { dragWeights, toShares, widthsWithNewPane } from './pane-weights';
 import { NewBucketOffers } from '../../service/new-bucket-offers';
 
 const PANE_NUDGE = 32;
@@ -63,12 +63,15 @@ export class ExplorerShellComponent implements OnInit, OnDestroy {
 
     private rowWidth: number | null = null;
 
+    private rowElement: HTMLElement | null = null;
+
     private destroyed = false;
 
     private openedNarrow: boolean | null = null;
 
     @ViewChild('paneRow') set paneRow(row: ElementRef<HTMLElement> | undefined) {
         this.observer?.disconnect();
+        this.rowElement = row?.nativeElement ?? null;
         if (!row) {
             return;
         }
@@ -94,6 +97,8 @@ export class ExplorerShellComponent implements OnInit, OnDestroy {
                 private zone: NgZone,
                 private destroyRef: DestroyRef,
                 private serverFeatures: ServerFeatures) {
+        // Held by the service, since a pane is also added from outside the shell (`showAt`).
+        this.panes.roomForNewPane = () => this.roomForNewPane();
     }
 
     /** Whether the toolbar offers the assistant: read at each check, as the server's answer can change. */
@@ -233,6 +238,25 @@ export class ExplorerShellComponent implements OnInit, OnDestroy {
         this.applyCap();
     }
 
+    /**
+     * A file list ends where its columns do, so the last pane may show nothing past it. A new pane
+     * goes there and the others stay as they are. A list that fills its pane leaves no such room.
+     */
+    private roomForNewPane(): NewPaneRoom | null {
+        const elements = Array.from(this.rowElement?.querySelectorAll<HTMLElement>('app-explorer-pane') ?? []);
+        const last = elements[elements.length - 1];
+        const list = last?.querySelector('app-file-list');
+        if (!list || elements.length !== this.panes.panes.length) {
+            return null;
+        }
+        const widths = elements.map(element => element.getBoundingClientRect().width);
+        const at = widths.length - 1;
+        // A pixel over: the shares round, and a list given less than its columns need cuts them.
+        const used = Math.ceil(list.getBoundingClientRect().right - last.getBoundingClientRect().left) + 1;
+        const next = widthsWithNewPane(widths, used, MIN_PANE_WIDTH, PANE_GUTTER);
+        return next && { weights: toShares(next), narrowed: widths[at] / next[at] };
+    }
+
     /** The gutter's siblings are the two panes it divides, so no ViewChildren query
      *  is needed to find them. */
     startPaneDrag(event: PointerEvent, index: number): void {
@@ -360,6 +384,7 @@ export class ExplorerShellComponent implements OnInit, OnDestroy {
 
     ngOnDestroy(): void {
         this.observer?.disconnect();
+        this.panes.roomForNewPane = () => null;
     }
 
     onViewChange(view: ExplorerView): void {

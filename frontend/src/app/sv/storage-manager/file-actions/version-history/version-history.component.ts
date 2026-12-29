@@ -26,7 +26,7 @@ import {
     actionsFor, historyRows, HistoryRow, historySize, LARGE_RESTORE_BYTES, openingRow, purgeConfirmation, restoreConfirmation, RowActions,
     statusTag, undoable, versionMoment, versionName, VERSIONING_CHANGED,
 } from './version-history-model';
-import { deleteVersionOffered, undeleteOffered } from './version-history-access';
+import { deleteVersionOffered, purgeRefusal, restoreRefusal, undeleteOffered } from './version-history-access';
 import { DELETE_DELAY_MS, UndoService } from '../undo/undo.service';
 import { VersionPager } from './version-pager';
 import { VersionRestoreService } from './version-restore.service';
@@ -271,7 +271,7 @@ export class VersionHistoryComponent implements OnInit, OnDestroy {
     // ── actions ──────────────────────────────────────────────────────────────────────────────────
 
     askRestore(): void {
-        if (!this.selected || !this.actions.restore || this.restoring) { return; }
+        if (!this.selected || !this.actions.restore || this.actions.restoreRefused || this.restoring) { return; }
         this.confirming = restoreConfirmation(this.selected.version, this.current(), this.status, this.item.name, this.versions());
         this.confirmedFor = this.status;
         this.confirmKind = 'restore';
@@ -279,7 +279,7 @@ export class VersionHistoryComponent implements OnInit, OnDestroy {
     }
 
     askPurge(): void {
-        if (!this.selected || !this.actions.purge || this.restoring) { return; }
+        if (!this.selected || !this.actions.purge || this.actions.purgeRefused || this.restoring) { return; }
         this.confirming = purgeConfirmation(this.selected.version, this.item.name, this.versions());
         this.confirmKind = 'purge';
         this.barNotice = null;
@@ -323,7 +323,7 @@ export class VersionHistoryComponent implements OnInit, OnDestroy {
 
     /** Undo deletion: the file comes back as its newest version, which is then selected. */
     undelete(): void {
-        if (!this.actions.undelete || this.restoring) { return; }
+        if (!this.actions.undelete || this.actions.restoreRefused || this.restoring) { return; }
         this.restoring = true;
         this.afterHeldPurge(() => this.restorer.undelete(this.scope, this.item).subscribe({
             next: () => {
@@ -542,15 +542,22 @@ export class VersionHistoryComponent implements OnInit, OnDestroy {
         this.changeDetector.markForCheck();
     }
 
-    /** The row's actions, less what this storage path cannot do. */
+    /**
+     * The row's actions, less what this storage path cannot do, and greyed with the reason where
+     * the caller's share refuses them: a grant could change that.
+     */
     private actionsOf(row: HistoryRow): RowActions {
         const actions = actionsFor(row);
+        const restoreRefused = restoreRefusal(this.scope, this.item);
+        const purgeRefused = purgeRefusal(this.scope, this.item);
         return {
             ...actions,
             purge: !!actions.purge && this.purgeOffered,
             undelete: !!actions.undelete && this.undeleteOffered,
             ...(actions.undelete && !this.undeleteOffered
                 ? { explanation: 'The file is deleted. Restore an older version from the list to bring it back.' } : {}),
+            ...(restoreRefused && (actions.restore || actions.undelete) ? { restoreRefused } : {}),
+            ...(purgeRefused && actions.purge ? { purgeRefused } : {}),
         };
     }
 

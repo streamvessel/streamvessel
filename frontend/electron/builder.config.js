@@ -55,7 +55,7 @@ module.exports = {
     },
     win: {
         target: [{ target: 'nsis', arch: ['x64'] }],
-        artifactName: 'Stream-Vessel-Community-Setup-${version}.${ext}',
+        artifactName: 'Stream-Vessel-Windows-Setup-${version}.${ext}',
         // Also the installer's and uninstaller's icon: nsis.installerIcon /
         // uninstallerIcon default to this.
         icon: path.join(__dirname, 'resources', 'icon.ico'),
@@ -68,13 +68,15 @@ module.exports = {
         perMachine: false,
         allowToChangeInstallationDirectory: true,
         deleteAppDataOnUninstall: false,
+        // Updates download the whole installer (README, "Updates"), so no .blockmap is written.
+        differentialPackage: false,
     },
     linux: {
         // AppImage only: the one Linux format electron-updater replaces in place, without root.
         // It also writes latest-linux.yml beside it.
         target: [{ target: 'AppImage', arch: ['x64'] }],
         // No version in the name, so an update overwrites the file (README, "Packaging (Linux)").
-        artifactName: 'Stream-Vessel-Community-linux-x86_64.${ext}',
+        artifactName: 'Stream-Vessel-Linux.${ext}',
         // <size>x<size>.png, the frames of icon.ico.
         icon: path.join(__dirname, 'resources', 'icons'),
         category: 'Utility',

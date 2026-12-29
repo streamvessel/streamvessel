@@ -47,15 +47,33 @@ describe('VersionHistoryService.offered: when the item menu shows Version histor
         expect(service('NOT_SUPPORTED').offered(own, file, caps)).toBe(false);
     });
 
-    it('leaves it out on a folder, a connector without history, and a connection shared with you', () => {
+    it('leaves it out on a folder, a connector without history, and a shared device record', () => {
         const history = service('ON');
 
         expect(history.offered(own, folder, caps)).toBe(false);
         expect(history.offered(own, file, effectiveCapabilities({ ...NO_CAPABILITIES, history: false } as any, {}))).toBe(false);
-        expect(history.offered({ ...own, ownsConnection: false, ownerEmail: 'owner@example.com' }, file, caps)).toBe(false);
-        // A shared connection whose owner has no email is still not the user's own.
+        // Not an account connection: nobody could grant history there.
         expect(history.offered({ ...own, ownsConnection: false }, file, caps)).toBe(false);
-        expect(history.offered({ connectionId: 'c1', rootId: 'bucket', accountConnection: true }, file, caps)).toBe(false);
+    });
+
+    it('greys it for a recipient whose share holds no history, with the reason', () => {
+        const history = service('ON');
+        const shared = { connectionId: 'c1', rootId: 'bucket', accountConnection: true, ownerEmail: 'owner@example.com' };
+
+        expect(history.offered(shared, file, caps)).toBe(true);
+        expect(history.refusal(shared, file)).toBe('The owner has not shared this file\'s history with you');
+        // History on another folder of the share: this file's own answer still says none.
+        expect(history.refusal({ ...shared, history: 'SEE' }, { ...file, history: 'NONE' })).not.toBe('');
+    });
+
+    it('offers it to a recipient whose share holds history at the file', () => {
+        const history = service('ON');
+        const shared = { connectionId: 'c1', rootId: 'bucket', accountConnection: true, history: 'SEE' as const };
+        history.offered(shared, file, caps);
+
+        expect(history.offered(shared, { ...file, history: 'SEE' }, caps)).toBe(true);
+        expect(history.refusal(shared, { ...file, history: 'SEE' })).toBe('');
+        expect(history.refusal(own, file)).toBe('');
     });
 
     it('offers it where the bucket\'s state could not be read, and asks again only after a while', () => {

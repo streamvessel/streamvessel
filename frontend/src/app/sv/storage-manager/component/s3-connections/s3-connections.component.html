@@ -256,6 +256,17 @@
                 <i class="pi pi-lock-open"></i>{{ exposureBadge.count }}
             </button>
         </span>
+        <button pButton
+                *ngIf="offersActivity(s3Connection)"
+                [attr.aria-label]="'Activity on ' + s3Connection.connectionName"
+                data-testid="connection-row-activity"
+                class="p-button-rounded p-button-text"
+                style="font-size: 1.5rem"
+                pTooltip="Activity — restores, deleted versions, versioning and sharing changes"
+                tooltipPosition="top"
+                (click)="onActivity(s3Connection)">
+            <i class="pi pi-history" style="font-size: 1.5rem"></i>
+        </button>
         <!-- The storage provider manages a federated connection: no Edit, no Delete, a lock in their place. -->
         <span *ngIf="locked(s3Connection)" class="connection-locked"
               data-testid="connection-row-locked"
@@ -435,7 +446,7 @@
                                class="ml-2" data-testid="connection-row-kind"
                                severity="secondary" [value]="chip"></p-tag>
                         <div *ngIf="s3Connection.bucketPath" class="connection-scope" data-testid="connection-row-scope">
-                            <small class="muted">s3://{{ s3Connection.bucketPath }}</small>
+                            <small class="muted">{{ placeOf(s3Connection) }}</small>
                         </div>
                         <div *ngIf="metaLine(s3Connection) as meta"
                              class="connection-scope" data-testid="connection-row-meta">
@@ -509,7 +520,7 @@
                                severity="secondary" icon="pi pi-lock" [value]="lockLabel()"
                                [pTooltip]="lockReason()"></p-tag>
                         <div *ngIf="s3Connection.bucketPath" class="connection-scope" data-testid="connection-row-scope">
-                            <small class="muted">s3://{{ s3Connection.bucketPath }}</small>
+                            <small class="muted">{{ placeOf(s3Connection) }}</small>
                         </div>
                         <div *ngIf="recipientsOf(s3Connection.connectionId).length as shared"
                              class="connection-shared" data-testid="connection-row-shared"

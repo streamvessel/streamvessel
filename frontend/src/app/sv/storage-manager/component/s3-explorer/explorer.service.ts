@@ -240,6 +240,7 @@ export class ExplorerService {
         node.data.size = row.size;
         node.data.lastModified = row.lastModified;
         node.data.permission = row.permission;
+        node.data.history = row.history;
         node.data.rank = row.rank;
         if (row.deleted) { node.data.deleted = true; } else { delete node.data.deleted; }
         node.data.contentsId = contentsId;
@@ -330,6 +331,7 @@ export class ExplorerService {
         currentNode.data.size = s3Object.size;
         currentNode.data.lastModified = s3Object.lastModified;
         currentNode.data.permission = s3Object.permission;
+        currentNode.data.history = s3Object.history;
         currentNode.data.contentsId = this.contentsIdOf(storageDescriptor, toExplorerItem(currentNode, storageDescriptor));
         currentNode.leaf = !isBranch(currentNode.data);
     }

@@ -1,4 +1,5 @@
-import { Inject, Injectable, inject } from '@angular/core';
+import { restoreRefusal } from '../../file-actions/version-history/version-history-access';
+import { Inject, Injectable, Injector, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ServerFeatures } from '../../../../service/server-config/server-features.service';
 import { plural } from '../../common/plural';
@@ -12,6 +13,7 @@ import { ExplorerClipboardService } from "../../file-actions/clipboard/explorer-
 import { canDelete, canWrite, DenyPlace, denialReason, permissionAt, PlacePermission, readRefusal }
     from "../../common/access-level";
 import { renameRefusal } from "../../common/rename-refusal";
+import { moveToTrashLabel, trashNameFor } from "../../connectors/connection-types";
 import { ConnectorRegistry } from "../../connectors/connector-registry.service";
 import { EffectiveCapabilities, effectiveCapabilities, writableInto } from "../../connectors/capabilities";
 import { SendToDriveService } from "../../file-actions/send-to-drive/send-to-drive.service";
@@ -21,7 +23,8 @@ import { FeaturesService } from "../../../../service/features.service";
 import { driveEnabled } from "../../../../service/drive-enabled";
 import { KEY_PLATFORM, KeyPlatform } from "../../common/keyboard/key-platform";
 import { PANE_KEYS } from "../../common/keyboard/pane-keys";
-import { formatShortcut, ShortcutAction } from "../../common/keyboard/shortcuts";
+import { MENU_BAR } from "../../common/keyboard/menu-bar";
+import { formatShortcut, matchesShortcut, ShortcutAction } from "../../common/keyboard/shortcuts";
 import { LogViewerService } from "../../file-actions/log-viewer/log-viewer.service";
 import { looksLikeLog } from "../../file-actions/log-viewer/log-files";
 import { readOnlyReasonAt, rowCaps, writeControlsShown } from "../../common/keyboard/action-refusal";
@@ -30,6 +33,7 @@ import { AutomationDialogService } from "../../../automations/automation-dialog.
 import { VersionHistoryService } from '../../file-actions/version-history/version-history.service';
 import { isRecordingsConnector } from "../../service/dto/connection";
 import { CompareSelection } from "../../file-actions/compare/compare-selection.service";
+import { AppMessagesService } from "../../../../service/app-messages.service";
 
 export type ItemMenuEventAction = "view" | "edit" | "delete" | "download" | "share" | "properties" | "createFolder" | "searchFolder" | "upload" | "copy" | "cut" | "rename" | "paste";
 
@@ -57,7 +61,7 @@ interface SelectionCapability {
     run?: SelectionMenuAction;
     command?: (event: ItemMenuEvent, items: readonly ExplorerItem[]) => void;
     children?: (event: ItemMenuEvent, items: readonly ExplorerItem[]) => MenuItem[];
-    label: (count: SelectionCount, caps: EffectiveCapabilities) => string;
+    label: (count: SelectionCount, caps: EffectiveCapabilities, event: ItemMenuEvent) => string;
     /** Read against the capabilities every selected row allows. */
     available: (caps: EffectiveCapabilities, count: SelectionCount, event: ItemMenuEvent) => boolean;
     /** Removes the selection, so it greys with the view's reason when that may not happen. */
@@ -84,7 +88,7 @@ export interface MenuCapability {
     action?: ItemMenuEventAction,
     name: string,
     /** The name where it depends on the connector: Delete reads "Move to trash" where it trashes. */
-    label?: (caps: EffectiveCapabilities) => string;
+    label?: (caps: EffectiveCapabilities, event: ItemMenuEvent) => string;
     icon?: string;
     /** Extra condition beyond itemType. Evaluated per menu open, not at construction. */
     available?: (event: ItemMenuEvent, caps: EffectiveCapabilities) => boolean;
@@ -108,6 +112,8 @@ export interface MenuCapability {
     selection?: SelectionCapability;
 }
 
+/** Where a menu item keeps the action whose key it shows. */
+const SHORTCUT_OF = 'shortcutAction';
 /** Greys the entry. Paired with `disabled`, and the hook styles.scss hangs the tooltip fix on. */
 const DENIED_CLASS = 'sv-menu-item-denied';
 /** Delete, set apart in its own colour (styles.scss). */
@@ -116,6 +122,11 @@ const DANGER_CLASS = 'sv-menu-item-danger';
 function classesOf(group: MenuGroup, denied: boolean): string | undefined {
     const classes = [group === 'delete' ? DANGER_CLASS : '', denied ? DENIED_CLASS : ''].filter(Boolean);
     return classes.length ? classes.join(' ') : undefined;
+}
+
+/** The bytes can be read here. This PC offers no Download, as its files are on the computer already, yet reads them. */
+function readsContent(caps: EffectiveCapabilities): boolean {
+    return caps.view || caps.download;
 }
 
 function filesOf(items: readonly ExplorerItem[]): ExplorerItem[] {
@@ -162,13 +173,17 @@ export class ItemMenuActionService {
     private readonly compare = inject(CompareSelection);
     /** SvModule's; absent where a menu is built outside it, which then offers no history. */
     private readonly history = inject(VersionHistoryService, { optional: true });
+    /** Asked for on a failure alone: a menu is built where no toast is provided. */
+    private readonly injector = inject(Injector);
+    private readonly connectorOf = (event: ItemMenuEvent) => this.storage.for(event.storageDescriptor);
+    private readonly failed = (error: unknown, summary: string) => this.injector.get(AppMessagesService).showError(error, summary);
 
     actionMenuCapabilities: MenuCapability[] = [
         { itemType: 'object', group: 'open', name: 'View', action: 'view', shortcut: 'open', icon: 'sv-icon sv-icon-eye',
             available: (e, c) => c.view },
-        // Reads the bytes, as Download does. No `action`: it opens a dialog and nothing else.
+        // Reads the bytes, as View and Download do. No `action`: it opens a dialog and nothing else.
         { itemType: 'object', group: 'open', name: 'View as log', icon: 'sv-icon sv-icon-scroll-text',
-            available: (e, c) => c.download && looksLikeLog(e.item.name),
+            available: (e, c) => readsContent(c) && looksLikeLog(e.item.name),
             command: e => this.logViewer.open(e.storageDescriptor, e.item) },
         { itemType: 'object', group: 'open', name: 'Edit', action: 'edit', icon: 'sv-icon sv-icon-file-pen',
             available: (e, c) => c.editText && opensInTextEditor(e.item.extension, e.item.name),
@@ -202,17 +217,29 @@ export class ItemMenuActionService {
             // A deleted file has no content to compare.
             available: e => !e.item.deleted && !this.compare.isFirst(e.storageDescriptor, e.item),
             command: e => this.compare.select(e.storageDescriptor, e.item) },
+        // Where the item is a file on this computer (This PC), which Explorer and its programs reach.
+        { itemType: 'object', group: 'open', name: 'Open with default app', icon: 'sv-icon sv-icon-external-link',
+            available: e => !!this.connectorOf(e).openWithDefault,
+            command: e => this.connectorOf(e).openWithDefault!(e.storageDescriptor, e.item.id)
+                .subscribe({ error: error => this.failed(error, `Could not open ${e.item.name}`) }) },
+        { itemType: 'all', group: 'open', name: 'Show in folder', icon: 'sv-icon sv-icon-folder-open',
+            available: e => !!this.connectorOf(e).showInFolder,
+            command: e => this.connectorOf(e).showInFolder!(e.storageDescriptor, e.item.id)
+                .subscribe({ error: error => this.failed(error, `Could not show ${e.item.name}`) }) },
         { itemType: 'object', group: 'open', name: 'Properties', action: 'properties', shortcut: 'properties', icon: 'sv-icon sv-icon-info',
             available: (e, c) => c.properties },
-        // Left out rather than greyed where it is not offered: no grant would make it work.
+        // Greyed for a recipient whose share holds no history there, since the owner could give it;
+        // left out wherever no grant would make it work.
         { itemType: 'object', group: 'open', name: 'Version history', icon: 'sv-icon sv-icon-history',
             available: (e, c) => !!this.history?.offered(e.storageDescriptor, e.item, c),
+            permitted: e => !this.history?.refusal(e.storageDescriptor, e.item),
+            reason: e => this.history?.refusal(e.storageDescriptor, e.item) ?? '',
             command: e => this.history?.open(e.storageDescriptor, e.item) },
         { itemType: 'folder', group: 'open', name: 'Search', action: 'searchFolder', icon: 'sv-icon sv-icon-search',
             available: (e, c) => c.search !== 'none',
             ...READS_PLACE },
         { itemType: 'folder', group: 'open', name: 'View logs', icon: 'sv-icon sv-icon-scroll-text',
-            available: (e, c) => c.download && !isRecordingsConnector(e.storageDescriptor.connector),
+            available: (e, c) => readsContent(c) && !isRecordingsConnector(e.storageDescriptor.connector),
             ...READS_PLACE,
             command: e => this.logViewer.open(e.storageDescriptor, e.item) },
         // One entry for every way to share, gated in share-options.ts; the dialog says which work here.
@@ -278,16 +305,27 @@ export class ItemMenuActionService {
             reason: renameRefusalAt },
         // Not an action: it moves out of a trash, or brings back a deleted S3 file; itemCapabilities gates it, no level does.
         // It undoes a delete, so it is not set apart in the delete group's colour.
+        // A deleted S3 file comes back by its history, which a share may not allow there.
         { itemType: 'all', group: 'organise', name: 'Restore', icon: 'sv-icon sv-icon-rotate-ccw',
             available: (e, c) => c.restore,
+            permitted: e => !e.item.deleted || !restoreRefusal(e.storageDescriptor, e.item),
+            reason: e => restoreRefusal(e.storageDescriptor, e.item),
             command: e => this.actionsService.delete.restore(e.storageDescriptor, e.item) },
         { itemType: 'all', group: 'delete', name: 'Delete', action: 'delete', shortcut: 'delete', icon: 'sv-icon sv-icon-trash-2',
-            label: c => c.trash ? 'Move to trash' : 'Delete',
+            label: (c, e) => c.trash ? moveToTrashLabel(this.trashName(e)) : 'Delete',
             available: (e, c) => c.delete,
             permitted: e => canDelete(levelAt(e)),
-            selection: { run: 'delete', label: (n, c) => c.trash ? `Move ${plural(n.all, 'item')} to trash`
+            selection: { run: 'delete', label: (n, c, e) => c.trash ? moveToTrashLabel(this.trashName(e), plural(n.all, 'item'))
                     : `Delete ${plural(n.all, 'item')}`, available: c => c.delete,
                 removes: true } },
+        // Past the bin Delete moves to (This PC). The connector asks before anything goes.
+        { itemType: 'all', group: 'delete', name: 'Delete permanently', shortcut: 'deleteForGood', icon: 'sv-icon sv-icon-x',
+            available: (e, c) => c.delete && !!this.connectorOf(e).deleteForGood && !isScopeRoot(e),
+            permitted: e => canDelete(levelAt(e)),
+            command: e => this.deleteForGood(e, [e.item]),
+            selection: { label: n => `Delete ${plural(n.all, 'item')} permanently`,
+                available: (c, n, e) => c.delete && !!this.connectorOf(e).deleteForGood,
+                command: (e, items) => this.deleteForGood(e, items), removes: true } },
     ];
 
     constructor(private actionsService: ActionsService,
@@ -299,7 +337,16 @@ export class ItemMenuActionService {
                 private logViewer: LogViewerService,
                 private automations: AutomationDialogService,
                 @Inject(KEY_PLATFORM) private platform: KeyPlatform,
-                @Inject(PANE_KEYS) private paneKeys: boolean) {
+                @Inject(PANE_KEYS) private paneKeys: boolean,
+                @Inject(MENU_BAR) private menuBar: boolean) {
+    }
+
+    private trashName(event: ItemMenuEvent): string {
+        return trashNameFor(this.connectorOf(event), event.storageDescriptor.connector);
+    }
+
+    private deleteForGood(event: ItemMenuEvent, items: readonly ExplorerItem[]): void {
+        this.actionsService.delete.delete({ storageDescriptor: event.storageDescriptor, items: [...items], forGood: true });
     }
 
     /** Folders already granted, then the way to grant another. */
@@ -373,7 +420,7 @@ export class ItemMenuActionService {
             })
             .map(capability => {
                 const entry = {
-                    group: capability.group, label: capability.label?.(caps) ?? capability.name, icon: capability.icon,
+                    group: capability.group, label: capability.label?.(caps, event) ?? capability.name, icon: capability.icon,
                 };
                 if (capability.children) {
                     // A parent row issues no command, so nothing about it can be denied.
@@ -422,7 +469,7 @@ export class ItemMenuActionService {
                 && capability.selection.available(caps, count, event))
             .map(({ group, icon, shortcut, selection: form }) => ({
                 group, icon, shortcut,
-                label: form.label(count, caps),
+                label: form.label(count, caps, event),
                 denied: form.removes ? selection.deleteDenied ?? '' : '',
                 items: form.children?.(event, items),
                 command: form.run
@@ -451,9 +498,16 @@ export class ItemMenuActionService {
         };
     }
 
-    private keyBadge(shortcut: ShortcutAction | undefined, showKeys: boolean): Pick<MenuItem, 'badge' | 'badgeStyleClass'> {
+    /** The entry of an open menu whose key `event` is: the menu shows the key, so the key works there. */
+    entryForKey(items: readonly MenuItem[], event: KeyboardEvent): MenuItem | undefined {
+        return items.find(item => item[SHORTCUT_OF]
+            && matchesShortcut(event, item[SHORTCUT_OF], this.platform, this.paneKeys, this.menuBar));
+    }
+
+    private keyBadge(shortcut: ShortcutAction | undefined, showKeys: boolean): MenuItem {
         return showKeys && shortcut
-            ? { badge: formatShortcut(shortcut, this.platform, this.paneKeys), badgeStyleClass: 'sv-menu-key' }
+            ? { badge: formatShortcut(shortcut, this.platform, this.paneKeys, this.menuBar), badgeStyleClass: 'sv-menu-key',
+                [SHORTCUT_OF]: shortcut }
             : { badge: undefined, badgeStyleClass: undefined };
     }
 }

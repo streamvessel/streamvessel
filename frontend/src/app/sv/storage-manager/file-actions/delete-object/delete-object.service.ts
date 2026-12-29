@@ -4,7 +4,7 @@ import { MessageService } from "primeng/api";
 import { ExplorerItem, parentOf } from "../../common/explorer-item";
 import {
     BehaviorSubject, catchError, defaultIfEmpty, defer, finalize, from, lastValueFrom, map, mergeMap, Observable, of,
-    Subject, take, tap, toArray,
+    Subject, take, tap, throwError, toArray,
 } from "rxjs";
 import { FileCopyMoveService } from "../file-copy-move/file-copy-move.service";
 import { ConnectorRegistry } from "../../connectors/connector-registry.service";
@@ -16,8 +16,9 @@ import { plural } from "../../common/plural";
 import { BucketSearchService } from "../../search/bucket-search.service";
 import { ConnectionScope, storageRef } from "../../common/connection-scope";
 import { ExplorerChange, FoldersLeft } from "../../common/explorer-change";
-import { DeletedPage, DeleteStoppedError, DeleteSummary } from "../../service/dto/delete-summary";
-import { trashNameOf } from "../../connectors/connection-types";
+import { DeletedPage, DeleteDeclinedError, DeleteStoppedError, DeleteSummary, StopSignal } from "../../service/dto/delete-summary";
+import { UnsupportedByConnector } from "../../service/dto/unsupported-by-connector";
+import { trashNameFor } from "../../connectors/connection-types";
 import { AppMessagesService, summarizeError } from "../../../../service/app-messages.service";
 import { fileEntry } from "../../common/explorer-entry";
 import { S3Object } from "../../service/dto/s3-object";
@@ -25,8 +26,9 @@ import { DeletionProgress, deletionFailureText } from "../file-copy-move/transfe
 import { FolderDeletions } from "./folder-deletions.service";
 import { FolderDeleteState } from "./folder-delete-dialog.component";
 import { PageFlush } from '../../common/page-flush';
+import { isUserFacing } from '../../../../service/user-facing-error';
 import { BucketVersioningStore } from '../../service/bucket-versioning-store.service';
-import { historyOffered, restorableNote } from '../version-history/version-history-access';
+import { historyAt, historyOffered, restorableNote } from '../version-history/version-history-access';
 
 /** How many objects a folder delete took, where the storage says: S3 answers a DeleteSummary. */
 function deletedCount(summary: unknown): number | null {
@@ -93,12 +95,21 @@ export class DeleteObjectService {
         if (!event) {
             return;
         }
+        if (event.forGood) {
+            // The connector asks (`deleteForGood`), so no prompt here and nothing to undo.
+            if (event.items.some(item => item.isFolder)) {
+                this.run(event);
+            } else {
+                this.sendNow(event);
+            }
+            return;
+        }
         if (event.items.length === 1 && !event.items[0].isFolder) {
             this.stage(event);
             return;
         }
-        const trashName = this.trashName(event.storageDescriptor);
-        const restorable = this.restorable(event.storageDescriptor);
+        const trashName = this.trashFor(event);
+        const restorable = this.restorable(event.storageDescriptor, event.items);
         this.confirm.ask({ ...event, ...(trashName ? { trashName } : {}), ...(restorable ? { restorable } : {}) }).subscribe(confirmed => {
             // Another delete may have started on one of these while the prompt was open.
             const ready = confirmed ? this.withoutBusy(event) : null;
@@ -124,15 +135,49 @@ export class DeleteObjectService {
     }
 
     /**
+     * Where the trash may refuse some of the files (`Connector.trashTakes`), asks first: what it
+     * takes is held for Undo, and what it will not is sent at once, so the connector asks about it
+     * there and then. A file is never shown as gone to a trash that did not take it.
+     */
+    private stage(event: DeleteObjectEvent): void {
+        const scope = event.storageDescriptor;
+        const connector = this.storage.for(scope);
+        if (!connector.trashTakes || !this.trashName(scope)) {
+            this.hold(event);
+            return;
+        }
+        connector.trashTakes(scope, event.items.map(item => item.id)).pipe(
+            take(1),
+            // Not known: nothing is shown as gone before the delete itself has run.
+            catchError(() => of(event.items.map(() => false))),
+        ).subscribe(takes => {
+            const taken = event.items.filter((_, i) => takes[i]);
+            const refused = event.items.filter((_, i) => !takes[i]);
+            if (taken.length) {
+                this.hold({ ...event, items: taken });
+            }
+            if (refused.length) {
+                this.sendNow({ ...event, items: refused });
+            }
+        });
+    }
+
+    /** Files sent with no Undo: their rows leave as each one goes. */
+    private sendNow(event: DeleteObjectEvent): void {
+        void this.send({ event, staged: false, deleted: 0, emptied: new Set() })
+            .then(failures => this.toastFailure(event, failures));
+    }
+
+    /**
      * Takes the files off screen and holds the delete back for the undo window. Nothing reaches the
      * server until it ends; a tab closed inside it sends nothing (UndoService), and the next listing
      * shows the files again.
      */
-    private stage(event: DeleteObjectEvent): void {
+    private hold(event: DeleteObjectEvent): void {
         event.items.forEach(item => this.publishRow(event.storageDescriptor, item, true, true));
         const what = this.what(event);
-        const trashName = this.trashName(event.storageDescriptor);
-        const restorable = trashName ? null : this.restorable(event.storageDescriptor);
+        const trashName = this.trashFor(event);
+        const restorable = trashName ? null : this.restorable(event.storageDescriptor, event.items);
         this.undo.offer({
             message: trashName ? `Moved ${what} to ${trashName}` : `Deleted ${what}`,
             ...(restorable ? { note: restorable } : {}),
@@ -148,8 +193,8 @@ export class DeleteObjectService {
         const scope = event.storageDescriptor;
         const folders = event.items.filter(item => item.isFolder);
         const what = this.what(event);
-        const trashName = this.trashName(scope);
-        const stoppable = this.storage.for(scope).capabilities().stopFolderDelete;
+        const trashName = this.trashFor(event);
+        const stoppable = !event.forGood && this.storage.for(scope).capabilities().stopFolderDelete;
         const state = new BehaviorSubject<FolderDeleteState>({
             title: trashName ? `Moving ${what} to ${trashName}` : `Deleting ${what}`,
             rows: [], stoppable, stopping: false,
@@ -195,9 +240,13 @@ export class DeleteObjectService {
                     folders: number): FolderDeleteState['outcome'] {
         const { event } = sending;
         const what = this.what(event);
-        const trashName = this.trashName(event.storageDescriptor);
+        const trashName = this.trashFor(event);
         const doing = trashName ? 'moving' : 'deleting';
         const objects = plural(sending.deleted, 'object');
+        if (failed.length && failed.every(({ failure }) => failure instanceof DeleteDeclinedError)) {
+            return { ok: true, title: this.kept(event, failed.length),
+                detail: (failed[0].failure as Error).message };
+        }
         if (failed.length && failed.every(({ failure }) => failure instanceof PartialDeleteError && failure.stopped)) {
             const refused = refusedText(failed.map(({ failure }) => failure as PartialDeleteError));
             return { ok: false, title: `Stopped ${doing} ${what}`, detail: `${refused} ${objects} deleted; the rest is still there.` };
@@ -265,7 +314,7 @@ export class DeleteObjectService {
         const scope = sending.event.storageDescriptor;
         const deletion$ = item.isFolder
             ? this.deleteFolder(sending, item)
-            : this.storage.for(scope).delete(scope, item.id);
+            : this.remove(sending.event, item);
         return deletion$.pipe(
             // A folder's row leaves on this, so a delete that completes without a word must still emit.
             defaultIfEmpty(null),
@@ -286,12 +335,18 @@ export class DeleteObjectService {
         );
     }
 
-    private toastFailure(event: DeleteObjectEvent, failures: DeleteOutcome[]): void {
+    private toastFailure(event: DeleteObjectEvent, all: DeleteOutcome[]): void {
+        const declined = all.filter(({ failure }) => failure instanceof DeleteDeclinedError);
+        if (declined.length) {
+            // Kept as the person chose: said, not reported as a failure.
+            this.messageService.add({ severity: 'info', summary: `${this.kept(event, declined.length)}. ${(declined[0].failure as Error).message}` });
+        }
+        const failures = all.filter(({ failure }) => !(failure instanceof DeleteDeclinedError));
         if (!failures.length) {
             return;
         }
         const reason = this.removalFailureSummary(failures[0].failure);
-        const trashName = this.trashName(event.storageDescriptor);
+        const trashName = this.trashFor(event);
         const verb = trashName ? `moved to ${trashName}` : 'deleted';
         this.messageService.add({
             severity: 'error',
@@ -305,7 +360,7 @@ export class DeleteObjectService {
         if (event.items.length === 1) {
             return reason;
         }
-        const verb = this.trashName(event.storageDescriptor) ? 'moved' : 'deleted';
+        const verb = this.trashFor(event) ? 'moved' : 'deleted';
         return `${failures.length} of ${event.items.length} items could not be ${verb}. ${reason}`;
     }
 
@@ -335,20 +390,48 @@ export class DeleteObjectService {
         });
     }
 
-    /** That Show deleted can bring a delete here back, as `restorableNote` words it; null where it is for good. */
-    private restorable(scope: ConnectionScope): string | null {
-        // Only the owner of storage with history can see deleted files: nobody else is asked.
+    /**
+     * That Show deleted can bring a delete here back, as `restorableNote` words it; null where it is
+     * for good, or where the caller cannot see the history of every item deleted.
+     */
+    private restorable(scope: ConnectionScope, items: readonly ExplorerItem[]): string | null {
+        // Only a caller who can see deleted files is told they can come back: nobody else is asked.
         if (!historyOffered(scope) || !this.storage.for(scope).capabilities().history) { return null; }
+        if (items.some(item => historyAt(scope, item) === 'NONE')) { return null; }
         return restorableNote(scope, this.versioning.peekFacts(scope));
+    }
+
+    /** The connector's delete for one item: the one place that chooses which. */
+    private remove(event: DeleteObjectEvent, item: ExplorerItem, onPage?: (page: DeletedPage) => void,
+                   stop?: StopSignal): Observable<unknown> {
+        const scope = event.storageDescriptor;
+        const connector = this.storage.for(scope);
+        if (event.forGood) {
+            // Never `delete` instead: that would hold a file in the trash the person chose to skip.
+            return connector.deleteForGood?.(scope, item.id)
+                ?? throwError(() => new UnsupportedByConnector('deleteForGood', scope.connector));
+        }
+        return item.isFolder ? connector.deletePrefix(scope, item.id, onPage, stop) : connector.delete(scope, item.id);
+    }
+
+    /** Where this delete moves its items, or null where it is for good. */
+    private trashFor(event: DeleteObjectEvent): string | null {
+        return event.forGood ? null : this.trashName(event.storageDescriptor);
     }
 
     /** "the Zoom trash" where the connector's delete moves to a trash (`capabilities().trash`),
      *  else null: a delete for good. */
     private trashName(scope: ConnectionScope): string | null {
-        if (!this.storage.for(scope).capabilities().trash) {
+        const connector = this.storage.for(scope);
+        if (!connector.capabilities().trash) {
             return null;
         }
-        return trashNameOf(scope.connector);
+        return trashNameFor(connector, scope.connector);
+    }
+
+    /** "Kept notes.txt", or "Kept 2 items" where only some of a selection was kept. */
+    private kept(event: DeleteObjectEvent, count: number): string {
+        return `Kept ${count === event.items.length ? this.what(event) : plural(count, 'item')}`;
     }
 
     private what(event: DeleteObjectEvent): string {
@@ -372,7 +455,7 @@ export class DeleteObjectService {
                 followed?.changed();
             };
             // defer: a throw on the call still runs the finalize below, which unlocks the folder.
-            return defer(() => this.storage.for(scope).deletePrefix(scope, item.id, onPage, followed?.stop)).pipe(
+            return defer(() => this.remove(sending.event, item, onPage, followed?.stop)).pipe(
                 tap({
                     next: summary => {
                         // Storage that deletes in one request says how many only here, if at all.
@@ -419,8 +502,9 @@ export class DeleteObjectService {
         }
     }
 
+    /** A failure already worded for people (This PC's "Too big for the Recycle Bin") says itself. */
     private removalFailureSummary(err: unknown): string {
-        return err instanceof PartialDeleteError ? err.message : 'Removal request failed.';
+        return err instanceof PartialDeleteError || isUserFacing(err) ? (err as Error).message : 'Removal request failed.';
     }
 
     private publishItemDeletedEvent(storage: ConnectionScope, item: ExplorerItem) {

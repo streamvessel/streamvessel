@@ -1,4 +1,5 @@
 import { PlacePermission } from './access-level';
+import type { HistoryAccess } from './history-access';
 
 /**
  * View-neutral reference to one item in a bucket.
@@ -31,6 +32,9 @@ export interface ExplorerItem {
      * per-item answer, which resolves to the connection maximum.
      */
     permission?: PlacePermission;
+    /** What the caller may do with this item's history on a connection shared with them. Absent is
+     *  no per-item answer, which resolves to the connection's (`ConnectionScope.history`). */
+    history?: HistoryAccess;
     /** The position the connector wants this row in. Read by the default order only. */
     rank?: number;
     /**

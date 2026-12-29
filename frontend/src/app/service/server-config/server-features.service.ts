@@ -117,6 +117,15 @@ export class ServerFeatures {
         return isDedicatedInstall(this.store.state);
     }
 
+    /**
+     * A shared connection's History: the server's answer says its shares carry it. False with no
+     * answer, since an older server would drop the choice.
+     */
+    servesShareHistory(): boolean {
+        const state = this.store.state;
+        return state.kind === 'config' && state.config.features['shareHistory'] === true;
+    }
+
     /** Not on a provider's install, whose terms cover its users. */
     profilePage(): boolean {
         return !this.dedicatedInstall();

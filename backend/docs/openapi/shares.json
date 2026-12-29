@@ -376,6 +376,10 @@
             "type" : "string",
             "description" : "The server's local date and time with no UTC offset, e.g. 2026-11-08T12:00:00.123456"
           },
+          "history" : {
+            "type" : "string",
+            "enum" : [ "NONE", "SEE", "PURGE" ]
+          },
           "invitationEmailWithheld" : {
             "type" : "boolean"
           },
@@ -410,7 +414,7 @@
             "format" : "uuid"
           }
         },
-        "required" : [ "acceptedAt", "bucket", "connectionId", "createdAt", "invitationEmailWithheld", "invitationResendAvailableAt", "keyPrefix", "notifiedAt", "notifyStatus", "permission", "publicLinkId", "recipientEmail", "shareId" ]
+        "required" : [ "acceptedAt", "bucket", "connectionId", "createdAt", "history", "invitationEmailWithheld", "invitationResendAvailableAt", "keyPrefix", "notifiedAt", "notifyStatus", "permission", "publicLinkId", "recipientEmail", "shareId" ]
       },
       "DefaultErrorResponse" : {
         "type" : "object",
@@ -443,6 +447,10 @@
           "connectionName" : {
             "type" : [ "string", "null" ]
           },
+          "connector" : {
+            "type" : "string",
+            "enum" : [ "s3", "github", "drive", "zoom", "webex", "azure" ]
+          },
           "ownerEmail" : {
             "type" : "string"
           },
@@ -453,11 +461,15 @@
             }
           }
         },
-        "required" : [ "connectionId", "connectionName", "ownerEmail", "scopes" ]
+        "required" : [ "connectionId", "connectionName", "connector", "ownerEmail", "scopes" ]
       },
       "PermissionUpdate" : {
         "type" : "object",
         "properties" : {
+          "history" : {
+            "type" : "string",
+            "enum" : [ "NONE", "SEE", "PURGE" ]
+          },
           "permission" : {
             "type" : "string",
             "enum" : [ "READ", "WRITE", "FULL", "WRITE_ONLY" ]
@@ -493,6 +505,10 @@
             "type" : "string",
             "format" : "uuid"
           },
+          "history" : {
+            "type" : "string",
+            "enum" : [ "NONE", "SEE", "PURGE" ]
+          },
           "keyPrefix" : {
             "type" : "string",
             "description" : "Omit to share the whole bucket; needs a bucket",
@@ -517,6 +533,10 @@
           "bucket" : {
             "type" : "string"
           },
+          "history" : {
+            "type" : "string",
+            "enum" : [ "NONE", "SEE", "PURGE" ]
+          },
           "keyPrefix" : {
             "type" : "string"
           },
@@ -532,7 +552,7 @@
             "type" : "boolean"
           }
         },
-        "required" : [ "bucket", "keyPrefix", "permission", "shareId", "viaPublicLink" ]
+        "required" : [ "bucket", "history", "keyPrefix", "permission", "shareId", "viaPublicLink" ]
       }
     }
   }

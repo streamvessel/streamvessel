@@ -31,6 +31,7 @@ import { InFlightUploadsService } from '../../service/in-flight-uploads.service'
 import { CompletedPart, MultipartTransferRequest, PartRange } from '../../service/dto/multipart';
 import { MULTIPART_THRESHOLD_BYTES, RELAY_PART_BYTES, RELAY_PART_CONCURRENCY } from '../../service/multipart-plan';
 import { EtagUnreadableError, SourceChangedError } from '../../service/multipart-errors';
+import { SourceLinkRefused } from '../../common/fetchable-link';
 
 function dialogServiceSpy(): MockedObject<DialogService> {
     const spy = spyObj<DialogService>('DialogService', ['open']);
@@ -691,6 +692,43 @@ describe('FileCopyMoveService — a folder copied into itself through another co
         expect(parts.s3Service.copy).toHaveBeenCalledTimes(FILES);
     });
 
+    describe('between two roots of one connection that name one place', () => {
+        const home = (): any => ({
+            ...descriptor('Backup/', 'Documents/'),
+            sourceStorageDescriptor: { connectionId: 'this-pc', rootId: 'home' },
+            destinationStorageDescriptor: { connectionId: 'this-pc', rootId: 'documents' },
+        });
+
+        it('refuses a copy into itself, as the connector says', async () => {
+            const holds = vi.fn((outer: any) => of(outer.rootId === 'home'));
+            (parts.s3Service as any).holds = holds;
+            const into = home();
+
+            await expect(parts.svc.copyMove(into)).resolves.toBe(false);
+
+            expect(holds).toHaveBeenCalledWith(into.sourceStorageDescriptor, 'Documents/', into.destinationStorageDescriptor, 'Backup/Documents/');
+            expect(parts.s3Service.copy).not.toHaveBeenCalled();
+            expect(parts.appMessages.showWarn).toHaveBeenCalledWith('Cannot copy here — a folder cannot be copied into itself.');
+        });
+
+        it('refuses a copy onto itself through the other root', async () => {
+            (parts.s3Service as any).holds = vi.fn(() => of(true));
+
+            await expect(parts.svc.copyMove(home())).resolves.toBe(false);
+
+            expect(parts.s3Service.copy).not.toHaveBeenCalled();
+            expect(parts.appMessages.showWarn).toHaveBeenCalledWith('Cannot copy here — it is already there.');
+        });
+
+        it('refuses it where the connector cannot say', async () => {
+            (parts.s3Service as any).holds = vi.fn(() => throwError(() => new Error('the disk service restarted')));
+
+            await expect(parts.svc.copyMove(home())).resolves.toBe(false);
+
+            expect(parts.s3Service.copy).not.toHaveBeenCalled();
+        });
+    });
+
     // The question can cost a backend call.
     it('asks nothing about a copy that cannot land inside itself', async () => {
         await parts.svc.copyMove(descriptor('ab/'));
@@ -932,6 +970,110 @@ describe('FileCopyMoveService — same-place guard', () => {
             progress.retryAllFailed();
 
             expect(sourceSide(changes).length).toBe(1);
+        });
+    });
+
+    // Azure with a hierarchical namespace: a directory outlives its files until it is deleted.
+    describe('where the storage keeps an emptied folder', () => {
+        const folder = () => folderItem('a/photos/');
+        const removal = () => vi.mocked(s3Service.removeEmptiedFolders!);
+        const sourceSide = () => changes.filter(c => c.parentId === 'a/');
+        let changes: ExplorerChange[];
+        let left: FoldersLeft[];
+
+        beforeEach(() => {
+            changes = [];
+            svc.changes$.subscribe(c => changes.push(c));
+            left = foldersLeftOf(svc);
+            s3Service.removeEmptiedFolders = vi.fn(() => of([])) as any;
+            s3Service.copy.mockImplementation((_sd: any, obj: any) => movedTo(obj));
+            s3Service.listPaged.mockReturnValue(of({ files: [
+                    { key: 'a/photos/1.jpg', bucket: 'b' }, { key: 'a/photos/2024/12/2.jpg', bucket: 'b' },
+                ] } as any));
+        });
+
+        it('has the folders its files left removed, and no folder above, before the move ends', async () => {
+            const removed = new Subject<string[]>();
+            removal().mockReturnValue(removed);
+            let ended = false;
+            const move = svc.copyMove(descriptorFor(folder(), 'target/', 'move')).then(ok => { ended = true; return ok; });
+            await new Promise(resolve => setTimeout(resolve, 20));
+
+            expect(removal()).toHaveBeenCalledTimes(1);
+            expect([...removal().mock.calls[0][1]].sort()).toEqual(['a/photos/', 'a/photos/2024/', 'a/photos/2024/12/']);
+            expect([ended, sourceSide(), left]).toEqual([false, [], []]);
+
+            removed.next([]);
+            expect(await move).toBe(true);
+            expect(sourceSide().map(c => c.entry?.gone)).toEqual([true]);
+            expect(left.length).toBe(1);
+        });
+
+        it('does not name the folder gone when the storage kept it', async () => {
+            removal().mockReturnValue(of(['a/photos/']));
+
+            expect(await svc.copyMove(descriptorFor(folder(), 'target/', 'move'))).toBe(true);
+
+            expect(sourceSide().map(c => c.entry)).toEqual([undefined]);
+        });
+
+        it('ends the move as done when the removal fails, with the folder still shown', async () => {
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+            removal().mockReturnValue(throwError(() => new Error('offline')));
+
+            expect(await svc.copyMove(descriptorFor(folder(), 'target/', 'move'))).toBe(true);
+
+            expect(sourceSide().map(c => c.entry)).toEqual([undefined]);
+        });
+
+        it('leaves out a folder nothing moved out of', async () => {
+            s3Service.copy.mockImplementation((_sd: any, obj: any) =>
+                obj.key.endsWith('2.jpg') ? throwError(() => new Error('nope')) : movedTo(obj));
+
+            await svc.copyMove(descriptorFor(folder(), 'target/', 'move'));
+
+            expect(removal().mock.calls.map(call => call[1])).toEqual([['a/photos/']]);
+        });
+
+        it('removes the rest once a failed object is retried', async () => {
+            let failing = true;
+            s3Service.copy.mockImplementation((_sd: any, obj: any) =>
+                failing && obj.key.endsWith('2.jpg') ? throwError(() => new Error('nope')) : movedTo(obj));
+            removal().mockReturnValueOnce(of(['a/photos/']));
+            await svc.copyMove(descriptorFor(folder(), 'target/', 'move'));
+            failing = false;
+            left.length = 0;
+
+            progress.retryAllFailed();
+            await new Promise(resolve => setTimeout(resolve, 20));
+
+            expect([...removal().mock.calls[1][1]].sort()).toEqual(['a/photos/', 'a/photos/2024/', 'a/photos/2024/12/']);
+            expect(left.length).toBe(1);
+        });
+
+        it('removes what a stopped move had emptied, before the views are told', async () => {
+            const removed = new Subject<string[]>();
+            removal().mockReturnValue(removed);
+            s3Service.copy.mockImplementation((_sd: any, obj: any) =>
+                obj.key.endsWith('2.jpg') ? movedTo(obj) : new Subject<any>());
+            void svc.copyMove(descriptorFor(folder(), 'target/', 'move'));
+
+            svc.cancelTransfers();
+
+            expect(removal()).toHaveBeenCalledTimes(1);
+            expect(left).toEqual([]);
+            removed.next(['a/photos/']);
+            await new Promise(resolve => setTimeout(resolve, 20));
+            expect(left.length).toBe(1);
+            expect(sourceSide().map(c => c.entry)).toEqual([undefined]);
+        });
+
+        it('removes nothing for a copy, nor the folder a loose file left', async () => {
+            await svc.copyMove(descriptorFor(fileItem('a/x.txt'), 'target/', 'move'));
+            s3Service.copy.mockImplementation((_sd: any, obj: any) => of({ moved: false, destinationObject: obj } as any));
+            await svc.copyMove(descriptorFor(folder(), 'target/', 'copy'));
+
+            expect(removal()).not.toHaveBeenCalled();
         });
     });
 
@@ -2215,6 +2357,24 @@ describe('FileCopyMoveService — a copy in parts, from This PC to S3', () => {
         expect(s3Service.upload).not.toHaveBeenCalled();
     });
 
+    it('writes a folder\'s markers, its empty subfolders\' too', async () => {
+        const { svc, disk, s3Service } = inParts();
+        disk.listPaged.mockReturnValue(of({ files: [
+            { key: 'tree/', bucket: 'home', size: 0 },
+            { key: 'tree/a.txt', bucket: 'home', size: 1 },
+            { key: 'tree/empty/', bucket: 'home', size: 0 },
+        ] } as any));
+        disk.downloadStream.mockImplementation(() => of(new Blob([]).stream()));
+        s3Service.upload.mockReturnValue(of({ status: 'completed', uploadingFile: null } as any));
+        const folder: any = fileDescriptor('tree', 0);
+        folder.copyMoveItemsHandle.sourceItem = { id: 'tree/', parentId: '', displayPath: 'tree/', name: 'tree', isFolder: true, size: 0 };
+
+        expect(await svc.copyMove(folder)).toBe(true);
+
+        expect(vi.mocked(s3Service.upload).mock.calls.map(([, file]: any) => file.key).sort())
+            .toEqual(['in/tree/', 'in/tree/a.txt', 'in/tree/empty/']);
+    });
+
     it('relays whole where only one end can move parts', async () => {
         const readsOnly = inParts();
         delete readsOnly.s3Service.uploadParts;
@@ -2932,5 +3092,69 @@ describe('FileCopyMoveService — copies queued ahead', () => {
 
         expect(s3Service.copiesQueued).not.toHaveBeenCalled();
         expect(drive.copiesQueued).not.toHaveBeenCalled();
+    });
+});
+
+describe('FileCopyMoveService — S3 to This PC, by the source\'s own link', () => {
+    const diskScope = { connectionId: 'this-pc', connector: 'disk', rootId: 'home' };
+    const bucketScope = { connectionId: 'cid-1', rootId: 'src-bucket' };
+    const toDisk = (name: string, size: number): any => ({
+        sourceStorageDescriptor: bucketScope,
+        destinationStorageDescriptor: diskScope,
+        copyMoveItemsHandle: {
+            action: 'copy',
+            sourceItem: { id: `a/${name}`, parentId: 'a/', displayPath: `a/${name}`, name, isFolder: false, extension: 'bin', size },
+        },
+        destinationPrefix: 'in/',
+        batchId: 'test-batch',
+    });
+
+    function linked() {
+        const disk = fakeConnector();
+        disk.saveFromUrl = vi.fn((_scope: any, _id: string, _url: string, onProgress?: (n: number) => void) => {
+            onProgress?.(5);
+            return of(5);
+        }) as any;
+        const parts = buildService({ disk } as any);
+        return { ...parts, disk };
+    }
+
+    it('hands the disk the signed link alone, and no byte passes the page', async () => {
+        const { svc, disk, s3Service } = linked();
+        s3Service.streamingUrl.mockReturnValue(of('https://bucket.example/a/big.bin?X-Amz-Signature=s'));
+
+        expect(await svc.copyMove(toDisk('big.bin', 40 * 1024 * 1024))).toBe(true);
+
+        expect(disk.saveFromUrl).toHaveBeenCalledTimes(1);
+        expect(vi.mocked(disk.saveFromUrl).mock.lastCall.slice(0, 3))
+            .toEqual([diskScope, 'in/big.bin', 'https://bucket.example/a/big.bin?X-Amz-Signature=s']);
+        expect(s3Service.downloadStream).not.toHaveBeenCalled();
+        expect(disk.upload).not.toHaveBeenCalled();
+    });
+
+    it('reads the file whole where the source has no plain link for it', async () => {
+        for (const link of [undefined, 'blob:app/1']) {
+            const { svc, disk, s3Service } = linked();
+            s3Service.streamingUrl.mockReturnValue(of(link));
+            s3Service.downloadStream.mockReturnValue(of(new Blob(['hi']).stream()));
+            disk.upload.mockReturnValue(of({ status: 'completed', uploadingFile: null } as any));
+
+            expect(await svc.copyMove(toDisk('in-archive.bin', 2))).toBe(true);
+
+            expect(disk.saveFromUrl).not.toHaveBeenCalled();
+            expect(disk.upload).toHaveBeenCalledTimes(1);
+        }
+    });
+    it('reads the file in the page where the link works only from there (the disk was refused it)', async () => {
+        const { svc, disk, s3Service } = linked();
+        s3Service.streamingUrl.mockReturnValue(of('https://server.example/recording/1'));
+        disk.saveFromUrl = vi.fn(() => throwError(() => new SourceLinkRefused('The source answered HTTP 403.'))) as any;
+        s3Service.downloadStream.mockReturnValue(of(new Blob(['hi']).stream()));
+        disk.upload.mockReturnValue(of({ status: 'completed', uploadingFile: null } as any));
+
+        expect(await svc.copyMove(toDisk('talk.mp4', 2))).toBe(true);
+
+        expect(disk.saveFromUrl).toHaveBeenCalledTimes(1);
+        expect(disk.upload).toHaveBeenCalledTimes(1);
     });
 });

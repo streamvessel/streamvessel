@@ -1,6 +1,7 @@
 import { BucketVersioningStore } from '../../service/bucket-versioning-store.service';
 import { BucketVersioningFacts } from '../../service/dto/object-version';
 import type { Mock, MockedObject } from 'vitest';
+import { userFacing } from '../../../../service/user-facing-error';
 import { TestBed } from '@angular/core/testing';
 import { MessageService } from 'primeng/api';
 import { BehaviorSubject, EMPTY, Observable, of, Subject, throwError } from 'rxjs';
@@ -13,7 +14,7 @@ import { Connector } from '../../connectors/connector';
 import { FAKE_CAPABILITIES, fakeConnector } from '../../connectors/testing/fake-connector';
 import { AnalyticsService } from '../../../../service/analytics.service';
 import { PartialDeleteError } from '../../service/dto/partial-delete-error';
-import { DeletedObjects, DeleteStoppedError, DeleteSummary, StopSignal } from '../../service/dto/delete-summary';
+import { DeletedObjects, DeleteDeclinedError, DeleteStoppedError, DeleteSummary, StopSignal } from '../../service/dto/delete-summary';
 import { ExplorerItem, parentOf } from '../../common/explorer-item';
 import { BucketSearchService } from '../../search/bucket-search.service';
 import { ConnectionScope } from '../../common/connection-scope';
@@ -171,6 +172,15 @@ describe('DeleteObjectService', () => {
 
             expect(changes[changes.length - 1]).toEqual(expect.objectContaining({ entry: { row: file } }));
             expect(lastToast().summary).toBe('Removal request failed.');
+        });
+
+        it('says why, where the storage worded the failure for people', async () => {
+            s3Service.delete.mockReturnValue(throwError(() => userFacing(new Error('Too big for the Recycle Bin, or this drive has none.'))));
+            service.delete({ storageDescriptor, items: [file] });
+
+            await held.commit!();
+
+            expect(lastToast().summary).toBe('Too big for the Recycle Bin, or this drive has none.');
         });
 
         it('is published once as it leaves and once as it goes, on changes$ alone', async () => {
@@ -646,6 +656,89 @@ describe('DeleteObjectService', () => {
             expect(lastToast().severity).toBe('error');
         });
     });
+    describe('where the trash may refuse a file (This PC\'s Recycle Bin)', () => {
+        const disk: ConnectionScope = { connectionId: 'this-pc', rootId: 'home', connector: 'disk' };
+        const big: ExplorerItem = { ...file, id: 'big.iso', name: 'big.iso' };
+        let held: UndoOffer | undefined;
+
+        beforeEach(() => {
+            held = undefined;
+            undo.offer.mockImplementation((offer: UndoOffer) => held = offer);
+            s3Service.capabilities.mockReturnValue({ ...s3Service.capabilities(), trash: true });
+            // The connector's own word, as main gives it off Windows.
+            (s3Service as any).trashName = 'the Trash';
+        });
+
+        it('holds for Undo only what the bin takes, and sends the rest at once, never saying it moved', async () => {
+            (s3Service as any).trashTakes = vi.fn(() => of([true, false]));
+            service.delete({ storageDescriptor: disk, items: [file, big] });
+            await settled();
+
+            expect(s3Service.delete).toHaveBeenCalledTimes(1);
+            expect(s3Service.delete).toHaveBeenCalledWith(disk, big.id);
+            expect(held?.message).toBe('Moved notes.txt to the Trash');
+        });
+
+        it('sends a file the bin will not take at once, with no Undo, and says it was kept on Keep', async () => {
+            (s3Service as any).trashTakes = vi.fn(() => of([false]));
+            s3Service.delete.mockReturnValue(throwError(() => new DeleteDeclinedError('Too big for the Recycle Bin, or this drive has none.')));
+            service.delete({ storageDescriptor: disk, items: [big] });
+            await settled();
+
+            expect(undo.offer).not.toHaveBeenCalled();
+            expect(lastToast()).toEqual(expect.objectContaining({
+                severity: 'info', summary: 'Kept big.iso. Too big for the Recycle Bin, or this drive has none.',
+            }));
+            // Its row was never taken off screen, so nothing brings it back.
+            expect(changes.filter(change => change.staged)).toEqual([]);
+        });
+
+        describe('deleted for good', () => {
+            let forGood: Mock;
+            beforeEach(() => {
+                forGood = vi.fn(() => of(null));
+                (s3Service as any).deleteForGood = forGood;
+            });
+
+            it('sends a file at once: the connector asks, so no prompt here and no Undo', async () => {
+                service.delete({ storageDescriptor: disk, items: [file], forGood: true });
+                await settled();
+
+                expect(forGood).toHaveBeenCalledWith(disk, file.id);
+                expect(s3Service.delete).not.toHaveBeenCalled();
+                expect(confirm.ask).not.toHaveBeenCalled();
+                expect(undo.offer).not.toHaveBeenCalled();
+            });
+
+            it('deletes a folder the same way, and says deleted, not moved', async () => {
+                service.delete({ storageDescriptor: disk, items: [folder], forGood: true });
+                await settled();
+
+                expect(forGood).toHaveBeenCalledWith(disk, folder.id);
+                expect(s3Service.deletePrefix).not.toHaveBeenCalled();
+                expect(confirm.ask).not.toHaveBeenCalled();
+                expect(dialog!.value.outcome?.title).toMatch(/^Deleted /);
+            });
+
+            it('says a file was kept where the person answers Keep', async () => {
+                forGood.mockReturnValue(throwError(() => new DeleteDeclinedError('Nothing was deleted.')));
+                service.delete({ storageDescriptor: disk, items: [file], forGood: true });
+                await settled();
+
+                expect(lastToast()).toEqual(expect.objectContaining({ severity: 'info', summary: 'Kept notes.txt. Nothing was deleted.' }));
+            });
+        });
+
+        it('shows nothing as gone where the check fails: the delete itself runs and asks', async () => {
+            (s3Service as any).trashTakes = vi.fn(() => throwError(() => new Error('the disk service restarted')));
+            service.delete({ storageDescriptor: disk, items: [big] });
+            await settled();
+
+            expect(undo.offer).not.toHaveBeenCalled();
+            expect(s3Service.delete).toHaveBeenCalledWith(disk, big.id);
+        });
+    });
+
     describe('on a versioned S3 bucket the owner can see deleted files in', () => {
         const owned: ConnectionScope = { connectionId: 'c1', rootId: 'mybucket', ownsConnection: true };
         let facts: BucketVersioningFacts | null | undefined;

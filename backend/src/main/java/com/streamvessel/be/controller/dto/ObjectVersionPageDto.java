@@ -1,6 +1,7 @@
 package com.streamvessel.be.controller.dto;
 
 import com.streamvessel.be.service.storage.ObjectVersionPage;
+import com.streamvessel.be.service.storage.StorageGateway;
 import java.util.List;
 
 /**
@@ -12,9 +13,11 @@ import java.util.List;
 public record ObjectVersionPageDto(
         List<ObjectVersionDto> versions, List<String> folders, String nextKeyMarker, String nextVersionIdMarker) {
 
-    public static ObjectVersionPageDto of(ObjectVersionPage page) {
+    public static ObjectVersionPageDto of(ObjectVersionPage page, StorageGateway gw, String bucket) {
         return new ObjectVersionPageDto(
-                page.versions().stream().map(ObjectVersionDto::of).toList(),
+                page.versions().stream()
+                        .map(entry -> ObjectVersionDto.of(entry, gw, bucket))
+                        .toList(),
                 page.commonPrefixes(),
                 page.nextKeyMarker(),
                 page.nextVersionIdMarker());

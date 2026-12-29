@@ -5,8 +5,8 @@ import { openExplorerView, sendHeldDelete } from '../../helpers/explorer';
 
 /**
  * A Zoom connection browsed in the Explorer: Recordings → year → month → meeting, its transcript
- * read through the backend, and a recording moved to the Zoom trash. The flag is off in every
- * environment, so the page turns it on with `?features=ZOOM`.
+ * read through the backend, and a recording moved to the Zoom trash. The flag is on in the web
+ * environments; `?features=ZOOM` keeps the spec independent of that default.
  */
 
 const UUID = 'aB/c+dEf==';
@@ -55,7 +55,7 @@ test.describe('a Zoom connection in the web app', () => {
 
         await page.locator(sel.feRow('Speaker view.mp4')).click({ button: 'right' });
         await expect.soft(page.getByRole('menuitem', { name: 'Delete', exact: true })).toHaveCount(0);
-        await page.getByRole('menuitem', { name: 'Move to trash' }).click();
+        await page.getByRole('menuitem', { name: 'Move to Zoom trash' }).click();
         await sendHeldDelete(page);
 
         await expect.poll(() => mockBackend.zoomTrashed, { timeout: 10_000 }).toEqual([`trash:${UUID}:f-video`]);

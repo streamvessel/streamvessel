@@ -6,6 +6,7 @@ import { Channels } from '../../shared/ipc-channels';
 class FakeAutoUpdater extends EventEmitter {
     // What electron-updater sets for a running pre-release version.
     allowPrerelease = true;
+    disableDifferentialDownload = false;
     currentVersion = { version: '0.1.0' };
     allowPrereleaseAtFirstCheck: boolean | null = null;
     quitAndInstallCalls: Array<[boolean | undefined, boolean | undefined]> = [];
@@ -54,6 +55,13 @@ describe('registerUpdaterHandlers', () => {
         FakeBrowserWindow.all = [win];
         mod = await import('./updater');
     });
+
+    for (const [platform, disabled] of [['win32', true], ['linux', false]] as const) {
+        it(`${disabled ? 'downloads whole updates' : 'downloads only what changed'} on ${platform}`, () => {
+            mod.registerUpdaterHandlers(updater as any, ipcMain as any, FakeBrowserWindow as any, undefined, platform);
+            assert.equal(updater.disableDifferentialDownload, disabled);
+        });
+    }
 
     it('follows stable releases even from a pre-release build, before the first check', () => {
         mod.registerUpdaterHandlers(updater as any, ipcMain as any, FakeBrowserWindow as any);

@@ -46,14 +46,49 @@ the first call and again after a crash), never by main itself and never by the p
 relative path (`main/disk/disk-paths.ts`: a forward-slash path under Home, a known folder or a
 drive, no `..`, no `\`, no `:`) and forwards absolute paths. Bytes go through `svfile://r/<token>`
 (`main/disk/svfile-protocol.ts`), one file per token: a `fetch` token is spent by its response, a
-`viewer` token lasts until the page navigates or closes (`main/disk/read-tokens.ts`). Electron's
-`net.fetch` of a `file:` URL applies a Range but answers 200 with no `Content-Range`, so the handler
-streams the span itself and answers 206. Nothing S3-related ever crosses: keys and STS credentials
+`viewer` token lasts until the page navigates or closes (`main/disk/read-tokens.ts`). Main checks
+the token and finds the file; the disk process opens it and reads the span (`main/disk/disk-reads.ts`),
+so a dead network drive never holds one of main's threads. Each response's body comes back over a
+`MessagePort` of its own (`main/disk/read-stream.ts`): main grants credit a chunk at a time, so the
+disk process reads only a few chunks ahead, and a cancel (a `<video>` seeking, an aborted fetch)
+closes the file at once. A body nobody reads or cancels is let go of after `STALLED_BODY_MS`.
+Electron's `net.fetch` of a `file:` URL applies a Range but answers 200 with no `Content-Range`, so
+the span is read here and answered 206. Nothing S3-related ever crosses: keys and STS credentials
 stay in the page.
 
-Read only for now. All of it sits behind `DISK_SWITCH` (`main/disk/disk-switch.ts`), off in every
-build; an unpackaged app also serves the disk for `SV_DISK_FOR_TESTS=1`, which is how
-`e2e/specs/electron-disk.spec.ts` runs. The page's `LOCAL_DISK` flag only shows the row.
+On Windows every reparse point comes out of a folder listing as a link, OneDrive's Files On-Demand
+placeholders among them. The disk process asks `lstat` of each such entry, which calls only a
+symbolic link, a junction or a mount point a link and downloads nothing, so the walk still enters a
+placeholder folder (`e2e/specs/electron-disk-windows.spec.ts` makes real Cloud Files placeholders on
+the Windows runner).
+
+Writes (`main/disk/disk-writes.ts`) take the same route: `mkdir`, `rename`, `copy` (a move on one
+drive is a rename), `saveUrl` (an http(s) link the disk process fetches with `net.fetch`, so a copy
+from S3 passes no byte through the page), `copyFromPath` (a picked file, by the path the preload
+reads with `webUtils.getPathForFile` and sends itself: the page's generic channel refuses `copyFromPath`), `writeStream` with its `writeChunk`s (a file the page holds, 8 MB at a time),
+`writeBytes` (the editor's Save) and `removeEmptied`. Main holds every name a
+write creates to Windows' rules (`main/disk/windows-names.ts`) and checks a picked path is a plain
+absolute path (on Windows a drive path: no UNC or device path) with no `..`.
+Each file is written to a temporary name beside it (cut to fit a long name) and renamed over it; a
+cancel stops it before that rename. Each temporary file is noted in a journal under `userData/disk-writes`
+(`--sv-journal=`) until it is renamed or removed; the disk process's first write sweeps what a
+crash left, by that journal alone (never by a name that only looks like ours), once untouched for
+an hour. Bytes written so far come back as
+`disk:progress`, and a page that reloads or closes cancels its calls in flight. Delete is `disk:trash`: the disk process checks each item against its
+volume's Recycle Bin (`main/disk/recycle-bin.ts`), main hands what passes to `shell.trashItem`, and
+names the rest in one native dialog (`main/disk/disk-shell.ts`), whose Delete permanently alone
+deletes for good, each item answered on its own. With `forGood` (the page's Delete permanently) the
+bin is skipped and the same dialog always asks. `disk:trashable` asks the same check ahead, so the
+page offers Undo only for what the bin will take. Off Windows no size is held back. One `disk:trash` runs at a time, so two dialogs never show at once. `disk:showInFolder` and `disk:openWithDefault` (which asks first for anything
+that could run) complete the set.
+
+All of it sits behind `DISK_SWITCH` (`main/disk/disk-switch.ts`), on for `win32` alone; an
+unpackaged app also serves the disk for `SV_DISK_FOR_TESTS=1`, which is how
+`e2e/specs/electron-disk.spec.ts` and `electron-disk-writes.spec.ts` run on Linux (and on
+`build-windows`, `electron-disk-windows.spec.ts` and `electron-disk-windows-writes.spec.ts`, the
+second on a small NTFS volume whose bin holds 1 MB). Main passes whether it serves the disk to the
+preload (`--sv-disk-served=`), which offers the page `electronAPI.disk` only then. The page's
+`LOCAL_DISK` flag only shows the row.
 
 ## Packaging (Windows)
 
@@ -61,7 +96,7 @@ build; an unpackaged app also serves the disk for `SV_DISK_FOR_TESTS=1`, which i
 pnpm run build:electron
 ```
 
-Outputs `release/Stream-Vessel-Community-Setup-0.1.0.exe`.
+Outputs `release/Stream-Vessel-Windows-Setup-<version>.exe`.
 
 The packaged app is `electron/`, not the project root. electron-builder packs the production
 dependencies of the app directory's `package.json` whatever `files` says, so `electron/` is a pnpm
@@ -90,7 +125,7 @@ AppImage's `hicolor` icon theme.
 pnpm run build:electron   # on Linux
 ```
 
-Outputs `release/Stream-Vessel-Community-linux-x86_64.AppImage` and `latest-linux.yml`.
+Outputs `release/Stream-Vessel-Linux.AppImage` and `latest-linux.yml`.
 AppImage is the one Linux format electron-updater replaces without root. `.deb` and `.rpm` would
 update only through a `pkexec` password prompt.
 
@@ -140,7 +175,7 @@ signature.
 
 ## Releasing
 
-A `v*` tag releases the image, the extension and the desktop app together
+A `v*` tag releases the image, the extension and the desktop apps (Windows and Linux) together
 (`.github/workflows/release.yml`). The steps are in the root `AGENTS.md`, "Cutting a community
 release"; this is what the desktop app adds to them. The feed installed copies read is the
 repository `publish` names in `builder.config.js`, the public `streamvessel/streamvessel`.
@@ -150,7 +185,7 @@ repository `publish` names in `builder.config.js`, the public `streamvessel/stre
 - The workflow uploads the installer to a **draft** release on that tag. Installed copies read only
   the latest *published* release, so a draft reaches no one. Once it is published, they pick it up
   within six hours.
-- Install the desktop app from the draft on Windows before publishing.
+- Install the Windows app and start the Linux AppImage from the draft before publishing.
 
 **What is left to you.** Before uploading, the release job installs, updates and uninstalls its
 own installer on the runner (`e2e/installer/install-update.spec.ts`; `ci.yml`'s
@@ -185,6 +220,11 @@ failed download is reported with a toast; a failed check is written only to the 
 machine would be told so at every launch. The process sets the AppUserModelID the installer gave
 its shortcuts (`extraMetadata.appUserModelId`), without which Windows shows no notification for an
 app that was not started from a shortcut.
+
+On Windows an update downloads the whole installer. Downloading only what changed needs a
+`.exe.blockmap` file beside each installer, which the release leaves out to keep its list of files
+short (`nsis.differentialPackage`, and `disableDifferentialDownload` in `ipc/updater.ts`). An
+AppImage carries its block map inside, so Linux still downloads only what changed.
 
 ## Menu bar
 

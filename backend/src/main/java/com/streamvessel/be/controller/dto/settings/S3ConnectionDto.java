@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.streamvessel.be.repository.entity.ConnectionShareEntity;
 import com.streamvessel.be.repository.entity.Connector;
 import com.streamvessel.be.repository.entity.CredentialMode;
+import com.streamvessel.be.repository.entity.HistoryAccess;
 import com.streamvessel.be.repository.entity.S3ConnectionEntity;
 import com.streamvessel.be.repository.entity.SharePermission;
 import com.streamvessel.be.service.account.ConnectionGrant;
@@ -120,6 +121,10 @@ public class S3ConnectionDto {
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private SharePermission permission;
+    /** The most history held anywhere on the connection, a badge like {@link #permission}; absent for an owner. */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private HistoryAccess history;
     /** The scopes the caller was granted, for display. Never the basis of an access decision. */
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -182,7 +187,10 @@ public class S3ConnectionDto {
         S3ConnectionDto dto = new S3ConnectionDto();
         dto.setConnectionId(connection.getId());
         dto.setConnector(Connector.orDefault(connection.getConnector()));
-        dto.setServiceEndpoint(connection.getServiceEndpoint());
+        // Azure's endpoint names the owner's account, so it is withheld like the access key.
+        if (connection.getConnector() != Connector.AZURE) {
+            dto.setServiceEndpoint(connection.getServiceEndpoint());
+        }
         dto.setConnectionName(connection.getConnectionName());
         // Reported, not withheld: a recipient's browser talks to S3 directly too, so whether the
         // owner configured bucket CORS decides whether their uploads work. They still cannot
@@ -194,6 +202,7 @@ public class S3ConnectionDto {
         // From the grant, not the rows: the grant is narrowed to what the connection reaches, and
         // a level read off a row the narrowing dropped badges actions that every request refuses.
         dto.setPermission(grant.highestPermission());
+        dto.setHistory(grant.highestHistory());
         dto.setScopes(shares.stream().map(SharedScopeDto::fromEntity).toList());
         // The assume-role fields stay absent: how the owner authenticates is theirs.
         return dto;

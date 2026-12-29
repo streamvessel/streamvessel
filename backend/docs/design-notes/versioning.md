@@ -2,22 +2,29 @@
 
 The owner of a connection sees a file's old versions, reads or downloads one, restores one by
 copying it on top, brings deleted files back, deletes a version for good, and turns versioning on
-or suspends it. "Version" means an S3 `VersionId` and nothing else; an ETag names a revision of
-the current object. Shared history and AI apps are not built; this note holds what the code
-relies on.
+or suspends it. A share recipient does the same where the owner gave the share history. "Version"
+means an S3 `VersionId` and nothing else; an ETag names a revision of the current object. AI apps
+are not built; this note holds what the code relies on.
 
 ## Rules that are load-bearing
 
-- **History is the owner's alone.** `FileOperation.HISTORY` and `FileOperation.PURGE` are held
-  only by the connection's owner. `ScopedStorageGateway` refuses every version method to a share recipient, a share added
-  from a public link, and a public link's visitor, before the key is looked at; `S3ClientProvider`
-  names which caller it is building for. No share level and no key permission holds history or purge:
-  both stop at `FileOperation#onCurrentFile`, and `FilePermissions#neededFor` refuses to map them.
+- **History follows the share's History setting.** `connection_shares.history_access` is `NONE`
+  (the default), `SEE` or `PURGE`, clamped to the level by `HistoryAccess#within`: Upload only
+  holds none, and only Full holds `PURGE`. `SEE` gives `FileOperation.HISTORY` (list, read, copy
+  from a version; restore and undelete also need what they do to the file), `PURGE` adds
+  `FileOperation.PURGE`. Overlapping scopes take the highest history each one allows at its own
+  level. Every restore, undelete and purge is recorded in the connection's activity
+  (`docs/design-notes/connection-activity.md`); a purge is refused when its row cannot be written.
+- **A share added from a public link, a visitor and a key hold no history.** `toScope` gives a
+  link-added share `NONE`, `ScopedStorageGateway` refuses every version method to a visitor before
+  the key is looked at, and `FilePermissions#neededFor` refuses to map history or purge.
+- **A version listing shows only what the history scopes cover.** Above them, with `delimiter=/`,
+  it answers just the folders on the way down; beside them it is 403.
 - **Decide the caller from who is calling, not from the grant.** `S3ClientProvider` passes a
   `ScopedStorageGateway.Caller` (owner, share recipient, public link visitor) to every decorator it
   builds; the masking and the refusal wording follow from it.
 - **An owner's key is always decorated.** A key holding all four permissions holds every operation
-  but `HISTORY`, so it gets the decorator. An owner's key reaches bucket administration (and, with
+  but `HISTORY` and `PURGE`, so it gets the decorator. An owner's key reaches bucket administration (and, with
   no scope, `createBucket`) only when it holds all of `onCurrentFile`, so a key with fewer
   permissions cannot change a bucket.
 - **A version never travels in a key.** Versioned reads are their own gateway methods
@@ -59,8 +66,9 @@ relies on.
   `nothingToRestore` and nothing is removed; a file written again is `notDeleted`. Once one marker
   has gone the file is `restored`, even if a lower one is no longer the newest entry (a version
   written in the same second sorts below its marker). Undelete never turns into a restore.
-  Every key's markers are read before any is removed, so a blank key, or one the scope refuses,
-  fails the call with nothing changed.
+  Every key's markers are read, and `requireMayRemoveDeleteMarker` asked for each, before any is
+  removed, so a blank key, or one the scope refuses to read or write back, fails the call with
+  nothing changed.
 - **`removeDeleteMarker` refuses unless the marker is the key's newest entry**
   (`DeleteMarkerNotLatestException`, reported as `notDeleted`), checked in `V2StorageGateway`,
   so it can never remove content. The decorator asks HISTORY, WRITE and REPLACE at the key, and
@@ -94,14 +102,14 @@ relies on.
   versioning. It passes through as text, in both directions. A HEAD of such a file sends no
   version id, and the restore's pin compares it as `"null"`.
 - **The current file's metadata carries its version id** (`x-amz-version-id`) for anyone who may
-  open it. It grants nothing: every version read is the owner's. A move recorded before the id was
+  open it. It grants nothing: every version read asks for history. A move recorded before the id was
   there compares without it.
 
 ## Routes
 
 All take `connectionId` and `bucket`, and answer through `StorageExceptionAdvice` like the
 current-object routes: a missing version keeps the provider's 404, a malformed id is 422, a
-recipient is 403.
+caller without history there is 403.
 
 | Route | Answers |
 |---|---|
@@ -121,9 +129,15 @@ expireOldVersionsAfterDays?}`) turns it on or suspends it; there is no way to as
 
 ## Why
 
-A recipient sees no history because an owner who replaced or deleted a file in a shared folder
-expects the recipient no longer to have it, including what was there before the share existed.
-Sharing history would be a per-share setting, off by default. A public link shows
+History is off on a share by default because an owner who replaced or deleted a file in a shared
+folder expects the recipient no longer to have it, including what was there before the share
+existed. The owner turns it on per share.
+
+A restore on a provider that does not honour `If-Match` (everyone but AWS) is pinned by a HEAD
+just before the copy, for a recipient as for the owner, so a write that lands between the two is
+overwritten. That is accepted, as it is for save: the overwritten write is kept as an old version,
+so it can be restored in turn. Refusing a recipient's restore there was weighed and rejected,
+since it would take restore away on most providers to close a very small gap. A public link shows
 the file as it is now: an old version the owner replaced must not leak through it.
 
 The guards that protect data belong in `V2StorageGateway` or the service, never only in the

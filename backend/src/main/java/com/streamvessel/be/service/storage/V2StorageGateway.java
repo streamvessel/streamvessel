@@ -1,6 +1,7 @@
 package com.streamvessel.be.service.storage;
 
 import com.streamvessel.be.controller.dto.S3ObjectBrief;
+import com.streamvessel.be.repository.entity.HistoryAccess;
 import com.streamvessel.be.repository.entity.SharePermission;
 import com.streamvessel.be.service.S3ClientProvider;
 import java.io.ByteArrayInputStream;
@@ -815,6 +816,14 @@ public class V2StorageGateway implements StorageGateway {
         return page.isEmpty() || !page.getFirst().latest() ? null : page.getFirst();
     }
 
+    /** An unrestricted gateway may remove any marker. */
+    @Override
+    public void requireMayRemoveDeleteMarker(String bucket, String key, String markerVersionId) {}
+
+    /** An unrestricted gateway may purge any version. */
+    @Override
+    public void requireMayPurge(String bucket, String key) {}
+
     @Override
     public void removeDeleteMarker(String bucket, String key, String markerVersionId) {
         ObjectVersion latest = latestEntry(bucket, key);
@@ -1134,6 +1143,11 @@ public class V2StorageGateway implements StorageGateway {
         return SharePermission.FULL;
     }
 
+    @Override
+    public HistoryAccess historyAt(String bucket, String key) {
+        return HistoryAccess.PURGE;
+    }
+
     /** Void counterpart of {@link #translated(Function)} — pass a block lambda so it binds here. */
     private void translated(Consumer<LeasedClient> call) {
         translated(live -> {
@@ -1188,7 +1202,8 @@ public class V2StorageGateway implements StorageGateway {
                 List.copyOf(rule.allowedMethods()),
                 List.copyOf(rule.allowedHeaders()),
                 List.copyOf(rule.exposeHeaders()),
-                List.copyOf(rule.allowedOrigins()));
+                List.copyOf(rule.allowedOrigins()),
+                rule.maxAgeSeconds());
     }
 
     private static CORSRule toSdkRule(CorsRule rule) {
@@ -1198,6 +1213,7 @@ public class V2StorageGateway implements StorageGateway {
                 .allowedHeaders(rule.getAllowedHeaders())
                 .exposeHeaders(rule.getExposedHeaders())
                 .allowedOrigins(rule.getAllowedOrigins())
+                .maxAgeSeconds(rule.getMaxAgeSeconds())
                 .build();
     }
 

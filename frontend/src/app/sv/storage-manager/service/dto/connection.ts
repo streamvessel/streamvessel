@@ -1,6 +1,7 @@
 import type { S3Connection } from './S3Connection';
 import { ConnectorId, DEFAULT_CONNECTOR } from '../../connectors/connector-id';
-import { AccessLevel } from './connection-share';
+import { AccessLevel, SharedScope } from './connection-share';
+import type { HistoryAccess } from '../../common/history-access';
 import type { WebDavProviderId } from '../../connectors/webdav/webdav-providers';
 
 export enum ConnectionTypeEnum {
@@ -24,6 +25,9 @@ export interface ConnectionBase {
     /** The highest level held anywhere on the connection. FULL for an owner.
      *  Never the basis of an access decision. */
     permission?: AccessLevel;
+    /** On a connection shared with the caller, the most history held anywhere on it. Absent for
+     *  an owner, and from a backend older than shared history. Never the basis of an access decision. */
+    history?: HistoryAccess;
 }
 
 export interface DriveConnection extends ConnectionBase {
@@ -49,6 +53,25 @@ export interface WebDavConnection extends ConnectionBase {
     username: string;
     /** Detected at creation and user-overridable. A default, never an access decision. */
     provider: WebDavProviderId;
+}
+
+export type AzureBlobAuth = 'sas' | 'key';
+
+/** Never holds the secret: that is in `AzureSecretStore` on this device, or on the backend. */
+export interface AzureBlobConnection extends ConnectionBase {
+    connector: 'azure';
+    accountName: string;
+    /** The Blob service URL, no trailing slash. Azurite's carries the account in its path. */
+    endpoint: string;
+    /** The one container this connection shows, where it shows one: a container SAS needs it. */
+    container?: string;
+    /** Absent on an account connection: the backend does not say which kind it holds. */
+    auth?: AzureBlobAuth;
+    /** As on `S3Connection`: what an account connection reaches, and the scopes of one shared with the caller. */
+    bucketPath?: string;
+    scopes?: SharedScope[];
+    /** Account connections only: the backend may add the app's CORS rule to the storage account. */
+    corsAllowed?: boolean;
 }
 
 /**
@@ -94,7 +117,7 @@ export function recordingsRevoked(c: RecordingsConnection): boolean {
 }
 
 export type Connection = S3Connection | DriveConnection | GitHubConnection | WebDavConnection | ZoomConnection
-    | WebexConnection | DiskConnection;
+    | WebexConnection | AzureBlobConnection | DiskConnection;
 
 /** A connection the app supplies rather than the user: This PC. Not counted as the user's storage. */
 export function isBuiltIn(c: Connection): boolean {
@@ -110,14 +133,23 @@ export function isS3Connection(c: Connection): c is S3Connection {
     return (c.connector ?? DEFAULT_CONNECTOR) === 's3';
 }
 
-/** Can be handed to someone else: a grant is a record on the account, so only an S3 connection
- *  the caller owns there. Not `type !== local`: a device record saved before `type` existed has none. */
-export function isShareableConnection(c: Connection): c is S3Connection {
-    return isS3Connection(c) && c.owned !== false && c.type === ConnectionTypeEnum.cloud;
+/** The kinds the backend reads for someone else: S3 and Azure Blob Storage. */
+export function isObjectStorage(c: Connection): c is S3Connection | AzureBlobConnection {
+    return isS3Connection(c) || isAzureBlobConnection(c);
+}
+
+/** Can be handed to someone else: a grant is a record on the account, so only an object storage the
+ *  caller owns there. Not `type !== local`: a device record saved before `type` existed has none. */
+export function isShareableConnection(c: Connection): c is S3Connection | AzureBlobConnection {
+    return isObjectStorage(c) && c.owned !== false && c.type === ConnectionTypeEnum.cloud;
 }
 
 export function isWebDavConnection(c: Connection): c is WebDavConnection {
     return c.connector === 'webdav';
+}
+
+export function isAzureBlobConnection(c: Connection): c is AzureBlobConnection {
+    return c.connector === 'azure';
 }
 
 export function isZoomConnection(c: Connection): c is ZoomConnection {

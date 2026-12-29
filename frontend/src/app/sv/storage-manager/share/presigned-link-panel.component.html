@@ -1,6 +1,5 @@
 <div class="presigned-panel" data-testid="presigned-link-panel">
-    <p class="m-0 text-600">Your bucket's own address for this file, signed by your bucket. It does not go through
-        Stream Vessel. Anyone with it can download the file until it expires.</p>
+    <p class="m-0 text-600" data-testid="presigned-link-about">{{ about }} Anyone with it can download the file until it expires.</p>
     <div class="field m-0">
         <label for="presignedExpiry" class="block mb-1 font-semibold">Expires after</label>
         <p-select inputId="presignedExpiry" [options]="durations" optionLabel="label" optionValue="seconds"
@@ -15,6 +14,9 @@
             <button pButton type="button" icon="sv-icon sv-icon-copy" label="Copy" [disabled]="!link || generating"
                     (click)="copy()" data-testid="presigned-link-copy"></button>
         </div>
+        @if (shorter) {
+            <small class="text-600 block mt-1" data-testid="presigned-link-shorter">{{ shorter }}</small>
+        }
         @if (error) {
             <small class="p-error block mt-1" data-testid="presigned-link-error">{{ error }}</small>
         }

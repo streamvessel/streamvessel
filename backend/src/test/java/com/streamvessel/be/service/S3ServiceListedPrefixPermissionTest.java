@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.streamvessel.be.controller.dto.S3ObjectBrief;
+import com.streamvessel.be.repository.entity.HistoryAccess;
 import com.streamvessel.be.repository.entity.SharePermission;
 import com.streamvessel.be.service.model.ListMode;
 import com.streamvessel.be.service.share.Grant;
@@ -41,6 +42,7 @@ class S3ServiceListedPrefixPermissionTest {
     private static StorageGateway unrestrictedDelegate() {
         StorageGateway delegate = mock(StorageGateway.class);
         when(delegate.permissionAt(anyString(), anyString())).thenReturn(SharePermission.FULL);
+        when(delegate.historyAt(anyString(), anyString())).thenReturn(HistoryAccess.PURGE);
         return delegate;
     }
 

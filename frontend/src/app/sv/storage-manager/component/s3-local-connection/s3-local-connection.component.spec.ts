@@ -1,4 +1,5 @@
 import type { MockedObject } from 'vitest';
+import { LocalDisk } from '../../../../service/runtime/local-disk';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
 import { PROVIDER_TEMPLATES } from '@stream-vessel/s3-endpoint-kit';
 import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
@@ -71,6 +72,8 @@ function dialogProviders(deps: DialogDeps) {
         // whose KeyValueStorage dep is only bound in RuntimeModule.
         { provide: S3StateService, useValue: { clearConnectionState: () => Promise.resolve() } },
         { provide: BucketRegionCacheService, useValue: { clearConnection: () => Promise.resolve() } },
+        // Bound in RuntimeModule too; only asked whether This PC is listed.
+        { provide: LocalDisk, useValue: { available: false } },
     ];
 }
 

@@ -358,7 +358,7 @@ describe('SharingComponent', () => {
         levels()[0].triggerEventHandler('onChange', { value: 'FULL' });
         fixture.detectChanges();
 
-        expect(shares.updatePermission).toHaveBeenCalledWith('s2', 'FULL');
+        expect(shares.updatePermission).toHaveBeenCalledWith('s2', 'FULL', undefined);
         expect(all('share-row').length).toBe(1);
         expect(all('share-row')[0].textContent).toContain('ann@acme.io');
     });

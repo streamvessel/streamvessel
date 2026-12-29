@@ -155,7 +155,8 @@ export class BucketVersioningComponent implements OnChanges, OnDestroy {
         this.subscription?.unsubscribe();
         this.subscription = null;
         const scope = this.scope;
-        this.shown = historyOffered(scope);
+        // The bucket's versioning is the owner's to change; a share's history does not reach it.
+        this.shown = historyOffered(scope) && !!scope?.ownsConnection;
         if (!this.shown || !scope) { return; }
         this.loading = true;
         this.subscription = combineLatest([this.store.status(scope), this.store.facts(scope)]).subscribe(([status, facts]) => {
