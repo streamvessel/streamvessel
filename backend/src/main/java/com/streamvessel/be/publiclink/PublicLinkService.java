@@ -273,7 +273,7 @@ public class PublicLinkService {
                 lastModified,
                 link.getExpiresAt(),
                 false,
-                ConnectorGuard.isS3(connection));
+                ConnectorGuard.isObjectStorage(connection.getConnector()));
     }
 
     /** Trades the password for a grant to send back as {@code X-Link-Grant}. */

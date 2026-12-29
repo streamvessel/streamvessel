@@ -1,6 +1,8 @@
 import { ConnectionScope, toRelativeKey } from '../common/connection-scope';
 import { ExplorerItem, parentOf } from '../common/explorer-item';
 import { baseName } from '../common/file-types';
+import { ConnectorId } from '../connectors/connector-id';
+import { rootNoun } from '../connectors/connector-scheme';
 import { shareReaches } from '../common/share-scope';
 import { McpToken, McpTokenScope } from '../../common/service/dto/McpToken';
 import { tokenStatus } from '../../common/service/mcp/mcp-token-status';
@@ -13,14 +15,16 @@ export interface AiPlace {
     connectionId: string;
     bucket?: string;
     keyPrefix?: string;
+    /** Absent means 's3'. */
+    connector?: ConnectorId;
     /** The folder's, bucket's or connection's name, for titles and the key's default name. */
     name: string;
 }
 
-export type AiPlaceKind = 'connection' | 'bucket' | 'folder';
+export type AiPlaceKind = 'connection' | 'bucket' | 'container' | 'folder';
 
 export function aiPlaceKind(place: AiPlace): AiPlaceKind {
-    return !place.bucket ? 'connection' : place.keyPrefix ? 'folder' : 'bucket';
+    return !place.bucket ? 'connection' : place.keyPrefix ? 'folder' : rootNoun(place.connector);
 }
 
 /** A folder of the explorer as a place. Its id is the full key already (`ExplorerItem.id`). */
@@ -29,6 +33,7 @@ export function aiPlaceOf(scope: ConnectionScope, folder: ExplorerItem): AiPlace
         connectionId: scope.connectionId,
         bucket: scope.rootId,
         ...(folder.id ? { keyPrefix: folder.id } : {}),
+        ...(scope.connector ? { connector: scope.connector } : {}),
         name: folder.name || scope.rootName || scope.rootId,
     };
 }

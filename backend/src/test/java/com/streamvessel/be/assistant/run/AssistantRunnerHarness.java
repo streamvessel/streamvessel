@@ -132,7 +132,8 @@ abstract class AssistantRunnerHarness {
                         user,
                         new AssistantCaller(42L, false),
                         new AiServiceEndpoint(AiServiceKind.ANTHROPIC, URI.create("https://x"), "m", "k"),
-                        input),
+                        input,
+                        false),
                 active,
                 new RunEvents() {
                     @Override

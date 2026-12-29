@@ -13,8 +13,10 @@ import com.streamvessel.be.repository.ShareInvitationRepository;
 import com.streamvessel.be.repository.ShareNotificationSendRepository;
 import com.streamvessel.be.repository.ShareRecipientRepository;
 import com.streamvessel.be.repository.UserRepository;
+import com.streamvessel.be.repository.entity.Connector;
 import com.streamvessel.be.repository.entity.User;
 import com.streamvessel.be.service.account.S3ConnectionService;
+import com.streamvessel.be.service.storage.azure.AzuriteSupport;
 import io.restassured.RestAssured;
 import io.restassured.filter.cookie.CookieFilter;
 import io.restassured.http.ContentType;
@@ -205,6 +207,18 @@ public abstract class AbstractS3E2ETest extends AbstractPostgresIT {
     /** @param endpoint overridable so a test can point a connection somewhere unreachable */
     protected UUID seedConnectionWith(Long userId, String name, String endpoint) {
         return seedConnectionWith(userId, connectionDto(name, endpoint));
+    }
+
+    /** An Azure connection on Azurite; {@code secret} is the account key or a SAS token. */
+    protected UUID seedAzureConnection(Long userId, String name, String secret) {
+        S3ConnectionDto dto = new S3ConnectionDto();
+        dto.setConnector(Connector.AZURE);
+        dto.setAccessKey(AzuriteSupport.ACCOUNT);
+        dto.setSecretKey(secret);
+        dto.setServiceEndpoint(AzuriteSupport.ENDPOINT);
+        dto.setConnectionName(name);
+        dto.setCorsAllowed(false);
+        return seedConnectionWith(userId, dto);
     }
 
     private UUID seedConnectionWith(Long userId, S3ConnectionDto dto) {

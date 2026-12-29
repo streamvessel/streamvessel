@@ -108,8 +108,8 @@ each one works.
 
 ### Share files and give access
 
-*Invites, public links and AI access need an account and a connection saved in it: S3 or Azure for
-invites and public links, S3 for AI access. They are not in the desktop app.*
+*Invites, public links and AI access need an account and an S3 or Azure connection saved in it. They
+are not in the desktop app.*
 
 - **Invites.** Give someone access to a connection or one folder: Read only, Upload only, Read and
   write, or Full. They never see your keys.

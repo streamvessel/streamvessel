@@ -86,14 +86,15 @@ public class AssistantAgentController implements DisposableBean {
         User user = authService.getUser();
         RunInputLimits.require(input);
         RunAgentInput.ExplorerView view = input.forwardedProps().explorer();
-        requireReachable(user, view);
+        ConnectionAccess access = requireReachable(user, view);
         AiServiceEndpoint endpoint =
                 aiServiceService.endpoint(user.getId(), input.forwardedProps().aiServiceId());
         RunRequest request = new RunRequest(
                 user,
                 new AssistantCaller(user.getId(), !Boolean.FALSE.equals(user.getAuditLogEnabled())),
                 endpoint,
-                input);
+                input,
+                ConnectorGuard.isAzure(access.connection()));
         SseEmitter emitter = new SseEmitter(RUN_TIMEOUT.toMillis());
         AtomicReference<Thread> runThread = new AtomicReference<>();
         Runnable abortAiServiceCall = () -> {
@@ -131,12 +132,13 @@ public class AssistantAgentController implements DisposableBean {
                 .body(emitter);
     }
 
-    /** The connection on screen must be one the user reaches, and S3: 404 otherwise, as everywhere. */
-    private void requireReachable(User user, RunAgentInput.ExplorerView view) {
+    /** The connection on screen must be one the user reaches, and S3 or Azure: 404 otherwise, as everywhere. */
+    private ConnectionAccess requireReachable(User user, RunAgentInput.ExplorerView view) {
         ConnectionAccess access = connectionShareService.resolveAccess(user, view.connectionId());
-        if (!ConnectorGuard.isS3(access.connection())) {
+        if (!ConnectorGuard.isObjectStorage(access.connection().getConnector())) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Connection not found");
         }
+        return access;
     }
 
     @Override

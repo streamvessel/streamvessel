@@ -20,7 +20,7 @@ the transcript and input) over `@ag-ui/client`'s `HttpAgent` on the server's `PO
   context line, on each `ngDoCheck` of the dock (`sampleExplorer`): the panel is OnPush and made
   dynamically, so its own check never runs when the explorer changes. That check reads no rows: the
   selected keys are read once, as the run starts (`runView`). Its ids are the explorer's
-  own, which already hold a scoped connection's root. Only an S3 connection with a bucket open is
+  own, which already hold a scoped connection's root. Only an account S3 or Azure connection with a bucket open is
   `ready`; elsewhere the chat is replaced by why not, and the agent refuses a run (`NoBucketOnScreen`).
 - **A run applies events to its own copy of the messages**, so nothing is added beside a running
   one with `addMessage`. A message sent while a run goes is queued at the server

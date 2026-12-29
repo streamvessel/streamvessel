@@ -2,6 +2,7 @@ import { ConnectionScope, onAccount } from '../common/connection-scope';
 import { ExplorerItem, parentOf } from '../common/explorer-item';
 import { baseName } from '../common/file-types';
 import { EffectiveCapabilities } from '../connectors/capabilities';
+import { isObjectStorageConnector, rootNoun } from '../connectors/connector-scheme';
 import { AzureBlobConnection, ConnectionBase, ConnectionTypeEnum } from '../service/dto/connection';
 import { ServerFeatures, Visibility } from '../../../service/server-config/server-features.service';
 import { FeaturesService } from '../../../service/features.service';
@@ -82,13 +83,13 @@ export function aiAppsAvailable(features: FeaturesService, server: ServerFeature
 }
 
 /**
- * Whether the AI apps way exists for this connection: the MCP tools are S3 object operations, so
+ * Whether the AI apps way exists for this connection: the MCP tools work on S3 and Azure, so
  * a connector that signs no links (Zoom, Webex, GitHub, Drive, WebDAV, an archive's contents) has
  * none.
  */
 export function aiOffered(ai: boolean | undefined, capabilities: Pick<EffectiveCapabilities, 'share'>,
                           scope: Pick<ConnectionScope, 'connector'>): boolean {
-    return !!ai && capabilities.share === 'presigned' && (scope.connector ?? 's3') === 's3';
+    return !!ai && capabilities.share === 'presigned' && isObjectStorageConnector(scope.connector);
 }
 
 /**
@@ -236,7 +237,7 @@ function presignedState(ctx: ShareContext): ShareMethodState {
 }
 
 /**
- * AI apps: one key or app limited to one folder, bucket or connection of an account S3
+ * AI apps: one key or app limited to one folder, bucket or connection of an account S3 or Azure
  * connection, owned or shared with you.
  */
 export function aiState(ctx: ShareContext): ShareMethodState {
@@ -245,7 +246,8 @@ export function aiState(ctx: ShareContext): ShareMethodState {
         return {
             method: 'ai', available: false,
             reason: 'This connection is saved on this device, and AI apps reach storage through your account. '
-                + 'Move it to your account to use it with AI apps.',
+                + (ctx.connection.connector === 'azure' ? 'Add it to your account as well' : 'Move it to your account')
+                + ' to use it with AI apps.',
             fix: { kind: 'connections', label: 'Open Connections' },
         };
     }
@@ -265,10 +267,11 @@ export function aiState(ctx: ShareContext): ShareMethodState {
     }
     const what = items.length === 1 ? 'This file is' : `All ${items.length} items are`;
     // A file at the top of a bucket lives in the bucket itself: say so, in the reason and on the button.
-    const kind = folder.id ? 'folder' : 'bucket';
+    const root = rootNoun(scope.connector);
+    const kind = folder.id ? 'folder' : root;
     return {
         method: 'ai', available: false,
-        reason: `AI apps get a whole folder or bucket, not single files. ${what} in the ${kind} “${folder.name}”, `
+        reason: `AI apps get a whole folder or ${root}, not single files. ${what} in the ${kind} “${folder.name}”, `
             + 'so the app would reach everything else in it too.',
         fix: { kind: 'ai-folder', folder, label: `Give AI apps the whole ${kind} “${folder.name}”` },
     };
