@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, MessageChannelMain, net, protocol, shell, utilityProcess, webContents } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, MessageChannelMain, nativeImage, net, protocol, shell, utilityProcess, webContents } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import path from 'path';
 import { SafeKv } from './storage/safe-kv';
@@ -22,6 +22,7 @@ import { startedByAppImageUpdate, waitForInstanceLock } from './instance-lock';
 import { diskSwitchOn } from './disk/disk-switch';
 import { binOf } from './disk/recycle-bin';
 import { startDisk } from './disk/start-disk';
+import { PLAIN_ICON_SIZE, plainIconBitmap, startOsDrag } from './disk/disk-drag';
 import { SVFILE_PRIVILEGED } from './disk/svfile-protocol';
 import { DISK_JOURNAL_ARG } from '../shared/disk';
 
@@ -148,6 +149,19 @@ function start(): void {
                         },
                         getPath: name => app.getPath(name as Parameters<typeof app.getPath>[0]),
                         platform: process.platform,
+                        pinsFile: path.join(app.getPath('userData'), 'disk-pins.json'),
+                        // Main's own picker, looked up on each call so the e2e suite can answer it.
+                        pickFolder: async () => {
+                            const window = BrowserWindow.getFocusedWindow();
+                            const options: Electron.OpenDialogOptions = { title: 'Add a folder to This PC', properties: ['openDirectory'] };
+                            const picked = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
+                            return picked.canceled ? undefined : picked.filePaths[0];
+                        },
+                        // The registrar's senders are WebContents.
+                        dragOut: (sender, files) => void startOsDrag<Electron.NativeImage>(sender as unknown as Electron.WebContents, files, {
+                            fileIcon: file => app.getFileIcon(file, { size: 'normal' }),
+                            plainIcon: () => nativeImage.createFromBitmap(plainIconBitmap(), { width: PLAIN_ICON_SIZE, height: PLAIN_ICON_SIZE }),
+                        }),
                     });
                     log.info('[disk] This PC is served');
                 }

@@ -1,11 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { test, expect, resetUserData } from '../fixtures/electron-app';
 import { sel, rowByName } from '../helpers/selectors';
 import { menuItem, openExplorerView, openFileRowKebab, openFolderNodeKebab, sendHeldDelete } from '../helpers/explorer';
-import { BinVolume, binnedSizes, makeCappedVolume, removeCappedVolume } from '../helpers/recycle-bin-volume';
+import { BinVolume, binnedSizes, makeCappedVolume, makeFolderMountedVolume, removeCappedVolume } from '../helpers/recycle-bin-volume';
 
 /**
  * This PC's deletes and walks on Windows, the platform it ships for (build-windows, disk only). The
@@ -38,8 +39,8 @@ test.afterAll(() => {
     resetUserData();
 });
 
-async function openThisPc(electronApp: ElectronApplication, page: Page): Promise<void> {
-    await electronApp.evaluate(({ app }, dir) => app.setPath('home', dir), home);
+async function openThisPc(electronApp: ElectronApplication, page: Page, at = home): Promise<void> {
+    await electronApp.evaluate(({ app }, dir) => app.setPath('home', dir), at);
     await page.reload();
     await expect(page.locator(rowByName('This PC'))).toBeVisible({ timeout: 20_000 });
     await page.locator(`${rowByName('This PC')} ${sel.connectionRowOpen}`).click();
@@ -104,4 +105,53 @@ test('a copy of a folder holding a junction back to itself ends, and does not fo
     const title = appPage.locator(`.p-dialog:has(${sel.transferProgressStrip}) .p-dialog-title`);
     await expect(title).toHaveText(/^Copied/, { timeout: 30_000 });
     expect(fs.readdirSync(path.join(home, 'out', 'tree'))).toEqual(['a.txt']);
+});
+
+/**
+ * A volume mounted in a folder of Home, not on a drive letter: the bin check reads the bin of the
+ * path's drive, which is not the one a file under the mount point goes to, so it refuses everything
+ * under one (`throughLink`) and the native dialog asks. The mounted volume's own bin holds 1 MB, so
+ * a file trashed there anyway would be deleted for good. Both files here are refused and kept: the
+ * one over 16 MB (the bound for an unknown bin) and the small one the drive's bin would take.
+ */
+test.describe('a volume mounted in a folder', () => {
+    let mounted: BinVolume;
+    let mountHome: string;
+
+    test.beforeAll(() => {
+        // On the runner's own drive, whose bin is large: a check that read it would trash both files.
+        mountHome = fs.mkdtempSync(path.join(os.tmpdir(), 'svmount-'));
+        mounted = makeFolderMountedVolume(path.join(mountHome, 'mounted'), 1);
+    });
+
+    test.afterAll(() => {
+        removeCappedVolume(mounted);
+    });
+
+    test('a file over 16 MB on it is refused and kept, after asking; so is a small one', async ({ electronApp, appPage }) => {
+        const big = path.join(mounted.root, 'over-16mb.bin');
+        const small = path.join(mounted.root, 'small.txt');
+        fs.writeFileSync(big, Buffer.alloc(17 * MB));
+        fs.writeFileSync(small, 'twelve bytes');
+        await openThisPc(electronApp, appPage, mountHome);
+        await dialogKeeps(electronApp);
+        await appPage.locator(sel.feRowName('mounted')).dblclick();
+        await expect(appPage.locator(sel.feRow('over-16mb.bin'))).toBeVisible({ timeout: 20_000 });
+
+        await openFileRowKebab(appPage, 'over-16mb.bin');
+        await menuItem(appPage, 'Move to Recycle Bin').click();
+        await expect.poll(async () => (await asked(electronApp)).length, { timeout: 20_000 }).toBe(1);
+        expect((await asked(electronApp))[0]).toContain('over-16mb.bin');
+        await expect(appPage.locator(sel.undoDismiss)).toHaveCount(0);
+        await expect(appPage.locator('.p-toast-message-info').filter({ hasText: 'Kept over-16mb.bin' }))
+            .toBeVisible({ timeout: 10_000 });
+        expect(fs.statSync(big).size, 'kept: Windows was never handed it').toBe(17 * MB);
+
+        await openFileRowKebab(appPage, 'small.txt');
+        await menuItem(appPage, 'Move to Recycle Bin').click();
+        await expect.poll(async () => (await asked(electronApp)).length, { timeout: 20_000 }).toBe(2);
+        expect((await asked(electronApp))[1]).toContain('small.txt');
+        expect(fs.readFileSync(small, 'utf8')).toBe('twelve bytes');
+        expect(binnedSizes(mounted.root), 'nothing reached the mounted volume\'s bin').toEqual([]);
+    });
 });

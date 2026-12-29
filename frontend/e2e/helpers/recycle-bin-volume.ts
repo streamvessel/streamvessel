@@ -28,6 +28,8 @@ export interface BinVolume {
     /** `M:\`. */
     root: string;
     vhd: string;
+    /** The folder it is mounted in, where it has no drive letter. */
+    mountedAt?: string;
 }
 
 /** Makes the volume on `letter`, with a bin of at most `maxMb` megabytes. */
@@ -59,12 +61,48 @@ export function makeCappedVolume(letter: string, maxMb: number): BinVolume {
     return { root: `${letter}:\\`, vhd };
 }
 
+/**
+ * The same small volume, mounted in an empty folder instead of on a drive letter: `folder` is then
+ * the volume's root, while the path above it is on another drive's volume. Its bin is capped at
+ * `maxMb` too, so a file over that is one Windows would delete for good from there.
+ */
+export function makeFolderMountedVolume(folder: string, maxMb: number): BinVolume {
+    fs.mkdirSync(folder, { recursive: true });
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sv-vhd-'));
+    const vhd = path.join(dir, 'mounted.vhdx');
+    powershell([
+        `$script = Join-Path ${quoted(dir)} 'make.diskpart'`,
+        '@(',
+        `    'create vdisk file="${vhd}" maximum=128 type=expandable',`,
+        `    'select vdisk file="${vhd}"',`,
+        "    'attach vdisk',",
+        "    'create partition primary',",
+        "    'format fs=ntfs quick label=svmounted',",
+        `    'assign mount="${folder}"'`,
+        ') | Set-Content -Encoding ascii $script',
+        'diskpart /s $script | Out-Host',
+        // What This PC itself reads a volume's GUID from (`recycle-bin.ts`).
+        `$mounted = (mountvol ${quoted(folder.endsWith('\\') ? folder : `${folder}\\`)} /L | Out-String)`,
+        "$guid = ([regex]'\\{[0-9a-fA-F-]+\\}').Match($mounted).Value",
+        "if (-not $guid) { throw \"No volume is mounted at the folder: $mounted\" }",
+        '$key = "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\BitBucket\\Volume\\$guid"',
+        'New-Item -Force $key | Out-Null',
+        `New-ItemProperty -Force -Path $key -Name MaxCapacity -PropertyType DWord -Value ${maxMb} | Out-Null`,
+        'Write-Host "Mounted $guid; BitBucket $key MaxCapacity=' + maxMb + '"',
+    ].join('\n'));
+    return { root: folder, vhd, mountedAt: folder };
+}
+
 export function removeCappedVolume(volume: BinVolume): void {
     if (!volume?.vhd) {
         return;
     }
     try {
         const script = path.join(path.dirname(volume.vhd), 'remove.diskpart');
+        if (volume.mountedAt) {
+            execFileSync('mountvol', [volume.mountedAt.endsWith('\\') ? volume.mountedAt : `${volume.mountedAt}\\`, '/D'],
+                { stdio: 'pipe', timeout: 60_000 });
+        }
         fs.writeFileSync(script, `select vdisk file="${volume.vhd}"\r\ndetach vdisk\r\n`, 'ascii');
         execFileSync('diskpart', ['/s', script], { stdio: 'pipe', timeout: 120_000 });
         fs.rmSync(path.dirname(volume.vhd), { recursive: true, force: true });

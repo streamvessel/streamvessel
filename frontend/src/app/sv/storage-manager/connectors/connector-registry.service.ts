@@ -19,9 +19,8 @@ export class ConnectorRegistry {
     constructor(private injector: Injector) {
     }
 
-    // A drag payload's `connector` is dropped at parse (explorer-drag-payload.ts), so a
-    // connector that gets an explorer pane needs an allow-list there first. Drive has no
-    // pane — it is only ever a transfer destination — so nothing can drag to it.
+    // A drag payload's `connector` is dropped at parse, This PC's alone kept (explorer-drag-payload.ts).
+    // Drive has no pane, so nothing drags to it.
     register(id: ConnectorId, type: Type<Connector>): void {
         this.types.set(id, type);
     }
