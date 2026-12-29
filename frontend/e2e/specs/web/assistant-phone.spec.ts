@@ -156,6 +156,10 @@ test('settings take the sheet\'s header, whose arrow goes back to the chat', asy
     await expect(page.getByTestId('assistant-sheet-title')).toBeFocused();
     await expect(chat.getByTestId('assistant-context')).toBeHidden();
     await expect(chat.getByText('Buckets the assistant may read')).toBeVisible();
+    // Its fields are 16 px too, or iOS zooms the page into them.
+    await chat.getByTestId('ai-service-add').click();
+    expect(await chat.locator('#ai-service-key').evaluate(el => getComputedStyle(el).fontSize)).toBe('16px');
+    await chat.getByRole('button', { name: 'Cancel' }).click();
 
     await chat.getByTestId('assistant-settings-back').click();
     await expect(page.getByTestId('assistant-sheet-title')).toHaveText('Assistant');
