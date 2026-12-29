@@ -10,6 +10,7 @@ interface CheckResult {
 
 interface AutoUpdaterLike extends EventEmitter {
     allowPrerelease: boolean;
+    disableDifferentialDownload: boolean;
     readonly currentVersion: { version: string };
     quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean): void;
     checkForUpdatesAndNotify(): Promise<unknown>;
@@ -44,6 +45,7 @@ export function registerUpdaterHandlers(
     ipc: IpcRegistrar,
     BrowserWindow: BrowserWindowClassLike,
     periodicCheckMs: number = SIX_HOURS_MS,
+    platform: NodeJS.Platform = process.platform,
 ): void {
     lastStatus = null;
     const broadcast = (event: UpdaterStatusEvent) => {
@@ -87,6 +89,9 @@ export function registerUpdaterHandlers(
     // look only for pre-releases of the same kind. Off, it follows the latest stable release,
     // which is newer than any rc of the same version.
     autoUpdater.allowPrerelease = false;
+    // A Windows release has no .blockmap file, so looking for one would only log a failure before
+    // the full download. An AppImage carries its block map inside, and downloads what changed.
+    autoUpdater.disableDifferentialDownload = platform === 'win32';
     autoUpdater.checkForUpdatesAndNotify().catch(() => { /* swallow; error event will fire */ });
     setInterval(() => {
         autoUpdater.checkForUpdates().catch(() => { /* swallow; error event will fire */ });
