@@ -1,7 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import { scopeParams } from './wire-params';
 import { AbstractApiService } from "../../../../common/service/abstract-api-service";
-import { catchError, defer, EMPTY, expand, Observable, shareReplay, switchMap, throwError } from "rxjs";
+import { catchError, defer, EMPTY, expand, Observable, shareReplay, switchMap, throwError, of } from "rxjs";
 import { DeletedObjects, DeleteFailure, DeleteSummary, StopSignal } from "../../../service/dto/delete-summary";
 import { totalFolderDelete } from "../../../service/total-folder-delete";
 import { fromFetch } from 'rxjs/fetch';
@@ -23,7 +23,10 @@ import { BucketSizeChunk, BucketMetrics } from '../../../service/dto/bucket-size
 import { MAX_SINGLE_COPY_BYTES } from '../../../service/multipart-plan';
 import { noRetry } from '../../../../../interceptors/http-context-tokens';
 import { userFacing } from '../../../../../service/user-facing-error';
-import { answersSpan, ByteSpan, RangeNotHonoured, rangeHeader } from '../../../service/dto/byte-span';
+import {
+    answersSpan, ByteSpan, lastBytes, ObjectChanged, RangeNotHonoured, rangeHeader, sizeInContentRange,
+} from '../../../service/dto/byte-span';
+import { ObjectRead } from '../../../service/dto/object-read';
 import { StoredFile, strongEtag, writeConflictOn412, WrittenFile } from '../../../service/dto/stored-file';
 import { BROWSER_READ_BLOCKED_MESSAGE, BrowserReadBlocked } from '../../../common/cors-remedy/browser-read-blocked';
 import { packagedApp, targetName } from '../../../../../service/target';
@@ -59,6 +62,10 @@ function readFailure(error: unknown, scope: ConnectionScope, key: string, link: 
 /** No CORS here, so the other causes a bare TypeError stands for are named as well. */
 const PACKAGED_READ_FAILED_MESSAGE = BROWSER_READ_BLOCKED_MESSAGE + ' An http endpoint fails the same way (it must use '
     + 'https), and so does reading part of a file stored compressed (with a Content-Encoding).';
+
+function streamOf(response: Response): ReadableStream<Uint8Array> {
+    return response.body!;
+}
 
 const RANGE_LINK_TTL_MS = 60_000;
 
@@ -242,51 +249,69 @@ export class S3BackendService extends AbstractApiService implements S3Service{
         }
     }
 
-
     getObjectRange(storageDescriptor: ConnectionScope, key: string, span: ByteSpan): Observable<ReadableStream<Uint8Array>> {
+        return this.fetched(storageDescriptor, key, span).pipe(map(streamOf));
+    }
+
+    getObjectStream(storageDescriptor: ConnectionScope, key: string): Observable<ReadableStream> {
+        return this.fetched(storageDescriptor, key, 'whole').pipe(map(streamOf));
+    }
+
+    /**
+     * An Azure blob's bytes with their ETag; `ObjectChanged` when it is no longer `ifMatch`. Azure
+     * answers no suffix range, so the end of a blob is asked for by its size, which the server knows.
+     */
+    readRevision(storageDescriptor: ConnectionScope, key: string, span: ByteSpan | 'whole',
+                 ifMatch?: string): Observable<ObjectRead> {
+        const read = (asked: ByteSpan | 'whole', size?: number) => this.fetched(storageDescriptor, key, asked, {
+            // A name read again soon may hold another blob: never from the browser's cache.
+            cache: 'no-store', ...(ifMatch ? { headers: { 'If-Match': ifMatch } } : {}),
+        }).pipe(map(response => {
+            const total = sizeInContentRange(response.headers.get('Content-Range'));
+            if (size !== undefined && total !== undefined && total !== size) {
+                void response.body!.cancel();
+                throw new ObjectChanged();
+            }
+            return { stream: streamOf(response), etag: strongEtag(response.headers.get('ETag')) };
+        }));
+        if (span === 'whole' || !('suffix' in span)) { return read(span); }
+        return this.describeObject(storageDescriptor, key).pipe(switchMap(object => {
+            if (!object || object.key.endsWith('/')) {
+                return throwError(() => new Error('The object could not be read (404)'));
+            }
+            return object.size ? read(lastBytes(object.size, span.suffix), object.size)
+                : of({ stream: new Response('').body! });
+        }));
+    }
+
+    /** One GET of the object through its read link, checked to hold what was asked for. */
+    private fetched(storageDescriptor: ConnectionScope, key: string, span: ByteSpan | 'whole',
+                    init: { cache?: RequestCache; headers?: Record<string, string> } = {}): Observable<Response> {
         const { cacheKey, link$ } = this.readLink(storageDescriptor, key);
+        const whole = span === 'whole';
         let tried: string | undefined;
         return link$.pipe(
-            switchMap(link => fromFetch(tried = link, { headers: { Range: rangeHeader(span) } })),
+            switchMap(link => fromFetch(tried = link, whole && !init.cache ? undefined
+                : { ...init, headers: { ...init.headers, ...(whole ? {} : { Range: rangeHeader(span) }) } })),
             map(response => {
                 const length = response.headers.get('Content-Length');
-                if (!answersSpan(span, response.status, length === null ? undefined : Number(length))) {
+                if (whole ? !response.ok
+                    : !answersSpan(span, response.status, length === null ? undefined : Number(length))) {
+                    // Nothing will read it, and an unread body holds the connection open.
                     void response.body?.cancel();
-                    throw response.ok ? new RangeNotHonoured()
+                    throw response.status === 412 ? new ObjectChanged()
+                        : response.ok ? new RangeNotHonoured()
                         : new Error(`The object could not be read (${response.status})`);
                 }
                 if (!response.body) {
                     throw new Error('The object came back with no content');
                 }
-                return response.body;
+                return response;
             }),
             catchError(error => {
                 // An expired or refused link must not be handed to the next read.
                 this.rangeLinks.delete(cacheKey);
-                return throwError(() => readFailure(error, storageDescriptor, key, tried, true));
-            }),
-        );
-    }
-
-    getObjectStream(storageDescriptor: ConnectionScope, key: string): Observable<ReadableStream> {
-        const { cacheKey, link$ } = this.readLink(storageDescriptor, key);
-        let tried: string | undefined;
-        return link$.pipe(
-            switchMap(link => fromFetch(tried = link)),
-            map(response => {
-                if (!response.ok) {
-                    // Nothing will read it, and an unread body holds the connection open.
-                    void response.body?.cancel();
-                    throw new Error(`The object could not be read (${response.status})`);
-                }
-                if (!response.body) {
-                    throw new Error('The object came back with no content');
-                }
-                return response.body;
-            }),
-            catchError(error => {
-                this.rangeLinks.delete(cacheKey);
-                return throwError(() => readFailure(error, storageDescriptor, key, tried, false));
+                return throwError(() => readFailure(error, storageDescriptor, key, tried, !whole));
             }),
         );
     }

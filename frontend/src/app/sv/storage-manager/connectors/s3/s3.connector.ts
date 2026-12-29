@@ -1,9 +1,8 @@
 import { inject, Injectable, Injector, NgZone } from '@angular/core';
-import { EMPTY, firstValueFrom, forkJoin, Observable, of, throwError } from 'rxjs';
+import { EMPTY, forkJoin, Observable, of, throwError } from 'rxjs';
 import { DeletedObjects, StopSignal } from '../../service/dto/delete-summary';
 import { catchError, expand, map, reduce, switchMap } from 'rxjs/operators';
 import { localOnlyClient } from '../../../../service/target';
-import mime from 'mime';
 import { FolderListing, FolderPage, ListOptions, Connector, PageOptions, QueuedCopy } from '../connector';
 import { UploadingFile } from '../../service/dto/uploading-file';
 import { FileUploadService } from './file-upload.service';
@@ -29,18 +28,14 @@ import { UnfinishedUpload, UnfinishedUploadParts } from '../../service/dto/unfin
 import { BucketExposure } from '../../service/dto/bucket-exposure';
 import { BucketSizeChunk, BucketMetrics } from '../../service/dto/bucket-size';
 import { CreatedBucket } from '../../service/dto/CreatedBucket';
+import { archiveSegmentLabel, isArchivePath, splitArchivePath } from '../../common/archive/archive-path';
+import { ArchiveReaderService } from '../archive/archive-reader.service';
 import {
-    ARCHIVE_READ_ONLY, ArchiveKind, ArchivePath, archiveKindOf, archiveRootId, archiveSegmentLabel,
-    isLoneFileKind,
-    isArchivePath, splitArchivePath,
-} from '../../common/archive/archive-path';
-import { ArchiveError, ArchiveIndex } from '../../common/archive/archive-index';
-import { ArchiveBytes, ArchiveReaderService } from '../archive/archive-reader.service';
-import { archiveFile, archiveFilesUnder, archiveItem, archiveListing } from '../archive/archive-listing';
-import { readHeadToBlob, readToBlob } from '../../common/read-to-blob';
+    ARCHIVE_ENTRY_CAPABILITIES, archiveAsFolder, archiveCopyRefusal, ArchiveFolders, readOnlyArchive,
+} from '../archive/archive-folders';
+import { readHeadToBlob } from '../../common/read-to-blob';
 import { callInsideZone, outsideZone } from '../../../../utils/zone';
-import { getFileNameFromPath } from '../../common/key-path';
-import { isLoneFile, isLoneFileEntry, loneFileView } from '../../common/archive/lone-file';
+import { isLoneFile, loneFileView } from '../../common/archive/lone-file';
 import { StoredFile, WrittenFile } from '../../service/dto/stored-file';
 import { BrowserReadBlocked } from '../../common/cors-remedy/browser-read-blocked';
 import { AllowReadOutcome, BrowserReadDiagnosis } from '../../common/cors-remedy/read-diagnosis';
@@ -75,17 +70,6 @@ const S3_CONNECTOR_CAPABILITIES: ConnectorCapabilities = Object.freeze({
     stopFolderDelete: true,
 });
 
-/** What an archive's contents may do: be looked at and saved elsewhere, nothing more. */
-const ARCHIVE_ENTRY_CAPABILITIES: ItemCapabilities = Object.freeze({
-    editText: false, rename: false, copy: false, move: false, delete: false, properties: false,
-    // Its versions are the archive's, and nothing in it was deleted on its own.
-    history: false, restore: false,
-    // Nothing inside an archive has a key of its own to presign or grant.
-    share: false,
-    // Nothing can be put into one either: the archive is a file, and these are views of it.
-    write: false,
-});
-
 /**
  * What a deleted row (Show deleted) may do: be brought back, and a file's history read. A folder
  * has no history of its own.
@@ -97,22 +81,6 @@ const DELETED_CAPABILITIES: ItemCapabilities = Object.freeze({
 
 /** How many pages of a folder's current sub-folders one Show deleted page reads, at most. */
 const LIVE_FOLDER_PAGES = 5;
-
-/** The archive format of a file in its own right, or undefined. One inside another archive is not
- *  browsable: its bytes are not addressable by range. */
-function fileArchiveKind(item: ExplorerItem): ArchiveKind | undefined {
-    return !item.isFolder && !isArchivePath(item.id) ? archiveKindOf(item.name) : undefined;
-}
-
-
-
-function isAbort(error: unknown): boolean {
-    return (error as { name?: string })?.name === 'AbortError';
-}
-
-function readOnlyArchive(message = ARCHIVE_READ_ONLY): Observable<never> {
-    return throwError(() => new ArchiveError(message));
-}
 
 /**
  * The AWS partition a connection's buckets are named in, or undefined where it is not AWS's S3. A
@@ -141,6 +109,8 @@ function sameAwsNamespace(a: S3Connection, b: S3Connection): boolean {
 @Injectable({ providedIn: 'root' })
 export class S3Connector implements Connector {
 
+    private readonly archiveFolders: ArchiveFolders;
+
     /** Resolved on first use, so specs that build this connector without HttpClient need none. */
     private readonly injector = inject(Injector);
     private get readCors(): BrowserReadCorsService { return this.injector.get(BrowserReadCorsService); }
@@ -152,8 +122,16 @@ export class S3Connector implements Connector {
                 private uploads: FileUploadService,
                 private crossConnectionCopy: CrossConnectionCopyService,
                 private types: ConnectionTypeResolver,
-                private archives: ArchiveReaderService,
+                archives: ArchiveReaderService,
                 private zone: NgZone) {
+        this.archiveFolders = new ArchiveFolders(archives, zone, (scope, key, span, ifMatch) =>
+            // Azure's account connections are served here too, by the backend alone. Only their reads
+            // name a revision, so S3's are never conditional.
+            scope.connector === 'azure' ? this.s3.readRevision(scope, key, span, ifMatch)
+                : (span === 'whole'
+                    ? this.s3.getObjectStream(scope, key) as Observable<ReadableStream<Uint8Array>>
+                    : this.s3.getObjectRange(scope, key, span)
+                ).pipe(map(stream => ({ stream }))));
     }
 
     capabilities(): ConnectorCapabilities {
@@ -176,8 +154,7 @@ export class S3Connector implements Connector {
 
     /** An archive opens as the folder of its contents; a lone .gz or .zst holds one file, so it opens as that file (`viewAs`). */
     openAsFolder(item: ExplorerItem): string | undefined {
-        const kind = fileArchiveKind(item);
-        return kind && !isLoneFileKind(kind) ? archiveRootId(item.id) : undefined;
+        return archiveAsFolder(item);
     }
 
     listRoots(connectionId: string): Observable<string[]> {
@@ -191,8 +168,7 @@ export class S3Connector implements Connector {
     list(scope: ConnectionScope, parentId: string, opts?: ListOptions): Observable<S3Object[]> {
         const inArchive = splitArchivePath(parentId);
         if (inArchive) {
-            return this.withArchive(scope, inArchive, index =>
-                archiveListing(scope.rootId, inArchive, index, opts?.foldersOnly)).pipe(outsideZone(this.zone));
+            return this.archiveFolders.list(scope, inArchive, opts?.foldersOnly);
         }
         return opts?.foldersOnly
             ? this.s3.listSubfolders(scope, parentId)
@@ -304,8 +280,7 @@ export class S3Connector implements Connector {
             return of(undefined);
         }
         if (inArchive) {
-            return this.withArchive(scope, inArchive, index => asRow(archiveItem(scope.rootId, inArchive, index)))
-                .pipe(outsideZone(this.zone));
+            return this.archiveFolders.item(scope, inArchive).pipe(map(asRow));
         }
         return bare ? this.s3.describeObject(scope, id).pipe(map(asRow)) : of(undefined);
     }
@@ -323,9 +298,7 @@ export class S3Connector implements Connector {
     listPaged(scope: ConnectionScope, parentId: string, startToken?: string): Observable<ListPage> {
         const inArchive = splitArchivePath(parentId);
         if (inArchive) {
-            return this.withArchive(scope, inArchive, index => ({
-                files: archiveFilesUnder(scope.rootId, inArchive, index),
-            })).pipe(outsideZone(this.zone));
+            return this.archiveFolders.filesUnder(scope, inArchive);
         }
         return this.s3.listFilesWithCommonPrefixPaged(scope, parentId, startToken);
     }
@@ -362,10 +335,8 @@ export class S3Connector implements Connector {
          deleteAfterCopy: boolean,
          destinationScope?: ConnectionScope,
          onProgress?: BytesMoved): Observable<FileCopiedMoved> {
-        if (isArchivePath(destinationId)) { return readOnlyArchive(); }
-        if (isArchivePath(sourceObject.key)) {
-            return readOnlyArchive('Files cannot be copied out of an archive. Download the file instead.');
-        }
+        const refusal = archiveCopyRefusal(sourceObject.key, destinationId);
+        if (refusal) { return refusal; }
         // Runs in the caller's zone, as Connector.upload does.
         return this.s3.copyObject(
             scope, sourceObject, destinationRootId, destinationId, deleteAfterCopy, destinationScope,
@@ -375,22 +346,15 @@ export class S3Connector implements Connector {
     downloadStream(scope: ConnectionScope, id: string): Observable<ReadableStream> {
         const inArchive = splitArchivePath(id);
         if (inArchive) {
-            return this.archiveEntry(scope, inArchive).pipe(outsideZone(this.zone));
+            return this.archiveFolders.stream(scope, inArchive);
         }
         return this.s3.getObjectStream(scope, id);
     }
 
-    /** Inside an archive the bytes are extracted here, so the link is an object URL — revoked by
-     *  the viewers that open it, as they already do for a device connection's. */
     mediaUrl(scope: ConnectionScope, id: string): Observable<any> {
         const inArchive = splitArchivePath(id);
         if (inArchive) {
-            const type = mime.getType(getFileNameFromPath(inArchive.entryPath)) ?? 'application/octet-stream';
-            return this.archiveEntry(scope, inArchive).pipe(
-                switchMap(stream => readToBlob(stream)),
-                map(blob => ({ presignedLink: URL.createObjectURL(blob.slice(0, blob.size, type)) })),
-                outsideZone(this.zone),
-            );
+            return this.archiveFolders.mediaUrl(scope, inArchive);
         }
         return this.s3.getInternalPresignedLink(scope, id);
     }
@@ -410,16 +374,16 @@ export class S3Connector implements Connector {
 
     readHead(scope: ConnectionScope, id: string, maxBytes: number): Observable<Blob> {
         const inArchive = splitArchivePath(id);
-        const stream$: Observable<ReadableStream<Uint8Array>> = inArchive
-            ? this.archiveEntry(scope, inArchive)
-            : this.s3.getObjectRange(scope, id, { start: 0, end: maxBytes }).pipe(
-                // A server that ignores Range is read from the start and cut off all the same, and
-                // so is an object stored with Content-Encoding: gzip, whose ranged read the
-                // browser fails outright. If the plain read fails too, its error is the one shown.
-                catchError(() => this.s3.getObjectStream(scope, id) as Observable<ReadableStream<Uint8Array>>),
-                // Started inside, which predates the interceptors entering the zone for a 401: harmless, one pass.
-                callInsideZone(this.zone));
-        return stream$.pipe(
+        if (inArchive) {
+            return this.archiveFolders.head(scope, inArchive, maxBytes);
+        }
+        return this.s3.getObjectRange(scope, id, { start: 0, end: maxBytes }).pipe(
+            // A server that ignores Range is read from the start and cut off all the same, and
+            // so is an object stored with Content-Encoding: gzip, whose ranged read the
+            // browser fails outright. If the plain read fails too, its error is the one shown.
+            catchError(() => this.s3.getObjectStream(scope, id) as Observable<ReadableStream<Uint8Array>>),
+            // Started inside, which predates the interceptors entering the zone for a 401: harmless, one pass.
+            callInsideZone(this.zone),
             switchMap(stream => readHeadToBlob(stream, maxBytes)),
             outsideZone(this.zone),
         );
@@ -442,16 +406,10 @@ export class S3Connector implements Connector {
         return toAbsoluteKey(scope, '');
     }
 
-    /** An archive's entry has no revision of its own, and is never written. */
     readFile(scope: ConnectionScope, id: string): Observable<StoredFile> {
         const inArchive = splitArchivePath(id);
         if (inArchive) {
-            return this.archiveEntry(scope, inArchive).pipe(
-                switchMap(stream => readToBlob(stream)),
-                switchMap(blob => blob.arrayBuffer()),
-                map(buffer => ({ bytes: new Uint8Array(buffer) })),
-                outsideZone(this.zone),
-            );
+            return this.archiveFolders.file(scope, inArchive);
         }
         return this.s3.getObjectFile(scope, id);
     }
@@ -613,69 +571,5 @@ export class S3Connector implements Connector {
         this.uploads.releaseAllUploadLinks();
         this.uploads.clearMultipartBlocked();
         this.crossConnectionCopy.releaseAll();
-    }
-
-    /**
-     * Runs work over the archive's bytes, unsubscribed from any zone: each public caller adds
-     * `outsideZone` once, at the top, because reading and inflating an entry is a task per network
-     * chunk. The reads themselves are made inside, since on an account connection each starts with
-     * a backend call.
-     *
-     * Unsubscribing before the work settles — leaving a folder mid-listing — stops the reads it
-     * started, which for a tar is a stream of the whole archive. A stream handed out after it
-     * settles belongs to its reader, which cancels it on its own.
-     */
-    private withBytes<T>(scope: ConnectionScope, path: ArchivePath,
-                         work: (bytes: ArchiveBytes, signal: AbortSignal) => T | Promise<T>): Observable<T> {
-        return new Observable<T>(subscriber => {
-            const abort = new AbortController();
-            const bytes: ArchiveBytes = span => firstValueFrom(
-                (span === 'whole'
-                    ? this.s3.getObjectStream(scope, path.archiveKey) as Observable<ReadableStream<Uint8Array>>
-                    : this.s3.getObjectRange(scope, path.archiveKey, span)
-                ).pipe(callInsideZone(this.zone)))
-                .then(stream => stream.pipeThrough(new TransformStream<Uint8Array, Uint8Array>(),
-                    { signal: abort.signal }));
-            let settled = false;
-            Promise.resolve().then(() => work(bytes, abort.signal)).then(value => {
-                settled = true;
-                subscriber.next(value);
-                subscriber.complete();
-            }, error => {
-                settled = true;
-                subscriber.error(error);
-            });
-            return () => {
-                if (!settled) { abort.abort(); }
-            };
-        });
-    }
-
-    /** Work over the archive's index, read once and cached by the reader. */
-    private withArchive<T>(scope: ConnectionScope, path: ArchivePath,
-                           work: (index: ArchiveIndex, bytes: ArchiveBytes) => T | Promise<T>): Observable<T> {
-        const cacheKey = JSON.stringify([scope.connectionId, scope.rootId, path.archiveKey]);
-        const kind = archiveKindOf(path.archiveKey)!;
-        const name = getFileNameFromPath(path.archiveKey);
-        return this.withBytes(scope, path, (bytes, signal) => this.archives
-            .index(cacheKey, kind, bytes, name)
-            // The index is shared: a build another caller started, and then abandoned, fails with
-            // its abort. The failed build has left the cache, so this caller builds its own.
-            .catch(error => isAbort(error) && !signal.aborted
-                ? this.archives.index(cacheKey, kind, bytes, name)
-                : Promise.reject(error))
-            .then(index => work(index, bytes)));
-    }
-
-    /** One entry's uncompressed bytes. A .gz or .zst holds one file under its own name, so opening it
-     *  needs no index: "View" on a .gz costs one read, not the listing's two first. */
-    private archiveEntry(scope: ConnectionScope, path: ArchivePath): Observable<ReadableStream<Uint8Array>> {
-        if (isLoneFileKind(archiveKindOf(path.archiveKey))) {
-            if (!isLoneFileEntry(path)) {
-                return throwError(() => new ArchiveError('This file is not in the archive any more.'));
-            }
-            return this.withBytes(scope, path, bytes => this.archives.openLoneFile(bytes));
-        }
-        return this.withArchive(scope, path, (index, bytes) => this.archives.open(index, archiveFile(index, path), bytes));
     }
 }

@@ -30,6 +30,13 @@ import { folderChain } from '../folder-chain';
 import { asFolderKey } from '../../common/folder-key';
 import { encodePathSegments } from '../../common/encode-path-segments';
 import { goesUpInOneRequest, SMALL_FILE_UPLOAD_CONCURRENCY } from '../../service/multipart-plan';
+import { archiveSegmentLabel, isArchivePath, splitArchivePath } from '../../common/archive/archive-path';
+import {
+    ARCHIVE_ENTRY_CAPABILITIES, archiveAsFolder, archiveCopyRefusal, ArchiveFolders, readOnlyArchive,
+} from '../archive/archive-folders';
+import { ArchiveReaderService } from '../archive/archive-reader.service';
+import { answersSpan, ByteSpan, lastBytes, ObjectChanged, RangeNotHonoured, rangeHeader } from '../../service/dto/byte-span';
+import { ObjectRead } from '../../service/dto/object-read';
 import { AzureBlobClientService, AzureRequest } from './azure-blob-client.service';
 import { abortable, uploadInBlocks } from './azure-block-upload';
 import { BlobListing, parseBlobListing, parseContainerListing } from './azure-xml';
@@ -96,16 +103,26 @@ function sleep(ms: number): Promise<void> {
 @Injectable({ providedIn: 'root' })
 export class AzureBlobConnector implements Connector {
 
+    private readonly archiveFolders: ArchiveFolders;
+
     constructor(private client: AzureBlobClientService,
-                private zone: NgZone) {
+                private zone: NgZone,
+                archives: ArchiveReaderService) {
+        this.archiveFolders = new ArchiveFolders(archives, zone, (scope, key, span, ifMatch) =>
+            // Not `abortable`: it would end the body with the request that opened it.
+            defer(() => from(this.readRevision(scope, key, span, ifMatch))));
     }
 
     capabilities(): ConnectorCapabilities {
         return AZURE_CAPABILITIES;
     }
 
-    itemCapabilities(_item: ExplorerItem): ItemCapabilities {
-        return {};
+    itemCapabilities(item: ExplorerItem): ItemCapabilities {
+        return isArchivePath(item.id) ? ARCHIVE_ENTRY_CAPABILITIES : {};
+    }
+
+    openAsFolder(item: ExplorerItem): string | undefined {
+        return archiveAsFolder(item);
     }
 
     listRoots(connectionId: string): Observable<string[]> {
@@ -131,6 +148,10 @@ export class AzureBlobConnector implements Connector {
     }
 
     list(scope: ConnectionScope, parentId: string, opts?: ListOptions): Observable<S3Object[]> {
+        const inArchive = splitArchivePath(parentId);
+        if (inArchive) {
+            return this.archiveFolders.list(scope, inArchive, opts?.foldersOnly);
+        }
         return defer(() => from(this.wholeFolder(scope, asFolderKey(parentId), opts?.foldersOnly)))
             .pipe(outsideZone(this.zone));
     }
@@ -157,6 +178,10 @@ export class AzureBlobConnector implements Connector {
     }
 
     listItemsPage(scope: ConnectionScope, parentId: string, opts?: PageOptions): Observable<FolderPage> {
+        // An archive is indexed whole once read, so its listing is a single page.
+        if (isArchivePath(parentId)) {
+            return this.listItems(scope, parentId, opts);
+        }
         const prefix = asFolderKey(parentId);
         const base = toRelativeKey(scope, parentId).replace(/\/$/, '');
         return defer(() => from(this.listBlobs(scope, prefix, { delimiter: '/', marker: opts?.token }))).pipe(
@@ -178,6 +203,11 @@ export class AzureBlobConnector implements Connector {
         if (!bare) { return of(undefined); }
         const base = toRelativeKey(scope, parentOf(bare)).replace(/\/$/, '');
         const asRow = (object: S3Object | undefined) => object ? mapListing(base, [object], scope).rows[0] : undefined;
+        const inArchive = splitArchivePath(id);
+        if (inArchive) {
+            // An archive's root (`a.zip!/`) is no entry of its own: nothing to read the index for.
+            return inArchive.entryPath ? this.archiveFolders.item(scope, inArchive).pipe(map(asRow)) : of(undefined);
+        }
         return defer(() => from(this.describe(scope, bare, id.endsWith('/')))).pipe(map(asRow), outsideZone(this.zone));
     }
 
@@ -213,10 +243,14 @@ export class AzureBlobConnector implements Connector {
     }
 
     ancestors(scope: ConnectionScope, folderId: string): Observable<ExplorerItem[]> {
-        return folderChain(scope, folderId);
+        return folderChain(scope, folderId, archiveSegmentLabel);
     }
 
     listPaged(scope: ConnectionScope, parentId: string, startToken?: string): Observable<ListPage> {
+        const inArchive = splitArchivePath(parentId);
+        if (inArchive) {
+            return this.archiveFolders.filesUnder(scope, inArchive);
+        }
         const prefix = asFolderKey(parentId);
         const page = (marker?: string) => abortable(signal => this.listBlobs(scope, prefix, { marker, signal }));
         return page(startToken).pipe(
@@ -230,6 +264,7 @@ export class AzureBlobConnector implements Connector {
     }
 
     createFolder(scope: ConnectionScope, parentId: string, name: string): Observable<S3Object> {
+        if (isArchivePath(parentId)) { return readOnlyArchive(); }
         const key = asFolderKey(asFolderKey(parentId) + name);
         return this.request(scope, {
             method: 'PUT', blob: key, headers: { 'x-ms-blob-type': 'BlockBlob' }, body: new Blob([]),
@@ -238,6 +273,7 @@ export class AzureBlobConnector implements Connector {
 
     /** Already gone counts as deleted. Snapshots go with the blob, which Azure otherwise refuses. */
     delete(scope: ConnectionScope, id: string): Observable<unknown> {
+        if (isArchivePath(id)) { return readOnlyArchive(); }
         return defer(() => from(this.deleteBlob(scope, id))).pipe(outsideZone(this.zone));
     }
 
@@ -257,6 +293,7 @@ export class AzureBlobConnector implements Connector {
     /** Files first, a page at a time, then directory blobs, deepest first: Azure refuses to delete one
      *  that still holds something. `stop` ends it between pages. */
     deletePrefix(scope: ConnectionScope, id: string, onDeleted?: DeletedObjects, stop?: StopSignal): Observable<unknown> {
+        if (isArchivePath(id)) { return readOnlyArchive(); }
         const prefix = asFolderKey(id);
         return defer(() => from(this.deleteAll(scope, prefix, onDeleted, stop))).pipe(outsideZone(this.zone));
     }
@@ -405,6 +442,8 @@ export class AzureBlobConnector implements Connector {
 
     copy(scope: ConnectionScope, sourceObject: S3Object, destinationRootId: string, destinationId: string,
          deleteAfterCopy: boolean, destinationScope?: ConnectionScope, onProgress?: BytesMoved): Observable<FileCopiedMoved> {
+        const refusal = archiveCopyRefusal(sourceObject.key, destinationId);
+        if (refusal) { return refusal; }
         const destination: ConnectionScope = { ...(destinationScope ?? scope), rootId: destinationRootId };
         const source: ConnectionScope = { ...scope, rootId: sourceObject.bucket || scope.rootId };
         if (destination.connectionId !== source.connectionId) {
@@ -495,6 +534,7 @@ export class AzureBlobConnector implements Connector {
 
     /** Readings as blocks land (fetch reports none within one), the outcome in the caller's zone. */
     upload(scope: ConnectionScope, file: UploadingFile, onProgress?: UploadProgress): Observable<UploadOutcome> {
+        if (isArchivePath(file.key)) { return readOnlyArchive(); }
         const body = file.fileHandle.file;
         const readings = new Subject<number>();
         const transfer = this.writeBlob(scope, file.key, body, body.type || undefined,
@@ -520,11 +560,19 @@ export class AzureBlobConnector implements Connector {
     }
 
     downloadStream(scope: ConnectionScope, id: string): Observable<ReadableStream> {
+        const inArchive = splitArchivePath(id);
+        if (inArchive) {
+            return this.archiveFolders.stream(scope, inArchive);
+        }
         return this.request(scope, { method: 'GET', blob: id }).pipe(map(response => response.body!));
     }
 
     /** An object URL of the whole file: under SharedKey no plain URL opens a blob. */
     mediaUrl(scope: ConnectionScope, id: string): Observable<{ presignedLink: string }> {
+        const inArchive = splitArchivePath(id);
+        if (inArchive) {
+            return this.archiveFolders.mediaUrl(scope, inArchive);
+        }
         return this.request(scope, { method: 'GET', blob: id }).pipe(
             switchMap(response => from(response.blob())),
             map(blob => ({ presignedLink: URL.createObjectURL(blob) })),
@@ -532,6 +580,10 @@ export class AzureBlobConnector implements Connector {
     }
 
     readHead(scope: ConnectionScope, id: string, maxBytes: number): Observable<Blob> {
+        const inArchive = splitArchivePath(id);
+        if (inArchive) {
+            return this.archiveFolders.head(scope, inArchive, maxBytes);
+        }
         return this.request(scope, {
             method: 'GET', blob: id, headers: { 'x-ms-range': `bytes=0-${Math.max(0, maxBytes - 1)}` },
         }).pipe(
@@ -545,6 +597,10 @@ export class AzureBlobConnector implements Connector {
     }
 
     readFile(scope: ConnectionScope, id: string): Observable<StoredFile> {
+        const inArchive = splitArchivePath(id);
+        if (inArchive) {
+            return this.archiveFolders.file(scope, inArchive);
+        }
         return this.request(scope, { method: 'GET', blob: id }).pipe(
             switchMap(response => from(response.arrayBuffer()).pipe(map(buffer => ({
                 bytes: new Uint8Array(buffer),
@@ -554,6 +610,7 @@ export class AzureBlobConnector implements Connector {
     }
 
     writeFile(scope: ConnectionScope, id: string, body: Blob, ext: string, ifMatch?: string): Observable<WrittenFile> {
+        if (isArchivePath(id)) { return readOnlyArchive(); }
         const contentType = mime.getType(ext) ?? 'text/plain';
         return this.request(scope, {
             method: 'PUT', blob: id,
@@ -572,6 +629,7 @@ export class AzureBlobConnector implements Connector {
     }
 
     getProperties(scope: ConnectionScope, id: string): Observable<ObjectMetadata> {
+        if (isArchivePath(id)) { return readOnlyArchive(); }
         return this.request(scope, { method: 'HEAD', blob: id }).pipe(
             map(response => readOnlyProperties([
                 ['Size', response.headers.get('content-length')],
@@ -590,11 +648,13 @@ export class AzureBlobConnector implements Connector {
     }
 
     share(scope: ConnectionScope, id: string, duration: number): Observable<SignedLink> {
+        if (isArchivePath(id)) { return readOnlyArchive(); }
         return defer(() => this.client.shareUrl(scope.connectionId, scope.rootId, id, duration)).pipe(
             map(presignedLink => ({ presignedLink })));
     }
 
     shareBatch(scope: ConnectionScope, ids: string[], duration: number): Observable<BatchPresignResult> {
+        if (ids.some(isArchivePath)) { return readOnlyArchive(); }
         return from(ids).pipe(concatMap(key => this.share(scope, key, duration).pipe(
             map(({ presignedLink }) => ({ key, presignedLink })),
             catchError(error => of({ key, error: (error as Error)?.message ?? String(error) })))));
@@ -625,6 +685,45 @@ export class AzureBlobConnector implements Connector {
         return this.refuse('readBucketMetrics');
     }
 
+
+    /** Azure answers no suffix range, so the end of a blob is asked for by its size, on the ETag that came with it. */
+    private async readRevision(scope: ConnectionScope, key: string, span: ByteSpan | 'whole',
+                               ifMatch?: string): Promise<ObjectRead> {
+        const send = async (method: string, revision?: string, asked: ByteSpan | 'whole' = 'whole') => {
+            try {
+                return await this.client.send(scope.connectionId, {
+                    method, container: scope.rootId, blob: key,
+                    headers: {
+                        ...(asked === 'whole' ? {} : { 'x-ms-range': rangeHeader(asked) }),
+                        ...(revision ? { 'if-match': revision } : {}),
+                    },
+                });
+            } catch (error) {
+                throw (error as AzureBlobError)?.status === 412 ? new ObjectChanged() : error;
+            }
+        };
+        let revision = ifMatch;
+        let asked = span;
+        if (span !== 'whole' && 'suffix' in span) {
+            const head = await send('HEAD', ifMatch);
+            const size = Number(head.headers.get('content-length') ?? NaN);
+            if (Number.isNaN(size)) {
+                throw new Error('Azure did not say how large that file is.');
+            }
+            revision ??= strongEtag(head.headers.get('etag'));
+            if (!size) {
+                return { stream: new Response('').body!, etag: revision };
+            }
+            asked = lastBytes(size, span.suffix);
+        }
+        const response = await send('GET', revision, asked);
+        const length = response.headers.get('content-length');
+        if (asked !== 'whole' && !answersSpan(asked, response.status, length === null ? undefined : Number(length))) {
+            void response.body?.cancel();
+            throw new RangeNotHonoured();
+        }
+        return { stream: response.body!, etag: strongEtag(response.headers.get('etag')) };
+    }
 
     private request(scope: ConnectionScope, request: Omit<AzureRequest, 'container'>): Observable<Response> {
         return defer(() => from(this.client.send(scope.connectionId, { ...request, container: scope.rootId })));
