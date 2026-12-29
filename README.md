@@ -1,15 +1,16 @@
 # Stream Vessel
 
 A file manager for the storage you already own. Connect an S3-compatible account (AWS S3,
-Cloudflare R2, Backblaze B2, Wasabi, DigitalOcean Spaces, MinIO or any other), a WebDAV server or
-Google Drive, then browse, upload, download, preview, copy, move, delete and share files across
-all of them from one place. Zip, tar and gzip archives open as folders, and log files open in a
+Cloudflare R2, Backblaze B2, Wasabi, DigitalOcean Spaces, MinIO or any other), Azure Blob Storage, a
+WebDAV server or Google Drive, then browse, upload, download, preview, copy, move, delete and share
+files across all of them from one place. Zip, tar and gzip archives open as folders, and log files open in a
 viewer you can filter and query with SQL.
 
 Stream Vessel never stores your files. Uploads and downloads go between your device and your
 storage directly. The server holds the connection details, with secret keys encrypted, and passes
 file contents only for work it does on your behalf, without keeping them: a copy between two
-connections, a text file opened or saved in the web app's editor, or an AI client's request.
+connections, a text file opened or saved in the web app's editor, an AI client's request, or the files
+of an Azure connection saved on the server with a SAS token.
 
 ## Ways to run it
 

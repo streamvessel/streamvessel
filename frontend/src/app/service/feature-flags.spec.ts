@@ -194,13 +194,9 @@ describe('feature flags across environments', () => {
         });
     });
 
-    // On in the development builds; coming soon in every build that ships, and in extension-e2e,
-    // which must match extension.
-    const AZURE_BLOB_ON = ['environment.ts', 'environment.extension-dev.ts',
-        'environment.electron-dev.ts'];
     ENVIRONMENTS.forEach(([name, env]) => {
-        it(`${name} sets AZURE_BLOB ${AZURE_BLOB_ON.includes(name) ? 'on' : 'coming soon'}`, () => {
-            expect(env.features.AZURE_BLOB).toBe(AZURE_BLOB_ON.includes(name) ? 'on' : 'coming-soon');
+        it(`${name} turns AZURE_BLOB on`, () => {
+            expect(env.features.AZURE_BLOB).toBe('on');
         });
     });
 

@@ -34,7 +34,7 @@ export const environment = {
         ZOOM: 'coming-soon',
         WEBEX: 'on',
         WEBDAV: 'on',
-        AZURE_BLOB: 'coming-soon',
+        AZURE_BLOB: 'on',
         LOCAL_DISK: 'on',
         CONNECTION_ISSUE_REPORT: 'on',
         CONNECTION_SHARING: 'on',
