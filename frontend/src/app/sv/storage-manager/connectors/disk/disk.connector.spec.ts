@@ -8,7 +8,7 @@ import { ConnectionScope } from '../../common/connection-scope';
 import { isUserFacing } from '../../../../service/user-facing-error';
 import { UnsupportedByConnector } from '../../service/dto/unsupported-by-connector';
 import { DiskConnector } from './disk.connector';
-import { isDiskId } from './disk-ids';
+import { diskRootLabel, isDiskId } from './disk-ids';
 import { SourceChangedError } from '../../service/multipart-errors';
 import { DeleteDeclinedError } from '../../service/dto/delete-summary';
 import { SourceLinkRefused } from '../../common/fetchable-link';
@@ -150,6 +150,25 @@ class FakeDisk extends LocalDisk {
         return items.map(item => this.trashAnswer(item));
     }
     async showInFolder(rootId: string, path: string): Promise<void> { this.writes.push(`show ${rootId}:${path}`); }
+    /** The pinned folders, as main would list them; `picks` is what its folder picker answers next. */
+    pinned: { id: string; name: string }[] = [];
+    picks?: { id: string; name: string };
+    async pins(): Promise<{ id: string; name: string }[]> { return this.pinned; }
+    async pin(): Promise<{ id: string; name: string } | undefined> {
+        if (this.picks) this.pinned = [...this.pinned, this.picks];
+        return this.picks;
+    }
+    async unpin(id: string): Promise<void> {
+        this.writes.push(`unpin ${id}`);
+        this.pinned = this.pinned.filter(pin => pin.id !== id);
+    }
+    /** Each folder watched, and whether its watch was stopped; `fire` calls its `changed`. */
+    readonly watching: { at: string; changed: () => void; stopped: boolean }[] = [];
+    async watch(rootId: string, path: string, changed: () => void): Promise<() => void> {
+        const entry = { at: `${rootId}:${path}`, changed, stopped: false };
+        this.watching.push(entry);
+        return () => { entry.stopped = true; };
+    }
     async openWithDefault(rootId: string, path: string): Promise<boolean> { this.writes.push(`open ${rootId}:${path}`); return true; }
 
     private page(open: { entries: DiskEntry[]; at: number }): DiskPage {
@@ -339,6 +358,62 @@ describe('DiskConnector', () => {
 
             expect(pages.flatMap(p => p.files.map(f => f.key))).toEqual(['a']);
             expect(disk.opened).toEqual(['']);
+        });
+    });
+
+    describe('pins', () => {
+        it('lists the pins after the other roots, each named by its folder', async () => {
+            const disk = new FakeDisk({});
+            disk.pinned = [{ id: 'pin-abcdefghij', name: 'Projects' }];
+            const disks = connector(disk);
+            vi.spyOn(disk, 'roots').mockResolvedValue(['home', 'drive-c', 'pin-abcdefghij']);
+
+            expect(await firstValueFrom(disks.listRoots('this-pc'))).toEqual(['home', 'drive-c', 'pin-abcdefghij']);
+            expect(diskRootLabel('pin-abcdefghij')).toBe('Projects');
+            expect(disks.isPinnedRoot('pin-abcdefghij')).toBe(true);
+            expect(disks.isPinnedRoot('home')).toBe(false);
+            expect(disks.isPinnedRoot('drive-c')).toBe(false);
+        });
+
+        it('pins what main\'s picker answers, naming no path, and unpins', async () => {
+            const disk = new FakeDisk({});
+            const disks = connector(disk);
+            expect(await firstValueFrom(disks.pinFolder('this-pc'))).toBeUndefined();
+            disk.picks = { id: 'pin-0123456789', name: 'Team share' };
+            expect(await firstValueFrom(disks.pinFolder('this-pc'))).toBe('pin-0123456789');
+            expect(diskRootLabel('pin-0123456789')).toBe('Team share');
+
+            await firstValueFrom(disks.unpinRoot('this-pc', 'pin-0123456789'));
+            expect(disk.writes).toEqual(['unpin pin-0123456789']);
+            expect(diskRootLabel('pin-0123456789')).toBe('Pinned folder');
+        });
+    });
+
+    describe('watching a folder', () => {
+        it('watches the folder by its id, emits when main says it changed, and stops when let go', async () => {
+            const disk = new FakeDisk({});
+            const seen: number[] = [];
+            const watching = connector(disk).watchFolder(scope, 'docs').subscribe(() => seen.push(1));
+            await Promise.resolve();
+            expect(disk.watching.map(watch => watch.at)).toEqual(['home:docs/']);
+            disk.watching[0].changed();
+            disk.watching[0].changed();
+            expect(seen.length).toBe(2);
+            watching.unsubscribe();
+            expect(disk.watching[0].stopped).toBe(true);
+        });
+
+        it('stops a watch that answers after it was let go, and watches nothing inside an archive', async () => {
+            const disk = new FakeDisk({});
+            const disks = connector(disk);
+            disks.watchFolder(scope, '').subscribe().unsubscribe();
+            await Promise.resolve();
+            await Promise.resolve();
+            expect(disk.watching[0].stopped).toBe(true);
+
+            disks.watchFolder(scope, 'in/a.zip!/docs/').subscribe();
+            await Promise.resolve();
+            expect(disk.watching.length).toBe(1);
         });
     });
 

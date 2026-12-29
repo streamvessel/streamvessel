@@ -56,6 +56,14 @@ export interface ElectronAPI {
         trash(items: DiskItem[]): Promise<TrashOutcome[]>;
         showInFolder(rootId: string, relPath: string): Promise<void>;
         openWithDefault(rootId: string, relPath: string): Promise<boolean>;
+        /** The pinned folders (`DiskPin` in electron/shared/disk.ts); never a path. */
+        pins(): Promise<{ id: string; name: string }[]>;
+        /** Main's own folder picker: the pin it made, or undefined when cancelled. */
+        pin(): Promise<{ id: string; name: string } | undefined>;
+        unpin(id: string): Promise<void>;
+        watch(rootId: string, relPath: string): Promise<string | undefined>;
+        unwatch(id: string): void;
+        onChanged(listener: (id: string) => void): () => void;
         /** Bytes a call has written so far; returns the unsubscribe. */
         onProgress(listener: (callId: string, bytes: number) => void): () => void;
         /** Whether a picked or dropped file is a file on this computer. */

@@ -1,5 +1,5 @@
 import { Injectable, NgZone } from '@angular/core';
-import { catchError, defer, firstValueFrom, from, map, MonoTypeOperatorFunction, Observable, of, switchMap, throwError } from 'rxjs';
+import { catchError, defer, EMPTY, firstValueFrom, from, map, MonoTypeOperatorFunction, Observable, of, switchMap, throwError } from 'rxjs';
 import { Connector, FolderListing, FolderPage, ListOptions, PageOptions, QueuedCopy } from '../connector';
 import { ConnectorCapabilities, ItemCapabilities } from '../capabilities';
 import { ConnectionScope } from '../../common/connection-scope';
@@ -32,7 +32,7 @@ import { readHeadToBlob, readToBlob } from '../../common/read-to-blob';
 import { SourceChangedError } from '../../service/multipart-errors';
 import { userFacing } from '../../../../service/user-facing-error';
 import { DiskEntry, DiskFailure, DiskItem, DiskPage, LocalDisk, TrashOutcome } from '../../../../service/runtime/local-disk';
-import { diskId, hiddenInViews } from './disk-ids';
+import { diskId, forgetPinName, hiddenInViews, isPinNameKnown, isPinRootId, rememberPinNames } from './disk-ids';
 import {
     ARCHIVE_READ_ONLY, ArchivePath, archiveKindOf, archiveRootId, archiveSegmentLabel, isArchivePath,
     isLoneFileKind, splitArchivePath,
@@ -192,8 +192,54 @@ export class DiskConnector implements Connector {
         return kind && !isLoneFileKind(kind) ? archiveRootId(item.id) : undefined;
     }
 
+    /** Home, the known folders, the drives, then the pins, whose names are remembered for the labels. */
     listRoots(_connectionId: string): Observable<string[]> {
-        return this.ask(() => this.disk.roots());
+        return this.ask(async () => {
+            const [roots, pins] = await Promise.all([this.disk.roots(), this.disk.pins()]);
+            rememberPinNames(pins);
+            return roots;
+        });
+    }
+
+    /** Main's own folder picker: the page names no path, and is told the pin's id and name. */
+    pinFolder(_connectionId: string): Observable<string | undefined> {
+        return this.ask(async () => {
+            const pin = await this.disk.pin();
+            if (pin) { rememberPinNames([pin], false); }
+            return pin?.id;
+        });
+    }
+
+    isPinnedRoot(rootId: string): boolean {
+        return isPinRootId(rootId);
+    }
+
+    unpinRoot(_connectionId: string, rootId: string): Observable<void> {
+        return this.ask(async () => {
+            await this.disk.unpin(rootId);
+            forgetPinName(rootId);
+        });
+    }
+
+    /**
+     * The folder a pane shows, watched by main (never what lies below it, never on a network drive):
+     * emits in the zone, once a burst of changes made outside the app is over. Nothing inside an
+     * archive is watched; its file is, by the folder that holds it.
+     */
+    watchFolder(scope: ConnectionScope, folderId: string): Observable<void> {
+        if (isArchivePath(folderId ?? '')) { return EMPTY; }
+        return new Observable<void>(subscriber => {
+            let stop: (() => void) | undefined;
+            let done = false;
+            const folder = asFolderKey(onDisk(folderId ?? ''));
+            this.disk.watch(scope.rootId, folder, () => this.zone.run(() => subscriber.next())).then(stopper => {
+                if (done) { stopper(); } else { stop = stopper; }
+            }, () => undefined);
+            return () => {
+                done = true;
+                stop?.();
+            };
+        });
     }
 
     /** Emits once: the marker first, then every row, `desktop.ini` and `Thumbs.db` left out. */
@@ -231,7 +277,8 @@ export class DiskConnector implements Connector {
                     if (!(error instanceof DiskFailure) || !CURSOR_GONE.has(error.code)) throw error;
                     return this.pageAfter(scope.rootId, folder, foldersOnly, resumed.shown);
                 })
-                : this.cleanup.then(() => this.disk.openPage(scope.rootId, folder, foldersOnly));
+                : this.cleanup.then(() => this.knowPinName(scope.rootId))
+                    .then(() => this.disk.openPage(scope.rootId, folder, foldersOnly));
             return from(page).pipe(map(({ entries, cursor }) => {
                 const shown = (resumed?.shown ?? 0) + entries.length;
                 const rows = rowsOf(scope, folder, entries.filter(entry => !hiddenInViews(entry.name)));
@@ -276,7 +323,8 @@ export class DiskConnector implements Connector {
     }
 
     ancestors(scope: ConnectionScope, folderId: string): Observable<ExplorerItem[]> {
-        return folderChain(scope, folderId, archiveSegmentLabel);
+        return from(this.knowPinName(scope.rootId)).pipe(
+            switchMap(() => folderChain(scope, folderId, archiveSegmentLabel)));
     }
 
     /**
@@ -725,6 +773,22 @@ export class DiskConnector implements Connector {
      * must not drop that move's folders, or the source folders it empties would stay.
      */
     releaseAll(): void {
+    }
+
+    /** The read of the pins' names under way, shared by the calls that wait for it. */
+    private pinNamesRead?: Promise<void>;
+
+    /**
+     * A pin's name, read from main before a pane on it is first labelled: a pane restored on a pin
+     * lists it before any root listing has told the page what the pins are called. Nothing for any
+     * other root, or a pin whose name is known; a failed read leaves the label as "Pinned folder".
+     */
+    private knowPinName(rootId: string): Promise<void> {
+        if (!isPinRootId(rootId) || isPinNameKnown(rootId)) { return Promise.resolve(); }
+        this.pinNamesRead ??= this.disk.pins()
+            .then(pins => rememberPinNames(pins, false), () => undefined)
+            .finally(() => { this.pinNamesRead = undefined; });
+        return this.pinNamesRead;
     }
 
     /** Main already answered folders alone where they were asked for. */

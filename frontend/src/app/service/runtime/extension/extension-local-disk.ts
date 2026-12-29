@@ -32,4 +32,8 @@ export class ExtensionLocalDisk extends LocalDisk {
     trash(): Promise<never> { return this.refuse(); }
     showInFolder(): Promise<never> { return this.refuse(); }
     openWithDefault(): Promise<never> { return this.refuse(); }
+    pins(): Promise<never> { return this.refuse(); }
+    pin(): Promise<never> { return this.refuse(); }
+    unpin(): Promise<never> { return this.refuse(); }
+    watch(): Promise<never> { return this.refuse(); }
 }

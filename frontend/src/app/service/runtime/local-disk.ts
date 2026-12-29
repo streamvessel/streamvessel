@@ -23,6 +23,12 @@ export interface DiskPage {
     cursor?: string;
 }
 
+/** A folder pinned to This PC: its root id (`pin-…`) and its folder's name. Never its path. */
+export interface DiskPin {
+    id: string;
+    name: string;
+}
+
 /** A one-fetch token is spent by the response it serves; a viewer's lasts until the page reloads. */
 export type TokenLifetime = 'fetch' | 'viewer';
 
@@ -131,4 +137,20 @@ export abstract class LocalDisk {
 
     /** Opens with the default program, asking first for anything that could run. False where the person said no. */
     abstract openWithDefault(rootId: string, path: string): Promise<boolean>;
+
+    /** The pinned folders, roots listed after the drives. */
+    abstract pins(): Promise<DiskPin[]>;
+
+    /** Asks main to show its folder picker and pin what is picked; undefined when cancelled. Takes no path. */
+    abstract pin(): Promise<DiskPin | undefined>;
+
+    /** Unpins; the folder itself is left as it is. */
+    abstract unpin(id: string): Promise<void>;
+
+    /**
+     * Watches one folder (`path` ending `/`, or `''` the root) for a change made outside the app,
+     * calling `changed` once a burst of them is over. Resolves to the stop; for a folder main does not
+     * watch (a network drive) the stop does nothing and `changed` is never called.
+     */
+    abstract watch(rootId: string, path: string, changed: () => void): Promise<() => void>;
 }

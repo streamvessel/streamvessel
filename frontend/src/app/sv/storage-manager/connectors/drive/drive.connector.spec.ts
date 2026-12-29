@@ -29,6 +29,7 @@ const OPTIONAL = ['rename', 'openAsFolder', 'viewAs', 'streamingUrl', 'tabUrl', 
     'readRange', 'uploadParts',
     // Writing a link's bytes, and roots that overlap: This PC's alone.
     'saveFromUrl', 'holds', 'trashTakes', 'showInFolder', 'openWithDefault', 'moveFolder',
+    'pinFolder', 'isPinnedRoot', 'unpinRoot', 'watchFolder',
     // A file's history: S3's alone, and absent here, which is what makes Drive refuse it.
     'readVersioning', 'listVersions', 'restoreVersion', 'readVersion', 'versionStream', 'versionLink', 'versionHead',
     'versionProperties', 'readVersioningFacts', 'deleteVersion'];

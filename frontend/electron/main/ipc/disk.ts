@@ -1,12 +1,14 @@
 import path from 'path';
 import { Channels } from '../../shared/ipc-channels';
-import { DISK_OPS, DiskItem, DiskOp, TokenLifetime, TrashOutcome, WRITE_CHUNK_BYTES } from '../../shared/disk';
+import { DISK_OPS, DiskItem, DiskOp, DiskPin, TokenLifetime, TrashOutcome, WRITE_CHUNK_BYTES } from '../../shared/disk';
 import type { IpcRegistrar } from './caller';
 import { DiskError, DiskHost } from '../disk/disk-host';
 import { isCanonicalRelPath, pathHolds, Place, resolveIn, rootPath } from '../disk/disk-paths';
 import { ReadTokens } from '../disk/read-tokens';
 import { windowsNameProblem, windowsPathProblem } from '../disk/windows-names';
 import { AskNatively, DiskShellDeps, openWithDefault, trashOrAsk } from '../disk/disk-shell';
+import { DiskPins, isPinId } from '../disk/disk-pins';
+import { FolderWatches } from '../disk/disk-watch';
 
 /** The part of a `WebContents` these handlers use: who asked, and when that page goes away. */
 export interface DiskCaller {
@@ -22,6 +24,12 @@ export interface DiskDeps {
     /** Home and the known folders, read on every call: a test moves Home with `app.setPath`. */
     places(): Place[];
     platform: string;
+    /** The folders pinned to This PC, roots after the drives; the page names each by its id alone. */
+    pins: DiskPins;
+    /** Main's own folder picker; undefined when the person cancels it. */
+    pickFolder(): Promise<string | undefined>;
+    /** The folders the page's panes show, watched for a change made outside the app. */
+    watches: FolderWatches;
     /** Electron's `shell` and a native dialog, reached when a call needs them. */
     shell: {
         trashItem(file: string): Promise<void>;
@@ -51,6 +59,9 @@ const SHELL_NAME = 'Windows cannot open this name. Rename it first.';
  * - `disk:cancel(callId)`: stops a call, which then rejects.
  * - `disk:token(rootId, relPath, lifetime)`: an `svfile:` URL for one file, after the disk process
  *   saw a file there. Tokens die with the page that minted them.
+ * - `disk:pins()`, `disk:pin()`, `disk:unpin(id)`: the pinned folders, by id and name. A pin is added
+ *   only through main's own folder picker, so the page never names a path to pin.
+ * - `disk:watch(rootId, relPath)`, `disk:unwatch(id)`: a folder a pane shows, told on `disk:changed`.
  */
 
 export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
@@ -68,6 +79,7 @@ export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
         watched.add(sender.id);
         const gone = () => {
             deps.tokens.pageGone(sender.id);
+            deps.watches.pageGone(sender.id);
             const prefix = `${sender.id}:`;
             for (const [key, id] of calls) {
                 if (key.startsWith(prefix)) deps.host.cancel(id);
@@ -80,8 +92,11 @@ export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
         });
     };
 
+    /** Every root a call may name: Home, the known folders, the drives and the pins. */
+    const roots = (): Place[] => [...deps.places(), ...deps.pins.places()];
+
     const where = (rootId: unknown, relPath: unknown): string => {
-        const base = typeof rootId === 'string' ? rootPath(rootId, deps.places(), deps.platform) : undefined;
+        const base = typeof rootId === 'string' ? rootPath(rootId, roots(), deps.platform) : undefined;
         if (base === undefined) refuse('There is no such place on this computer.');
         if (!isCanonicalRelPath(relPath)) refuse('That is not a path on this computer.');
         return resolveIn(base, relPath, deps.platform);
@@ -149,6 +164,13 @@ export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
         if (op === 'holds') {
             return pathHolds(where(a.rootId, a.path), where(a.innerRootId, a.innerPath), deps.platform);
         }
+        if (op === 'roots') {
+            // The disk process looks at each place; a pin is listed unread, after the drives, since
+            // one on a share that is down would hold the whole dropdown.
+            watch(sender);
+            const listed = await deps.host.call('roots', { places: deps.places() });
+            return [...listed, ...deps.pins.places().map(pin => pin.id)];
+        }
         if (op === 'trashable') {
             // Asked as `disk:trash` will check them: a name the shell would misread is never taken.
             const checked = toTrash(a.items);
@@ -161,9 +183,6 @@ export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
         const key = callKey(sender, callId);
         let started: { id: number; result: Promise<unknown> };
         switch (op as DiskOp) {
-            case 'roots':
-                started = deps.host.start('roots', { places: deps.places() });
-                break;
             case 'page.open':
                 started = deps.host.start('page.open', { folder: where(a.rootId, a.path), foldersOnly: a.foldersOnly === true });
                 break;
@@ -291,6 +310,35 @@ export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
         });
         trashing = run.catch((): undefined => undefined);
         return run;
+    });
+
+    ipc.handle(Channels.DiskPins, async (): Promise<DiskPin[]> => deps.pins.list());
+
+    ipc.handle(Channels.DiskPin, async (): Promise<DiskPin | undefined> => {
+        const folder = await deps.pickFolder();
+        if (folder === undefined) return undefined;
+        try {
+            return deps.pins.add(folder);
+        } catch (error) {
+            throw new DiskError('EINVAL', error instanceof Error ? error.message : String(error));
+        }
+    });
+
+    ipc.handle(Channels.DiskUnpin, async (_event: unknown, id: unknown): Promise<void> => {
+        if (!isPinId(id) || !deps.pins.remove(id)) refuse('That folder is not pinned.');
+    });
+
+    ipc.handle(Channels.DiskWatch, async ({ sender }: { sender: DiskCaller }, rootId: unknown, relPath: unknown): Promise<string | undefined> => {
+        if (typeof relPath !== 'string' || (relPath !== '' && !relPath.endsWith('/'))) refuse('That is not a folder on this computer.');
+        const folder = where(rootId, relPath);
+        watch(sender);
+        return deps.watches.start(sender.id, folder, id => {
+            if (!sender.isDestroyed()) sender.send(Channels.DiskChanged, id);
+        });
+    });
+
+    ipc.on(Channels.DiskUnwatch, ({ sender }: { sender: DiskCaller }, id: unknown) => {
+        if (typeof id === 'string') deps.watches.stop(sender.id, id);
     });
 
     ipc.handle(Channels.DiskShowInFolder, async (_event: unknown, rootId: unknown, relPath: unknown): Promise<void> => {

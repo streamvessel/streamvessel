@@ -148,6 +148,14 @@ function start(): void {
                         },
                         getPath: name => app.getPath(name as Parameters<typeof app.getPath>[0]),
                         platform: process.platform,
+                        pinsFile: path.join(app.getPath('userData'), 'disk-pins.json'),
+                        // Main's own picker, looked up on each call so the e2e suite can answer it.
+                        pickFolder: async () => {
+                            const window = BrowserWindow.getFocusedWindow();
+                            const options: Electron.OpenDialogOptions = { title: 'Add a folder to This PC', properties: ['openDirectory'] };
+                            const picked = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
+                            return picked.canceled ? undefined : picked.filePaths[0];
+                        },
                     });
                     log.info('[disk] This PC is served');
                 }

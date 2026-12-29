@@ -9,7 +9,7 @@ import { ExplorerItem, parentOf, rowFor } from '../../common/explorer-item';
 export const CONNECTOR_METHODS = [
     'listRoots', 'createRoot', 'capabilities', 'itemCapabilities', 'openAsFolder', 'viewAs', 'list', 'listItems', 'listItemsPage', 'item', 'ancestors', 'locationAddresses', 'listPaged', 'createFolder',
     'delete', 'deletePrefix', 'rename', 'moveFolder', 'restore', 'copy', 'sameBucket', 'upload', 'uploadConcurrency', 'uploadsQueued', 'copiesQueued', 'releaseBatch', 'releaseAll',
-    'downloadStream', 'mediaUrl', 'streamingUrl', 'tabUrl', 'saveUrl', 'signsLinks', 'readHead', 'readRange', 'uploadParts', 'saveFromUrl', 'holds', 'trashTakes', 'showInFolder', 'openWithDefault', 'readFile', 'relativeRoot', 'writeFile',
+    'downloadStream', 'mediaUrl', 'streamingUrl', 'tabUrl', 'saveUrl', 'signsLinks', 'readHead', 'readRange', 'uploadParts', 'saveFromUrl', 'holds', 'trashTakes', 'showInFolder', 'openWithDefault', 'pinFolder', 'isPinnedRoot', 'unpinRoot', 'watchFolder', 'readFile', 'relativeRoot', 'writeFile',
     'diagnoseBrowserRead', 'allowBrowserRead', 'applyCorsRule',
     'getProperties', 'setProperties', 'share', 'shareBatch',
     'listUnfinishedUploads', 'measureUnfinishedUpload', 'abortMultipartUpload',
@@ -93,6 +93,11 @@ export function fakeConnector(overrides: Partial<MockedObject<Connector>> = {}):
     delete fake.trashTakes;
     delete fake.showInFolder;
     delete fake.openWithDefault;
+    // Absent too: pins and a folder watch are This PC's alone.
+    delete fake.pinFolder;
+    delete fake.isPinnedRoot;
+    delete fake.unpinRoot;
+    delete fake.watchFolder;
     Object.assign(fake, overrides);
     return fake;
 }

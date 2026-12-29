@@ -32,6 +32,12 @@ const DISK_PROGRESS = 'disk:progress';
 const DISK_TRASH = 'disk:trash';
 const DISK_SHOW_IN_FOLDER = 'disk:showInFolder';
 const DISK_OPEN_WITH_DEFAULT = 'disk:openWithDefault';
+const DISK_PINS = 'disk:pins';
+const DISK_PIN = 'disk:pin';
+const DISK_UNPIN = 'disk:unpin';
+const DISK_WATCH = 'disk:watch';
+const DISK_UNWATCH = 'disk:unwatch';
+const DISK_CHANGED = 'disk:changed';
 
 /** Duplicated from `electron/main/ipc/probe.ts` — a sandboxed preload can only `require()`
  *  Electron's own built-ins, so an import reaching into `electron/main/` would fail to resolve
@@ -152,6 +158,20 @@ contextBridge.exposeInMainWorld('electronAPI', {
             ipcRenderer.invoke(DISK_SHOW_IN_FOLDER, rootId, relPath),
         openWithDefault: (rootId: string, relPath: string): Promise<boolean> =>
             ipcRenderer.invoke(DISK_OPEN_WITH_DEFAULT, rootId, relPath),
+        /** The pinned folders, by root id and name; never a path. */
+        pins: (): Promise<unknown> => ipcRenderer.invoke(DISK_PINS),
+        /** Main's own folder picker; the pin it made, or undefined when cancelled. Takes no path. */
+        pin: (): Promise<unknown> => ipcRenderer.invoke(DISK_PIN),
+        unpin: (id: string): Promise<void> => ipcRenderer.invoke(DISK_UNPIN, id),
+        /** A folder a pane shows, watched until `unwatch`; undefined for one that is not watched. */
+        watch: (rootId: string, relPath: string): Promise<string | undefined> => ipcRenderer.invoke(DISK_WATCH, rootId, relPath),
+        unwatch: (id: string): void => ipcRenderer.send(DISK_UNWATCH, id),
+        /** A watched folder changed; returns the unsubscribe. */
+        onChanged: (listener: (id: string) => void): (() => void) => {
+            const wrapped = (_event: unknown, id: string) => listener(id);
+            ipcRenderer.on(DISK_CHANGED, wrapped);
+            return () => { ipcRenderer.removeListener(DISK_CHANGED, wrapped); };
+        },
         /** Bytes written so far by a call; returns the unsubscribe. */
         onProgress: (listener: (callId: string, bytes: number) => void): (() => void) => {
             const wrapped = (_event: unknown, callId: string, bytes: number) => listener(callId, bytes);

@@ -362,6 +362,26 @@ export interface Connector {
     openWithDefault?(scope: ConnectionScope, id: string): Observable<boolean>;
 
     /**
+     * Adds a folder the person picks in the computer's own dialog as a root of its own (This PC's
+     * pins), the root's id once added, undefined when they cancel. Takes no path: the page never names
+     * one. Absent where roots are not the person's to add this way. Emits once.
+     */
+    pinFolder?(connectionId: string): Observable<string | undefined>;
+
+    /** Whether a root is one `pinFolder` added, which `unpinRoot` takes away. Absent likewise. */
+    isPinnedRoot?(rootId: string): boolean;
+
+    /** Takes a pinned root away; what it holds is left as it is. Absent likewise. Emits once. */
+    unpinRoot?(connectionId: string, rootId: string): Observable<void>;
+
+    /**
+     * Emits whenever the folder a pane shows was changed from outside the app (another program),
+     * once a burst of changes is over, so the pane lists it again. That folder only, never what lies
+     * below it. Never completes; unsubscribing stops the watch. Absent where nothing can be watched.
+     */
+    watchFolder?(scope: ConnectionScope, folderId: string): Observable<void>;
+
+    /**
      * Why the browser refused a read straight from storage, and the fix this user may apply.
      * Absent where reads are never refused that way.
      */

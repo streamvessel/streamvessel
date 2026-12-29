@@ -6,8 +6,31 @@ export const THIS_PC_ID = 'this-pc';
 /** What the connection is called on screen. */
 export const THIS_PC_NAME = 'This PC';
 
-/** What a root of This PC is called on screen: `home` is Home, `drive-c` is Drive C:. */
+/** A folder pinned to This PC (`pin-…`, main's `disk-pins.ts`): a root named by its id alone. */
+export function isPinRootId(rootId: string): boolean {
+    return /^pin-[a-z0-9]{10}$/.test(rootId);
+}
+
+/** What each pin is called, by root id, as main last listed them: a pin's name is its folder's. */
+const pinNames = new Map<string, string>();
+
+/** Remembers what the pins are called, as listed; one no longer listed is forgotten. */
+export function rememberPinNames(pins: readonly { id: string; name: string }[], replace = true): void {
+    if (replace) { pinNames.clear(); }
+    pins.forEach(pin => pinNames.set(pin.id, pin.name));
+}
+
+export function isPinNameKnown(rootId: string): boolean {
+    return pinNames.has(rootId);
+}
+
+export function forgetPinName(rootId: string): void {
+    pinNames.delete(rootId);
+}
+
+/** What a root of This PC is called on screen: `home` is Home, `drive-c` is Drive C:, a pin its folder's name. */
 export function diskRootLabel(rootId: string): string {
+    if (isPinRootId(rootId)) { return pinNames.get(rootId) ?? 'Pinned folder'; }
     const drive = /^drive-([a-z])$/.exec(rootId);
     if (drive) { return `Drive ${drive[1].toUpperCase()}:`; }
     return rootId ? rootId[0].toUpperCase() + rootId.slice(1) : rootId;

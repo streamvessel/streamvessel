@@ -82,6 +82,20 @@ deletes for good, each item answered on its own. `disk:trashable` asks the same 
 page offers Undo only for what the bin will take. Off Windows no size is held back. One `disk:trash` runs at a time, so two dialogs never show at once. `disk:showInFolder` and `disk:openWithDefault` (which asks first for anything
 that could run) complete the set.
 
+Pins (`main/disk/disk-pins.ts`) add a folder as a root of its own, `pin-` and ten letters, listed
+after the drives. `disk:pin` takes no path: main shows its own folder picker, so a pin is always a
+folder the person chose, a network share (`\\host\share`) included, which reaches This PC no other
+way. Main keeps them in `userData/disk-pins.json`, never in `storage.json`, which the page writes, and
+tells the page each pin's id and folder name alone (`disk:pins`); `disk:unpin` takes an id. Every
+call resolves a pin as it does a place, and `roots` lists the pins without reading them, so a share
+that is down does not hold the list.
+
+`disk:watch` (`main/disk/disk-watch.ts`) watches the one folder a pane shows, never what lies
+below it, with `fs.watch` in main, and sends `disk:changed` with the watch's id `WATCH_QUIET_MS`
+(500 ms) after the last change of a burst; the page lists the folder again through its own calls.
+A share, or a drive letter `fsutil fsinfo drivetype` calls remote, is not watched. `disk:unwatch`
+ends one, and a page that reloads or closes ends all of its own.
+
 All of it sits behind `DISK_SWITCH` (`main/disk/disk-switch.ts`), on for `win32` alone; an
 unpackaged app also serves the disk for `SV_DISK_FOR_TESTS=1`, which is how
 `e2e/specs/electron-disk.spec.ts` and `electron-disk-writes.spec.ts` run on Linux (and on

@@ -12,6 +12,8 @@ import { registerMenuHandlers } from '../menu';
 import { registerDiskHandlers } from './disk';
 import { DiskHost, DiskReply, DiskRequest } from '../disk/disk-host';
 import { ReadTokens } from '../disk/read-tokens';
+import { DiskPins } from '../disk/disk-pins';
+import { FolderWatches } from '../disk/disk-watch';
 
 const INDEX = '/opt/Stream Vessel/resources/app.asar/dist/electron/index.html';
 const INDEX_URL = 'file:///opt/Stream%20Vessel/resources/app.asar/dist/electron/index.html';
@@ -124,6 +126,19 @@ function registerAll(ipcMain: FakeIpcMain, effects: Effects, refusals: string[])
         host: new DiskHost(() => diskProcess),
         tokens: new ReadTokens(),
         places: () => [{ id: 'home', path: '/nonexistent' }],
+        pins: {
+            places: () => [],
+            list: () => { effects.calls.push('pins.list'); return []; },
+            add: () => { effects.calls.push('pins.add'); return { id: 'pin-abcdefghij', name: 'x' }; },
+            remove: () => { effects.calls.push('pins.remove'); return false; },
+        } as unknown as DiskPins,
+        pickFolder: async () => { effects.calls.push('pickFolder'); return undefined; },
+        watches: new FolderWatches({
+            watch: () => { effects.calls.push('fs.watch'); return { close: () => undefined }; },
+            isNetwork: async () => false,
+            setTimeout: () => undefined,
+            clearTimeout: () => undefined,
+        }),
         platform: 'linux',
         shell: {
             trashItem: async () => { effects.calls.push('trashItem'); },
@@ -154,10 +169,15 @@ const ARGS: Record<string, unknown[]> = {
     [Channels.DiskTrash]: [[{ rootId: 'home', path: 'a.txt' }]],
     [Channels.DiskShowInFolder]: ['home', 'a.txt'],
     [Channels.DiskOpenWithDefault]: ['home', 'a.txt'],
+    [Channels.DiskPins]: [],
+    [Channels.DiskPin]: [],
+    [Channels.DiskUnpin]: ['pin-abcdefghij'],
+    [Channels.DiskWatch]: ['home', ''],
+    [Channels.DiskUnwatch]: ['watch-1'],
 };
 
 /** The channels main sends to the page rather than answers on. */
-const TO_THE_PAGE = new Set<string>([Channels.StorageChanged, Channels.UpdaterStatus, Channels.MenuCommand, Channels.DefaultAppProgress, Channels.DiskProgress]);
+const TO_THE_PAGE = new Set<string>([Channels.StorageChanged, Channels.UpdaterStatus, Channels.MenuCommand, Channels.DefaultAppProgress, Channels.DiskProgress, Channels.DiskChanged]);
 
 describe('guardIpcMain with rendererCaller, over every handler', () => {
     let ipcMain: FakeIpcMain;
@@ -216,7 +236,8 @@ describe('guardIpcMain with rendererCaller, over every handler', () => {
         }
         assert.deepEqual(refusals, []);
         for (const reached of ['kv.get', 'kv.set', 'kv.remove', 'kv.getAllWithPrefix', 'updater.quitAndInstall',
-            'updater.checkForUpdates', 'probe fetch', 'downloadsDir', 'default-app cleared', 'Menu.setApplicationMenu', 'copy', 'disk process']) {
+            'updater.checkForUpdates', 'probe fetch', 'downloadsDir', 'default-app cleared', 'Menu.setApplicationMenu', 'copy', 'disk process',
+            'pins.list', 'pickFolder', 'pins.remove', 'fs.watch']) {
             assert.ok(effects.calls.includes(reached), `${reached} was not reached`);
         }
     });

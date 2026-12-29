@@ -5,6 +5,8 @@ import { Channels } from '../../shared/ipc-channels';
 import { DiskChild, DiskHost, DiskReply, DiskRequest } from '../disk/disk-host';
 import { ReadTokens } from '../disk/read-tokens';
 import { DiskCaller, registerDiskHandlers } from './disk';
+import { DiskPins, PinsFiles } from '../disk/disk-pins';
+import { Closable, FolderWatches } from '../disk/disk-watch';
 
 class FakeChild extends EventEmitter implements DiskChild {
     readonly sent: DiskRequest[] = [];
@@ -16,6 +18,18 @@ class FakeChild extends EventEmitter implements DiskChild {
             if (value !== undefined) queueMicrotask(() => this.emit('message', { id: message.id, value } as DiskReply));
         }
     }
+}
+
+/** No pins and no watches, for the specs about other channels. */
+function noPins() {
+    return {
+        pins: new DiskPins('/data/disk-pins.json', 'linux', { read: () => undefined, write: () => undefined }),
+        pickFolder: async () => undefined,
+        watches: new FolderWatches({
+            watch: () => ({ close: () => undefined }), isNetwork: async () => false,
+            setTimeout: () => undefined, clearTimeout: () => undefined,
+        }),
+    };
 }
 
 class FakePage extends EventEmitter implements DiskCaller {
@@ -32,6 +46,10 @@ describe('disk channels', () => {
     let page: FakePage;
     let shellCalls: string[];
     let answerDialog: number;
+    let pins: DiskPins;
+    let picked: string | undefined;
+    let watched: { folder: string; changed: () => void; closed: boolean }[];
+    let timers: (() => void)[];
     const call = (...args: unknown[]) => handlers[Channels.DiskCall]({ sender: page }, ...args) as Promise<unknown>;
     const token = (...args: unknown[]) => handlers[Channels.DiskToken]({ sender: page }, ...args) as Promise<string>;
 
@@ -42,6 +60,22 @@ describe('disk channels', () => {
         page = new FakePage(7);
         shellCalls = [];
         answerDialog = 1;
+        const stored = new Map<string, string>();
+        const files: PinsFiles = { read: file => stored.get(file), write: (file, text) => { stored.set(file, text); } };
+        pins = new DiskPins('/data/disk-pins.json', 'linux', files);
+        picked = undefined;
+        watched = [];
+        timers = [];
+        const watches = new FolderWatches({
+            watch: (folder, changed): Closable => {
+                const entry = { folder, changed, closed: false };
+                watched.push(entry);
+                return { close: () => { entry.closed = true; } };
+            },
+            isNetwork: async folder => folder.startsWith('/net/'),
+            setTimeout: run => { timers.push(run); return timers.length; },
+            clearTimeout: handle => { timers[(handle as number) - 1] = () => undefined; },
+        });
         registerDiskHandlers({
             handle: (channel, fn) => { handlers[channel] = fn; },
             on: (channel, fn) => { handlers[channel] = fn; },
@@ -49,6 +83,9 @@ describe('disk channels', () => {
             host: new DiskHost(() => child),
             tokens,
             places: () => [{ id: 'home', path: '/home/u' }],
+            pins,
+            pickFolder: async () => picked,
+            watches,
             platform: 'linux',
             shell: {
                 trashItem: async file => { shellCalls.push(`trash ${file}`); },
@@ -70,6 +107,73 @@ describe('disk channels', () => {
         child.answer = () => ['home'];
         assert.deepEqual(await call('c1', 'roots', {}), ['home']);
         assert.deepEqual((child.sent[0] as { args: unknown }).args, { places: [{ id: 'home', path: '/home/u' }] });
+    });
+
+    describe('pins', () => {
+        const pinCall = () => handlers[Channels.DiskPin]({ sender: page }) as Promise<{ id: string; name: string } | undefined>;
+
+        it('pins only a folder picked in main\'s own dialog, and names it to the page by id and name alone', async () => {
+            assert.equal(await pinCall(), undefined, 'cancelled: nothing pinned');
+            picked = '/mnt/projects/site';
+            const pin = await pinCall();
+            assert.match(pin!.id, /^pin-[a-z0-9]{10}$/);
+            assert.equal(pin!.name, 'site');
+            assert.deepEqual(await handlers[Channels.DiskPins]({ sender: page }), [pin]);
+            // The pin is a root after the drives, listed without asking the disk process about it.
+            child.answer = () => ['home'];
+            assert.deepEqual(await call('c1', 'roots', {}), ['home', pin!.id]);
+            assert.deepEqual((child.sent[0] as { args: unknown }).args, { places: [{ id: 'home', path: '/home/u' }] });
+            // And a root every call resolves.
+            child.answer = () => null;
+            await call('c2', 'stat', { rootId: pin!.id, path: 'a.txt' });
+            assert.deepEqual((child.sent.at(-1) as { args: unknown }).args, { path: '/mnt/projects/site/a.txt' });
+        });
+
+        it('unpins only a pin, and refuses one there is none of', async () => {
+            picked = '/mnt/projects/site';
+            const pin = await pinCall();
+            await assert.rejects(handlers[Channels.DiskUnpin]({ sender: page }, 'home') as Promise<void>, /not pinned/);
+            await assert.rejects(handlers[Channels.DiskUnpin]({ sender: page }, '/mnt/projects/site') as Promise<void>, /not pinned/);
+            await handlers[Channels.DiskUnpin]({ sender: page }, pin!.id);
+            assert.deepEqual(await handlers[Channels.DiskPins]({ sender: page }), []);
+            await assert.rejects(call('c1', 'stat', { rootId: pin!.id, path: 'a.txt' }), /no such place/);
+        });
+    });
+
+    describe('watches', () => {
+        const watchCall = (rootId: unknown, relPath: unknown) =>
+            handlers[Channels.DiskWatch]({ sender: page }, rootId, relPath) as Promise<string | undefined>;
+
+        it('watches a folder the page names by id, and tells the page once a burst of changes is over', async () => {
+            const id = await watchCall('home', 'Docs/');
+            assert.equal(watched[0].folder, '/home/u/Docs');
+            watched[0].changed();
+            watched[0].changed();
+            assert.equal(page.sent.length, 0);
+            timers.forEach(run => run());
+            assert.deepEqual(page.sent, [[Channels.DiskChanged, id]]);
+        });
+
+        it('refuses a file, a path that is not an id and a root there is none of; a network folder is not watched', async () => {
+            await assert.rejects(watchCall('home', 'a.txt'), /not a folder/);
+            await assert.rejects(watchCall('home', '../'), /not a path/);
+            await assert.rejects(watchCall('drive-z', ''), /no such place/);
+            picked = '/net/share/team';
+            const pin = await (handlers[Channels.DiskPin]({ sender: page }) as Promise<{ id: string }>);
+            assert.equal(await watchCall(pin.id, ''), undefined);
+            assert.equal(watched.length, 0);
+        });
+
+        it('stops a watch on unwatch from its own page alone, and every watch of a page that goes', async () => {
+            const first = await watchCall('home', 'Docs/');
+            await watchCall('home', '');
+            handlers[Channels.DiskUnwatch]({ sender: new FakePage(8) }, first);
+            assert.equal(watched[0].closed, false);
+            handlers[Channels.DiskUnwatch]({ sender: page }, first);
+            assert.equal(watched[0].closed, true);
+            page.emit('did-navigate');
+            assert.equal(watched[1].closed, true);
+        });
     });
 
     it('refuses an unknown operation, a root there is none of, and a path that is not an id, without asking the disk', async () => {
@@ -221,7 +325,7 @@ describe('disk channels', () => {
             handle: (channel, fn) => { handlers[channel] = fn; },
             on: (channel, fn) => { handlers[channel] = fn; },
         }, {
-            host: new DiskHost(() => child), tokens, places: () => [{ id: 'home', path: 'C:\\Users\\u' }], platform: 'win32',
+            host: new DiskHost(() => child), tokens, places: () => [{ id: 'home', path: 'C:\\Users\\u' }], platform: 'win32', ...noPins(),
             shell: {
                 trashItem: async file => { shellCalls.push(`trash ${file}`); },
                 showItemInFolder: file => { shellCalls.push(`show ${file}`); },
@@ -258,7 +362,7 @@ describe('disk channels', () => {
             handle: (channel, fn) => { handlers[channel] = fn; },
             on: (channel, fn) => { handlers[channel] = fn; },
         }, {
-            host: new DiskHost(() => child), tokens, places: () => [{ id: 'home', path: '/home/u' }], platform: 'linux',
+            host: new DiskHost(() => child), tokens, places: () => [{ id: 'home', path: '/home/u' }], platform: 'linux', ...noPins(),
             shell: { trashItem: async () => undefined, showItemInFolder: () => undefined, openPath: async () => '' },
             ask: async () => {
                 most = Math.max(most, ++open);

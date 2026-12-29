@@ -72,6 +72,15 @@ export type DiskOp = keyof DiskCalls;
 export const DISK_OPS: readonly DiskOp[] = ['roots', 'page.open', 'page.next', 'page.close', 'stat',
     'mkdir', 'rename', 'copy', 'moveFolder', 'saveUrl', 'copyFromPath', 'writeBytes', 'writeStream', 'writeChunk', 'removeEmptied', 'holds', 'trashable'];
 
+/**
+ * A folder pinned to This PC, as the page is told of it: a root id (`pin-…`) and its folder's name
+ * to show. Never its path, which only main reads (`main/disk/disk-pins.ts`).
+ */
+export interface DiskPin {
+    id: string;
+    name: string;
+}
+
 /** One item of a delete, by root and id. */
 export interface DiskItem {
     rootId: string;

@@ -132,3 +132,76 @@ test('a zip on This PC opens as a read-only folder, and an entry in it opens in 
         // Browsing is read-only: nothing was written next to the archive.
         expect(fs.readdirSync(home).sort()).toEqual(before);
     });
+
+/** Back to Home in the pane on screen: the workspace reopens whichever folder a test left open. */
+async function openHome(appPage: Page): Promise<void> {
+    await expect(appPage.locator(rowByName('This PC'))).toBeVisible({ timeout: 20_000 });
+    await appPage.locator(`${rowByName('This PC')} ${sel.connectionRowOpen}`).click();
+    await VIEWS[1].activate(appPage);
+    const crumb = appPage.locator(sel.feBreadcrumb).getByText('Home', { exact: true });
+    await expect(crumb).toBeVisible({ timeout: 20_000 });
+    await crumb.click();
+    await expect(appPage.locator(VIEWS[1].nameCell('clip.webm'))).toBeVisible({ timeout: 20_000 });
+}
+
+// Main shows its own folder picker (answered here by stubbing Electron's dialog) and keeps the
+// pin; the page is told an id and a name, never the path.
+test('a folder pinned from the root list opens as a root of its own, and Unpin takes it away', async ({ electronApp, appPage }) => {
+    await useTempHome(electronApp);
+    const pinned = fs.mkdtempSync(path.join(os.tmpdir(), 'sv-pinned-'));
+    fs.writeFileSync(path.join(pinned, 'pinned-note.txt'), 'from a pinned folder');
+    try {
+        await electronApp.evaluate(({ dialog }, folder) => {
+            dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [folder] })) as typeof dialog.showOpenDialog;
+        }, pinned);
+        await appPage.reload();
+        await openHome(appPage);
+        const view = VIEWS[1];
+
+        await appPage.getByTestId('bucket-switch').click();
+        await appPage.getByTestId('bucket-switch-list').getByTestId('pin-folder').click();
+        await expect(appPage.locator(view.nameCell('pinned-note.txt'))).toBeVisible({ timeout: 20_000 });
+        const name = path.basename(pinned);
+        await expect.soft(appPage.locator(sel.feBreadcrumb)).toContainText(name);
+
+        // Listed after the drives with its pin, and kept by main across a reload.
+        await appPage.reload();
+        await expect(appPage.locator(view.nameCell('pinned-note.txt'))).toBeVisible({ timeout: 20_000 });
+        // Named by its folder even when the pane is restored before the roots are listed.
+        await expect.soft(appPage.locator(sel.feBreadcrumb)).toContainText(name);
+        await expect.soft(appPage.locator(sel.feBreadcrumb)).not.toContainText('Pinned folder');
+        await appPage.getByTestId('bucket-switch').click();
+        const list = appPage.getByTestId('bucket-switch-list');
+        const row = list.getByRole('option').filter({ hasText: name });
+        await expect(row.getByTestId('bucket-pin-icon')).toBeVisible();
+        await expect.soft(list.getByRole('option').last()).toContainText(name);
+
+        await row.getByTestId('bucket-unpin').click();
+        await expect(list.getByRole('option').filter({ hasText: name })).toHaveCount(0);
+        await expect(appPage.locator(sel.feBreadcrumb)).not.toContainText(name);
+        // The folder itself stays.
+        expect(fs.existsSync(path.join(pinned, 'pinned-note.txt'))).toBe(true);
+    } finally {
+        fs.rmSync(pinned, { recursive: true, force: true });
+    }
+});
+
+// Main watches the folder the pane shows (not what lies below it) and tells the page once the
+// burst is over, so the pane re-lists with no refresh asked for.
+test('a file made in the folder on screen by another program shows up on its own', async ({ electronApp, appPage }) => {
+    await useTempHome(electronApp);
+    await appPage.reload();
+    await openHome(appPage);
+    const view = VIEWS[1];
+    await expect(appPage.locator(view.nameCell('clip.webm'))).toBeVisible({ timeout: 20_000 });
+
+    const made = path.join(home, 'made-outside.txt');
+    fs.writeFileSync(made, 'written by another program');
+    try {
+        await expect(appPage.locator(view.nameCell('made-outside.txt'))).toBeVisible({ timeout: 10_000 });
+        fs.rmSync(made);
+        await expect(appPage.locator(view.nameCell('made-outside.txt'))).toHaveCount(0, { timeout: 10_000 });
+    } finally {
+        fs.rmSync(made, { force: true });
+    }
+});

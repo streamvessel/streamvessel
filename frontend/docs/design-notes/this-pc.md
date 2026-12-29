@@ -59,6 +59,18 @@ path under it (`disk-ids.ts`), so `rootPrefix` is never set. Rules that are load
   `rootLabel`, `diskRootLabel`), in the picker, the tree and the breadcrumb, and a root shows a
   folder's icon, not a bucket's (`rootsAreFolders`). Show in folder and Open with default app are
   optional `Connector` methods, so the item menu offers them wherever a connector has them.
+- **Pins are main's** (`electron/README.md`, This PC): "Add a folder…" in the root list asks main to
+  show its own folder picker, and the page is told an id (`pin-…`) and the folder's name, never a
+  path, so a page cannot pin a path it chose. A pin is listed after the drives, with a pin before its
+  name and Unpin at the row's end (`BucketSelectorComponent`, in the breadcrumb's root list and the
+  picker's). Its name is remembered as the roots are listed (`rememberPinNames`), since a root's
+  label is a function of its id (`diskRootLabel`); before then it reads "Pinned folder". Unpin moves a
+  pane on it to the first root and leaves the folder as it is.
+- **A pane's folder is watched** (`Connector.watchFolder`, `FileExplorerComponent`): the one folder
+  each pane of the two-pane view shows, never the tree's nodes or the tree-table, and never one on a
+  network drive. Main tells the page 500 ms after the last change of a burst, and the pane re-lists
+  quietly, as a transfer's reloads do (`reloadRequest$`). A write of the app's own is seen too, which
+  costs one more quiet listing.
 - **A move within This PC is the disk process's** (a rename on one drive). A folder moves whole by
   one rename first (`Connector.moveFolder`, consulted by `FileCopyMoveService` before the walk, as
   Rename consults `rename`): the disk process answers `moved: false`, having changed nothing, where

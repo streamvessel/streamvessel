@@ -22,6 +22,8 @@ import { parseBucketPath } from '@stream-vessel/s3-endpoint-kit';
 import { PlacePermission } from '../../common/access-level';
 import { FeaturesService } from '../../../../service/features.service';
 import { ConnectorRegistry } from '../../connectors/connector-registry.service';
+import { Connector } from '../../connectors/connector';
+import { isUserFacing } from '../../../../service/user-facing-error';
 import { ConnectorId, DEFAULT_CONNECTOR } from '../../connectors/connector-id';
 import { schemeFor } from '../../connectors/connector-scheme';
 import { MessageService } from 'primeng/api';
@@ -47,6 +49,11 @@ import { ConnectionEditor } from '../s3-connections/connection-editor';
 
 /** Numbers each selector's toast key: two panes show two selectors. */
 let corsToasts = 0;
+
+/** What a failed pin or unpin says: the disk's own words where it gave some. */
+function pinFailure(error: unknown): string {
+    return isUserFacing(error) ? (error as Error).message : 'Try again.';
+}
 
 @Component({
     selector: 'app-bucket-selector',
@@ -85,8 +92,9 @@ export class BucketSelectorComponent implements OnInit {
 
     private connectionList: Connection[];
     private marksKinds = false;
-    /** `exposure` is the last stored exposure reading, when Maintenance has one for the bucket. */
-    buckets: { name: string; label?: string; exposure?: ExposureVerdict }[];
+    /** `exposure` is the last stored exposure reading, when Maintenance has one for the bucket.
+     *  `pinned`: a folder pinned to This PC, listed after the drives, which Unpin takes away. */
+    buckets: { name: string; label?: string; exposure?: ExposureVerdict; pinned?: boolean }[];
     readonly exposureBadge = EXPOSURE_BADGE;
 
     connection: any;
@@ -379,6 +387,62 @@ export class BucketSelectorComponent implements OnInit {
         this.messageService.add({ severity: 'success', summary: `Bucket ${created.name} created` });
     }
 
+    /** The connection's connector where it pins folders as roots of their own (This PC). */
+    private get pinner(): Connector | undefined {
+        if (!this.connection || this.scoped) { return undefined; }
+        const connector = this.registry.for({ connectionId: this.connection, rootId: '', connector: this.connector });
+        return connector.pinFolder && connector.unpinRoot ? connector : undefined;
+    }
+
+    /** "Add a folder…" in the root dropdown, once the roots are listed. */
+    get canPinFolder(): boolean {
+        return !this.bucketsLoading && this.rootsListed && !!this.pinner;
+    }
+
+    /** Main shows its own folder picker; the folder picked opens as a root of its own, after the drives. */
+    pinFolder(): void {
+        const connectionId = this.connection;
+        const pinner = this.pinner;
+        if (!pinner) { return; }
+        pinner.pinFolder(connectionId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+            next: id => {
+                if (!id || connectionId !== this.connection) { return; }
+                const option = { name: id, label: rootLabelOf(this.connector, id), pinned: true };
+                this.buckets = [...(this.buckets ?? []).filter(known => known.name !== id), option];
+                this.pickerVisible = false;
+                this.bucket = id;
+                this.stateService.saveBucket(connectionId, id);
+                this.emitStorage(connectionId, id);
+            },
+            error: error => this.messageService.add({
+                severity: 'error', summary: 'Could not add the folder', detail: pinFailure(error), life: 8000,
+            }),
+        });
+    }
+
+    /** Unpin on a pinned row: the row goes, and a pane on it moves to the first root. The folder stays. */
+    unpin(option: { name: string; label?: string }, event: Event): void {
+        event.stopPropagation();
+        event.preventDefault();
+        const connectionId = this.connection;
+        const pinner = this.pinner;
+        if (!pinner) { return; }
+        pinner.unpinRoot(connectionId, option.name).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+            next: () => {
+                if (connectionId !== this.connection) { return; }
+                this.buckets = (this.buckets ?? []).filter(known => known.name !== option.name);
+                if (this.bucket === option.name) {
+                    this.bucket = this.buckets[0]?.name ?? '';
+                    this.stateService.saveBucket(connectionId, this.bucket);
+                    this.emitStorage(connectionId, this.bucket);
+                }
+            },
+            error: error => this.messageService.add({
+                severity: 'error', summary: `Could not unpin ${option.label ?? option.name}`, detail: pinFailure(error), life: 8000,
+            }),
+        });
+    }
+
     /** The bucket-created toast's Try CORS again. */
     retryCors(scope: ConnectionScope): void {
         const apply$ = this.registry.for(scope).applyCorsRule?.(scope);
@@ -423,7 +487,7 @@ export class BucketSelectorComponent implements OnInit {
     }
 
     /** The bucket the dropdown currently shows, with its badge. */
-    get selectedBucketOption(): { name: string; label?: string; exposure?: ExposureVerdict } | undefined {
+    get selectedBucketOption(): { name: string; label?: string; exposure?: ExposureVerdict; pinned?: boolean } | undefined {
         return this.buckets?.find(option => option.name === this.bucket);
     }
 
@@ -847,9 +911,11 @@ export class BucketSelectorComponent implements OnInit {
                     this.settleRootListing(generation);
                     this.rootsListed = true;
                     // A root's name on screen (This PC's `home` is Home); the value stays the id.
+                    const pins = this.registry.for({ connectionId, rootId: '', connector });
                     this.buckets = buckets.map(name => {
                         const label = rootLabelOf(connector, name);
-                        return label === name ? { name } : { name, label };
+                        const pinned = pins.isPinnedRoot?.(name) ? { pinned: true } : {};
+                        return label === name ? { name, ...pinned } : { name, label, ...pinned };
                     });
                     for (const waiting of this.namesAwaitingListing.splice(0)) {
                         if (waiting.connectionId === connectionId) {
