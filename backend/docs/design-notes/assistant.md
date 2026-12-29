@@ -127,7 +127,7 @@ The assistant calls the MCP file tools in-process through `AssistantTools`, whic
 | `copy_object`, `copy_prefix` | create; overwrite with `overwrite` | no: see Copies into another bucket | when it overwrites |
 | `move_object`, `move_prefix` | move | no: see Copies into another bucket | with `overwrite` (one that replaces nothing is refused by the tool where files are already there) |
 | `delete_object`, `delete_objects`, `delete_prefix` | delete | no | yes |
-| `abort_multipart_upload` | abort uploads | no | yes, always: parts are not versioned, and the upload may still be running |
+| `abort_multipart_upload` | abort uploads | no | yes, unless the server reads that the upload started at least a day ago (`list_multipart_uploads`, as `abort_unfinished_uploads` judges it): parts are not versioned, and a younger or undated upload may still be running |
 | `abort_unfinished_uploads` | abort uploads | no | with `includeRecent`: without it the tool leaves alone any upload started in the last 24 hours |
 | `set_object_metadata` | change | no | no |
 | `set_storage_class` | change | no | no, but it asks: it can cost money |

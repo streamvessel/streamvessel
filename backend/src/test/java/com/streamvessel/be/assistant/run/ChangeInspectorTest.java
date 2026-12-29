@@ -112,4 +112,43 @@ class ChangeInspectorTest {
         assertThat(inspector.storageClassOf(new AssistantCaller(42L, false), CONNECTION, "photos", "a.raw"))
                 .isNull();
     }
+
+    @Test
+    void anUploadListedAsADayOldOrMoreStartedADayAgo() {
+        when(tools.run(any(), eq("list_multipart_uploads"), any()))
+                .thenReturn(new ToolRun(
+                        "{\"uploads\":[{\"key\":\"big.iso\",\"uploadId\":\"u-old\",\"ageDays\":3}],"
+                                + "\"truncated\":false}",
+                        false));
+        AssistantCaller caller = new AssistantCaller(42L, false);
+
+        assertThat(inspector.uploadStartedADayAgo(caller, CONNECTION, "photos", "big.iso", "u-old"))
+                .isTrue();
+        verify(tools)
+                .run(
+                        any(),
+                        eq("list_multipart_uploads"),
+                        argThat(args -> args.path("prefix").asString().equals("big.iso")
+                                && args.path("olderThanDays").asInt() == 1));
+    }
+
+    /** Another key under the same prefix, another id, or no answer: it may still be running. */
+    @Test
+    void anUploadNotListedAsADayOldMayStillBeRunning() {
+        AssistantCaller caller = new AssistantCaller(42L, false);
+        assertThat(inspector.uploadStartedADayAgo(caller, CONNECTION, "photos", "big.iso", "u-old"))
+                .isFalse();
+
+        when(tools.run(any(), eq("list_multipart_uploads"), any()))
+                .thenReturn(new ToolRun(
+                        "{\"uploads\":[{\"key\":\"big.iso.part\",\"uploadId\":\"u-old\"},"
+                                + "{\"key\":\"big.iso\",\"uploadId\":\"u-other\"}]}",
+                        false));
+        assertThat(inspector.uploadStartedADayAgo(caller, CONNECTION, "photos", "big.iso", "u-old"))
+                .isFalse();
+
+        when(tools.run(any(), eq("list_multipart_uploads"), any())).thenReturn(new ToolRun("Refused: no", true));
+        assertThat(inspector.uploadStartedADayAgo(caller, CONNECTION, "photos", "big.iso", "u-old"))
+                .isFalse();
+    }
 }

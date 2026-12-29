@@ -169,6 +169,37 @@ public class ChangeInspector {
         }
     }
 
+    /**
+     * Whether one unfinished upload started at least a day ago, as {@code abort_unfinished_uploads}
+     * judges an upload no longer running. False when it is younger, has no start time, is not on the
+     * listing's first page, or cannot be listed.
+     */
+    boolean uploadStartedADayAgo(ToolCaller caller, UUID connectionId, String bucket, String key, String uploadId) {
+        if (key == null || uploadId == null) {
+            return false;
+        }
+        try {
+            ToolRun listed = probe(
+                    caller,
+                    "list_multipart_uploads",
+                    connectionId,
+                    bucket,
+                    node -> node.put("prefix", key).put("olderThanDays", 1));
+            if (listed.refused()) {
+                return false;
+            }
+            for (JsonNode upload : JSON.readTree(listed.content()).path("uploads")) {
+                if (key.equals(upload.path("key").asString(""))
+                        && uploadId.equals(upload.path("uploadId").asString(""))) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (RuntimeException unreadable) {
+            return false;
+        }
+    }
+
     /** A refusal cannot tell a missing file from one the caller may not read: both read as absent. */
     private boolean exists(ToolCaller caller, UUID connectionId, String bucket, String key) {
         return !probe(caller, "get_object_metadata", connectionId, bucket, node -> node.put("key", key))

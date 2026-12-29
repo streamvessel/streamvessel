@@ -447,6 +447,10 @@ public class AssistantRunner {
                 return Optional.of(new PendingChange(classified, change.get()));
             }
         }
+        if (abandonedUpload(request, classified)) {
+            runTool(request, thread, classified, events, messageId);
+            return Optional.empty();
+        }
         if (classified.canLoseData() && !thread.changeAllowed(classified.cardGroup())) {
             ChangeFacts facts = inspector.inspect(request.caller(), classified);
             if (ended(run, events)) {
@@ -479,6 +483,25 @@ public class AssistantRunner {
         }
         runTool(request, thread, classified, events, messageId);
         return Optional.empty();
+    }
+
+    /**
+     * One upload named by its id that started at least a day ago: the same upload
+     * {@code abort_unfinished_uploads} discards without {@code includeRecent}, so it asks nothing
+     * either. One younger, or that cannot be dated, may still be running and asks.
+     */
+    private boolean abandonedUpload(RunRequest request, ClassifiedCall classified) {
+        ToolCall call = classified.call();
+        if (!"abort_multipart_upload".equals(call.name())) {
+            return false;
+        }
+        JsonNode arguments = call.arguments();
+        return inspector.uploadStartedADayAgo(
+                request.caller(),
+                classified.connectionId(),
+                arguments.path("bucket").asString(null),
+                arguments.path("key").asString(null),
+                arguments.path("uploadId").asString(null));
     }
 
     /**

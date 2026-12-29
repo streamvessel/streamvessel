@@ -476,10 +476,23 @@ class AssistantRunnerRulesTest extends AssistantRunnerHarness {
 
     /** One upload named by its id may still be running: the tool has no 24-hour guard for it. */
     @Test
-    void discardingOneUploadByItsIdAsks() {
+    void discardingOneRecentOrUndatedUploadByItsIdAsks() {
         model("", call("c1", "abort_multipart_upload", "\"bucket\":\"photos\",\"key\":\"a\",\"uploadId\":\"u\""));
 
         assertThat(asked(say("Cancel that upload"))).isTrue();
+        verify(inspector).uploadStartedADayAgo(any(), eq(CONNECTION), eq("photos"), eq("a"), eq("u"));
+    }
+
+    /** Started a day ago or more: the upload abort_unfinished_uploads would discard without asking. */
+    @Test
+    void discardingOneOldUploadByItsIdRunsWithoutACard() {
+        when(inspector.uploadStartedADayAgo(any(), eq(CONNECTION), eq("photos"), eq("a"), eq("u")))
+                .thenReturn(true);
+        model("", call("c1", "abort_multipart_upload", "\"bucket\":\"photos\",\"key\":\"a\",\"uploadId\":\"u\""));
+        model("Discarded.");
+
+        assertThat(asked(say("Cancel that old upload"))).isFalse();
+        verify(tools).run(any(), eq("abort_multipart_upload"), any());
     }
 
     @Test
