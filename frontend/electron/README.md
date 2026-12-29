@@ -77,7 +77,8 @@ an hour. Bytes written so far come back as
 `disk:progress`, and a page that reloads or closes cancels its calls in flight. Delete is `disk:trash`: the disk process checks each item against its
 volume's Recycle Bin (`main/disk/recycle-bin.ts`), main hands what passes to `shell.trashItem`, and
 names the rest in one native dialog (`main/disk/disk-shell.ts`), whose Delete permanently alone
-deletes for good, each item answered on its own. `disk:trashable` asks the same check ahead, so the
+deletes for good, each item answered on its own. With `forGood` (the page's Delete permanently) the
+bin is skipped and the same dialog always asks. `disk:trashable` asks the same check ahead, so the
 page offers Undo only for what the bin will take. Off Windows no size is held back. One `disk:trash` runs at a time, so two dialogs never show at once. `disk:showInFolder` and `disk:openWithDefault` (which asks first for anything
 that could run) complete the set.
 

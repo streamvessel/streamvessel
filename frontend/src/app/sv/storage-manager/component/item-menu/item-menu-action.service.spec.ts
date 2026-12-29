@@ -145,9 +145,9 @@ describe('ItemMenuActionService.getItemActionMenuItems', () => {
     describe('the separator', () => {
 
         // View logs has no `action`, so excludeActions cannot strip it the way these tests strip
-        // the rest of the open section; a connection without downloads does not offer it.
+        // the rest of the open section; a connection that reads nothing does not offer it.
         beforeEach(() => {
-            connector.capabilities.mockReturnValue({ ...FAKE_CAPABILITIES, download: false });
+            connector.capabilities.mockReturnValue({ ...FAKE_CAPABILITIES, view: false, download: false });
         });
 
         // PrimeNG draws a separator at index 0 if you let it. Everything above
@@ -594,12 +594,45 @@ describe('ItemMenuActionService.getItemActionMenuItems', () => {
     });
 
     // Zoom: delete moves to its trash, and what is in the trash comes back with Restore.
-    it('names Delete "Move to trash" where the connector trashes', () => {
+    it('names Delete for the trash the connector moves to', () => {
         withCaps({ trash: true });
 
-        const shown = labelsOf(fileEvent());
-        expect(shown).toContain('Move to trash');
+        const shown = labelsOf({ ...fileEvent(), storageDescriptor: { ...SD, connector: 'zoom' } });
+        expect(shown).toContain('Move to Zoom trash');
         expect(shown).not.toContain('Delete');
+    });
+
+    it('names the connector\'s own bin, and offers a permanent delete beside it only where there is one', () => {
+        withCaps({ trash: true });
+        expect(labelsOf(fileEvent())).not.toContain('Delete permanently');
+
+        Object.assign(connector, { trashName: 'the Recycle Bin', deleteForGood: vi.fn() });
+        const remove = vi.fn();
+        Object.assign(actionsService, { delete: { delete: remove } });
+
+        expect(labelsOf(fileEvent())).toEqual(expect.arrayContaining(['Move to Recycle Bin', 'Delete permanently']));
+        const root = { id: '', parentId: '', displayPath: '', name: 'Home', isFolder: true, extension: '' };
+        expect(labelsOf({ ...fileEvent(), item: root }), 'a whole place').not.toContain('Delete permanently');
+        service.getItemActionMenuItems(fileEvent()).find(i => i.label === 'Delete permanently').command({});
+        expect(remove).toHaveBeenCalledWith({ storageDescriptor: SD, items: [fileEvent().item], forGood: true });
+    });
+
+    describe('entryForKey', () => {
+        const key = (init: KeyboardEventInit) => new KeyboardEvent('keydown', init);
+        const labelFor = (init: KeyboardEventInit, showKeys = true) =>
+            service.entryForKey(service.getItemActionMenuItems(fileEvent(), showKeys), key(init))?.label;
+
+        it('finds the entry whose key was pressed', () => {
+            expect(labelFor({ key: 'F2' })).toBe('Rename');
+            expect(labelFor({ key: 'Delete' })).toBe('Delete');
+            expect(labelFor({ key: 'c', ctrlKey: true })).toBe('Copy');
+        });
+
+        it('finds nothing for another key, or where the menu shows no keys', () => {
+            expect(labelFor({ key: 'c' })).toBeUndefined();
+            expect(labelFor({ key: 'Delete', shiftKey: true })).toBeUndefined();
+            expect(labelFor({ key: 'F2' }, false)).toBeUndefined();
+        });
     });
 
     it('offers Restore where the item can be restored, and runs it', () => {
@@ -1082,9 +1115,16 @@ describe('ItemMenuActionService — log viewer', () => {
         expect(logViewer.open).toHaveBeenCalledWith(SD, folder.item);
     });
 
-    // The viewer reads the bytes, which is what a connector without downloads cannot give.
-    it('offers neither where nothing can be downloaded', () => {
+    // This PC: its files are on the computer already, so it has no Download, and it reads them.
+    it('offers both where files can be viewed and not downloaded', () => {
         connector.capabilities.mockReturnValue({ ...FAKE_CAPABILITIES, download: false });
+
+        expect(labelsOf(file('app.log'))).toContain('View as log');
+        expect(labelsOf(folder)).toContain('View logs');
+    });
+
+    it('offers neither where nothing can be read', () => {
+        connector.capabilities.mockReturnValue({ ...FAKE_CAPABILITIES, view: false, download: false });
 
         expect(labelsOf(file('app.log'))).not.toContain('View as log');
         expect(labelsOf(folder)).not.toContain('View logs');

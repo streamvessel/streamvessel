@@ -122,14 +122,14 @@ test('a delete goes to the Trash; what it will not take is deleted for good only
 
     await answerShell(electronApp, 1);
     await openFileRowKebab(appPage, 'small.txt');
-    await menuItem(appPage, 'Move to trash').click();
+    await menuItem(appPage, 'Move to Trash').click();
     await sendHeldDelete(appPage);
     await expect.poll(() => fs.existsSync(path.join(home, 'small.txt')), { timeout: 20_000 }).toBe(false);
     expect((await shellSaw(electronApp)).trashed).toEqual(['small.txt']);
 
     // The dialog answers Keep: nothing is deleted, and the page says it was kept, not that it failed.
     await openFileRowKebab(appPage, 'refused.bin');
-    await menuItem(appPage, 'Move to trash').click();
+    await menuItem(appPage, 'Move to Trash').click();
     await sendHeldDelete(appPage);
     await expect.poll(async () => (await shellSaw(electronApp)).asked.length, { timeout: 20_000 }).toBe(1);
     const asked = (await shellSaw(electronApp)).asked[0];
@@ -144,10 +144,40 @@ test('a delete goes to the Trash; what it will not take is deleted for good only
     await answerShell(electronApp, 0);
     // Kept, its row came back.
     await openFileRowKebab(appPage, 'refused.bin');
-    await menuItem(appPage, 'Move to trash').click();
+    await menuItem(appPage, 'Move to Trash').click();
     await sendHeldDelete(appPage);
     await expect.poll(() => fs.existsSync(path.join(home, 'refused.bin')), { timeout: 20_000 }).toBe(false);
     expect((await shellSaw(electronApp)).trashed).toEqual([]);
+});
+
+test('Delete permanently skips the Trash, and deletes only on the dialog\'s yes', async ({ electronApp, appPage }) => {
+    put('gone.txt', 'x');
+    await openThisPc(electronApp, appPage);
+
+    await answerShell(electronApp, 1);
+    await openFileRowKebab(appPage, 'gone.txt');
+    await menuItem(appPage, 'Delete permanently').click();
+    await expect.poll(async () => (await shellSaw(electronApp)).asked.length, { timeout: 20_000 }).toBe(1);
+    expect((await shellSaw(electronApp)).asked[0]).toContain('It will not go to the Trash, so it cannot be restored.');
+    await expect(appPage.locator('.p-toast-message-info').filter({ hasText: 'Kept gone.txt.' })).toBeVisible({ timeout: 10_000 });
+    expect(fs.existsSync(path.join(home, 'gone.txt'))).toBe(true);
+
+    // By its key this time, pressed in the menu that shows it.
+    await answerShell(electronApp, 0);
+    await openFileRowKebab(appPage, 'gone.txt');
+    await expect(menuItem(appPage, 'Delete permanently')).toBeVisible();
+    await appPage.keyboard.press('Shift+Delete');
+    await expect.poll(() => fs.existsSync(path.join(home, 'gone.txt')), { timeout: 20_000 }).toBe(false);
+    expect((await shellSaw(electronApp)).trashed).toEqual([]);
+});
+
+test('a log on This PC opens in the log viewer', async ({ electronApp, appPage }) => {
+    put('app.log', '2026-01-01T10:00:00Z ERROR disk is full\n2026-01-01T10:00:01Z INFO retrying\n');
+    await openThisPc(electronApp, appPage);
+
+    await openFileRowKebab(appPage, 'app.log');
+    await menuItem(appPage, 'View as log').click();
+    await expect(appPage.getByTestId('log-viewer').getByTestId('log-viewer-status')).toContainText(/\b2 rows/, { timeout: 30_000 });
 });
 
 test('a file the page holds is written a chunk at a time, and lands only when the last is on disk', async ({ electronApp, appPage }) => {

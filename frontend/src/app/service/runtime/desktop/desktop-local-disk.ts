@@ -138,8 +138,8 @@ export class DesktopLocalDisk extends LocalDisk {
         return this.call('trashable', { items });
     }
 
-    trash(items: DiskItem[]): Promise<TrashOutcome[]> {
-        return this.bridged(() => window.electronAPI.disk.trash(items));
+    trash(items: DiskItem[], forGood = false): Promise<TrashOutcome[]> {
+        return this.bridged(() => window.electronAPI.disk.trash(items, forGood));
     }
 
     showInFolder(rootId: string, path: string): Promise<void> {

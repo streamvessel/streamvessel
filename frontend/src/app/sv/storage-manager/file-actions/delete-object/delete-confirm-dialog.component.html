@@ -21,7 +21,7 @@
     <div class="delete-actions">
         <p-button #cancelButton label="Cancel" styleClass="p-button-text" data-testid="delete-confirm-cancel"
                   (onClick)="cancel()"></p-button>
-        <p-button [label]="trashName ? 'Move to trash' : 'Delete'" styleClass="p-button-danger" data-testid="delete-confirm-accept"
+        <p-button [label]="acceptLabel" styleClass="p-button-danger" data-testid="delete-confirm-accept"
                   (onClick)="confirm()"></p-button>
     </div>
 </div>

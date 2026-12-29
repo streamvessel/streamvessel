@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { DiskShellDeps, trashOrAsk } from './disk-shell';
+import { deleteForGood, DiskShellDeps, trashOrAsk } from './disk-shell';
 import { GONE, TrashVerdict } from './recycle-bin';
 
 /** A shell whose bin takes what `takes` names, and a disk that answers `remove` as `removes` says. */
@@ -58,5 +58,23 @@ describe('trashOrAsk', () => {
         const deps = { ...shell({ verdicts: [big, big] }), platform: 'linux' };
         await trashOrAsk(['/h/a.iso', '/h/b.iso'], deps);
         assert.deepEqual(deps.asked, ['Delete 2 items permanently? | They cannot go to the Trash, so they cannot be restored.\n\na.iso\nb.iso']);
+    });
+});
+
+describe('deleteForGood', () => {
+    it('asks before anything goes, and deletes nothing on Keep', async () => {
+        const deps = shell({ verdicts: [{ trash: true }] });
+        assert.deepEqual(await deleteForGood(['C:\\d\\a.txt'], deps),
+            [{ outcome: 'kept', reason: 'Nothing was deleted.', declined: true }]);
+        assert.deepEqual(deps.asked, ['Delete a.txt permanently? | It will not go to the Recycle Bin, so it cannot be restored.']);
+        assert.deepEqual(deps.removed, []);
+    });
+
+    it('never tries the bin, and answers each file on its own', async () => {
+        const deps = shell({ verdicts: [], answer: 0, takes: () => assert.fail('the bin was tried'),
+            removes: file => file.endsWith('locked.txt') ? 'It is in use, or you may not delete it.' : undefined });
+        assert.deepEqual(await deleteForGood(['C:\\a.txt', 'C:\\locked.txt'], deps),
+            [{ outcome: 'deleted' }, { outcome: 'kept', reason: 'It is in use, or you may not delete it.' }]);
+        assert.deepEqual(deps.removed, ['C:\\a.txt', 'C:\\locked.txt']);
     });
 });

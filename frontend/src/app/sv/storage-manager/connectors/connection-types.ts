@@ -147,6 +147,11 @@ export function canDeleteConnection(c: Connection): boolean {
     return c.owned !== false && !isFederated(c) && !isBuiltIn(c);
 }
 
+/** Delete's own name where it moves things to `trashName`: "Move to Recycle Bin", "Move 2 items to Zoom trash". */
+export function moveToTrashLabel(trashName: string, what?: string): string {
+    return `Move ${what ? `${what} ` : ''}to ${trashName.replace(/^the /, '')}`;
+}
+
 /**
  * Where a connector's Delete moves things, when it moves them to a trash: 'the Zoom trash'. A
  * connector no connection can be (`public`) has no type and gets 'the trash'.
@@ -154,6 +159,11 @@ export function canDeleteConnection(c: Connection): boolean {
 export function trashNameOf(connector: ConnectorId | undefined): string {
     const type = typeOf(connector);
     return type?.trashName ?? (type?.label ? `the ${type.label} trash` : 'the trash');
+}
+
+/** `connector`'s own word for its trash where it has one (This PC's, by platform), else its kind's. */
+export function trashNameFor(connector: { readonly trashName?: string }, id: ConnectorId | undefined): string {
+    return connector.trashName ?? trashNameOf(id);
 }
 
 /** The kinds the Add picker shows a tile for: a place to save one, and not left out by the build or the server. */

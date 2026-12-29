@@ -69,7 +69,7 @@ test.describe('a Webex connection in the web app', () => {
 
             await page.locator(sel.feBreadcrumb).getByText('10', { exact: true }).click();
             await page.locator(sel.feRow(RECORDING.folderName)).click({ button: 'right' });
-            await page.getByRole('menuitem', { name: 'Move to trash' }).click();
+            await page.getByRole('menuitem', { name: 'Move to Webex recycle bin' }).click();
             // A folder asks first, naming where it goes.
             await expect.soft(page.getByRole('dialog')).toContainText('the Webex recycle bin');
             await page.locator(sel.deleteConfirmAccept).click();
