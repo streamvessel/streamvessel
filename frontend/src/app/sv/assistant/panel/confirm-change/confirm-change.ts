@@ -69,7 +69,7 @@ export const DENY = 'DENY';
 /** The server's answer for a card the user moved on from. */
 export const NO_ANSWER = 'NO_ANSWER';
 
-export const UNREADABLE_CARD = 'This question can\'t be shown. Update the app to answer it.';
+export const UNREADABLE_CARD = 'This question can\'t be shown in this version of Stream Vessel. Reload the page to answer it.';
 
 /** A part as the card draws it: words, or a value with its place as a link. */
 export type CardPart = { text: string } | { value: string; link: PlaceLink | null };

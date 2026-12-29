@@ -6,6 +6,7 @@ import {
     ALLOW, CardChoice, CardTone, CONFIRM_CHANGE_ARGS, ConfirmChangeArgs, ConfirmChangeResult, confirmationIdOf, DENY, NO_ANSWER, plainText,
     UNREADABLE_CARD,
 } from './confirm-change';
+import { versioningOutcome, VersioningTurnedOn } from './confirm-change-offers.component';
 
 const TONE_ICONS: Record<CardTone, string> = { INFO: 'pi-info-circle', WARN: 'pi-exclamation-triangle', DANGER: 'pi-exclamation-circle' };
 const TONE_WORDS: Record<CardTone, string> = { INFO: 'Note', WARN: 'Warning', DANGER: 'Danger' };
@@ -13,7 +14,7 @@ const TONE_WORDS: Record<CardTone, string> = { INFO: 'Note', WARN: 'Warning', DA
 /** The line an answered card keeps. */
 export function outcomeLine(call: ChatToolCall, args: ConfirmChangeArgs | null): string | null {
     if (call.status !== 'complete' || call.choice === undefined) return null;
-    if (call.choice === NO_ANSWER) return 'Not answered: you sent another message instead.';
+    if (call.choice === NO_ANSWER) return 'Skipped: you sent a new message. Nothing was changed.';
     if (call.choice === ALLOW && call.writeNotRun) return `Allowed, but not done: ${call.writeNotRun.why}`;
     const chosen = args?.choices.find(choice => choice.id === call.choice);
     if (chosen) return chosen.answered;
@@ -43,8 +44,8 @@ export class ConfirmChangeCardComponent {
     /** The user's answer, which the chat sends to the server as the call's result. */
     readonly respond = output<ConfirmChangeResult>();
 
-    /** Said under the outcome when versioning was turned on from this card. */
-    protected readonly offerNote = signal<string | null>(null);
+    /** Versioning was turned on from this card, which then answered Allow. */
+    protected readonly turnedOn = signal<VersioningTurnedOn | null>(null);
 
     /** Null while the arguments stream, and for a card this build cannot read. */
     protected readonly card = computed<ConfirmChangeArgs | null>(() => {
@@ -63,7 +64,13 @@ export class ConfirmChangeCardComponent {
     protected readonly toneWord = computed(() => TONE_WORDS[this.card()?.tone ?? 'WARN']);
     /** The label of the choice an offer answers with, when the card has it. */
     protected readonly allowLabel = computed(() => this.card()?.choices.find(choice => choice.id === ALLOW)?.label ?? null);
-    protected readonly outcome = computed(() => outcomeLine(this.toolCall(), this.card()));
+    protected readonly denyLabel = computed(() => this.card()?.choices.find(choice => choice.id === DENY)?.label ?? null);
+    protected readonly outcome = computed(() => {
+        const line = outcomeLine(this.toolCall(), this.card());
+        const turnedOn = this.turnedOn();
+        return line && turnedOn && this.toolCall().choice === ALLOW && !this.toolCall().writeNotRun
+            ? versioningOutcome(line, turnedOn) : line;
+    });
     protected readonly unreadableText = UNREADABLE_CARD;
     protected readonly listOpened = signal(false);
     /** The first files, then a count of the rest: a long list never scrolls inside the card. */
@@ -102,8 +109,8 @@ export class ConfirmChangeCardComponent {
     }
 
     /** Versioning is on now: the card answers Allow. */
-    versioningTurnedOn(note: string | null): void {
-        this.offerNote.set(note);
+    versioningTurnedOn(turnedOn: VersioningTurnedOn): void {
+        this.turnedOn.set(turnedOn);
         this.choose(ALLOW);
     }
 

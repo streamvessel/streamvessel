@@ -159,6 +159,7 @@ abstract class AssistantRunnerHarness {
                         new AssistantCaller(42L, false),
                         new RunAiService(
                                 aiService,
+                                "Work (Claude)",
                                 "Anthropic",
                                 new AiServiceEndpoint(AiServiceKind.ANTHROPIC, URI.create("https://x"), "m", "k")),
                         input),

@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output, signal } f
 import { HttpErrorResponse } from '@angular/common/http';
 import { ClipboardService } from '../../../../service/clipboard.service';
 import {
-    DEFAULT_OLD_VERSION_DAYS, isVersioningNotSupported, NO_VERSIONING_TO_TURN_ON, VERSIONING_WARNING,
+    DEFAULT_OLD_VERSION_DAYS, isVersioningNotSupported, NO_VERSIONING_TO_TURN_ON,
 } from '../../versioning-requests/versioning-requests.service';
 import { AssistantApiService } from '../api/assistant-api.service';
 import { OldVersionExpiry } from '../api/assistant-api.types';
@@ -13,15 +13,26 @@ import { CardOffer } from './confirm-change';
 type TurnOnOffer = Extract<CardOffer, { type: 'TURN_ON_VERSIONING' }>;
 type AskOwnerOffer = Extract<CardOffer, { type: 'ASK_OWNER' }>;
 
-/** Said after versioning was turned on from a card; null when old versions expire as asked. */
-export function oldVersionsNote(expiry: OldVersionExpiry | undefined): string | null {
-    if (expiry === 'KEPT_UNTIL_DELETED' || expiry === 'NOT_SUPPORTED') {
-        return 'Versioning is on. This storage cannot remove old versions by itself: they are kept until deleted.';
+/** Versioning was turned on from a card: in which bucket, keeping old versions how long, and what the storage did. */
+export interface VersioningTurnedOn {
+    bucket: string;
+    days: number;
+    expiry: OldVersionExpiry | undefined;
+}
+
+/**
+ * The answered row of a card allowed after versioning was turned on: "Versioning is on in app-logs. Allowed:
+ * delete 8 folders. They can be brought back for 30 days."
+ */
+export function versioningOutcome(answered: string, turnedOn: VersioningTurnedOn): string {
+    const on = `Versioning is on in ${turnedOn.bucket}. ${answered}`;
+    if (turnedOn.expiry === 'KEPT_UNTIL_DELETED' || turnedOn.expiry === 'NOT_SUPPORTED') {
+        return `${on} They can be brought back: this storage keeps old versions until they are deleted.`;
     }
-    if (expiry === 'FAILED') {
-        return 'Versioning is on, but the rule that removes old versions could not be added: they are kept until deleted.';
+    if (turnedOn.expiry === 'FAILED') {
+        return `${on} They can be brought back, but the rule that removes old versions could not be added: they are kept until deleted.`;
     }
-    return null;
+    return `${on} They can be brought back for ${turnedOn.days} ${turnedOn.days === 1 ? 'day' : 'days'}.`;
 }
 
 export function versioningRequestText(bucket: string): string {
@@ -44,8 +55,10 @@ export class ConfirmChangeOffersComponent {
     readonly offers = input.required<readonly CardOffer[]>();
     /** The label of the card's Allow choice, which a turn-on ends in; null when the card has none. */
     readonly allowLabel = input<string | null>(null);
-    /** Versioning is on: the card answers Allow, with a note when old versions are kept. */
-    readonly turnedOn = output<string | null>();
+    /** The label of the card's refusal, named after the owner is asked. */
+    readonly denyLabel = input<string | null>(null);
+    /** Versioning is on: the card answers Allow. */
+    readonly turnedOn = output<VersioningTurnedOn>();
 
     protected readonly step = signal<'offers' | 'turn-on'>('offers');
     protected readonly busy = signal(false);
@@ -56,7 +69,6 @@ export class ConfirmChangeOffersComponent {
     /** A turn-on the storage answered `VersioningNotSupported`. */
     private readonly unsupported = signal(false);
     protected days = DEFAULT_OLD_VERSION_DAYS;
-    protected readonly versioningWarning = VERSIONING_WARNING;
 
     protected readonly turnOn = computed<TurnOnOffer | null>(() => {
         if (this.allowLabel() === null || this.unsupported()) return null;
@@ -64,7 +76,13 @@ export class ConfirmChangeOffersComponent {
         return offer && !this.context.lacksVersioning(offer.connectionId) ? offer : null;
     });
     protected readonly askOwners = computed(() => this.offers().filter((o): o is AskOwnerOffer => o.type === 'ASK_OWNER'));
-    protected readonly turnOnLabel = computed(() => `Turn on versioning, then ${(this.allowLabel() ?? '').toLowerCase()}`);
+    protected readonly turnOnLabel = computed(() => `Turn on, then ${(this.allowLabel() ?? '').toLowerCase()}`);
+    /** After the owner was asked: the card's own buttons still answer it. */
+    protected readonly chooseNow = computed(() => {
+        const allow = this.allowLabel();
+        const deny = this.denyLabel();
+        return allow && deny ? `choose ${allow} or ${deny}` : 'choose an answer';
+    });
 
     constructor(private api: AssistantApiService, private context: AssistantContextService,
                 private clipboard: ClipboardService) {
@@ -85,7 +103,7 @@ export class ConfirmChangeOffersComponent {
         this.api.turnOnVersioning(offer.connectionId, offer.bucket, this.days).subscribe({
             next: change => {
                 this.busy.set(false);
-                this.turnedOn.emit(oldVersionsNote(change.oldVersionExpiry));
+                this.turnedOn.emit({ bucket: offer.bucket, days: this.days, expiry: change.oldVersionExpiry });
             },
             error: (error: HttpErrorResponse) => {
                 this.busy.set(false);

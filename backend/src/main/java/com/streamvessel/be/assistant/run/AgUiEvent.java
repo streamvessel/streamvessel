@@ -97,6 +97,13 @@ public sealed interface AgUiEvent {
             this("RUN_ERROR", now(), message, code, metadata(aiService, untakenMessageIds));
         }
 
+        /** The same error with {@code more} added to its metadata. */
+        RunError with(Map<String, Object> more) {
+            Map<String, Object> merged = new LinkedHashMap<>(metadata == null ? Map.of() : metadata);
+            merged.putAll(more);
+            return new RunError(type, timestamp, message, code, merged.isEmpty() ? null : merged);
+        }
+
         private static Map<String, Object> metadata(AiServiceAnswer aiService, List<String> untakenMessageIds) {
             Map<String, Object> metadata = new LinkedHashMap<>();
             if (aiService != null) {

@@ -9,6 +9,8 @@ export interface AiService {
     id: string;
     kind: AiServiceKind;
     name: string;
+    /** Who runs it, and so receives what the assistant reads: "Anthropic", or a custom address's host. Absent from an older server. */
+    runBy?: string;
     /** Set only for OPENAI_COMPATIBLE. */
     baseUrl: string | null;
     model: string;

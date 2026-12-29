@@ -109,8 +109,10 @@ export class AssistantChat {
             },
             onRunErrorEvent: ({ event }) => {
                 if (isStop(event) || this.userStopped) return;
-                const said = (event as { metadata?: { aiService?: AiServiceAnswer } }).metadata?.aiService ?? null;
-                this.fail(runErrorFailure({ ...event, aiService: said }));
+                const metadata = (event as { metadata?: { aiService?: AiServiceAnswer; conversationAiServiceId?: string } }).metadata;
+                this.fail(runErrorFailure({
+                    ...event, aiService: metadata?.aiService ?? null, conversationAiServiceId: metadata?.conversationAiServiceId ?? null,
+                }));
             },
             onRunFailed: ({ error }) => {
                 if (error instanceof NoBucketOnScreen || isStop(error) || this.userStopped) return;

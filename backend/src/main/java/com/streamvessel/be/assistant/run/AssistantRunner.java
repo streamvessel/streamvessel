@@ -117,10 +117,12 @@ public class AssistantRunner {
                     : threads.findOrStart(request.user().getId(), input.threadId());
             if (!thread.runsOn(request.aiService().id())) {
                 // Its history holds what was read: moving it would send that to another service.
+                // The web app names both services from its list, and can go back to the conversation's own.
                 throw new RunStop(
                         "AiServiceChanged",
                         "This conversation runs on another AI service. Start a new conversation to use "
-                                + request.aiService().sentTo() + ".");
+                                + request.aiService().label() + ".",
+                        Map.of("conversationAiServiceId", String.valueOf(thread.aiServiceId())));
             }
             thread.runStarted();
             if (answersCard) {
@@ -130,7 +132,7 @@ public class AssistantRunner {
             }
             loop(request, run, thread, events);
         } catch (RunStop stop) {
-            events.send(new AgUiEvent.RunError(stop.code, stop.getMessage(), null, run.close()));
+            events.send(new AgUiEvent.RunError(stop.code, stop.getMessage(), null, run.close()).with(stop.metadata));
         } catch (AiServiceException e) {
             events.send(new AgUiEvent.RunError(
                     e.code().name(),
@@ -592,7 +594,7 @@ public class AssistantRunner {
     /** The card for {@code question}, naming who receives what the assistant reads. */
     private ConfirmChangeArgs card(RunRequest request, ClassifiedCall classified, CardQuestion question) {
         return cards.card(
-                request.user(), classified, question, request.aiService().sentTo());
+                request.user(), classified, question, request.aiService().label());
     }
 
     /** Runs the call as {@link #callerFor} it, so the MCP checks hold it as they hold a token. */
@@ -678,10 +680,16 @@ public class AssistantRunner {
     /** Ends a run with a {@code RUN_ERROR} code. */
     static final class RunStop extends RuntimeException {
         private final String code;
+        private final Map<String, Object> metadata;
 
         RunStop(String code, String message) {
+            this(code, message, Map.of());
+        }
+
+        RunStop(String code, String message, Map<String, Object> metadata) {
             super(message);
             this.code = code;
+            this.metadata = metadata;
         }
     }
 }

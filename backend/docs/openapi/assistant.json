@@ -704,6 +704,10 @@
             "type": "string",
             "description": "The user's name for it."
           },
+          "runBy": {
+            "type": "string",
+            "description": "Who runs the service, and so receives what the assistant reads: Anthropic, OpenAI, or a custom address's host. The app names a service as name and runBy together (\"Work (Claude) · Anthropic\"), on cards and in settings."
+          },
           "baseUrl": {
             "type": [
               "string",
@@ -1359,6 +1363,11 @@
                   "type": "string"
                 },
                 "description": "Queued messages the run never took; absent when none."
+              },
+              "conversationAiServiceId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "On AiServiceChanged: the AI service the conversation runs on, so the app can name it and offer to stay on it."
               }
             },
             "description": "AG-UI's open metadata. aiService is set when the AI service answered; absent otherwise."

@@ -78,11 +78,12 @@ describe('ConfirmChangeCardComponent', () => {
             await show(READ_CARD);
             expect(text('confirm-change-title')).toBe('Note: Let the assistant read photos?');
             expect(all('confirm-change-line').map(spoken)).toEqual([
-                'Its file names and contents will be sent to Anthropic.', 'Kept until you take it back in settings.',
+                'File names and contents it reads there are sent to Work (Claude) · Anthropic.',
+                'Asked once for this bucket. You can stop it in settings, but what was sent stays sent.',
             ]);
             const values = all('card-value');
             expect(values.map(value => value.tagName)).toEqual(['BDI', 'BDI']);
-            expect(values.map(value => value.title)).toEqual(['photos', 'Anthropic']);
+            expect(values.map(value => value.title)).toEqual(['photos', 'Work (Claude) · Anthropic']);
             expect(card().dataset['tone']).toBe('INFO');
             expect(card().querySelector('.confirm-change-tone').classList).toContain('pi-info-circle');
         });
@@ -96,7 +97,7 @@ describe('ConfirmChangeCardComponent', () => {
         it('draws the choices in order, and answers with the one chosen', async () => {
             await show(READ_CARD);
             expect(choices()).toEqual([
-                { id: 'ALLOW', label: 'Allow', style: 'PRIMARY', danger: false },
+                { id: 'ALLOW', label: 'Allow reading', style: 'PRIMARY', danger: false },
                 { id: 'DENY', label: 'Don\'t allow', style: 'PLAIN', danger: false },
             ]);
             await choose('ALLOW');
@@ -113,28 +114,29 @@ describe('ConfirmChangeCardComponent', () => {
 
         it('keeps the chosen choice\'s line once answered, and no buttons', async () => {
             await show(READ_CARD, 'complete', JSON.stringify({ confirmationId: 'c1', choice: 'DENY' }));
-            expect(text('confirm-change-outcome')).toBe('Not allowed.');
+            expect(text('confirm-change-outcome')).toBe('Not allowed. Nothing was read.');
             expect(all('confirm-change-choice')).toEqual([]);
             expect(text('confirm-change-title')).toBe('Note: Let the assistant read photos?');
         });
 
         it('reads the answer of a card from before choices', async () => {
             await show(READ_CARD, 'complete', JSON.stringify({ confirmationId: 'c1', decision: 'ALLOW' }));
-            expect(text('confirm-change-outcome')).toBe('Allowed.');
+            expect(text('confirm-change-outcome')).toBe('Allowed: the assistant may read photos.');
         });
 
-        it('says a card the user moved on from was not answered', async () => {
+        it('says a card the user moved on from was skipped, and changed nothing', async () => {
             await show(READ_CARD, 'complete', JSON.stringify({ confirmationId: 'c1', decision: 'NO_ANSWER' }));
-            expect(text('confirm-change-outcome')).toBe('Not answered: you sent another message instead.');
+            expect(text('confirm-change-outcome')).toBe('Skipped: you sent a new message. Nothing was changed.');
         });
     });
 
     describe('a copy card', () => {
         it('warns in the danger tone, lists the files, and draws Copy as the danger choice', async () => {
             await show(COPY_CARD);
-            expect(text('confirm-change-title')).toBe('Danger: Copy files from private into public-site?');
+            expect(text('confirm-change-title')).toBe('Danger: Copy 1 file from private to public-site?');
             expect(all('confirm-change-line').map(spoken)).toEqual([
-                'Once there, the assistant can read them and send them to Anthropic.', 'public-site can be read by anyone on the internet.',
+                'Anyone on the internet can open files in public-site.',
+                'The assistant may not read private. Once these files are in public-site, it can read them and send them to Work (Claude) · Anthropic.',
             ]);
             expect(card().dataset['tone']).toBe('DANGER');
             expect(card().querySelector('.confirm-change-tone').classList).toContain('pi-exclamation-circle');
@@ -169,10 +171,10 @@ describe('ConfirmChangeCardComponent', () => {
     });
 
     describe('a delete card', () => {
-        it('shows its facts, the first folders and how many more', async () => {
+        it('shows its facts, a fact without a label as its value alone, the first folders and how many more', async () => {
             await show(DELETE_CARD);
             expect(Array.from(page().querySelectorAll('[data-testid="confirm-change-facts"] dt, [data-testid="confirm-change-facts"] dd'))
-                .map(spoken)).toEqual(['Size', '12.8 GB']);
+                .map(spoken)).toEqual(['6,400 files · 12.8 GB']);
             expect(Array.from(page().querySelectorAll('[data-testid="confirm-change-list"] li')).map(spoken))
                 .toEqual(['logs/2026-01/', 'and 7 more']);
             expect(page().querySelector('[data-testid="confirm-change-list"] [data-testid="assistant-place"]').getAttribute('data-path'))
@@ -181,9 +183,9 @@ describe('ConfirmChangeCardComponent', () => {
             expect(page().querySelector('[data-testid="confirm-change-offer-versioning"]')).not.toBeNull();
         });
 
-        it('keeps Deleted. once allowed', async () => {
+        it('says what was allowed once answered', async () => {
             await show(DELETE_CARD, 'complete', JSON.stringify({ confirmationId: 'c3', choice: 'ALLOW' }));
-            expect(text('confirm-change-outcome')).toBe('Deleted.');
+            expect(text('confirm-change-outcome')).toBe('Allowed: delete 8 folders from app-logs.');
             expect(page().querySelector('[data-testid="confirm-change-offers"]')).toBeNull();
         });
     });
@@ -283,9 +285,13 @@ describe('ConfirmChangeCardComponent', () => {
 
         it('turns versioning on, then answers Allow', async () => {
             await show(DELETE_CARD);
+            expect(text('confirm-change-offer-versioning')).toBe('Turn on versioning first…');
             await click('[data-testid="confirm-change-offer-versioning"]');
             expect(text('confirm-change-turn-on-step')).toContain('Turn on versioning in app-logs');
-            expect(text('confirm-change-turn-on')).toBe('Turn on versioning, then delete');
+            expect(text('confirm-change-turn-on-step')).toContain(
+                'From now on, a file that is changed or deleted keeps its old versions, so it can be brought back.');
+            expect(text('confirm-change-turn-on-step')).toContain('Versioning can be paused later, but not removed.');
+            expect(text('confirm-change-turn-on')).toBe('Turn on, then delete');
             await click('[data-testid="confirm-change-turn-on"]');
             const request = versioningPost();
             expect(request.request.params.get('bucket')).toBe('app-logs');
@@ -293,6 +299,12 @@ describe('ConfirmChangeCardComponent', () => {
             request.flush({ status: 'ON', oldVersionExpiry: 'EXPIRES' });
             await fixture.whenStable();
             expect(answers).toEqual([{ confirmationId: 'c3', choice: 'ALLOW' }]);
+            fixture.componentRef.setInput('toolCall', {
+                id: 'call-1', name: 'confirm_change', status: 'complete', args: DELETE_CARD, choice: 'ALLOW',
+            } satisfies ChatToolCall);
+            fixture.detectChanges();
+            expect(text('confirm-change-outcome')).toBe(
+                'Versioning is on in app-logs. Allowed: delete 8 folders from app-logs. They can be brought back for 30 days.');
         });
 
         it('says when old versions will be kept until deleted', async () => {
@@ -305,7 +317,8 @@ describe('ConfirmChangeCardComponent', () => {
                 id: 'call-1', name: 'confirm_change', status: 'complete', args: DELETE_CARD, choice: 'ALLOW',
             } satisfies ChatToolCall);
             fixture.detectChanges();
-            expect(text('confirm-change-outcome')).toBe('Deleted. Versioning is on. This storage cannot remove old versions by itself: they are kept until deleted.');
+            expect(text('confirm-change-outcome')).toBe('Versioning is on in app-logs. Allowed: delete 8 folders from app-logs. '
+                + 'They can be brought back: this storage keeps old versions until they are deleted.');
         });
 
         it('stops offering it when the storage has no versioning, and answers nothing', async () => {
@@ -351,7 +364,8 @@ describe('ConfirmChangeCardComponent', () => {
             request.flush({ sentAt: '2026-12-19T00:00:00Z' });
             await fixture.whenStable();
             fixture.detectChanges();
-            expect(text('confirm-change-asked')).toBe('Asked Ana <ana@x> to turn on versioning. For this change, choose above.');
+            expect(text('confirm-change-asked')).toBe(
+                'Asked Ana <ana@x> to turn on versioning. This card does not wait for the answer: choose Delete or Don\'t delete.');
             expect(answers).toEqual([]);
             expect(choices().length).toBe(2);
         });

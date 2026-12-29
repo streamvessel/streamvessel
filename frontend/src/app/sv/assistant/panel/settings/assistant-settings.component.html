@@ -65,25 +65,25 @@
     <section class="assistant-settings-section assistant-bucket-permissions" aria-labelledby="assistant-bucket-permissions"
              data-testid="bucket-permissions">
         <h3 id="assistant-bucket-permissions">Buckets the assistant may read</h3>
-        <p class="assistant-settings-hint">The assistant asks before it first reads a bucket. What it reads there, file names
-            and contents, is sent to the AI service it runs on.</p>
+        <p class="assistant-settings-hint">The assistant asks once before it reads a bucket. What it reads there, file names
+            and contents, is sent to the AI service.</p>
         <p *ngIf="permissionsFailed()" class="assistant-settings-problem" role="alert">These could not be read.</p>
         <p *ngIf="permissions() && !permissionGroups().length" class="assistant-settings-empty" data-testid="bucket-permission-empty">
-            None yet.</p>
+            None yet. The assistant asks the first time it needs a bucket.</p>
         <div *ngFor="let group of permissionGroups()" class="assistant-permission-group" data-testid="bucket-permission-group"
              [attr.data-service]="group.aiServiceId">
-            <h4>{{ group.name }}</h4>
-            <p class="assistant-settings-hint" data-testid="bucket-permission-sent-to">Their file names and contents go to
-                {{ group.sentTo }}.</p>
+            <h4>{{ group.label }}</h4>
             <ul class="assistant-permission-list">
                 <li *ngFor="let row of group.rows" class="assistant-permission" data-testid="bucket-permission-row">
                     <span>{{ row.connectionName }} › <bdi>{{ row.permission.bucket }}</bdi></span>
-                    <p-button label="Take back" size="small" [text]="true" data-testid="bucket-permission-remove"
-                              [ariaLabel]="'Take back reading ' + row.permission.bucket + ' on ' + group.name"
-                              (onClick)="takeBack(row.permission)"></p-button>
+                    <p-button label="Stop reading" size="small" [text]="true" data-testid="bucket-permission-remove"
+                              [ariaLabel]="'Stop reading ' + row.permission.bucket + ' on ' + group.label"
+                              (onClick)="stopReading(row.permission)"></p-button>
                 </li>
             </ul>
         </div>
+        <p *ngIf="permissionGroups().length" class="assistant-settings-hint" data-testid="bucket-permission-sent-stays">
+            Stopping does not delete what was already sent.</p>
         <p *ngIf="permissionProblem() as problem" class="assistant-settings-problem" role="alert">{{ problem }}</p>
     </section>
 </div>

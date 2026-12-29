@@ -357,7 +357,7 @@ describe('AssistantPanelComponent', () => {
         const asked = runEnded();
         fixture.ngZone.run(() => TestBed.inject(AssistantChat).send('Delete a.jpg'));
         await waitUntil(() => page().querySelector('[data-choice="ALLOW"] button'));
-        expect(text('confirm-change-title').replace(/\s+/g, ' ')).toBe('Danger: Delete 8 folders, 6,400 files in app-logs?');
+        expect(text('confirm-change-title').replace(/\s+/g, ' ')).toBe('Danger: Delete 8 folders from app-logs?');
 
         (page().querySelector('[data-choice="ALLOW"] button') as HTMLButtonElement).click();
         await asked;
@@ -368,7 +368,7 @@ describe('AssistantPanelComponent', () => {
         const result = runs[1].messages.find(m => m.role === 'tool');
         expect(JSON.parse(result.content as string)).toEqual({ confirmationId: 'c3', choice: 'ALLOW' });
         expect(page().querySelector('[data-choice="ALLOW"]')).toBeNull();
-        expect(text('confirm-change-outcome')).toBe('Deleted.');
+        expect(text('confirm-change-outcome')).toBe('Allowed: delete 8 folders from app-logs.');
     });
 });
 

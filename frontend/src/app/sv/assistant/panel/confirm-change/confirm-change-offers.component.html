@@ -6,8 +6,10 @@
     <ng-template #offered>
         <ng-container *ngIf="turnOn() as offer">
             <div *ngIf="step() === 'turn-on'; else turnOnButton" class="confirm-change-turn-on" data-testid="confirm-change-turn-on-step">
-                <p>Turn on versioning in <bdi class="card-value" [title]="offer.bucket">{{ offer.bucket }}</bdi>: files changed or
-                    deleted there keep their earlier versions. {{ versioningWarning }}</p>
+                <p class="confirm-change-step-title">Turn on versioning in <bdi class="card-value" [title]="offer.bucket">{{ offer.bucket }}</bdi></p>
+                <p>From now on, a file that is changed or deleted keeps its old versions, so it can be brought back.</p>
+                <p class="confirm-change-muted">Old versions use space your provider may charge for. Versioning can be paused later,
+                    but not removed.</p>
                 <p class="m-0"><app-old-version-days [(days)]="days"></app-old-version-days></p>
                 <div class="confirm-change-answers">
                     <p-button [label]="turnOnLabel()" size="small" data-testid="confirm-change-turn-on"
@@ -17,7 +19,7 @@
             </div>
             <ng-template #turnOnButton>
                 <div class="confirm-change-answers">
-                    <p-button label="Turn on versioning…" size="small" severity="secondary" [outlined]="true"
+                    <p-button label="Turn on versioning first…" size="small" severity="secondary" [outlined]="true"
                               data-testid="confirm-change-offer-versioning" (onClick)="step.set('turn-on')"></p-button>
                 </div>
             </ng-template>
@@ -27,7 +29,7 @@
             <ng-container *ngFor="let offer of askOwners()">
                 <p *ngIf="wasAsked(offer); else askButton" class="confirm-change-note" data-testid="confirm-change-asked">
                     Asked <bdi class="card-value" [title]="ownerOf(offer)">{{ ownerOf(offer) }}</bdi> to turn on versioning.
-                    For this change, choose above.</p>
+                    This card does not wait for the answer: {{ chooseNow() }}.</p>
                 <ng-template #askButton>
                     <div class="confirm-change-answers">
                         <p-button size="small" severity="secondary" [outlined]="true" data-testid="confirm-change-ask-owner"

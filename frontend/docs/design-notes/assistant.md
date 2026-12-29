@@ -59,6 +59,10 @@ the transcript and input) over `@ag-ui/client`'s `HttpAgent` on the server's `PO
   (the page left mid-answer, or an error) gets Send again, and a thread the server keeps nothing of
   (idle for an hour, or a deploy) answers with no messages, which starts afresh. A 429 says when to
   try again from its `Retry-After`, which `AssistantAgent` reads off the response.
+- **An AI service is named by its name and who runs it** ("Work (Claude) · Anthropic", `aiServiceLabel`,
+  from the server's `runBy`), the same in settings as on the server's cards. `AiServiceChanged` is no
+  fault: the chat shows it as a notice naming both services, with Stay on the conversation's own
+  (`RUN_ERROR.metadata.conversationAiServiceId`) beside Start a new conversation.
 - **`@ag-ui/client` strips fields AG-UI does not define** before any subscriber sees an event, so
   the server sends what the AI service said in `RUN_ERROR.metadata.aiService`, AG-UI's open field, and
   its own signals as CUSTOM events.

@@ -442,6 +442,7 @@ class AssistantRulesSimulationTest {
                         new RunAiService(
                                 ai,
                                 aiName,
+                                aiName,
                                 new AiServiceEndpoint(AiServiceKind.ANTHROPIC, URI.create("https://x"), "m", "k")),
                         input),
                 ActiveRun.detached(42L, thread),
@@ -839,7 +840,7 @@ class AssistantRulesSimulationTest {
         reset();
         policy = AssistantRulesSimulationTest::allowsAll;
         scenario(
-                "10. Settings, switching model and AI service, taking back",
+                "10. Settings, switching model and AI service, stopping reading",
                 "Owner of one connection (docs: versioning on). Saved two AI services: Anthropic (Claude) and a local Llama server.");
         Conn docs = conn("Docs", true, Map.of("docs", BucketVersioning.ON));
         UUID llama = UUID.fromString("44444444-4444-4444-4444-444444444444");

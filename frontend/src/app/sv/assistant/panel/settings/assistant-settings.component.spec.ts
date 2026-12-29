@@ -749,20 +749,29 @@ describe('AssistantSettingsComponent', () => {
         const groups = () => Array.from(page().querySelectorAll<HTMLElement>('[data-testid="bucket-permission-group"]'));
         const spoken = (element: Element) => element.textContent.replace(/\s+/g, ' ').trim();
 
-        it('lists them by AI service, saying where their files go', async () => {
-            await open([AI_SERVICE, OTHER], [permission('p-1', 'ai-2', 'photos'), permission('p-2', 'ai-1', 'logs'),
-                permission('p-3', 'ai-1', 'media')]);
-            expect(groups().map(group => group.querySelector('h4').textContent)).toEqual(['Work', 'Home']);
-            expect(spoken(groups()[0].querySelector('[data-testid="bucket-permission-sent-to"]')))
-                .toBe('Their file names and contents go to Anthropic.');
-            expect(spoken(groups()[1].querySelector('[data-testid="bucket-permission-sent-to"]')))
-                .toBe('Their file names and contents go to OpenAI.');
+        it('lists them by AI service, named as the cards name it', async () => {
+            await open([{ ...AI_SERVICE, runBy: 'Anthropic' }, OTHER], [permission('p-1', 'ai-2', 'photos'),
+                permission('p-2', 'ai-1', 'logs'), permission('p-3', 'ai-1', 'media')]);
+            // The second has no runBy, as from an older server: its kind stands in.
+            expect(groups().map(group => group.querySelector('h4').textContent)).toEqual(['Work · Anthropic', 'Home · OpenAI']);
+            expect(spoken(el('[data-testid="bucket-permission-sent-stays"]'))).toBe('Stopping does not delete what was already sent.');
             expect(Array.from(groups()[0].querySelectorAll('[data-testid="bucket-permission-row"] > span')).map(spoken))
                 .toEqual(['Main › logs', 'Main › media']);
             expect(el('[data-testid="bucket-permission-empty"]')).toBeNull();
         });
 
-        it('takes one back', async () => {
+        it('stops reading one', async () => {
+            await open([AI_SERVICE], [permission('p-1', 'ai-1', 'photos')]);
+            expect(spoken(el('[data-testid="bucket-permission-remove"]'))).toBe('Stop reading');
+        });
+
+        it('says how the list fills when it is empty', async () => {
+            await open([AI_SERVICE], []);
+            expect(spoken(el('[data-testid="bucket-permission-empty"]'))).toBe('None yet. The assistant asks the first time it needs a bucket.');
+            expect(el('[data-testid="bucket-permission-sent-stays"]')).toBeNull();
+        });
+
+        it('removes one once stopped', async () => {
             await open([AI_SERVICE], [permission('p-1', 'ai-1', 'photos')]);
             await click('bucket-permission-remove');
             http.expectOne(r => r.method === 'DELETE' && r.url.endsWith('/api/assistant/bucket-permissions/p-1')).flush(null);
@@ -771,13 +780,13 @@ describe('AssistantSettingsComponent', () => {
             expect(el('[data-testid="bucket-permission-empty"]')).not.toBeNull();
         });
 
-        it('says when one could not be taken back, and keeps it', async () => {
+        it('says when reading could not be stopped, and keeps the row', async () => {
             await open([AI_SERVICE], [permission('p-1', 'ai-1', 'photos')]);
             await click('bucket-permission-remove');
             http.expectOne(r => r.method === 'DELETE').flush({ httpStatus: 500, message: 'x' }, { status: 500, statusText: 'Error' });
             await fixture.whenStable();
             expect(el('[data-testid="bucket-permission-row"]')).not.toBeNull();
-            expect(page().textContent).toContain('That could not be taken back. Try again.');
+            expect(page().textContent).toContain('Reading could not be stopped. Try again.');
         });
 
         it('drops a deleted AI service\'s buckets with it', async () => {
@@ -797,8 +806,8 @@ describe('AssistantSettingsComponent', () => {
 
         it('groups in the order the services are listed, a service it does not know last', () => {
             expect(bucketPermissionGroups([permission('p-1', 'gone', 'x'), permission('p-2', 'ai-1', 'y')], [AI_SERVICE], () => null)
-                .map(group => [group.name, group.sentTo, group.rows.map(row => row.connectionName)]))
-                .toEqual([['Work', 'Anthropic', ['A connection']], ['An AI service', 'that AI service', ['A connection']]]);
+                .map(group => [group.label, group.rows.map(row => row.connectionName)]))
+                .toEqual([['Work · Anthropic', ['A connection']], ['An AI service', ['A connection']]]);
         });
     });
 

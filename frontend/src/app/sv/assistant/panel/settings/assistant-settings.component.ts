@@ -5,6 +5,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AutoComplete } from 'primeng/autocomplete';
 import { Subscription } from 'rxjs';
+import { aiServiceLabel } from '../ai-service-label';
 import { AssistantApiService } from '../api/assistant-api.service';
 import {
     AiService, AiServiceRequest, AssistantErrorCode, BucketPermission, ListedModel, ModelListRequest,
@@ -113,10 +114,8 @@ function choiceLabel(choice: ServiceChoice): string {
 
 export interface BucketPermissionGroup {
     aiServiceId: string;
-    /** The AI service as the user named it. */
-    name: string;
-    /** Where its files go: "Anthropic", or the host of a compatible service. */
-    sentTo: string;
+    /** The AI service as the cards name it: "Work (Claude) · Anthropic". */
+    label: string;
     rows: { permission: BucketPermission; connectionName: string }[];
 }
 
@@ -125,12 +124,12 @@ export function bucketPermissionGroups(permissions: readonly BucketPermission[],
                                        connectionName: (connectionId: string) => string | null): BucketPermissionGroup[] {
     const groups = new Map<string, BucketPermissionGroup>();
     for (const service of services) {
-        groups.set(service.id, { aiServiceId: service.id, name: service.name, sentTo: serviceLabel(service), rows: [] });
+        groups.set(service.id, { aiServiceId: service.id, label: aiServiceLabel(service, serviceLabel(service)), rows: [] });
     }
     for (const permission of permissions) {
         let group = groups.get(permission.aiServiceId);
         if (!group) {
-            group = { aiServiceId: permission.aiServiceId, name: 'An AI service', sentTo: 'that AI service', rows: [] };
+            group = { aiServiceId: permission.aiServiceId, label: 'An AI service', rows: [] };
             groups.set(permission.aiServiceId, group);
         }
         group.rows.push({ permission, connectionName: connectionName(permission.connectionId) ?? 'A connection' });
@@ -716,11 +715,11 @@ export class AssistantSettingsComponent implements OnInit {
     }
 
     /** The assistant on that AI service asks again before it next reads the bucket. */
-    takeBack(permission: BucketPermission): void {
+    stopReading(permission: BucketPermission): void {
         this.permissionProblem.set(null);
         this.api.deleteBucketPermission(permission.id).subscribe({
             next: () => this.permissions.update(list => (list ?? []).filter(row => row.id !== permission.id)),
-            error: () => this.permissionProblem.set('That could not be taken back. Try again.'),
+            error: () => this.permissionProblem.set('Reading could not be stopped. Try again.'),
         });
     }
 

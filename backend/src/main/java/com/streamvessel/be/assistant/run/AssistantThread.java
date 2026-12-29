@@ -152,6 +152,11 @@ final class AssistantThread {
         return allowedChanges.contains(cardGroup);
     }
 
+    /** The AI service the thread is bound to, null before its first run. */
+    synchronized UUID aiServiceId() {
+        return aiServiceId;
+    }
+
     /** Binds the thread to its first AI service, since its history holds what was read; false for another. */
     synchronized boolean runsOn(UUID id) {
         if (aiServiceId == null) {

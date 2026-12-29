@@ -12,6 +12,8 @@ export interface AssistantFailure {
     message: string;
     remedy: ErrorRemedy;
     aiService?: AiServiceAnswer | null;
+    /** On `AiServiceChanged`: the AI service the conversation runs on, which the user may stay on. */
+    conversationAiServiceId?: string | null;
     /** Once streaming, the server may have run tools and kept their results: the last message is no longer the user's. */
     afterStart: boolean;
 }
@@ -66,10 +68,15 @@ export function wordsFor(code: AssistantErrorCode): string {
     return WORDS[code].message;
 }
 
-export function runErrorFailure(event: { code?: string; message?: string; aiService?: AiServiceAnswer | null }): AssistantFailure {
-    if (event.code === 'AiServiceChanged' && event.message) {
-        // The server's own words name the AI service the chat would move to.
-        return { code: event.code, message: event.message, remedy: WORDS[event.code].remedy, aiService: null, afterStart: true };
+export function runErrorFailure(event: {
+    code?: string; message?: string; aiService?: AiServiceAnswer | null; conversationAiServiceId?: string | null;
+}): AssistantFailure {
+    if (event.code === 'AiServiceChanged') {
+        // The server's own words name the AI service the chat would move to; the chat names both when it knows them.
+        return {
+            code: event.code, message: event.message || WORDS[event.code].message, remedy: WORDS[event.code].remedy, aiService: null,
+            conversationAiServiceId: event.conversationAiServiceId ?? null, afterStart: true,
+        };
     }
     if (isCode(event.code)) {
         return { code: event.code, ...WORDS[event.code], aiService: event.aiService ?? null, afterStart: true };

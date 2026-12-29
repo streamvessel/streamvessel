@@ -23,6 +23,11 @@ describe('assistant failures', () => {
         expect(runErrorFailure({ code: 'AiServiceChanged' }).message).toContain('another AI service');
     });
 
+    it('keeps the AI service a conversation runs on, so the chat can offer to stay on it', () => {
+        expect(runErrorFailure({ code: 'AiServiceChanged', message: 'x', conversationAiServiceId: 'ai-1' }).conversationAiServiceId)
+            .toBe('ai-1');
+    });
+
     it('keeps what the AI service said', () => {
         expect(runErrorFailure({ code: 'AiServiceRefused', aiService: { status: 400, message: 'bad model' } }).aiService)
             .toEqual({ status: 400, message: 'bad model' });

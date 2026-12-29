@@ -12,7 +12,7 @@
 
         <dl *ngIf="card.facts.length" class="confirm-change-facts" data-testid="confirm-change-facts">
             <div *ngFor="let fact of card.facts" class="confirm-change-fact">
-                <dt>{{ fact.label }}</dt>
+                <dt *ngIf="fact.label">{{ fact.label }}</dt>
                 <dd>{{ fact.value }}</dd>
             </div>
         </dl>
@@ -26,7 +26,7 @@
         </ul>
 
         <ng-container *ngIf="waiting()">
-            <app-confirm-change-offers *ngIf="card.offers.length" [offers]="card.offers" [allowLabel]="allowLabel()"
+            <app-confirm-change-offers *ngIf="card.offers.length" [offers]="card.offers" [allowLabel]="allowLabel()" [denyLabel]="denyLabel()"
                                        (turnedOn)="versioningTurnedOn($event)"></app-confirm-change-offers>
             <div class="confirm-change-answers">
                 <p-button *ngFor="let choice of card.choices" [label]="choice.label" size="small" [severity]="severity(choice)"
@@ -49,8 +49,7 @@
         </ng-container>
     </ng-template>
 
-    <div *ngIf="outcome() as outcome" class="confirm-change-outcome" data-testid="confirm-change-outcome">{{ outcome }}<span
-        *ngIf="offerNote() as note"> {{ note }}</span></div>
+    <div *ngIf="outcome() as outcome" class="confirm-change-outcome" data-testid="confirm-change-outcome">{{ outcome }}</div>
 </div>
 
 <ng-template #streaming>

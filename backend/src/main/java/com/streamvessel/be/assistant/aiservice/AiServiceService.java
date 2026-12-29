@@ -144,20 +144,8 @@ public class AiServiceService {
                         .filter(AiService::isDefault)
                         .findFirst()
                         .orElseThrow(AiServiceRequiredException::new);
-        return new RunAiService(service.getId(), sentTo(service), endpointOf(service, service.getModel()));
-    }
-
-    private static String sentTo(AiService service) {
-        return switch (service.getKind()) {
-            case ANTHROPIC -> "Anthropic";
-            case OPENAI -> "OpenAI";
-            case OPENAI_COMPATIBLE -> {
-                String host = service.getBaseUrl() == null
-                        ? null
-                        : URI.create(service.getBaseUrl()).getHost();
-                yield host == null ? service.getName() : host;
-            }
-        };
+        return new RunAiService(
+                service.getId(), service.getName(), service.runBy(), endpointOf(service, service.getModel()));
     }
 
     /**

@@ -266,7 +266,8 @@ class AiServiceServiceTest {
 
         assertThat(run.endpoint().apiKey()).isEqualTo("sk-ant");
         assertThat(run.endpoint().baseUrl()).isEqualTo(AiServiceEndpoint.ANTHROPIC_URL);
-        assertThat(run.sentTo()).isEqualTo("Anthropic");
+        assertThat(run.runBy()).isEqualTo("Anthropic");
+        assertThat(run.label()).isEqualTo("Work · Anthropic");
     }
 
     @Test

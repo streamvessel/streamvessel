@@ -151,11 +151,13 @@ cannot reach past the user's own access, and a share needs no rule of its own.
 
 - A call whose answer carries a bucket's file names or contents asks once per bucket and AI
   service (`assistant_bucket_permissions`): the service, not the model, is where the data goes.
-  Allow is kept until taken back in settings, which reaches open chats at their next call; Don't
-  allow refuses that call. Deleting an AI service deletes its rows.
+  Allow is kept until the user stops it in settings (Stop reading), which reaches open chats at
+  their next call; Don't allow refuses that call. Deleting an AI service deletes its rows.
 - Until a bucket may be read, the AI is not told which files the user selected in it.
 - A chat stays on its first AI service, since its history holds what was read: a run on another is
-  refused with `AiServiceChanged`.
+  refused with `AiServiceChanged`, whose `conversationAiServiceId` lets the app offer to stay on it.
+- Cards and settings name a service by its name and who runs it (`AiService#runBy`):
+  "Work (Claude) · Anthropic".
 
 ### Rule 2: ask before anything that cannot be undone
 
@@ -198,5 +200,5 @@ private bucket someone else can read, or a new file in a public bucket carrying 
 ### Not built yet
 
 - `list_connections` still shows every connection's endpoint and owner email.
-- Audit rows for a bucket allowed or taken back.
+- Audit rows for a bucket allowed or stopped.
 - `assistant_consents` stays in the schema, unread, until a later migration drops it (see V048).

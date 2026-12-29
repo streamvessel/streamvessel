@@ -70,11 +70,11 @@ function deleteArgs(connectionId: string, overrides: object = {}): object {
     const at = (path: string) => ({ connectionId, bucket: MOCK_BUCKET, path });
     return {
         confirmationId: 'conf-1', toolCallId: 'delete-1', kind: 'DELETE', tone: 'WARN',
-        title: [{ text: 'Delete 1 file in ' }, { value: MOCK_BUCKET, place: at('') }, { text: '?' }],
-        lines: [[{ text: 'Versioning is on: earlier versions are kept in the bucket.' }]],
+        title: [{ text: 'Delete 1 file from ' }, { value: MOCK_BUCKET, place: at('') }, { text: '?' }],
+        lines: [[{ text: 'Deleted files cannot be brought back.' }], [{ text: 'This bucket keeps no old versions of files.' }]],
         list: { items: [{ value: 'old/a.txt', place: at('old/a.txt') }], more: 0 },
-        choices: [{ id: 'ALLOW', label: 'Delete', style: 'DANGER', answered: 'Deleted.' },
-            { id: 'DENY', label: 'Don\'t delete', style: 'PLAIN', answered: 'Not deleted.' }],
+        choices: [{ id: 'ALLOW', label: 'Delete', style: 'DANGER', answered: `Allowed: delete 1 file from ${MOCK_BUCKET}.` },
+            { id: 'DENY', label: 'Don\'t delete', style: 'PLAIN', answered: 'Not deleted. Nothing was changed.' }],
         ...overrides,
     };
 }
@@ -188,7 +188,7 @@ test('a change asks first, and its choice is the whole answer', async ({ page, m
     await expect.soft(card.getByTestId('confirm-change-choice')).toHaveText(['Delete', 'Don\'t delete']);
 
     await card.locator('[data-choice="ALLOW"]').click();
-    await expect(card.getByTestId('confirm-change-outcome')).toHaveText('Deleted.');
+    await expect(card.getByTestId('confirm-change-outcome')).toHaveText(`Allowed: delete 1 file from ${MOCK_BUCKET}.`);
     await expect(chat.getByTestId('assistant-answer').last()).toContainText('Deleted old/a.txt.');
     const runs = mockBackend.assistant.runs;
     expect(runs).toHaveLength(2);

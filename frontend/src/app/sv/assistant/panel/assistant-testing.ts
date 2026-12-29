@@ -191,29 +191,30 @@ export const AI_SERVICE: AiService = {
 export const READ_CARD = {
     confirmationId: 'c1', toolCallId: 't1', kind: 'READ', tone: 'INFO',
     title: [{ text: 'Let the assistant read ' }, { value: 'photos', place: { connectionId: 'c-1', bucket: 'photos', path: '' } }, { text: '?' }],
-    lines: [[{ text: 'Its file names and contents will be sent to ' }, { value: 'Anthropic' }, { text: '.' }],
-        [{ text: 'Kept until you take it back in settings.' }]],
-    choices: [{ id: 'ALLOW', label: 'Allow', style: 'PRIMARY', answered: 'Allowed.' },
-        { id: 'DENY', label: 'Don\'t allow', style: 'PLAIN', answered: 'Not allowed.' }],
+    lines: [[{ text: 'File names and contents it reads there are sent to ' }, { value: 'Work (Claude) · Anthropic' }, { text: '.' }],
+        [{ text: 'Asked once for this bucket. You can stop it in settings, but what was sent stays sent.' }]],
+    choices: [{ id: 'ALLOW', label: 'Allow reading', style: 'PRIMARY', answered: 'Allowed: the assistant may read photos.' },
+        { id: 'DENY', label: 'Don\'t allow', style: 'PLAIN', answered: 'Not allowed. Nothing was read.' }],
 };
 
 export const COPY_CARD = {
     confirmationId: 'c2', toolCallId: 't2', kind: 'COPY', tone: 'DANGER',
-    title: [{ text: 'Copy files from ' }, { value: 'private' }, { text: ' into ' }, { value: 'public-site' }, { text: '?' }],
-    lines: [[{ text: 'Once there, the assistant can read them and send them to ' }, { value: 'Anthropic' }, { text: '.' }],
-        [{ value: 'public-site' }, { text: ' can be read by anyone on the internet.' }]],
+    title: [{ text: 'Copy 1 file from ' }, { value: 'private' }, { text: ' to ' }, { value: 'public-site' }, { text: '?' }],
+    lines: [[{ text: 'Anyone on the internet can open files in ' }, { value: 'public-site' }, { text: '.' }],
+        [{ text: 'The assistant may not read ' }, { value: 'private' }, { text: '. Once these files are in ' }, { value: 'public-site' },
+            { text: ', it can read them and send them to ' }, { value: 'Work (Claude) · Anthropic' }, { text: '.' }]],
     list: { items: [{ value: 'passport.pdf', place: { connectionId: 'c-1', bucket: 'private', path: 'passport.pdf' } }], more: 0 },
-    choices: [{ id: 'ALLOW', label: 'Copy', style: 'DANGER', answered: 'Copied.' },
+    choices: [{ id: 'ALLOW', label: 'Copy', style: 'DANGER', answered: 'Allowed: copy to public-site.' },
         { id: 'DENY', label: 'Don\'t copy', style: 'PLAIN', answered: 'Not copied.' }],
 };
 
 export const DELETE_CARD = {
     confirmationId: 'c3', toolCallId: 't3', kind: 'DELETE', tone: 'DANGER',
-    title: [{ text: 'Delete 8 folders, 6,400 files in ' }, { value: 'app-logs' }, { text: '?' }],
-    lines: [[{ text: 'Versioning is off: this cannot be undone.' }]],
-    facts: [{ label: 'Size', value: '12.8 GB' }],
+    title: [{ text: 'Delete 8 folders from ' }, { value: 'app-logs' }, { text: '?' }],
+    lines: [[{ text: 'Deleted files cannot be brought back.' }], [{ text: 'This bucket keeps no old versions of files.' }]],
+    facts: [{ label: '', value: '6,400 files · 12.8 GB' }],
     list: { items: [{ value: 'logs/2026-01/', place: { connectionId: 'c-1', bucket: 'app-logs', path: 'logs/2026-01/' } }], more: 7 },
     offers: [{ type: 'TURN_ON_VERSIONING', connectionId: 'c-1', bucket: 'app-logs' }],
-    choices: [{ id: 'ALLOW', label: 'Delete', style: 'DANGER', answered: 'Deleted.' },
-        { id: 'DENY', label: 'Don\'t delete', style: 'PLAIN', answered: 'Not deleted.' }],
+    choices: [{ id: 'ALLOW', label: 'Delete', style: 'DANGER', answered: 'Allowed: delete 8 folders from app-logs.' },
+        { id: 'DENY', label: 'Don\'t delete', style: 'PLAIN', answered: 'Not deleted. Nothing was changed.' }],
 };

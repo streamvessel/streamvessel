@@ -36,7 +36,7 @@ class AssistantRunnerRulesTest extends AssistantRunnerHarness {
 
         assertThat(asked(events)).isTrue();
         assertThat(questionsAsked()).containsExactly(new CardQuestion.ReadBucket(CONNECTION, "photos"));
-        verify(cards).card(any(), any(), any(), eq("Anthropic"));
+        verify(cards).card(any(), any(), any(), eq("Work (Claude) · Anthropic"));
         verify(tools, never()).run(any(), eq("list_objects"), any());
     }
 
@@ -192,15 +192,17 @@ class AssistantRunnerRulesTest extends AssistantRunnerHarness {
     void aChatStaysOnItsAiService() {
         model("Hello.");
         say("Hi");
+        UUID first = aiService;
         aiService = UUID.fromString("44444444-4444-4444-4444-444444444444");
 
         List<AgUiEvent> events = say("And now?");
 
+        // The web app names both services and can go back to the conversation's own.
         assertThat(events)
-                .anySatisfy(event -> assertThat(event)
-                        .isInstanceOfSatisfying(
-                                AgUiEvent.RunError.class,
-                                error -> assertThat(error.code()).isEqualTo("AiServiceChanged")));
+                .anySatisfy(event -> assertThat(event).isInstanceOfSatisfying(AgUiEvent.RunError.class, error -> {
+                    assertThat(error.code()).isEqualTo("AiServiceChanged");
+                    assertThat(error.metadata()).containsEntry("conversationAiServiceId", first.toString());
+                }));
     }
 
     @Test

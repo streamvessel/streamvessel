@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -71,7 +72,7 @@ class ConfirmationCardsTest {
     }
 
     private ConfirmChangeArgs card(ClassifiedCall classified, CardQuestion question) {
-        return cards.card(user, classified, question, "Anthropic");
+        return cards.card(user, classified, question, "Work (Claude) · Anthropic");
     }
 
     private ConfirmChangeArgs loss(String tool, String arguments, Count count) {
@@ -99,9 +100,15 @@ class ConfirmationCardsTest {
         assertThat(words(card.title())).isEqualTo("Let the assistant read photos?");
         assertThat(lines(card))
                 .containsExactly(
-                        "Its file names and contents will be sent to Anthropic.",
-                        "Kept until you take it back in settings.");
+                        "File names and contents it reads there are sent to Work (Claude) · Anthropic.",
+                        "Asked once for this bucket. You can stop it in settings, but what was sent stays sent.");
         assertThat(card.choices()).extracting(ConfirmChangeArgs.CardChoice::id).containsExactly("ALLOW", "DENY");
+        assertThat(card.choices())
+                .extracting(ConfirmChangeArgs.CardChoice::label)
+                .containsExactly("Allow reading", "Don't allow");
+        assertThat(card.choices())
+                .extracting(ConfirmChangeArgs.CardChoice::answered)
+                .containsExactly("Allowed: the assistant may read photos.", "Not allowed. Nothing was read.");
         verify(versioning, never()).read(any(), any());
     }
 
@@ -122,8 +129,13 @@ class ConfirmationCardsTest {
                         PublicBucketCheck.Exposure.PRIVATE,
                         List.of("passport.pdf")));
 
-        assertThat(words(card.title())).isEqualTo("Copy files from private into photos?");
-        assertThat(lines(card)).containsExactly("Once there, the assistant can read them and send them to Anthropic.");
+        assertThat(words(card.title())).isEqualTo("Copy 1 file from private to photos?");
+        assertThat(lines(card))
+                .containsExactly("The assistant may not read private. Once these files are in photos, it can read them"
+                        + " and send them to Work (Claude) · Anthropic.");
+        assertThat(card.choices())
+                .extracting(ConfirmChangeArgs.CardChoice::answered)
+                .containsExactly("Allowed: copy to photos.", "Not copied.");
         assertThat(card.tone()).isEqualTo(CardTone.WARN);
         assertThat(card.list().items()).extracting(CardText::value).containsExactly("passport.pdf");
     }
@@ -145,8 +157,10 @@ class ConfirmationCardsTest {
                         PublicBucketCheck.Exposure.PUBLIC,
                         List.of("private/")));
 
-        assertThat(lines(card)).containsExactly("public-site can be read by anyone on the internet.");
+        assertThat(words(card.title())).isEqualTo("Copy 1 folder from docs to public-site?");
+        assertThat(lines(card)).containsExactly("Anyone on the internet can open files in public-site.");
         assertThat(card.tone()).isEqualTo(CardTone.DANGER);
+        assertThat(card.choices().getFirst().style()).isEqualTo(ConfirmChangeArgs.ChoiceStyle.DANGER);
     }
 
     @Test
@@ -159,7 +173,29 @@ class ConfirmationCardsTest {
                 new CardQuestion.CopyOut(
                         CONNECTION, "docs", "site", false, false, PublicBucketCheck.Exposure.UNKNOWN, List.of("a")));
 
-        assertThat(lines(card)).containsExactly("site may be open to anyone on the internet: it could not be checked.");
+        assertThat(lines(card))
+                .containsExactly("site may be open to anyone on the internet.", "Stream Vessel could not check.");
+    }
+
+    @Test
+    void aCopyIntoAPublicBucketFromOneTheAssistantMayNotReadSaysThePublicLineFirst() {
+        ClassifiedCall move = classified(
+                "move_object",
+                "\"sourceBucket\":\"private\",\"sourceKey\":\"a\",\"destinationBucket\":\"site\",\"destinationKey\":\"a\"");
+        ConfirmChangeArgs card = card(
+                move,
+                new CardQuestion.CopyOut(
+                        CONNECTION, "private", "site", true, true, PublicBucketCheck.Exposure.PUBLIC, List.of("a")));
+
+        assertThat(words(card.title())).isEqualTo("Move 1 file from private to site?");
+        assertThat(lines(card))
+                .containsExactly(
+                        "Anyone on the internet can open files in site.",
+                        "The assistant may not read private. Once these files are in site, it can read them and send"
+                                + " them to Work (Claude) · Anthropic.");
+        assertThat(card.choices())
+                .extracting(ConfirmChangeArgs.CardChoice::label)
+                .containsExactly("Move", "Don't move");
     }
 
     @Test
@@ -176,9 +212,19 @@ class ConfirmationCardsTest {
 
         ConfirmChangeArgs card = card(first, asked);
 
-        assertThat(words(card.title())).isEqualTo("Delete 8 folders, 6,400 files in photos?");
-        assertThat(lines(card)).containsExactly("Versioning is off: this cannot be undone.");
-        assertThat(card.facts()).extracting(ConfirmChangeArgs.CardFact::value).containsExactly("12.8 GB");
+        assertThat(words(card.title())).isEqualTo("Delete 8 folders from photos?");
+        assertThat(lines(card))
+                .containsExactly(
+                        "Deleted files cannot be brought back.", "This bucket keeps no old versions of files.");
+        assertThat(card.facts())
+                .extracting(ConfirmChangeArgs.CardFact::label, ConfirmChangeArgs.CardFact::value)
+                .containsExactly(Tuple.tuple("", "6,400 files · 12.8 GB"));
+        assertThat(card.choices())
+                .extracting(ConfirmChangeArgs.CardChoice::label)
+                .containsExactly("Delete", "Don't delete");
+        assertThat(card.choices())
+                .extracting(ConfirmChangeArgs.CardChoice::answered)
+                .containsExactly("Allowed: delete 8 folders from photos.", "Not deleted. Nothing was changed.");
         assertThat(card.list().items()).hasSize(8);
         assertThat(card.offers())
                 .extracting(ConfirmChangeArgs.CardOffer::type)
@@ -196,6 +242,61 @@ class ConfirmationCardsTest {
     }
 
     @Test
+    void aMoveThatReplacesSaysTheFilesThereAreReplaced() {
+        ConfirmChangeArgs card = loss(
+                "move_prefix",
+                "\"sourceBucket\":\"archive\",\"sourcePrefix\":\"a/\",\"destinationBucket\":\"photos\","
+                        + "\"destinationPrefix\":\"a/\",\"overwrite\":true",
+                new Count(3, 30L));
+
+        assertThat(words(card.title())).isEqualTo("Move 1 folder from archive to photos and replace files there?");
+        assertThat(lines(card))
+                .containsExactly(
+                        "Files in photos with the same names are replaced and cannot be brought back.",
+                        "This bucket keeps no old versions of files.");
+        assertThat(card.choices().getFirst().label()).isEqualTo("Move and replace");
+        assertThat(card.offers())
+                .extracting(ConfirmChangeArgs.CardOffer::bucket)
+                .containsExactly("photos");
+    }
+
+    @Test
+    void anOverwriteOfOneFileNamesIt() {
+        ConfirmChangeArgs card = loss(
+                "write_object", "\"bucket\":\"photos\",\"key\":\"index.html\",\"overwrite\":true", new Count(1, null));
+
+        assertThat(words(card.title())).isEqualTo("Replace index.html in photos?");
+        assertThat(lines(card))
+                .containsExactly(
+                        "The current contents cannot be brought back.", "This bucket keeps no old versions of files.");
+        assertThat(card.list()).isNull();
+        assertThat(card.facts()).isNull();
+        assertThat(card.choices())
+                .extracting(ConfirmChangeArgs.CardChoice::answered)
+                .containsExactly("Allowed: replace index.html in photos.", "Not replaced. Nothing was changed.");
+    }
+
+    @Test
+    void discardingUploadsSaysWhatHappensToUploadsStillRunning() {
+        ConfirmChangeArgs card = loss(
+                "abort_unfinished_uploads",
+                "\"bucket\":\"photos\",\"uploads\":[{\"key\":\"a\",\"uploadId\":\"1\"},"
+                        + "{\"key\":\"b\",\"uploadId\":\"2\"}],\"includeRecent\":true",
+                new Count(2, null));
+
+        assertThat(words(card.title())).isEqualTo("Discard 2 unfinished uploads in photos?");
+        assertThat(lines(card))
+                .containsExactly(
+                        "The parts already uploaded are deleted. An upload still running will fail and must start"
+                                + " again.",
+                        "Finished files are not touched.");
+        assertThat(card.choices())
+                .extracting(ConfirmChangeArgs.CardChoice::answered)
+                .containsExactly("Allowed: discard 2 unfinished uploads.", "Kept.");
+        assertThat(card.offers()).isNull();
+    }
+
+    @Test
     void anOverwritingCopySaysWhatReplacesTheFiles() {
         ConfirmChangeArgs card = loss(
                 "copy_object",
@@ -203,20 +304,39 @@ class ConfirmationCardsTest {
                         + "\"destinationKey\":\"b\",\"overwrite\":true",
                 new Count(1, null));
 
-        assertThat(words(card.title())).isEqualTo("Replace 1 file in photos?");
-        assertThat(lines(card)).contains("Files already there are replaced by copies from photos.");
+        assertThat(words(card.title())).isEqualTo("Replace 1 file in photos with a copy from photos?");
+        assertThat(lines(card)).contains("The current contents cannot be brought back.");
     }
 
     @Test
     void aShareRecipientIsOfferedToAskTheOwner() {
         owned(false);
         when(requests.offered(any(), any())).thenReturn(true);
-        when(requests.ownerName(any())).thenReturn("Dana");
+        when(requests.ownerName(any())).thenReturn("Dana Kovač");
 
         ConfirmChangeArgs card = loss("delete_object", "\"bucket\":\"photos\",\"key\":\"a\"", new Count(1, null));
 
         assertThat(card.offers()).extracting(ConfirmChangeArgs.CardOffer::type).containsExactly(OfferType.ASK_OWNER);
-        assertThat(lines(card)).contains("This connection belongs to Dana.");
+        assertThat(lines(card))
+                .containsExactly(
+                        "Deleted files cannot be brought back.",
+                        "These are Dana Kovač's files. Deleting them deletes them for Dana Kovač too.",
+                        "This bucket keeps no old versions of files.");
+    }
+
+    @Test
+    void aReadCardOnASharedConnectionSaysWhoseFilesTheyAre() {
+        owned(false);
+        when(requests.ownerName(any())).thenReturn("Dana Kovač");
+
+        ConfirmChangeArgs card = card(
+                classified("list_objects", "\"bucket\":\"photos\""), new CardQuestion.ReadBucket(CONNECTION, "photos"));
+
+        assertThat(lines(card))
+                .containsExactly(
+                        "File names and contents it reads there are sent to Work (Claude) · Anthropic.",
+                        "These are Dana Kovač's files, shared with you.",
+                        "Asked once for this bucket. You can stop it in settings, but what was sent stays sent.");
     }
 
     @Test
@@ -227,7 +347,10 @@ class ConfirmationCardsTest {
 
         ConfirmChangeArgs card = loss("delete_object", "\"bucket\":\"vault\",\"key\":\"a\"", new Count(1, null));
 
-        assertThat(lines(card)).containsExactly("Versioning could not be checked: this may not be undoable.");
+        assertThat(lines(card))
+                .containsExactly(
+                        "Deleted files may be gone for good.",
+                        "Stream Vessel could not check whether this bucket keeps old versions.");
         assertThat(card.offers()).isNull();
     }
 
@@ -237,7 +360,9 @@ class ConfirmationCardsTest {
 
         ConfirmChangeArgs card = loss("delete_object", "\"bucket\":\"vault\",\"key\":\"a\"", new Count(1, null));
 
-        assertThat(lines(card)).containsExactly("This storage has no versioning: this cannot be undone.");
+        assertThat(lines(card))
+                .containsExactly(
+                        "Deleted files cannot be brought back.", "This storage cannot keep old versions of files.");
         assertThat(card.offers()).isNull();
     }
 
@@ -266,33 +391,45 @@ class ConfirmationCardsTest {
     }
 
     @Test
-    void aStorageClassCardNamesTheClassAndWhatItCanCost() {
+    void aStorageClassCardSaysWhatCanChangeWithoutNamingAPrice() {
         ConfirmChangeArgs card = card(
                 classified("set_storage_class", "\"bucket\":\"photos\",\"key\":\"a.raw\",\"storageClass\":\"GLACIER\""),
                 new CardQuestion.ChangeStorageClass(CONNECTION, "photos", "GLACIER", List.of("a.raw", "b.raw")));
 
         assertThat(card.kind()).isEqualTo(CardKind.STORAGE_CLASS);
-        assertThat(words(card.title())).isEqualTo("Change the storage class of 2 files in photos to GLACIER?");
-        assertThat(card.title()).anyMatch(part -> "GLACIER".equals(part.value()));
+        assertThat(words(card.title())).isEqualTo("Change the storage class of 2 files in photos?");
         assertThat(lines(card))
-                .containsExactly("They must be restored before they can be opened, which takes hours and costs money.");
+                .containsExactly(
+                        "This can change how fast these files open and what your storage provider charges.",
+                        "In some storage classes a file must be restored before it opens, which can take hours. Your"
+                                + " provider may also charge to read files, or to change or delete them early.");
+        assertThat(card.facts())
+                .extracting(ConfirmChangeArgs.CardFact::label, ConfirmChangeArgs.CardFact::value)
+                .containsExactly(Tuple.tuple("New storage class", "GLACIER"));
         assertThat(card.list().items()).extracting(CardText::value).containsExactly("a.raw", "b.raw");
         assertThat(card.choices())
                 .extracting(ConfirmChangeArgs.CardChoice::label)
-                .containsExactly("Change", "Don't change");
+                .containsExactly("Change storage class", "Keep current class");
+        assertThat(card.choices())
+                .extracting(ConfirmChangeArgs.CardChoice::answered)
+                .containsExactly("Allowed: change 2 files to GLACIER.", "Kept the current class.");
         assertThat(card.offers()).isNull();
     }
 
+    /** Every class reads the same: the server holds no provider's prices or restore times. */
     @Test
-    void aStorageClassCardToANonArchiveClassSaysWhatItCanCost() {
-        ConfirmChangeArgs card = card(
+    void aStorageClassCardReadsTheSameWhateverTheClass() {
+        ConfirmChangeArgs archive = card(
+                classified("set_storage_class", "\"bucket\":\"photos\",\"key\":\"a.raw\",\"storageClass\":\"GLACIER\""),
+                new CardQuestion.ChangeStorageClass(CONNECTION, "photos", "GLACIER", List.of("a.raw")));
+        ConfirmChangeArgs infrequent = card(
                 classified(
                         "set_storage_class",
                         "\"bucket\":\"photos\",\"key\":\"a.raw\",\"storageClass\":\"STANDARD_IA\""),
                 new CardQuestion.ChangeStorageClass(CONNECTION, "photos", "STANDARD_IA", List.of("a.raw")));
 
-        assertThat(words(card.title())).isEqualTo("Change the storage class of 1 file in photos to STANDARD_IA?");
-        assertThat(lines(card)).containsExactly("Reading it back, or moving it again early, can cost money.");
+        assertThat(lines(archive)).isEqualTo(lines(infrequent));
+        assertThat(lines(archive).getFirst()).contains("this file opens");
     }
 
     @Test
