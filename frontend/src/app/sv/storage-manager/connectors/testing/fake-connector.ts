@@ -8,7 +8,7 @@ import { ExplorerItem, parentOf, rowFor } from '../../common/explorer-item';
 
 export const CONNECTOR_METHODS = [
     'listRoots', 'createRoot', 'capabilities', 'itemCapabilities', 'openAsFolder', 'viewAs', 'list', 'listItems', 'listItemsPage', 'item', 'ancestors', 'locationAddresses', 'listPaged', 'createFolder',
-    'delete', 'deletePrefix', 'rename', 'moveFolder', 'restore', 'copy', 'sameBucket', 'upload', 'uploadConcurrency', 'uploadsQueued', 'copiesQueued', 'releaseBatch', 'releaseAll',
+    'delete', 'deletePrefix', 'rename', 'moveFolder', 'restore', 'copy', 'sameBucket', 'upload', 'uploadConcurrency', 'uploadsQueued', 'copiesQueued', 'removeEmptiedFolders', 'releaseBatch', 'releaseAll',
     'downloadStream', 'mediaUrl', 'streamingUrl', 'tabUrl', 'saveUrl', 'signsLinks', 'readHead', 'readRange', 'uploadParts', 'saveFromUrl', 'holds', 'trashTakes', 'showInFolder', 'openWithDefault', 'pinFolder', 'isPinnedRoot', 'unpinRoot', 'watchFolder', 'readFile', 'relativeRoot', 'writeFile',
     'diagnoseBrowserRead', 'allowBrowserRead', 'applyCorsRule',
     'getProperties', 'setProperties', 'share', 'shareBatch',
@@ -90,6 +90,8 @@ export function fakeConnector(overrides: Partial<MockedObject<Connector>> = {}):
     delete fake.holds;
     // Absent too: a folder moved whole by one call is This PC's alone, and every folder spec walks.
     delete fake.moveFolder;
+    // Absent too: only Azure keeps a folder its files have left.
+    delete fake.removeEmptiedFolders;
     delete fake.trashTakes;
     delete fake.showInFolder;
     delete fake.openWithDefault;

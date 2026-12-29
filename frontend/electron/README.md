@@ -189,7 +189,7 @@ signature.
 
 ## Releasing
 
-A `v*` tag releases the image, the extension and the desktop app together
+A `v*` tag releases the image, the extension and the desktop apps (Windows and Linux) together
 (`.github/workflows/release.yml`). The steps are in the root `AGENTS.md`, "Cutting a community
 release"; this is what the desktop app adds to them. The feed installed copies read is the
 repository `publish` names in `builder.config.js`, the public `streamvessel/streamvessel`.
@@ -199,7 +199,7 @@ repository `publish` names in `builder.config.js`, the public `streamvessel/stre
 - The workflow uploads the installer to a **draft** release on that tag. Installed copies read only
   the latest *published* release, so a draft reaches no one. Once it is published, they pick it up
   within six hours.
-- Install the desktop app from the draft on Windows before publishing.
+- Install the Windows app and start the Linux AppImage from the draft before publishing.
 
 **What is left to you.** Before uploading, the release job installs, updates and uninstalls its
 own installer on the runner (`e2e/installer/install-update.spec.ts`; `ci.yml`'s

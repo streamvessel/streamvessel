@@ -40,7 +40,13 @@ and endpoint are unchanged, and on the device the kind of secret too (`keepsStor
 - **A failed save never pairs a secret with another account**: keep the write order in `device-secret.store.ts`.
 - A container SAS cannot list containers, so its container must be named.
 - An account with a hierarchical namespace lists directories as blobs marked `hdi_isfolder`. They show as folders
-  and are deleted last, deepest first. Moving or renaming a folder leaves its emptied directories behind.
+  and are deleted last, deepest first.
+- **A moved or renamed folder's directories are removed once its files have left** (`removeEmptiedFolders`;
+  `transfers.md`), deepest first. Azure refuses one that holds anything, and that refusal is the check, not a
+  listing. Only what Azure calls a directory (`x-ms-resource-type`) is deleted, with its `ETag` as `If-Match`; an
+  account without a hierarchical namespace never says so, and is left alone after one request. A CORS rule that
+  hides either header leaves the directories behind.
+- A directory that was already empty is not copied, so a move leaves it, and the folders above it, where they are.
 - A copy is polled until it succeeds under its own copy id; only then does a move delete the source.
 - One refused blob does not end a folder delete; the error names what stayed.
 - A path with a `.` or `..` segment is refused: a URL drops it and would reach another blob.

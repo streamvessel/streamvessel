@@ -128,6 +128,11 @@ interface TransferJob {
     ended?: () => void;
 }
 
+interface MovingFolder {
+    listed: number;
+    moved: number;
+}
+
 /** Moves still under way out of one storage, and the source folders they have left so far. */
 interface Removals {
     storage: StorageRef;
@@ -177,7 +182,14 @@ export class FileCopyMoveService {
      * since the folder row cannot change before then; a change per object made every view of the
      * source re-list for the whole move.
      */
-    private readonly foldersInFlight = new Map<CopyMoveFileDescriptor, { listed: number; moved: number }>();
+    private readonly foldersInFlight = new Map<CopyMoveFileDescriptor, MovingFolder>();
+    /**
+     * The folders the objects of a moved folder have left, up to the moved folder itself, where the
+     * connector has to remove them (`Connector.removeEmptiedFolders`).
+     */
+    private readonly foldersToRemove = new Map<CopyMoveFileDescriptor, Set<string>>();
+    /** Removals of emptied folders under way. A Stop publishes the source side only after them. */
+    private readonly removingFolders = new Set<Promise<unknown>>();
     /**
      * Moves out of each storage, by `storageKey`. A copyMove counts until its promise settles, a
      * retried object until its job ends. When a storage's count reaches 0, the folders its moves
@@ -501,8 +513,19 @@ export class FileCopyMoveService {
                 this.declinedHostGrantByBatch.delete(entry.batchId);
                 entry.release();
             }
-            this.folderSettled(copyMoveFileDescriptor, !!listed);
-            resolve(!!listed && jobsOk);
+            // Taken now: a Stop from here on has nothing left of this folder to settle.
+            const moving = this.foldersInFlight.get(copyMoveFileDescriptor);
+            this.foldersInFlight.delete(copyMoveFileDescriptor);
+            const settled = (removed: boolean) => {
+                this.folderSettled(copyMoveFileDescriptor, moving, !!listed && removed);
+                resolve(!!listed && jobsOk);
+            };
+            const removing = this.removeEmptiedFolders(copyMoveFileDescriptor);
+            if (removing === null) {
+                settled(true);
+            } else {
+                this.drawAfter(removing, settled);
+            }
         };
         // Drawn after the objects' own changes, which are already queued. A paste waits on all its
         // items (Undo, the toast), so the last of them draws them at once, in one pass.
@@ -600,10 +623,20 @@ export class FileCopyMoveService {
         this.declinedHostGrantByBatch.clear();
         // Queued jobs never settle, so a stopped move is published here: what left before the
         // stop may have emptied a folder.
-        [...this.foldersInFlight.keys()].forEach(descriptor => this.folderSettled(descriptor, false));
+        const folders = [...this.foldersInFlight];
+        this.foldersInFlight.clear();
         const removals = [...this.removals.values()];
         this.removals.clear();
-        removals.forEach(removal => this.publishFoldersLeft(removal));
+        const publish = () => {
+            folders.forEach(([descriptor, moving]) => this.folderSettled(descriptor, moving, false));
+            removals.forEach(removal => this.publishFoldersLeft(removal));
+        };
+        [...this.foldersToRemove.keys()].forEach(descriptor => { void this.removeEmptiedFolders(descriptor); });
+        if (this.removingFolders.size > 0) {
+            this.drawAfter(Promise.all(this.removingFolders), publish);
+        } else {
+            publish();
+        }
         this.transferProgress.clearTransfers();
     }
 
@@ -725,7 +758,21 @@ export class FileCopyMoveService {
         // Retrying is someone saying they are ready to be asked again, and a retried job
         // brings no listing with it, so nothing else would ever drop the refusal.
         this.declinedHostGrantByBatch.delete(row.descriptor.batchId);
-        const ended = this.removalStarted(row.descriptor);
+        const removalEnded = this.removalStarted(row.descriptor);
+        const ended = () => {
+            const removing = this.removeEmptiedFolders(row.descriptor);
+            if (removing === null) {
+                removalEnded();
+                return;
+            }
+            this.drawAfter(removing, removed => {
+                // The object's own change listed the source while its folder still stood.
+                if (removed) {
+                    this.publishSourceChange(row.descriptor, false);
+                }
+                removalEnded();
+            });
+        };
         this.queue({ descriptor: row.descriptor, s3Object: row.s3Object, done: () => {}, ended });
     }
 
@@ -942,6 +989,7 @@ export class FileCopyMoveService {
                 // Before anything below can throw. Published when the move ends.
                 if (fileCopiedMoved.moved) {
                     this.noteFoldersLeft(source, descriptor, s3Object);
+                    this.noteFoldersToRemove(descriptor, s3Object);
                 }
                 this.transferProgress.objectCompleted(descriptor, s3Object.key, plannedDestination === null);
                 if (fileCopiedMoved.skipped) {
@@ -1056,6 +1104,52 @@ export class FileCopyMoveService {
         removal.folderIds.add(parentOf(s3Object.key));
     }
 
+    /** A loose file's folder is not noted: only the folder being moved goes with its files. */
+    private noteFoldersToRemove(descriptor: CopyMoveFileDescriptor, s3Object: S3Object): void {
+        const item = descriptor.copyMoveItemsHandle.sourceItem;
+        if (!item.isFolder || !this.storage.for(descriptor.sourceStorageDescriptor).removeEmptiedFolders) {
+            return;
+        }
+        const folders = this.foldersToRemove.get(descriptor) ?? new Set<string>();
+        this.foldersToRemove.set(descriptor, folders);
+        let folder = s3Object.key.endsWith('/') ? s3Object.key : parentOf(s3Object.key);
+        while (folder.startsWith(item.id) && !folders.has(folder)) {
+            folders.add(folder);
+            folder = parentOf(folder);
+        }
+    }
+
+    /**
+     * Has the connector remove the folders `descriptor`'s objects have left, and answers whether the
+     * moved folder went with them. Null when there are none. A failure undoes nothing of the move: the
+     * folder stays on screen, as it does in the storage.
+     */
+    private removeEmptiedFolders(descriptor: CopyMoveFileDescriptor): Promise<boolean> | null {
+        const folders = this.foldersToRemove.get(descriptor);
+        this.foldersToRemove.delete(descriptor);
+        if (!folders) {
+            return null;
+        }
+        const source = descriptor.sourceStorageDescriptor;
+        const removing = firstValueFrom(
+            defer(() => this.storage.for(source).removeEmptiedFolders!(source, [...folders])), { defaultValue: [] }).then(
+            kept => !kept.includes(descriptor.copyMoveItemsHandle.sourceItem.id),
+            err => {
+                console.error('Removing the folders a move emptied failed', err);
+                return false;
+            });
+        this.removingFolders.add(removing);
+        void removing.then(() => this.removingFolders.delete(removing));
+        return removing;
+    }
+
+    private drawAfter<T>(work: Promise<T>, step: (result: T) => void): void {
+        void work.then(result => {
+            this.page.later(() => step(result));
+            this.page.now();
+        });
+    }
+
     private publishFoldersLeft({ storage, folderIds }: Removals): void {
         if (folderIds.size > 0) {
             this.foldersLeftSubject.next({ storage, folderIds: [...folderIds] });
@@ -1082,17 +1176,15 @@ export class FileCopyMoveService {
 
     /**
      * Publishes a moved folder's source side once its objects have settled. It is named gone only
-     * when the whole listing came through, every object in it moved, and the connector's empty
-     * folders vanish.
+     * when nothing is known to hold it (`mayBeGone`: the whole listing came through, and the storage
+     * kept no directory of it), every object in it moved, and the connector's empty folders vanish.
      */
-    private folderSettled(descriptor: CopyMoveFileDescriptor, listingComplete: boolean): void {
-        const inFlight = this.foldersInFlight.get(descriptor);
-        this.foldersInFlight.delete(descriptor);
-        if (!inFlight || inFlight.moved === 0) {
+    private folderSettled(descriptor: CopyMoveFileDescriptor, moving: MovingFolder | undefined, mayBeGone: boolean): void {
+        if (!moving || moving.moved === 0) {
             return;
         }
         const source = descriptor.sourceStorageDescriptor;
-        const whole = listingComplete && inFlight.moved === inFlight.listed
+        const whole = mayBeGone && moving.moved === moving.listed
             && this.storage.for(source).capabilities().emptyFoldersVanish;
         this.publishSourceChange(descriptor, whole);
     }

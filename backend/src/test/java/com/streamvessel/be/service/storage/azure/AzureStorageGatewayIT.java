@@ -447,6 +447,16 @@ class AzureStorageGatewayIT {
     }
 
     @Test
+    void anAccountWithoutDirectoriesLosesNothingWhenAMoveLeavesAFolder() {
+        write("d", "a file with the folder's name");
+        write("d/kept", "1");
+
+        assertThat(gateway.deleteEmptiedFolders(container, List.of("d/"))).isEmpty();
+
+        assertThat(gateway.listKeys(container, "d")).containsExactly("d", "d/kept");
+    }
+
+    @Test
     void aTokenForOneContainerDeletesAFolderPageByPage() {
         write("d/a", "1");
         write("d/b", "2");

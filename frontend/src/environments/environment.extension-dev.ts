@@ -30,7 +30,7 @@ export const environment = {
         DISABLE_LOGIN: 'off',
         GOOGLE_DRIVE: 'on',
         GITHUB: 'coming-soon',
-        ZOOM: 'coming-soon',
+        ZOOM: 'on',
         WEBEX: 'on',
         WEBDAV: 'on',
         AZURE_BLOB: 'on',

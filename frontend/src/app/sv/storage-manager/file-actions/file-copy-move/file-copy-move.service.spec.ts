@@ -979,6 +979,110 @@ describe('FileCopyMoveService — same-place guard', () => {
         });
     });
 
+    // Azure with a hierarchical namespace: a directory outlives its files until it is deleted.
+    describe('where the storage keeps an emptied folder', () => {
+        const folder = () => folderItem('a/photos/');
+        const removal = () => vi.mocked(s3Service.removeEmptiedFolders!);
+        const sourceSide = () => changes.filter(c => c.parentId === 'a/');
+        let changes: ExplorerChange[];
+        let left: FoldersLeft[];
+
+        beforeEach(() => {
+            changes = [];
+            svc.changes$.subscribe(c => changes.push(c));
+            left = foldersLeftOf(svc);
+            s3Service.removeEmptiedFolders = vi.fn(() => of([])) as any;
+            s3Service.copy.mockImplementation((_sd: any, obj: any) => movedTo(obj));
+            s3Service.listPaged.mockReturnValue(of({ files: [
+                    { key: 'a/photos/1.jpg', bucket: 'b' }, { key: 'a/photos/2024/12/2.jpg', bucket: 'b' },
+                ] } as any));
+        });
+
+        it('has the folders its files left removed, and no folder above, before the move ends', async () => {
+            const removed = new Subject<string[]>();
+            removal().mockReturnValue(removed);
+            let ended = false;
+            const move = svc.copyMove(descriptorFor(folder(), 'target/', 'move')).then(ok => { ended = true; return ok; });
+            await new Promise(resolve => setTimeout(resolve, 20));
+
+            expect(removal()).toHaveBeenCalledTimes(1);
+            expect([...removal().mock.calls[0][1]].sort()).toEqual(['a/photos/', 'a/photos/2024/', 'a/photos/2024/12/']);
+            expect([ended, sourceSide(), left]).toEqual([false, [], []]);
+
+            removed.next([]);
+            expect(await move).toBe(true);
+            expect(sourceSide().map(c => c.entry?.gone)).toEqual([true]);
+            expect(left.length).toBe(1);
+        });
+
+        it('does not name the folder gone when the storage kept it', async () => {
+            removal().mockReturnValue(of(['a/photos/']));
+
+            expect(await svc.copyMove(descriptorFor(folder(), 'target/', 'move'))).toBe(true);
+
+            expect(sourceSide().map(c => c.entry)).toEqual([undefined]);
+        });
+
+        it('ends the move as done when the removal fails, with the folder still shown', async () => {
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+            removal().mockReturnValue(throwError(() => new Error('offline')));
+
+            expect(await svc.copyMove(descriptorFor(folder(), 'target/', 'move'))).toBe(true);
+
+            expect(sourceSide().map(c => c.entry)).toEqual([undefined]);
+        });
+
+        it('leaves out a folder nothing moved out of', async () => {
+            s3Service.copy.mockImplementation((_sd: any, obj: any) =>
+                obj.key.endsWith('2.jpg') ? throwError(() => new Error('nope')) : movedTo(obj));
+
+            await svc.copyMove(descriptorFor(folder(), 'target/', 'move'));
+
+            expect(removal().mock.calls.map(call => call[1])).toEqual([['a/photos/']]);
+        });
+
+        it('removes the rest once a failed object is retried', async () => {
+            let failing = true;
+            s3Service.copy.mockImplementation((_sd: any, obj: any) =>
+                failing && obj.key.endsWith('2.jpg') ? throwError(() => new Error('nope')) : movedTo(obj));
+            removal().mockReturnValueOnce(of(['a/photos/']));
+            await svc.copyMove(descriptorFor(folder(), 'target/', 'move'));
+            failing = false;
+            left.length = 0;
+
+            progress.retryAllFailed();
+            await new Promise(resolve => setTimeout(resolve, 20));
+
+            expect([...removal().mock.calls[1][1]].sort()).toEqual(['a/photos/', 'a/photos/2024/', 'a/photos/2024/12/']);
+            expect(left.length).toBe(1);
+        });
+
+        it('removes what a stopped move had emptied, before the views are told', async () => {
+            const removed = new Subject<string[]>();
+            removal().mockReturnValue(removed);
+            s3Service.copy.mockImplementation((_sd: any, obj: any) =>
+                obj.key.endsWith('2.jpg') ? movedTo(obj) : new Subject<any>());
+            void svc.copyMove(descriptorFor(folder(), 'target/', 'move'));
+
+            svc.cancelTransfers();
+
+            expect(removal()).toHaveBeenCalledTimes(1);
+            expect(left).toEqual([]);
+            removed.next(['a/photos/']);
+            await new Promise(resolve => setTimeout(resolve, 20));
+            expect(left.length).toBe(1);
+            expect(sourceSide().map(c => c.entry)).toEqual([undefined]);
+        });
+
+        it('removes nothing for a copy, nor the folder a loose file left', async () => {
+            await svc.copyMove(descriptorFor(fileItem('a/x.txt'), 'target/', 'move'));
+            s3Service.copy.mockImplementation((_sd: any, obj: any) => of({ moved: false, destinationObject: obj } as any));
+            await svc.copyMove(descriptorFor(folder(), 'target/', 'copy'));
+
+            expect(removal()).not.toHaveBeenCalled();
+        });
+    });
+
     // A folder emptied by a move is gone (an S3 prefix exists only while a key sits under it),
     // and only a listing can say so: the views list once, when the moves out of that storage end.
     describe('the folders moves left', () => {

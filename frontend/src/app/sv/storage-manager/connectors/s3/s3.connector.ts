@@ -324,7 +324,7 @@ export class S3Connector implements Connector {
         return this.s3.deleteObjectsWithPrefix(scope, id.endsWith('/') ? id : `${id}/`, onDeleted, stop);
     }
 
-    /** False too for a connection whose record the backend will not show, such as one shared with you. */
+    /** False too when a connection's record cannot be read. */
     sameBucket(a: ConnectionScope, b: ConnectionScope): Observable<boolean> {
         if (a.rootId !== b.rootId) { return of(false); }
         if (a.connectionId === b.connectionId) { return of(true); }

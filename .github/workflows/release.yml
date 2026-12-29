@@ -1,7 +1,7 @@
 name: Release
 
 # A pushed v* tag publishes the community edition: the image (server and web app) to the GitHub
-# Container Registry, and the extension and the Windows desktop app to a draft GitHub Release,
+# Container Registry, and the extension and the Windows and Linux desktop apps to a draft GitHub Release,
 # with SBOMs, provenance attestations and SHA256SUMS. The draft stays invisible to users and to
 # installed desktop apps until someone installs it once and publishes it by hand.
 #
@@ -312,8 +312,81 @@ jobs:
             frontend/release/latest.yml
           if-no-files-found: error
 
+  # The Linux app: one AppImage, the format that updates itself in place.
+  desktop-linux:
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: frontend
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      SV_SMOKE_FEED_PORT: '47380'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          package_json_file: frontend/package.json
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: frontend/.nvmrc
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm run build:electron-renderer
+
+      - run: pnpm run build:electron-main
+
+      - name: Package
+        # Unsigned. --publish never: the release job uploads the files.
+        run: |
+          pnpm exec electron-builder --config electron/builder.config.js --linux --publish never
+          artifact=$(node -p "require('./electron/builder.config.js').linux.artifactName")
+          appimage="release/${artifact//\$\{ext\}/AppImage}"
+          for file in "$appimage" release/latest-linux.yml; do
+            [[ -f $file ]] || { echo "::error::electron-builder wrote no $file"; exit 1; }
+          done
+          echo "APPIMAGE=frontend/$appimage" >> "$GITHUB_ENV"
+
+      - name: Build this version and the next one for the update test
+        # An AppImage holds its feed's address inside its read-only image, so the test cannot use the
+        # file above: it takes the same app built for a feed on this machine.
+        run: |
+          version=$(node -p "require('./electron/package.json').version")
+          IFS=. read -r major minor patch <<< "${version%%-*}"
+          next="$major.$minor.$((patch + 1))"
+          pnpm exec electron-builder --config e2e/installer/feed-builder.config.js --linux --publish never \
+            "-c.directories.output=$PWD/release-smoke"
+          pnpm exec electron-builder --config e2e/installer/feed-builder.config.js --linux --publish never \
+            "-c.extraMetadata.version=$next" "-c.directories.output=$PWD/release-next"
+          {
+            echo "SV_SMOKE_APPIMAGE=$(ls "$PWD"/release-smoke/*.AppImage)"
+            echo "SV_SMOKE_NEXT_DIR=$PWD/release-next"
+            echo "SV_SMOKE_NEXT_VERSION=$next"
+          } >> "$GITHUB_ENV"
+
+      - name: Start, update and relaunch the app
+        # xvfb: Electron has no headless mode on Linux.
+        run: xvfb-run --auto-servernum pnpm run e2e:installer
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-linux
+          path: |
+            ${{ env.APPIMAGE }}
+            frontend/release/latest-linux.yml
+          if-no-files-found: error
+
   release:
-    needs: [version, image, extension, desktop, desktop-e2e]
+    needs: [version, image, extension, desktop, desktop-linux, desktop-e2e]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -347,6 +420,7 @@ jobs:
           subject-path: |
             dist/*.zip
             dist/*.exe
+            dist/*.AppImage
           sbom-path: dist/stream-vessel-${{ env.VERSION }}-frontend.spdx.json
 
       - name: Create the draft release
@@ -359,6 +433,7 @@ jobs:
             - Server and web app: `docker pull ${{ env.IMAGE }}:${{ env.VERSION }}`
             - Chrome extension: unzip `Stream-Vessel-Community-Extension-*.zip` and load the folder unpacked.
             - Windows desktop app: `Stream-Vessel-Community-Setup-${{ env.VERSION }}.exe`. It is unsigned, so Windows warns before the first run.
+            - Linux desktop app: `Stream-Vessel-Community-linux-x86_64.AppImage`. Make it executable (`chmod +x`), then run it.
 
             `SHA256SUMS` lists every file. Check a file's origin with
             `gh attestation verify <file> --repo ${{ github.repository }}`.

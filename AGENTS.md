@@ -37,14 +37,14 @@ what it does and how to build it.
 
 A `v*` tag runs `.github/workflows/release.yml`; its header says what it publishes. The Docker
 image is public as soon as the workflow pushes it (`latest` included, unless a pre-release); the
-extension and the desktop app wait in a draft GitHub Release.
+extension and the desktop apps wait in a draft GitHub Release.
 
 1. Set `frontend/electron/package.json`'s version to the release's on `main`, and wait for CI to
    be green. The workflow fails when the tag does not match it. Tag only commits on `main`.
 2. Tag and push: `git tag v1.2.3 && git push origin v1.2.3`. A tag with a pre-release suffix
    (`v1.2.3-rc.1`) is published as a pre-release.
-3. When the workflow is green, install the desktop app from the draft once, then publish the
-   draft by hand. Installed desktop apps update to the latest published release, so leave a
+3. When the workflow is green, install the Windows app and start the Linux one from the
+   draft once, then publish the draft by hand. Installed desktop apps update to the latest published release, so leave a
    pre-release marked as one and never set it as latest.
 
 Do not move or reuse a tag; release a new version instead.

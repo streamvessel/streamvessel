@@ -177,8 +177,8 @@ Accounts are separate: each user sees only their own connections and what others
 keep strangers out, put the server on a private network or VPN, or behind your proxy's own access
 control. Public links and AI apps do not get past such a control either, unless you let them.
 
-The Chrome extension and the desktop app can use your server too: enter `PUBLIC_URL` as the server on
-their sign-in page. They sign in by email only.
+The Chrome extension can use your server too: enter `PUBLIC_URL` as the server on its sign-in page. It
+signs in by email only. The desktop app has no sign-in, so it does not use a server.
 
 ## Settings
 
@@ -287,7 +287,18 @@ APP_WEBEX_CLIENT_SECRET=
 APP_WEBEX_REDIRECT_URIS=https://files.example.com/assets/oauth2-callback.html
 ```
 
-**Not in the community web app yet:** Google Drive, GitHub repositories and Zoom recordings. The server
+**Zoom recordings** need an app of your own: a user-managed OAuth app, registered at
+[marketplace.zoom.us](https://marketplace.zoom.us). Give it the same redirect URI, and the scopes to read
+the signed-in user and to list, delete and recover that user's cloud recordings. Until Zoom approves the
+app, only people in your own Zoom account can use it. Then set:
+
+```bash
+APP_ZOOM_PERSONAL_CLIENT_ID=
+APP_ZOOM_PERSONAL_CLIENT_SECRET=
+APP_ZOOM_REDIRECT_URIS=https://files.example.com/assets/oauth2-callback.html
+```
+
+**Not in the community web app yet:** Google Drive, GitHub repositories and Azure Blob Storage. The server
 also has settings for features the web app does not show yet, such as automations and the assistant;
 they are off by default.
 
@@ -353,7 +364,7 @@ The server has two parts, turned on by `SPRING_PROFILES_ACTIVE`:
 - **`server`**: the web app, the API, sign-in, email and AI apps. Everything you copy, move, upload or
   download in the web app needs only this part: that work runs in your browser.
 - **`worker`**: jobs that run with no browser open:
-  - the archive of Webex recordings to your storage, on the schedule a user sets;
+  - the archive of Zoom and Webex recordings to your storage, on the schedule a user sets;
   - copies and moves between connections started through the API (`/be/api/s3/transfers`), two at a time
     (`TRANSFER_WORKER_MAX_CONCURRENT_JOBS`). The web app does not start these yet;
   - automations, when `APP_AUTOMATIONS_ENABLED=true`: watching folders and sending new files to other
