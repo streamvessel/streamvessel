@@ -37,12 +37,11 @@ Pick a version from the [releases](https://github.com/streamvessel/streamvessel/
 download the `compose.yaml` that belongs to it:
 
 ```bash
-VERSION=1.2.0   # the release to run, without the "v"
+VERSION=0.1.0   # the release to run, without the "v"
 curl -fsSLO "https://raw.githubusercontent.com/streamvessel/streamvessel/v$VERSION/compose.yaml"
 ```
 
-If there is no release yet, or you want to run your own changes,
-[build the image](#building-the-image-yourself) first.
+To run your own changes, [build the image](#building-the-image-yourself) instead.
 
 ### Step 2: Write the settings
 
