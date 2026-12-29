@@ -81,7 +81,6 @@ public class McpMultipartTools {
 
     private static final long AZURE_MAXIMUM_PART_BYTES = 4000L * 1024 * 1024;
 
-    /** Azure drops the blocks of an upload nobody finishes, a week after the last one. */
     private static final String AZURE_DROPS_PARTS = "Azure removes the parts of an upload that is never completed "
             + "by itself, about a week after the last one.";
 
@@ -183,10 +182,11 @@ public class McpMultipartTools {
 
     @McpTool(
             name = "presign_upload_parts",
-            description = "Short-lived pre-signed PUT URLs for the part numbers given. Upload each "
-                    + "part to its URL yourself and keep its ETag: the one listed beside the URL when "
-                    + "there is one, else the one the response returns. Completing needs every one of them. Ask again for any URL that expires before you get to "
-                    + "it; that costs nothing but the call, and parts already uploaded stay uploaded.",
+            description =
+                    "Short-lived pre-signed PUT URLs for the part numbers given. Upload each "
+                            + "part to its URL yourself and keep its ETag: the one listed beside the URL when "
+                            + "there is one, else the one the response returns. Completing needs every one of "
+                            + "them. Ask again for any URL that expires before you get to it; that costs nothing but the call, and parts already uploaded stay uploaded.",
             annotations =
                     @McpTool.McpAnnotations(
                             title = "Get upload part URLs",

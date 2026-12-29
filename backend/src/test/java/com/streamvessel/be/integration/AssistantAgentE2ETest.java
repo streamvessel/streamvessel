@@ -3,10 +3,7 @@ package com.streamvessel.be.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.streamvessel.be.assistant.aiservice.FakeAiService;
-import com.streamvessel.be.controller.dto.settings.S3ConnectionDto;
-import com.streamvessel.be.repository.entity.Connector;
 import com.streamvessel.be.service.S3ClientProvider;
-import com.streamvessel.be.service.account.S3ConnectionService;
 import com.streamvessel.be.service.storage.ObjectAttributes;
 import com.streamvessel.be.service.storage.StorageGateway;
 import com.streamvessel.be.service.storage.azure.AzureAccount;
@@ -64,9 +61,6 @@ class AssistantAgentE2ETest extends AbstractS3E2ETest {
     private FakeAiService fake;
     private Long userId;
     private UUID connectionId;
-
-    @Autowired
-    private S3ConnectionService s3ConnectionService;
 
     @Autowired
     private S3ClientProvider s3ClientProvider;
@@ -258,17 +252,7 @@ class AssistantAgentE2ETest extends AbstractS3E2ETest {
 
     /** Puts the runs on an Azure connection of the account, over a new container. */
     private StorageGateway connectAzure(String container) {
-        S3ConnectionDto dto = new S3ConnectionDto();
-        dto.setConnector(Connector.AZURE);
-        dto.setAccessKey(AzuriteSupport.ACCOUNT);
-        dto.setSecretKey(AzuriteSupport.KEY);
-        dto.setServiceEndpoint(AzuriteSupport.ENDPOINT);
-        dto.setConnectionName("blobs");
-        dto.setCorsAllowed(false);
-        connectionId = s3ConnectionService
-                .createConnection(userId, dto, "http://localhost")
-                .connection()
-                .getId();
+        connectionId = seedAzureConnection(userId, "blobs", AzuriteSupport.KEY);
         StorageGateway storage = s3ClientProvider.azureGateway(
                 AzureAccount.of(AzuriteSupport.ACCOUNT, AzuriteSupport.ENDPOINT, AzuriteSupport.KEY));
         storage.createBucket(container, null);

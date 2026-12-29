@@ -2,7 +2,7 @@ import { ConnectionScope, onAccount } from '../common/connection-scope';
 import { ExplorerItem, parentOf } from '../common/explorer-item';
 import { baseName } from '../common/file-types';
 import { EffectiveCapabilities } from '../connectors/capabilities';
-import { rootNoun } from '../connectors/connector-scheme';
+import { isObjectStorageConnector, rootNoun } from '../connectors/connector-scheme';
 import { AzureBlobConnection, ConnectionBase, ConnectionTypeEnum } from '../service/dto/connection';
 import { ServerFeatures, Visibility } from '../../../service/server-config/server-features.service';
 import { FeaturesService } from '../../../service/features.service';
@@ -89,7 +89,7 @@ export function aiAppsAvailable(features: FeaturesService, server: ServerFeature
  */
 export function aiOffered(ai: boolean | undefined, capabilities: Pick<EffectiveCapabilities, 'share'>,
                           scope: Pick<ConnectionScope, 'connector'>): boolean {
-    return !!ai && capabilities.share === 'presigned' && ['s3', 'azure'].includes(scope.connector ?? 's3');
+    return !!ai && capabilities.share === 'presigned' && isObjectStorageConnector(scope.connector);
 }
 
 /**

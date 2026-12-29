@@ -2,12 +2,10 @@ package com.streamvessel.be.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.streamvessel.be.controller.dto.settings.S3ConnectionDto;
 import com.streamvessel.be.mcp.McpTestAccess;
 import com.streamvessel.be.mcp.audit.AuditLogRepository;
 import com.streamvessel.be.mcp.token.McpScope;
 import com.streamvessel.be.mcp.token.McpTokenScope;
-import com.streamvessel.be.repository.entity.Connector;
 import com.streamvessel.be.service.storage.azure.AzuriteSupport;
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.spec.McpSchema;
@@ -72,17 +70,7 @@ class McpAzureE2ETest extends AbstractMcpToolE2ETest {
 
     private void connection(boolean withKey) {
         secret = withKey ? AzuriteSupport.KEY : AzuriteSupport.accountSas();
-        S3ConnectionDto dto = new S3ConnectionDto();
-        dto.setConnector(Connector.AZURE);
-        dto.setAccessKey(AzuriteSupport.ACCOUNT);
-        dto.setSecretKey(secret);
-        dto.setServiceEndpoint(AzuriteSupport.ENDPOINT);
-        dto.setConnectionName("azure");
-        dto.setCorsAllowed(false);
-        connectionId = s3ConnectionService
-                .createConnection(ownerId, dto, "http://localhost")
-                .connection()
-                .getId();
+        connectionId = seedAzureConnection(ownerId, "azure", secret);
         as(login(OWNER))
                 .contentType(ContentType.JSON)
                 .body(Map.of("name", container))

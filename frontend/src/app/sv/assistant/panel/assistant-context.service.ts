@@ -4,7 +4,7 @@ import { isArchivePath, splitArchivePath } from '../../storage-manager/common/ar
 import { sameScopedStorage, scopeRoot } from '../../storage-manager/common/connection-scope';
 import { parentOf } from '../../storage-manager/common/explorer-item';
 import { addTrailingSlashIfStringIsNotEmpty } from '../../storage-manager/common/key-path';
-import { DEFAULT_CONNECTOR } from '../../storage-manager/connectors/connector-id';
+import { isObjectStorageConnector } from '../../storage-manager/connectors/connector-scheme';
 import { providerLacksVersioning } from '@stream-vessel/s3-endpoint-kit';
 import { Connection, ConnectionTypeEnum, isS3Connection } from '../../storage-manager/service/dto/connection';
 import { DynamicS3ConnectionService } from '../../storage-manager/service/dynamic-s3-connection.service';
@@ -114,7 +114,7 @@ export class AssistantContextService {
         }
         const connection = this.connections().get(sd.connectionId);
         const connectionName = connection?.connectionName ?? '';
-        if (!['s3', 'azure'].includes(sd.connector ?? DEFAULT_CONNECTOR) || connection?.type === ConnectionTypeEnum.local) {
+        if (!isObjectStorageConnector(sd.connector) || connection?.type === ConnectionTypeEnum.local) {
             return { state: 'unsupported', connectionName };
         }
 

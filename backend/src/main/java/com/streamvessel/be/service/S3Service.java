@@ -906,10 +906,12 @@ public class S3Service {
 
     private static boolean removedEmptyFolders(StorageGateway gw, String bucket, String keyPrefix) {
         return removedFolders(bucket, () -> {
-            String cursor = deleteEmptyFolders(gw, bucket, keyPrefix, null);
-            while (cursor != null) {
-                String position = decodeFolderCursor(cursor).substring(EMPTY_FOLDERS.length());
-                cursor = deleteEmptyFolders(gw, bucket, keyPrefix, position);
+            // A share may reach below this folder without covering it.
+            if (gw.permissionAt(bucket, keyPrefix) == SharePermission.FULL) {
+                String resume = gw.deleteEmptyFolders(bucket, keyPrefix, null);
+                while (resume != null) {
+                    resume = gw.deleteEmptyFolders(bucket, keyPrefix, resume);
+                }
             }
             return true;
         });
@@ -1118,11 +1120,10 @@ public class S3Service {
             // A folder that still holds what was refused, or not looked at yet, is meant to stay.
             boolean allMoved = undeleted.isEmpty() && !scan.truncated();
             boolean foldersLeft = !emptied.isEmpty()
-                    && !removedFolders(
-                            request.sourceBucket(),
-                            () -> gw.deleteEmptiedFolders(request.sourceBucket(), List.copyOf(emptied))
-                                            .isEmpty()
-                                    || !allMoved);
+                    && !removedFolders(request.sourceBucket(), () -> {
+                        List<String> kept = gw.deleteEmptiedFolders(request.sourceBucket(), List.copyOf(emptied));
+                        return kept.isEmpty() || !allMoved;
+                    });
             return new PrefixCopyResult(copied[0], undeleted, scan.truncated(), foldersLeft);
         } catch (StorageException | ScopeDeniedException e) {
             if (copied[0] == 0) {

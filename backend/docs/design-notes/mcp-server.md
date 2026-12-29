@@ -1037,8 +1037,6 @@ answers `INVALID_PARAMS` as a JSON-RPC error. Verified by running the regression
 beside it. The test stays, because the failure it guards is what un-advertising a capability would
 bring back.
 
-On Azure `get_storage_class` reads the blob's access tier, and `set_storage_class` is refused in words.
-
 ## Azure connections
 
 The tools reach Azure through the same `StorageGateway` and the same scope check, a container standing
