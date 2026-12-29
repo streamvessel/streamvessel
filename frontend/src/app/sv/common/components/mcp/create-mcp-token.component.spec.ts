@@ -691,10 +691,10 @@ describe('CreateMcpTokenComponent', () => {
             recreate(true);
             const consequence = () => fixture.nativeElement.querySelector('[data-testid="mcp-history-consequence"]').textContent;
 
-            expect(consequence()).toContain('can\'t see old versions');
+            expect(consequence()).toContain('can’t see old versions');
             component.form.controls.history.setValue('PURGE');
             fixture.detectChanges();
-            expect(consequence()).toContain('This can\'t be undone');
+            expect(consequence()).toContain('This can’t be undone');
         });
     });
 });

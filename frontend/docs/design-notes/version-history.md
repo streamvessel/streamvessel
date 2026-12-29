@@ -100,3 +100,6 @@ A key or an OAuth app reaches history only through two permissions of its own, S
   holding these permissions. A consent page from such a server never asks for `files:history`.
 - **Chips name them last.** `heldFilePermissionOptions` lists See history and Purge history after the
   four; the access name ("Read only") stays the name of the four.
+- **No key reads as less than it holds.** Where only the name shows, as in the Share dialog's AI apps
+  rows and its "will have it here too" warning, the key's history follows it in the share badges' words
+  (`accessWithHistoryOf`, `historyClauseOf`): "Read only · History, delete forever".

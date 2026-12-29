@@ -51,7 +51,7 @@ public record FilePermissions(Set<FilePermission> granted) {
     /** What a call holding these permissions may do: each operation whose permissions are all held. */
     public Set<FileOperation> operations() {
         Set<FileOperation> operations = EnumSet.noneOf(FileOperation.class);
-        for (FileOperation operation : GRANTABLE) {
+        for (FileOperation operation : FileOperation.values()) {
             if (granted.containsAll(neededFor(operation))) {
                 operations.add(operation);
             }
@@ -60,11 +60,8 @@ public record FilePermissions(Set<FilePermission> granted) {
     }
 
     public boolean allows(FileOperation operation) {
-        return GRANTABLE.contains(operation) && granted.containsAll(neededFor(operation));
+        return granted.containsAll(neededFor(operation));
     }
-
-    /** The operations a key's permissions can grant: every one. */
-    private static final Set<FileOperation> GRANTABLE = FileOperation.all();
 
     /** The one table of which permissions each operation needs. */
     public static List<FilePermission> neededFor(FileOperation operation) {

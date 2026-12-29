@@ -1,7 +1,7 @@
 import {
     filePermissionsOf, offeredFilePermissions, presetOf, shareLevelNeeded, sortedPermissions,
     unusualSetNote, writesWithoutReplacing, anyPermissionWorksAt, mayWatchFolders, historyOf, historyPermissions,
-    historyChoicesWithin, heldFilePermissionOptions, onCurrentFile
+    historyChoicesWithin, heldFilePermissionOptions, onCurrentFile, accessWithHistoryOf
 } from './mcp-file-permissions';
 
 describe('mcp-file-permissions', () => {
@@ -121,6 +121,14 @@ describe('mcp-file-permissions', () => {
         it('lists a key\'s history permissions last, by the names the AI apps page shows', () => {
             expect(heldFilePermissionOptions({ filePermissions: ['PURGE_HISTORY', 'HISTORY', 'LIST'], scope: null })
                 .map(option => option.label)).toEqual(['List files', 'See history', 'Purge history']);
+        });
+
+        it('names a key\'s history after its access, and nothing for a key without it', () => {
+            expect(accessWithHistoryOf({ filePermissions: ['LIST', 'OPEN'], scope: null })).toBe('Read only');
+            expect(accessWithHistoryOf({ filePermissions: ['LIST', 'OPEN', 'HISTORY'], scope: null }))
+                .toBe('Read only · History');
+            expect(accessWithHistoryOf({ filePermissions: ['LIST', 'HISTORY', 'PURGE_HISTORY'], scope: null }))
+                .toBe('Custom · History, delete forever');
         });
 
         it('needs a Full share to purge', () => {

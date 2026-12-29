@@ -461,6 +461,12 @@ public interface StorageGateway {
     HistoryAccess historyAt(String bucket, String key);
 
     /**
+     * The most the caller may do with history anywhere in {@code bucket}, in at least one folder:
+     * {@code PURGE} on an unrestricted gateway. Not a default method, for the same reason.
+     */
+    HistoryAccess highestHistoryIn(String bucket);
+
+    /**
      * How long a presigned URL from this gateway will actually last, which may be less than asked
      * for. A caller that reports the lifetime to a user must report this, not what it requested.
      */

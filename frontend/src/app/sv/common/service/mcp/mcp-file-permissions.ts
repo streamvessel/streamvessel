@@ -1,6 +1,8 @@
 import { ACCESS_NAMES, CUSTOM_ACCESS_NAME, UPLOAD_ONLY_NAME } from '../../access-names';
 import { levelCovers, strongerLevel } from '../../../storage-manager/common/access-level';
 import { AccessLevel } from '../../../storage-manager/service/dto/connection-share';
+import { HistoryAccess } from '../../../storage-manager/common/history-access';
+import { historyBadge } from '../../../storage-manager/common/access-level';
 import { FilePermission, McpAutomationPermission, McpScope, McpToken } from '../dto/McpToken';
 
 /**
@@ -26,36 +28,33 @@ export const FILE_PERMISSION_OPTIONS: readonly FilePermissionOption[] = [
     },
 ];
 
-/** All four on the current file, in declaration order. */
-export const ALL_FILE_PERMISSIONS: readonly FilePermission[] = FILE_PERMISSION_OPTIONS.map(option => option.value);
+/** The four on the current file, in declaration order. */
+export const ON_CURRENT_FILE_PERMISSIONS: readonly FilePermission[] = FILE_PERMISSION_OPTIONS.map(option => option.value);
 
-/** The two on a file's history, which a key holds only by the History control. */
-export const HISTORY_PERMISSION_OPTIONS: readonly FilePermissionOption[] = [
+/** All six, the two on a file's history last: a key holds those only by the History control. */
+const KEY_PERMISSION_OPTIONS: readonly FilePermissionOption[] = [
+    ...FILE_PERMISSION_OPTIONS,
     { value: 'HISTORY', label: 'See history', sentence: 'See old versions and deleted files, and read them.' },
     { value: 'PURGE_HISTORY', label: 'Purge history', sentence: 'Delete old versions forever.' },
 ];
 
-/** All six, in the order the server declares them. */
-const KEY_PERMISSIONS: readonly FilePermission[] =
-    [...ALL_FILE_PERMISSIONS, ...HISTORY_PERMISSION_OPTIONS.map(option => option.value)];
+const KEY_PERMISSIONS: readonly FilePermission[] = KEY_PERMISSION_OPTIONS.map(option => option.value);
 
 /** The permissions on the current file only: what the presets and the four switches are about. */
 export function onCurrentFile(permissions: readonly FilePermission[]): FilePermission[] {
-    return ALL_FILE_PERMISSIONS.filter(permission => permissions.includes(permission));
+    return ON_CURRENT_FILE_PERMISSIONS.filter(permission => permissions.includes(permission));
 }
 
-/** The History control's three choices. */
-export type KeyHistory = 'NONE' | 'SEE' | 'PURGE';
-
+/** One of the History control's three choices: a key's history, in the share's words. */
 export interface KeyHistoryOption {
-    value: KeyHistory;
+    value: HistoryAccess;
     label: string;
     /** What the choice lets the key do, and what it cannot take back. */
     consequence: string;
 }
 
 export const KEY_HISTORY_OPTIONS: readonly KeyHistoryOption[] = [
-    { value: 'NONE', label: 'No history', consequence: 'It can\'t see old versions or deleted files.' },
+    { value: 'NONE', label: 'No history', consequence: 'It can’t see old versions or deleted files.' },
     {
         value: 'SEE', label: 'See history',
         consequence: 'It can see and read old versions and deleted files. With Write files and Replace and delete '
@@ -63,21 +62,21 @@ export const KEY_HISTORY_OPTIONS: readonly KeyHistoryOption[] = [
     },
     {
         value: 'PURGE', label: 'See and delete forever',
-        consequence: 'It can also delete old versions forever. This can\'t be undone.'
+        consequence: 'It can also delete old versions forever. This can’t be undone.'
     },
 ];
 
 /** The permissions each History choice adds. */
-const KEY_HISTORY_PERMISSIONS: Record<KeyHistory, readonly FilePermission[]> = {
+const KEY_HISTORY_PERMISSIONS: Record<HistoryAccess, readonly FilePermission[]> = {
     NONE: [], SEE: ['HISTORY'], PURGE: ['HISTORY', 'PURGE_HISTORY'],
 };
 
-export function historyPermissions(history: KeyHistory): FilePermission[] {
+export function historyPermissions(history: HistoryAccess): FilePermission[] {
     return [...KEY_HISTORY_PERMISSIONS[history]];
 }
 
 /** The History choice a set holds. Purge history alone purges nothing, so it reads as no history. */
-export function historyOf(permissions: readonly FilePermission[]): KeyHistory {
+export function historyOf(permissions: readonly FilePermission[]): HistoryAccess {
     if (!permissions.includes('HISTORY')) return 'NONE';
     return permissions.includes('PURGE_HISTORY') ? 'PURGE' : 'SEE';
 }
@@ -103,10 +102,25 @@ export const FILE_PERMISSION_PRESETS: readonly FilePermissionPreset[] = [
     { id: 'write-only', label: UPLOAD_ONLY_NAME, permissions: ['WRITE'] },
 ];
 
-/** A key's access by name: the preset its permissions match, else Custom. */
+/** A key's access by name: the preset its permissions match, else Custom. History is named apart. */
 export function accessNameOf(token: Pick<McpToken, 'filePermissions' | 'scope'>): string {
     const preset = presetOf(filePermissionsOf(token));
     return FILE_PERMISSION_PRESETS.find(p => p.id === preset)?.label ?? CUSTOM_ACCESS_NAME;
+}
+
+/** The key's access name with its history after it, in the share badges' words: "Read only · History". */
+export function accessWithHistoryOf(token: Pick<McpToken, 'filePermissions' | 'scope'>): string {
+    const badge = historyBadge(historyOf(filePermissionsOf(token)));
+    return badge ? `${accessNameOf(token)} · ${badge.label}` : accessNameOf(token);
+}
+
+/** What a key may do with history, as a clause after its access (", and can delete old versions forever,"). */
+export function historyClauseOf(token: Pick<McpToken, 'filePermissions' | 'scope'>): string {
+    switch (historyOf(filePermissionsOf(token))) {
+        case 'SEE': return ', and can see old versions and deleted files,';
+        case 'PURGE': return ', and can delete old versions forever,';
+        default: return '';
+    }
 }
 
 /** The set in declaration order, without repeats, so two sets compare as arrays. */
@@ -142,7 +156,7 @@ export function filePermissionsOf(token: Pick<McpToken, 'filePermissions' | 'sco
 /** The options a key holds, history last, in declaration order: what the token lists show and say. */
 export function heldFilePermissionOptions(token: Pick<McpToken, 'filePermissions' | 'scope'>): FilePermissionOption[] {
     const held = filePermissionsOf(token);
-    return [...FILE_PERMISSION_OPTIONS, ...HISTORY_PERMISSION_OPTIONS].filter(option => held.includes(option.value));
+    return KEY_PERMISSION_OPTIONS.filter(option => held.includes(option.value));
 }
 
 /** Writes new files but may not replace one: what the upload-link caveat is about. */

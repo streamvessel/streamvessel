@@ -1148,6 +1148,11 @@ public class V2StorageGateway implements StorageGateway {
         return HistoryAccess.PURGE;
     }
 
+    @Override
+    public HistoryAccess highestHistoryIn(String bucket) {
+        return HistoryAccess.PURGE;
+    }
+
     /** Void counterpart of {@link #translated(Function)} — pass a block lambda so it binds here. */
     private void translated(Consumer<LeasedClient> call) {
         translated(live -> {

@@ -46,6 +46,7 @@ import com.streamvessel.be.service.share.ConnectionAccess;
 import com.streamvessel.be.service.share.ConnectionShareService;
 import com.streamvessel.be.service.share.Grant;
 import com.streamvessel.be.service.share.ShareScope;
+import com.streamvessel.be.service.storage.BucketVersioning;
 import com.streamvessel.be.service.storage.FileOperation;
 import com.streamvessel.be.service.storage.NewestEntryGuard;
 import com.streamvessel.be.service.storage.ObjectVersion;
@@ -220,6 +221,25 @@ class McpVersionToolsTest {
                 .hasMessageContaining("shared with the user");
         verify(storage, never()).listVersionsPage(any(), any(), any(), anyInt(), any(), any());
         verifyNoInteractions(recorder);
+    }
+
+    @Test
+    void aKeyReachingOneFolderWithHistoryIsToldItHasHistoryInTheBucket() {
+        McpTestAccess.asRecipient(
+                userService,
+                connectionShareService,
+                RECIPIENT,
+                connection(),
+                new Grant(List.of(new ShareScope(BUCKET, "reports/", SharePermission.READ, HistoryAccess.SEE))));
+        decorating();
+        key(RECIPIENT, FilePermissions.of(FilePermission.LIST, FilePermission.HISTORY), TokenScopes.UNRESTRICTED);
+        when(storage.getBucketVersioning(BUCKET)).thenReturn(BucketVersioning.ON);
+        when(storage.highestHistoryIn(BUCKET)).thenReturn(HistoryAccess.PURGE);
+
+        var answer = tools.getBucketVersioning(CONNECTION, BUCKET);
+
+        assertThat(answer.history()).isEqualTo("SEE");
+        assertThat(answer.note()).contains("may see and restore history in this bucket");
     }
 
     @Test

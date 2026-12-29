@@ -76,6 +76,14 @@ public record Grant(List<ShareScope> scopes) {
         return scopes.stream().map(ShareScope::history).reduce(HistoryAccess.NONE, HistoryAccess::higher);
     }
 
+    /** The most history any scope in {@code bucket} allows: what a key may do there, in some folder. */
+    public HistoryAccess highestHistoryIn(String bucket) {
+        return scopes.stream()
+                .filter(s -> s.coversBucket(bucket))
+                .map(ShareScope::history)
+                .reduce(HistoryAccess.NONE, HistoryAccess::higher);
+    }
+
     /** The listing scopes that also show history: where a version listing may be answered from. */
     public Grant historyListing() {
         return new Grant(listing().scopes.stream()

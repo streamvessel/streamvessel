@@ -18,7 +18,8 @@ import { McpPlacesComponent } from './mcp-places.component';
 import { McpAutomationsChoiceComponent } from './mcp-automations-choice.component';
 import { McpFilePermissionsComponent } from './mcp-file-permissions.component';
 import { McpHistoryChoiceComponent } from './mcp-history-choice.component';
-import { historyPermissions, KeyHistory } from '../../service/mcp/mcp-file-permissions';
+import { historyPermissions } from '../../service/mcp/mcp-file-permissions';
+import { HistoryAccess } from '../../../storage-manager/common/history-access';
 
 // Mirrors the server's @NotBlank, which Validators.required does not: '   ' passes it.
 function notBlank(control: AbstractControl): ValidationErrors | null {
@@ -59,7 +60,7 @@ export class CreateMcpTokenComponent {
         customExpiry: [null as Date | null],
         automations: ['NONE' as McpAutomationPermission],
         // No history unless the user picks it: it reaches what a delete left behind.
-        history: ['NONE' as KeyHistory]
+        history: ['NONE' as HistoryAccess]
     });
 
     constructor(private formBuilder: FormBuilder,

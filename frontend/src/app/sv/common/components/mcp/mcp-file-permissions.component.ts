@@ -5,8 +5,8 @@ import { ButtonModule } from 'primeng/button';
 import { CheckboxModule } from 'primeng/checkbox';
 import { FilePermission } from '../../service/dto/McpToken';
 import {
-    ALL_FILE_PERMISSIONS, FILE_PERMISSION_OPTIONS, FILE_PERMISSION_PRESETS, FilePermissionOption, FilePermissionPreset,
-    FilePermissionPresetId, presetOf, sortedPermissions, unusualSetNote, writesWithoutReplacing
+    FILE_PERMISSION_OPTIONS, FILE_PERMISSION_PRESETS, FilePermissionOption, FilePermissionPreset,
+    FilePermissionPresetId, ON_CURRENT_FILE_PERMISSIONS, presetOf, sortedPermissions, unusualSetNote, writesWithoutReplacing
 } from '../../service/mcp/mcp-file-permissions';
 
 /**
@@ -78,7 +78,7 @@ export class McpFilePermissionsComponent implements OnInit {
 
     /** True once the user asked for the switches, so a set that matches a preset keeps them open. */
     private choosingYourself = false;
-    private offeredPermissions: readonly FilePermission[] = ALL_FILE_PERMISSIONS;
+    private offeredPermissions: readonly FilePermission[] = ON_CURRENT_FILE_PERMISSIONS;
     private readonly destroyRef = inject(DestroyRef);
 
     get chosen(): FilePermission[] { return this.control.value ?? []; }

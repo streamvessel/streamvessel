@@ -351,6 +351,21 @@ describe('AiAccessPanelComponent', () => {
         expect(el('ai-here-action')!.textContent!.trim()).toBe('Disconnect');
     });
 
+    it('names a key\'s history when adding the folder to it, so a purging key never reads as Read only', () => {
+        tokens$.next([
+            token({
+                id: 'cleanup', name: 'Cleanup', filePermissions: ['LIST', 'OPEN', 'HISTORY', 'PURGE_HISTORY'],
+                scopes: [{ id: 's1', connectionId: 'c1', bucket: 'reports' }]
+            }),
+        ]);
+        render();
+        expect(panel.extendOptions[0].detail).toContain('Read only · History, delete forever · reports');
+        panel.throughChanged('existing');
+        fixture.detectChanges();
+        expect(el('ai-extend-warning')!.textContent)
+            .toContain('Cleanup has read only access, and can delete old versions forever, everywhere it reaches');
+    });
+
     it('adds the folder to a key or app the user already has, saying what it will be able to do here', () => {
         tokens$.next([
             token({ id: 'gpt', kind: 'OAUTH', name: 'Claude.ai', filePermissions: ['LIST', 'OPEN', 'WRITE'], scopes: [{ id: 's1', connectionId: 'c1', bucket: 'reports' }] }),

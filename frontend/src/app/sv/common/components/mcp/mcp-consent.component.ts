@@ -14,7 +14,7 @@ import { ConsentNavigator } from '../../service/mcp/consent-navigator.service';
 import { McpTrustedRedirectService } from '../../service/mcp/mcp-trusted-redirect.service';
 import { consentFields, safeContinue, trustableHost } from '../../service/mcp/mcp-oauth-consent';
 import {
-    historyChoicesWithin, historyPermissions, KeyHistory, KeyHistoryOption, offeredFilePermissions, onCurrentFile
+    historyChoicesWithin, historyPermissions, KeyHistoryOption, offeredFilePermissions, onCurrentFile
 } from '../../service/mcp/mcp-file-permissions';
 import { ServerFeatures } from '../../../../service/server-config/server-features.service';
 import { EXPIRY_PRESET_OPTIONS, ExpiryPreset, MAX_LIFETIME_DAYS, PRESET_DAYS } from '../../service/mcp/mcp-token-status';
@@ -24,6 +24,7 @@ import { forkJoin, of, timeout } from 'rxjs';
 import { McpAutomationsChoiceComponent } from './mcp-automations-choice.component';
 import { McpFilePermissionsComponent } from './mcp-file-permissions.component';
 import { McpHistoryChoiceComponent } from './mcp-history-choice.component';
+import { HistoryAccess } from '../../../storage-manager/common/history-access';
 
 export type ConsentView =
     /** `continue` passed the check; the page is leaving for the authorize endpoint. */
@@ -138,7 +139,7 @@ export class McpConsentComponent implements OnInit {
         // Starts at what the app asked for: the user can only narrow it.
         filePermissions: [[] as FilePermission[]],
         // Unticked even when the app asked for it: history reaches what a delete left behind.
-        history: ['NONE' as KeyHistory],
+        history: ['NONE' as HistoryAccess],
         expiryPreset: ['90d' as ExpiryPreset],
         automations: ['NONE' as McpAutomationPermission],
         // the server clamps expires_in_days to 1..365; refusing here sends what the user will get.

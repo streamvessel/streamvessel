@@ -929,6 +929,7 @@ class ScopedStorageGatewayTest {
             "effectivePresignMinutes",
             "permissionAt",
             "historyAt",
+            "highestHistoryIn",
             "capabilities");
 
     /** What a visitor reaches: everything relayed but a file's history, which a visitor is refused. */
@@ -1185,8 +1186,8 @@ class ScopedStorageGatewayTest {
      * {@code capabilities} reports what the provider honours, which no grant changes.
      * Everything else must deny — adding a name here is how a real operation would slip the grant.
      */
-    private static final Set<String> NOT_DENIALS =
-            Set.of("permissionAt", "historyAt", "listBuckets", "effectivePresignMinutes", "capabilities");
+    private static final Set<String> NOT_DENIALS = Set.of(
+            "permissionAt", "historyAt", "highestHistoryIn", "listBuckets", "effectivePresignMinutes", "capabilities");
 
     static Stream<Method> mediatedOperations() {
         return gatewayOperationsExcept(NOT_DENIALS);
@@ -1271,6 +1272,7 @@ class ScopedStorageGatewayTest {
     private static final Set<String> NOT_FILE_OPERATIONS = Set.of(
             "permissionAt",
             "historyAt",
+            "highestHistoryIn",
             "listBuckets",
             "effectivePresignMinutes",
             "capabilities",

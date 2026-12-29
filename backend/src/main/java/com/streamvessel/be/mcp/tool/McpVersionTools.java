@@ -1,7 +1,6 @@
 package com.streamvessel.be.mcp.tool;
 
 import com.streamvessel.be.activity.ActivityChannel;
-import com.streamvessel.be.activity.ActorKind;
 import com.streamvessel.be.activity.ConnectionActivityService;
 import com.streamvessel.be.activity.ConnectionActor;
 import com.streamvessel.be.activity.dto.ConnectionActivityEntryDto;
@@ -68,9 +67,6 @@ public class McpVersionTools {
     static final Set<FileOperation> PURGING = Set.of(FileOperation.HISTORY, FileOperation.PURGE);
     static final Set<FileOperation> READING_ACTIVITY = Set.of(FileOperation.LIST);
 
-    static final int DEFAULT_PAGE_SIZE = 100;
-    static final int MAX_PAGE_SIZE = 500;
-
     /** Keys one undelete_objects call takes; each costs its own listing. */
     static final int MAX_UNDELETE_KEYS = 100;
 
@@ -91,6 +87,7 @@ public class McpVersionTools {
     private final ObjectReader objectReader;
     private final S3Service s3Service;
     private final McpProperties.Link link;
+    private final McpProperties.Listing listing;
 
     public McpVersionTools(
             McpCallContext callContext,
@@ -105,13 +102,15 @@ public class McpVersionTools {
         this.objectReader = objectReader;
         this.s3Service = s3Service;
         this.link = properties.link();
+        this.listing = properties.list();
     }
 
     @McpTool(
             name = "get_bucket_versioning",
             description = "Whether a bucket keeps old versions: ON, SUSPENDED (history from before stays, "
                     + "but each new write replaces the file and keeps no copy of the old one), NEVER_ON or NOT_SUPPORTED. Also "
-                    + "reports what this key may do with history there: NONE, SEE or PURGE. Call it "
+                    + "reports the most this key may do with history in the bucket: NONE, SEE or PURGE "
+                    + "(a folder can allow less). Call it "
                     + "before deleting or overwriting: on a versioned bucket deleted objects can be "
                     + "restored with undelete_objects.",
             annotations =
@@ -135,7 +134,7 @@ public class McpVersionTools {
             StorageGateway gw = callContext.authorize(caller, READING_VERSIONING, connectionId, bucket);
             BucketVersioning status = statusOf(gw, bucket);
             HistoryAccess history =
-                    status == BucketVersioning.NOT_SUPPORTED ? HistoryAccess.NONE : gw.historyAt(bucket, "");
+                    status == BucketVersioning.NOT_SUPPORTED ? HistoryAccess.NONE : gw.highestHistoryIn(bucket);
             return new McpBucketVersioning(bucket, status.name(), history.name(), versioningNote(status, history));
         });
     }
@@ -171,8 +170,10 @@ public class McpVersionTools {
                     case NONE ->
                         " This key cannot see history; the user can give an AI app See history on the AI "
                                 + "apps page.";
-                    case SEE -> " This key may see and restore history here, but not delete versions forever.";
-                    case PURGE -> " This key may also delete versions forever.";
+                    case SEE ->
+                        " This key may see and restore history in this bucket, at least in some folders, but "
+                                + "not delete versions forever.";
+                    case PURGE -> " This key may also delete versions forever, at least in some folders.";
                 };
         return state + held;
     }
@@ -239,12 +240,12 @@ public class McpVersionTools {
         if (isBlank(keyMarker) && !isBlank(versionIdMarker)) {
             throw new McpToolException("versionIdMarker goes with the keyMarker of the same page.");
         }
-        int size = Math.clamp(pageSize == null ? DEFAULT_PAGE_SIZE : pageSize, 1, MAX_PAGE_SIZE);
+        int size = listing.clamp(pageSize);
         String delimiter = Boolean.TRUE.equals(recursive) ? null : "/";
         return McpStorageErrors.mapped(userId, connectionId, () -> {
             StorageGateway gw = callContext.authorize(caller, LISTING_VERSIONS, connectionId, bucket);
             ObjectVersionPageDto page = objectVersionService.listVersions(
-                    gw, bucket, byKey ? key : null, byKey ? null : prefix, delimiter, keyMarker, versionIdMarker, size);
+                    gw, bucket, key, prefix, delimiter, keyMarker, versionIdMarker, size);
             return new McpObjectVersionListing(
                     page.versions().stream().map(McpVersionTools::toVersion).toList(),
                     page.folders(),
@@ -261,7 +262,7 @@ public class McpVersionTools {
                 entry.latest(),
                 entry.deleteMarker(),
                 entry.size(),
-                entry.lastModified() == null ? null : entry.lastModified().toInstant(),
+                McpObjectTools.toInstant(entry.lastModified()),
                 entry.etag(),
                 entry.storageClass());
     }
@@ -452,7 +453,7 @@ public class McpVersionTools {
                     made.versionId(),
                     made.etag(),
                     made.size(),
-                    made.lastModified() == null ? null : made.lastModified().toInstant(),
+                    McpObjectTools.toInstant(made.lastModified()),
                     made.restoredFromVersionId(),
                     made.replacedVersionId(),
                     made.replacedVersionId() == null
@@ -640,14 +641,8 @@ public class McpVersionTools {
 
     /** Who acts, as the connection's activity names them: always through an AI app, by the key's name. */
     static ConnectionActor actorOf(ToolCaller caller, ConnectionAccess access) {
-        return new ConnectionActor(
-                access.connection().getId(),
-                access.connection().getUserId(),
-                caller.userId(),
-                access.owner() ? ActorKind.OWNER : ActorKind.RECIPIENT,
-                ActivityChannel.MCP,
-                caller.tokenId(),
-                caller.tokenName());
+        return ConnectionActor.acting(
+                access, caller.userId(), ActivityChannel.MCP, caller.tokenId(), caller.tokenName());
     }
 
     private static void requireBucket(String bucket) {

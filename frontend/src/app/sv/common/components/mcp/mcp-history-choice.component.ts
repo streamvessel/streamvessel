@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { SelectButtonModule } from 'primeng/selectbutton';
-import { KEY_HISTORY_OPTIONS, KeyHistory, KeyHistoryOption } from '../../service/mcp/mcp-file-permissions';
+import { KEY_HISTORY_OPTIONS, KeyHistoryOption } from '../../service/mcp/mcp-file-permissions';
+import { HistoryAccess } from '../../../storage-manager/common/history-access';
 
 /**
  * "What it can do with history": No history, See history, or See and delete forever, apart from
@@ -33,7 +34,7 @@ import { KEY_HISTORY_OPTIONS, KeyHistory, KeyHistoryOption } from '../../service
 })
 export class McpHistoryChoiceComponent {
 
-    @Input({ required: true }) control!: FormControl<KeyHistory>;
+    @Input({ required: true }) control!: FormControl<HistoryAccess>;
 
     /** The choices to show: all three, except on a consent page, where it is what the app asked for. */
     @Input() options: KeyHistoryOption[] = [...KEY_HISTORY_OPTIONS];

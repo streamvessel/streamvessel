@@ -140,7 +140,7 @@ again per key, with the share's History on a shared connection.
 
 | Tool | Operations |
 |---|---|
-| `get_bucket_versioning` | `LIST`; the status, and the key's history at the bucket's root |
+| `get_bucket_versioning` | `LIST`; the status, and the most history the key holds in some folder of the bucket |
 | `list_object_versions` | `LIST` + `HISTORY` |
 | `read_object_version`, `create_version_download_link`, `get_object_version_metadata` | `OPEN` + `HISTORY` |
 | `restore_object_version` | `OPEN` + `HISTORY` + `WRITE` + `REPLACE` |
