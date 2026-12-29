@@ -372,6 +372,14 @@ describe('AzureBlobConnector', () => {
             expect(requests.map(r => [r.method, r.blob])).toEqual([['HEAD', 'a']]);
         });
 
+        it('stay, and are named, when the CORS rule hides the ETag', async () => {
+            const seen = () => new Response(null, { headers: { 'x-ms-resource-type': 'directory' } });
+            answer(seen(), seen());
+
+            expect(await firstValueFrom(connector.removeEmptiedFolders(scope, ['a/']))).toEqual(['a/']);
+            expect(deleted()).toEqual([]);
+        });
+
         it('fail when Azure does not answer', async () => {
             answer(azureUnreachable('acct.blob.core.windows.net'));
 

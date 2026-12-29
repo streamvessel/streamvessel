@@ -318,7 +318,7 @@ export class AzureBlobConnector implements Connector {
         const levels = foldersByDepth(folders);
         const moved = levels.at(-1)?.[0];
         // One request settles it for an account without directories, or a folder already gone.
-        if (!moved || !await this.directoryEtag(scope, moved)) {
+        if (!moved || !await this.directory(scope, moved)) {
             return [];
         }
         const kept: string[] = [];
@@ -338,13 +338,18 @@ export class AzureBlobConnector implements Connector {
      */
     private async isGoneOnceEmpty(scope: ConnectionScope, folder: string): Promise<boolean> {
         try {
-            const etag = await this.directoryEtag(scope, folder);
-            if (etag) {
-                await this.client.send(scope.connectionId, {
-                    method: 'DELETE', container: scope.rootId, blob: folder.replace(/\/$/, ''),
-                    headers: { 'if-match': etag },
-                });
+            const directory = await this.directory(scope, folder);
+            if (!directory) {
+                return true;
             }
+            const etag = directory.headers.get('etag');
+            if (!etag) {
+                return false;
+            }
+            await this.client.send(scope.connectionId, {
+                method: 'DELETE', container: scope.rootId, blob: folder.replace(/\/$/, ''),
+                headers: { 'if-match': etag },
+            });
             return true;
         } catch (error) {
             if (error instanceof AzureBlobError && error.status < 500) {
@@ -355,10 +360,9 @@ export class AzureBlobConnector implements Connector {
     }
 
     /** Azure names a resource type only on an account with directories, where the refusal above holds. */
-    private async directoryEtag(scope: ConnectionScope, folder: string): Promise<string | undefined> {
+    private async directory(scope: ConnectionScope, folder: string): Promise<Response | undefined> {
         const head = await this.head(scope, folder.replace(/\/$/, ''));
-        return head?.headers.get('x-ms-resource-type')?.toLowerCase() === 'directory'
-            ? head.headers.get('etag') ?? undefined : undefined;
+        return head?.headers.get('x-ms-resource-type')?.toLowerCase() === 'directory' ? head : undefined;
     }
 
     private async deleteEach(scope: ConnectionScope, keys: string[]): Promise<{
