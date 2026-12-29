@@ -7,10 +7,10 @@ import { sel, rowByName } from '../helpers/selectors';
 import { VIEWS } from '../helpers/explorer-views';
 
 /**
- * This PC, read-only: the disk process lists a folder and `svfile:` serves one file per
- * token. Home is a temporary folder (`app.setPath('home', …)`), so nothing reads the runner's own.
+ * This PC's reads: the disk process lists a folder and `svfile:` serves one file per token. Home is
+ * a temporary folder (`app.setPath('home', …)`), so nothing reads the runner's own.
  *
- * The main-process switch is off in this build; an unpackaged app also turns it on for
+ * The main-process switch is on for Windows alone; an unpackaged app also turns it on for
  * `SV_DISK_FOR_TESTS=1` (electron/main/disk/disk-switch.ts), which a packaged one never reads.
  */
 
@@ -78,10 +78,8 @@ test('a video\'s Range request through svfile: is answered 206 with the range it
         expect.soft(tail.bytes).toBe(10);
     });
 
-test('This PC lists Home read only, with the LOCAL_DISK flag on', async ({ electronApp, appPage }) => {
+test('This PC lists Home, with the LOCAL_DISK flag on as every build has it', async ({ electronApp, appPage }) => {
     await useTempHome(electronApp);
-    // The flag is off in every build; the session override is how a page turns it on.
-    await appPage.evaluate(() => sessionStorage.setItem('sv.feature-overrides', JSON.stringify({ LOCAL_DISK: 'on' })));
     await appPage.reload();
 
     await expect(appPage.locator(rowByName('This PC'))).toBeVisible({ timeout: 20_000 });
@@ -93,8 +91,8 @@ test('This PC lists Home read only, with the LOCAL_DISK flag on', async ({ elect
     await expect(appPage.locator(view.nameCell('clip.webm'))).toBeVisible({ timeout: 20_000 });
     await expect(appPage.locator(view.nameCell('docs'))).toBeVisible();
     await expect.soft(appPage.locator(view.nameCell('desktop.ini'))).toHaveCount(0);
-    // Read only: the rows are stamped READ, as GitHub's are, so write controls are greyed.
-    await expect.soft(appPage.locator(`${sel.feActionCreateFolder} button`)).toBeDisabled();
+    // Writable: the rows are stamped FULL, so the write controls are offered.
+    await expect.soft(appPage.locator(`${sel.feActionCreateFolder} button`)).toBeEnabled();
 
     // A folder opens with a listing from the disk process.
     await appPage.locator(view.nameCell('docs')).dblclick();

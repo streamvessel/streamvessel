@@ -108,7 +108,7 @@ export class PublicLinkPageComponent implements OnInit {
     readonly dateFormat = LINK_DATE_FORMAT;
     private readonly server = inject(ServerFeatures);
     get mcpShown(): boolean {
-        return this.server.shown('mcp');
+        return this.server.shown('mcp') && this.info?.mcp !== false;
     }
     /**
      * Whether a visitor can add this folder link to their account, which Search, Copy and MCP on it

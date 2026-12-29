@@ -16,7 +16,7 @@ the folder), **Public link** (`PublicLinkPanelComponent`) and **Pre-signed link*
   shows disabled with its reason and, where there is one, a fix that re-targets the dialog (share
   the file's folder instead) or leads to Connections.
 - **The menu shows Share… only where the connector signs links** (`capabilities().share ===
-  'presigned'`, S3 today). Zoom, Webex, GitHub, Drive, WebDAV and an archive's contents get no
+  'presigned'`: S3 and Azure). Zoom, Webex, GitHub, Drive, WebDAV and an archive's contents get no
   entry rather than a dialog of refusals; nor do folders alone where only pre-signed links exist.
 - It opens on the way the item is already shared with, else Invite people for a folder, Public
   link for a file and Pre-signed link for several.
@@ -24,7 +24,8 @@ the folder), **Public link** (`PublicLinkPanelComponent`) and **Pre-signed link*
   result as it lands and starts the next file only after the previous answers, so a large
   selection is no burst of requests and Stop takes effect before the next file. At most 1000 per
   run. Changing the expiry afterwards signs nothing until "Create links again".
-- Pre-signed links default to 7 days (the most S3 signs), public links to Never.
+- Pre-signed links default to 7 days (the most S3 signs, and the app's own limit for Azure), public links
+  to Never. A link can end sooner than asked (`SignedLink.expirationMinutes`), and the panel then says when.
 
 ## History on a share
 
@@ -46,7 +47,7 @@ choices, labels, badges and clamp live in `access-level.ts`, the wire type in `h
 
 ## Public links
 
-An owner publishes a file or folder of an **account S3 connection they own** (`canManageAccess`) as
+An owner publishes a file or folder of an **account connection they own, S3 or Azure** (`canManageAccess`) as
 a link anyone can open: the Share dialog's Public link panel (`public-link/panel/`, flag `PUBLIC_LINKS`,
 `ServerFeatures.shown('publicLinks')`, off on desktop), listed and revoked on the Public links page
 (`public-links`). The backend rules live in `backend/docs/design-notes/public-links.md`.
@@ -77,7 +78,7 @@ visitor did (`view`, `download`). Sign-in from any of them returns to the same l
 
 **Signed in, a folder link can be added to the account** (`PublicLinkApiService.add`, the server
 `POST /api/public-links/added`): it becomes a read-only shared connection under Shared with me,
-so search, copying and MCP work on it as on any shared connection, with nothing new behind them.
+so search, copying and, on S3, MCP work on it as on any shared connection, with nothing new behind them.
 A visitor who signs in from a locked action has it added on their return (the token is kept in
 `sessionStorage` for that one step). The owner sees who added it on Shared access (a share with
 `publicLinkId`, "Added from a public link") and how many on Public links (`addedCount`); revoking

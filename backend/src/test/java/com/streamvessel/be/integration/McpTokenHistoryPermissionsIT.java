@@ -17,9 +17,9 @@ import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.PostgreSQLContainer;
 
 /**
- * V065 widens the key permissions' constraint to See history and Purge history, and changes no
+ * V066 widens the key permissions' constraint to See history and Purge history, and changes no
  * stored key. Owns its container, as {@link McpTokenScopeRewriteIT} does: migrate to V064, seed a
- * four-permission key, migrate to V065, read it back with plain JDBC.
+ * four-permission key, migrate to V066, read it back with plain JDBC.
  */
 class McpTokenHistoryPermissionsIT {
 
@@ -40,7 +40,7 @@ class McpTokenHistoryPermissionsIT {
         migrateTo(url, user, password, "64");
         connection = DriverManager.getConnection(url, user, password);
         insert(FOUR_PERMISSION_TOKEN, ALL_FOUR);
-        migrateTo(url, user, password, "65");
+        migrateTo(url, user, password, "66");
     }
 
     private static void migrateTo(String url, String user, String password, String version) {

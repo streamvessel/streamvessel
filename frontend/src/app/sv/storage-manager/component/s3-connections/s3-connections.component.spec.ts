@@ -288,6 +288,7 @@ describe('S3ConnectionsComponent', () => {
             expect(component.offersActivity({ ...cloud, owned: false })).toBe(false);
             expect(component.offersActivity(shared)).toBe(false);
             expect(component.offersActivity(webdavRow())).toBe(false);
+            expect(component.offersActivity({ ...cloud, connector: 'azure' } as unknown as S3Connection)).toBe(false);
             expect(component.offersActivity({ ...cloud, connector: 'zoom' } as unknown as S3Connection)).toBe(false);
         });
 

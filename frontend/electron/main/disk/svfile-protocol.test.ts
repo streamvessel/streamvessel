@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 import { chmod, mkdtemp, mkdir, rm, writeFile } from 'fs/promises';
 import os from 'os';
 import path from 'path';
+import { randomBytes } from 'crypto';
 import { ReadTokens } from './read-tokens';
-import { rangeOf, svfileResponse } from './svfile-protocol';
+import { rangeOf } from './disk-reads';
+import { svfileResponse } from './svfile-protocol';
+import { readInProcess } from './node-ports.test';
 
 describe('svfile:', () => {
     let dir: string;
@@ -20,7 +23,7 @@ describe('svfile:', () => {
     const serve = (tokens: ReadTokens, url: string, init?: RequestInit) =>
         // Security: the test mints every token itself, for fixture paths under its temporary folder.
         // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
-        svfileResponse(new Request(url, init), { tokens, locate: f => path.join(dir, f.relPath) });
+        svfileResponse(new Request(url, init), { tokens, locate: f => path.join(dir, f.relPath), read: readInProcess });
 
     it('answers a Range 206 with the span, and the headers a cross-origin page may read', async () => {
         const tokens = new ReadTokens();
@@ -110,5 +113,25 @@ describe('svfile:', () => {
         const head = await serve(tokens, url, { method: 'HEAD' });
         assert.equal(head.status, 200);
         assert.equal(head.headers.get('Content-Length'), '1000');
+    });
+
+    it('answers 500, and spends the token, when the disk process cannot be reached', async () => {
+        const tokens = new ReadTokens();
+        const url = tokens.mint(1, { rootId: 'home', relPath: 'clip.webm' }, 'fetch');
+        const answer = await svfileResponse(new Request(url), {
+            tokens, locate: () => '/anywhere', read: () => Promise.reject(new Error('[ERESTARTED] gone')),
+        });
+        assert.equal(answer.status, 500);
+        assert.equal(tokens.count(1), 0);
+    });
+
+    it('reads a file larger than one chunk whole and in order', async () => {
+        const big = randomBytes(3 * 1024 * 1024 + 17);
+        await writeFile(path.join(dir, 'big.bin'), big);
+        const tokens = new ReadTokens();
+        const response = await serve(tokens, tokens.mint(1, { rootId: 'home', relPath: 'big.bin' }, 'fetch'));
+        assert.equal(response.status, 200);
+        assert.ok(Buffer.from(await response.arrayBuffer()).equals(big));
+        assert.equal(tokens.count(1), 0);
     });
 });

@@ -1,10 +1,10 @@
 /**
  * The main-process switch for This PC. It decides whether the `disk:*` handlers
  * and the `svfile:` scheme exist at all, which is why it is not the `LOCAL_DISK` flag: the page can
- * override that one (`?features=`), and nothing the page can touch reaches this. It turns on, for
- * Windows only, with the writes; until then no release exposes the disk to the page.
+ * override that one (`?features=`), and nothing the page can touch reaches this. On, for Windows
+ * only: what the disk does is written for NTFS and the Recycle Bin (spec § 9).
  */
-export const DISK_SWITCH = false;
+export const DISK_SWITCH = true;
 
 export interface SwitchFacts {
     platform: string;

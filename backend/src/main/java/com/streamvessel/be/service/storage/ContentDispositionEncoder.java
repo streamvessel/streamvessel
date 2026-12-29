@@ -8,7 +8,7 @@ import org.springframework.http.ContentDisposition;
  * form: a {@code filename} fallback beside {@code filename*=UTF-8''...}. Write-only; nothing decodes
  * it on the way back.
  */
-final class ContentDispositionEncoder {
+public final class ContentDispositionEncoder {
 
     private ContentDispositionEncoder() {}
 
@@ -25,7 +25,7 @@ final class ContentDispositionEncoder {
      * too, Latin-1 included: the uploader chooses the bytes of such a header, and the signature
      * covers only one choice.
      */
-    static String encodeForSigning(String value) {
+    public static String encodeForSigning(String value) {
         return encode(value, true);
     }
 

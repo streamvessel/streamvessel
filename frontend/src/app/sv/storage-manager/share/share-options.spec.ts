@@ -205,3 +205,33 @@ describe('share options', () => {
         });
     });
 });
+
+describe('share options of an Azure connection', () => {
+    const azure = (over: Partial<NonNullable<ShareContext['connection']>>, items = [file('docs/a.pdf')]): ShareContext => ctx({
+        items, ai: true,
+        storageDescriptor: { ...owner, connector: 'azure', canManageAccess: over.type === ConnectionTypeEnum.cloud },
+        connection: { connectionName: 'Acme', connector: 'azure', ...over },
+    });
+
+    it('has every way on the account, whichever secret it holds, and no AI apps', () => {
+        const c = azure({ type: ConnectionTypeEnum.cloud, owned: true });
+        expect(shareMethods(c).map(s => s.method)).toEqual(['people', 'public', 'presigned']);
+        expect(state(c, 'public').available).toBe(true);
+        expect(state(c, 'presigned').available).toBe(true);
+        expect(state({ ...c, items: [folder('docs/')] }, 'people').available).toBe(true);
+    });
+
+    it('signs links on this device with the account key', () => {
+        const c = azure({ type: ConnectionTypeEnum.local, auth: 'key' });
+        expect(state(c, 'presigned').available).toBe(true);
+        expect(state(c, 'people').reason).toBe('This connection is saved on this device. Add it to your account as well to invite people.');
+    });
+
+    it('says why a SAS token on this device signs none, and opens a file on that reason', () => {
+        const c = azure({ type: ConnectionTypeEnum.local, auth: 'sas' });
+        expect(state(c, 'presigned')).toEqual(expect.objectContaining({
+            available: false, reason: expect.stringContaining('would have to carry the token'), fix: expect.objectContaining({ kind: 'connections' }),
+        }));
+        expect(firstMethod(shareMethods(c), c.items)).toBe('presigned');
+    });
+});

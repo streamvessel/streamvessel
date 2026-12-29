@@ -135,6 +135,40 @@ describe('LogSource.find', () => {
         });
     });
 
+    /** `vaults` resources, each logging every hour of `days` days of December 2026. */
+    function azureArchive(vaults: number, days: number): ConnectorRegistry {
+        const two = (n: number) => String(n).padStart(2, '0');
+        const range = (n: number, name: (i: number) => string) => Array.from({ length: n }, (_, i) => name(i));
+        const levels = [['resourceId='], ['SUBSCRIPTIONS'], ['S'], ['RESOURCEGROUPS'], ['G'], ['PROVIDERS'], ['MICROSOFT.KEYVAULT'],
+            ['VAULTS'], range(vaults, i => `V${i}`), ['y=2026'], ['m=12'], range(days, i => `d=${two(i + 1)}`), range(24, i => `h=${two(i)}`), ['m=00']];
+        const connector = fakeConnector();
+        connector.listItems.mockImplementation((_, id: string) => {
+            const depth = id.split('/').length - 1;
+            return of({ rows: depth < levels.length ? levels[depth].map(name => row(`${id}${name}/`, true)) : [row(`${id}PT1H.json`)] });
+        });
+        return fakeRegistry(connector);
+    }
+
+    it('follows an Azure Monitor archive to its files, from the container or a folder inside it', async () => {
+        TestBed.configureTestingModule({ providers: [{ provide: ConnectorRegistry, useValue: azureArchive(1, 1) }] });
+        const source = TestBed.inject(LogSource);
+
+        expect((await firstValueFrom(source.find(SD, row('', true)))).length).toBe(24);
+        expect((await firstValueFrom(source.find(SD, row('resourceId=/SUBSCRIPTIONS/S/', true)))).length).toBe(24);
+    });
+
+    // Depth first, the last-named resource took the whole budget and the others looked empty.
+    it('spends its folders on the newest hours of every resource in an Azure Monitor archive', async () => {
+        TestBed.configureTestingModule({ providers: [{ provide: ConnectorRegistry, useValue: azureArchive(3, 30) }] });
+
+        const ids = (await firstValueFrom(TestBed.inject(LogSource).find(SD, row('', true)))).map(f => f.item.id);
+
+        for (const vault of ['V0', 'V1', 'V2']) {
+            expect(ids.some(id => id.includes(`/${vault}/y=2026/m=12/d=30/h=23/`)), vault).toBe(true);
+            expect(ids.some(id => id.includes(`/${vault}/y=2026/m=12/d=01/`)), vault).toBe(false);
+        }
+    });
+
     // A Datadog archive keeps a folder an hour: a year of them is far more folders than a walk lists.
     function archive(days: number): ConnectorRegistry {
         const dayFolders = Array.from({ length: days }, (_, i) =>

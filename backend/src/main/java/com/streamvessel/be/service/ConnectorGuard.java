@@ -21,6 +21,21 @@ public final class ConnectorGuard {
         }
     }
 
+    public static void requireObjectStorage(S3ConnectionEntity connection) {
+        if (!isObjectStorage(connection.getConnector())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "That is only available on an S3 or an Azure connection; this one is a %s connection."
+                            .formatted(Connector.orDefault(connection.getConnector())
+                                    .wireName()));
+        }
+    }
+
+    public static boolean isObjectStorage(Connector connector) {
+        Connector actual = Connector.orDefault(connector);
+        return actual == Connector.S3 || actual == Connector.AZURE;
+    }
+
     public static boolean isS3(S3ConnectionEntity connection) {
         return Connector.orDefault(connection.getConnector()) == Connector.S3;
     }

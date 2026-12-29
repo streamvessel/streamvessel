@@ -13,6 +13,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -530,6 +531,16 @@ class ScopedStorageGatewayTest {
         verify(delegate).presignUploadPart(BUCKET, "k", "upload-1", 7, ScopedStorageGateway.MAX_PRESIGN_MINUTES);
     }
 
+    @Test
+    void aPartUrlOfACallerWhoMayNotReplaceWritesThatPartOnly() {
+        var gateway = gatewayFor(scope(BUCKET, "in", SharePermission.WRITE_ONLY));
+
+        gateway.presignUploadPart(BUCKET, "in/k", "upload-1", 7, 12 * 60);
+
+        verify(delegate).presignPartOfNewFile(BUCKET, "in/k", "upload-1", 7, ScopedStorageGateway.MAX_PRESIGN_MINUTES);
+        verify(delegate, never()).presignUploadPart(anyString(), anyString(), anyString(), anyInt(), anyInt());
+    }
+
     // --- ranged reads and paged listing ---------------------------------------------------------
 
     @Test
@@ -1021,7 +1032,7 @@ class ScopedStorageGatewayTest {
         assertForbidden(() -> owner.listKeyVersionsPage("mybucket", "elsewhere/notes.txt", 10, null, null));
     }
 
-    /** An owner's key with all four permissions is decorated, and does everything but read history, bucket administration included. */
+    /** An owner's key with the four older permissions is decorated, and still does everything it did: every call but a history read reaches the storage, bucket administration included. */
     @ParameterizedTest(name = "{0}")
     @MethodSource("everythingButHistory")
     void anOwnersFourPermissionKeyDoesEverythingButReadHistory(Method operation) {
@@ -1039,6 +1050,11 @@ class ScopedStorageGatewayTest {
             assertThat(e.getCause()).isNotInstanceOf(ResponseStatusException.class);
         } catch (IllegalAccessException e) {
             throw new AssertionError(e);
+        }
+        // Passed through, not answered by the gateway itself: the storage saw the call. Only the
+        // questions about history answer here, with no history.
+        if (!Set.of("historyAt", "highestHistoryIn").contains(operation.getName())) {
+            assertThat(mockingDetails(delegate).getInvocations()).isNotEmpty();
         }
     }
 

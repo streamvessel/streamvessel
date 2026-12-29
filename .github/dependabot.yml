@@ -77,12 +77,13 @@ updates:
     schedule:
       interval: weekly
 
-  # backend/compose.yaml pins the MiniStack image; MiniStackSupport reads the tests' version from it.
+  # backend/compose.yaml pins the MiniStack and Azurite images; the tests read their versions from it.
   - package-ecosystem: docker-compose
     directory: /backend
-    # Only MiniStack: postgres stays on the major the Testcontainers suites run.
+    # Only the storage emulators: postgres stays on the major the Testcontainers suites run.
     allow:
       - dependency-name: ministackorg/ministack
+      - dependency-name: mcr.microsoft.com/azure-storage/azurite
     cooldown:
       default-days: 7
     schedule:

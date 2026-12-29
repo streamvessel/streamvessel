@@ -23,8 +23,8 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * The version tools over the real MCP transport, on a versioned bucket: an AI app key with See
- * history and Purge history lists a file's history, restores and undeletes, deletes a version for
- * good, and finds each change in the connection's activity under its own name. mcp:full reaches none
+ * history and Purge history lists a file's history, restores and undeletes, deletes a version
+ * forever, and finds each change in the connection's activity under its own name. mcp:full reaches none
  * of it, and a recipient's key cannot read the activity.
  */
 class McpVersionToolsE2ETest extends AbstractMcpToolE2ETest {
@@ -189,7 +189,8 @@ class McpVersionToolsE2ETest extends AbstractMcpToolE2ETest {
             activityRecorder.recordDone(
                     owner, ConnectionActivityAction.UNDELETE, bucket, "file-" + row + ".txt", null, null);
         }
-        try (McpSyncClient client = connect(mint(ownerId, FilePermissions.of(FilePermission.LIST)))) {
+        try (McpSyncClient client =
+                connect(mint(ownerId, FilePermissions.of(FilePermission.LIST, FilePermission.HISTORY)))) {
             client.initialize();
 
             JsonNode first = activity(client, null);

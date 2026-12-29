@@ -257,7 +257,7 @@ class McpVersionToolsTest {
         McpTestAccess.asOwner(userService, connectionShareService, OWNER, connection());
         key(
                 OWNER,
-                FilePermissions.of(FilePermission.LIST),
+                FilePermissions.of(FilePermission.LIST, FilePermission.HISTORY),
                 TokenScopes.of(List.of(McpTestAccess.scope(CONNECTION, BUCKET, "docs/"))));
 
         assertThatThrownBy(() -> tools.listConnectionActivity(CONNECTION, null))
@@ -267,8 +267,18 @@ class McpVersionToolsTest {
     }
 
     @Test
-    void anOwnersKeyReadsTheActivityPageTheServiceAnswers() {
+    void aListOnlyOwnerKeyCannotReadTheConnectionsActivity() {
         asOwner(FilePermission.LIST);
+
+        assertThatThrownBy(() -> tools.listConnectionActivity(CONNECTION, null))
+                .isInstanceOf(McpToolException.class)
+                .hasMessageContaining("See history");
+        verifyNoInteractions(activityService);
+    }
+
+    @Test
+    void anOwnersKeyReadsTheActivityPageTheServiceAnswers() {
+        asOwner(FilePermission.LIST, FilePermission.HISTORY);
         Instant at = Instant.parse("2026-12-01T10:00:00Z");
         when(activityService.page(OWNER, CONNECTION, 120L, null))
                 .thenReturn(new ConnectionActivityPageDto(

@@ -20,7 +20,6 @@ import com.streamvessel.be.service.storage.ObjectMeta;
 import com.streamvessel.be.service.storage.ObjectVersion;
 import com.streamvessel.be.service.storage.ObjectVersionPage;
 import com.streamvessel.be.service.storage.ScopeDeniedException;
-import com.streamvessel.be.service.storage.ScopedStorageGateway;
 import com.streamvessel.be.service.storage.ServerSideMultipartCopy;
 import com.streamvessel.be.service.storage.StorageException;
 import com.streamvessel.be.service.storage.StorageGateway;
@@ -59,21 +58,6 @@ public class ObjectVersionService {
      * own listing and removals, so the page stays well under S3's ceiling to keep one call short.
      */
     static final int UNDELETE_PAGE_SIZE = 200;
-
-    /**
-     * What a share recipient's restore does on a provider that does not honour {@code If-Match} on
-     * a copy (everyone but AWS), where the HEAD before the copy leaves a small race, as save does.
-     */
-    enum RecipientRestoreWithoutIfMatch {
-        /** HEAD the current file, then copy: the design's choice, the race accepted. */
-        CHECKED_BEFORE_WRITE,
-        /** Refuse the restore; only the owner restores there. */
-        REFUSED
-    }
-
-    /** The one place that open question is decided. Flip to {@code REFUSED} to refuse rather than race. */
-    static final RecipientRestoreWithoutIfMatch RECIPIENT_RESTORE_WITHOUT_IF_MATCH =
-            RecipientRestoreWithoutIfMatch.CHECKED_BEFORE_WRITE;
 
     private final S3Service s3Service;
     private final ConnectionActivityRecorder activity;
@@ -143,7 +127,6 @@ public class ObjectVersionService {
         requireVersion(key, versionId);
         String expectedVersionId = blankToNull(request.expectedCurrentVersionId());
         String expectedETag = blankToNull(request.expectedCurrentETag());
-        requireRestoreAllowed(gw, RECIPIENT_RESTORE_WITHOUT_IF_MATCH);
 
         ObjectMeta version = gw.getObjectVersionMetadata(bucket, key, versionId);
         ObjectMeta current = currentOrNull(gw, bucket, key);
@@ -166,18 +149,6 @@ public class ObjectVersionService {
         activity.recordDone(actor, ConnectionActivityAction.RESTORE, bucket, key, versionId, version.lastModified());
         return new RestoredVersionDto(
                 key, made.versionId(), made.eTag(), size, made.lastModified(), versionId, undoTo(replaced, made));
-    }
-
-    /** Refuses a share recipient's restore where the provider cannot pin the copy and {@code choice} says so. */
-    static void requireRestoreAllowed(StorageGateway gw, RecipientRestoreWithoutIfMatch choice) {
-        boolean recipient = gw instanceof ScopedStorageGateway scoped && scoped.servesShareRecipient();
-        if (recipient
-                && choice == RecipientRestoreWithoutIfMatch.REFUSED
-                && !gw.capabilities().honoursIfMatch()) {
-            throw new ResponseStatusException(
-                    HttpStatus.UNPROCESSABLE_CONTENT,
-                    "This storage cannot check that the file is unchanged while restoring; ask the owner to restore it");
-        }
     }
 
     /**

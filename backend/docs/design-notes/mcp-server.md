@@ -26,7 +26,7 @@ sections after them carry the argument.
   every token and grant made before it holds `NONE`. `/api/webhooks` asks it too (`webhook-api.md`).
   Ask `FilePermissions#allows(FileOperation)`, **never** a granted authority.
 - **A token holds up to six file permissions, and none includes another** (`mcp_access_token.scope`,
-  `V052`, `V065`; § File permissions). List, Open, Write, Replace and delete, See history and Purge
+  `V052`, `V066`; § File permissions). List, Open, Write, Replace and delete, See history and Purge
   history (`FilePermission`: `LIST`, `OPEN`, `WRITE`, `REPLACE_AND_DELETE`, `HISTORY`,
   `PURGE_HISTORY`; OAuth `files:list|read|write|delete|history|purge`). A tool asks
   for operations (`FileOperation`), never for a permission:
@@ -721,7 +721,7 @@ the permissions turn into them. A share level turns into the same five file oper
 History adds `HISTORY` and `PURGE` the same way.
 
 **History is two permissions of their own, and no older key gains them.** See history and Purge
-history (`V065`) are ticked only by choice. `mcp:full` and a stored Replace and delete key keep
+history (`V066`) are ticked only by choice. `mcp:full` and a stored Replace and delete key keep
 exactly what they held: an old version is often the one copy of what a delete removed, so reading
 it or purging it is a grant nobody made when they made the key. Purge is apart from See history so
 a cleanup app can be given the one without reading old content, but a purge of a file's newest

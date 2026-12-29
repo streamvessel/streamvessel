@@ -1,5 +1,11 @@
 import { Injectable } from '@angular/core';
-import { DiskEntry, DiskFailure, DiskPage, LocalDisk, TokenLifetime } from '../local-disk';
+import { DiskEntry, DiskFailure, DiskItem, DiskPage, LocalDisk, OnDiskBytes, TokenLifetime, TrashOutcome } from '../local-disk';
+
+/** The most bytes one `writeChunk` carries, as main accepts (`WRITE_CHUNK_BYTES` in `electron/shared/disk.ts`). */
+const WRITE_CHUNK_BYTES = 8 * 1024 * 1024;
+
+/** The preload's disk bridge, as `electron-api.d.ts` types it. */
+type DiskApi = NonNullable<NonNullable<Window['electronAPI']>['disk']>;
 
 /** What an `invoke` rejection carries: Electron's prefix, then main's `[CODE] message`. */
 const CODED = /\[([A-Z][A-Z0-9_]*)\]\s*([\s\S]*)$/;
@@ -23,6 +29,7 @@ export function diskFailureOf(error: unknown): DiskFailure {
 @Injectable()
 export class DesktopLocalDisk extends LocalDisk {
     readonly available = !!window.electronAPI?.disk;
+    readonly trashName = window.electronAPI?.disk?.trashName;
 
     roots(): Promise<string[]> {
         return this.call('roots', {});
@@ -52,18 +59,136 @@ export class DesktopLocalDisk extends LocalDisk {
         }
     }
 
-    private async call<T>(op: string, args: object, signal?: AbortSignal): Promise<T> {
+    mkdir(rootId: string, path: string): Promise<void> {
+        return this.call('mkdir', { rootId, path });
+    }
+
+    rename(rootId: string, path: string, newName: string): Promise<void> {
+        return this.call('rename', { rootId, path, newName });
+    }
+
+    copy(rootId: string, path: string, toRootId: string, toPath: string, move: boolean,
+         onBytes?: OnDiskBytes, signal?: AbortSignal): Promise<{ size: number }> {
+        return this.call('copy', { rootId, path, toRootId, toPath, move }, signal, onBytes);
+    }
+
+    saveUrl(url: string, rootId: string, path: string, onBytes?: OnDiskBytes, signal?: AbortSignal): Promise<{ size: number }> {
+        return this.call('saveUrl', { url, rootId, path }, signal, onBytes);
+    }
+
+    isOnDisk(file: File): boolean {
+        return window.electronAPI?.disk?.isOnDisk?.(file) ?? false;
+    }
+
+    copyFromFile(file: File, rootId: string, path: string, onBytes?: OnDiskBytes, signal?: AbortSignal): Promise<{ size: number }> {
+        return this.tracked((api, id) => api.copyFromFile(id, file, rootId, path), signal, onBytes);
+    }
+
+    /**
+     * `writeStream`, fed by `writeChunk` calls of `WRITE_CHUNK_BYTES` at most, each sent once the
+     * last is on disk: the file is read a slice at a time and never whole.
+     */
+    async writeBlob(rootId: string, path: string, blob: Blob, mark: boolean, onBytes?: OnDiskBytes,
+                    signal?: AbortSignal): Promise<{ size: number }> {
+        // The caller's cancel, or a chunk that could not be read or sent, ends the stream.
+        const ending = new AbortController();
+        const forward = () => ending.abort(signal?.reason);
+        signal?.addEventListener('abort', forward, { once: true });
+        if (signal?.aborted) forward();
+        let stream = '';
+        // `tracked` sends synchronously, so the stream's id is known before the first chunk.
+        const written = this.tracked<{ size: number }>((api, id) => {
+            stream = id;
+            return api.call(id, 'writeStream', { rootId, path, mark });
+        }, ending.signal, onBytes);
+        const feeding = (async () => {
+            for (let at = 0; ; at += WRITE_CHUNK_BYTES) {
+                ending.signal.throwIfAborted();
+                const bytes = new Uint8Array(await blob.slice(at, at + WRITE_CHUNK_BYTES).arrayBuffer());
+                const end = at + WRITE_CHUNK_BYTES >= blob.size;
+                await this.call('writeChunk', { stream, bytes, end });
+                if (end) return;
+            }
+        })().catch(error => {
+            ending.abort(error);
+            throw error;
+        });
+        // The stream failing ends the feeding too: the disk process refuses its later chunks.
+        try {
+            const [result] = await Promise.all([written, feeding]);
+            return result;
+        } finally {
+            signal?.removeEventListener('abort', forward);
+        }
+    }
+
+    writeBytes(rootId: string, path: string, bytes: Uint8Array, mark: boolean, signal?: AbortSignal): Promise<{ size: number }> {
+        return this.call('writeBytes', { rootId, path, bytes, mark }, signal);
+    }
+
+    removeEmptied(rootId: string, paths: string[]): Promise<number> {
+        return this.call('removeEmptied', { rootId, paths });
+    }
+
+    holds(rootId: string, path: string, innerRootId: string, innerPath: string): Promise<boolean> {
+        return this.call('holds', { rootId, path, innerRootId, innerPath });
+    }
+
+    trashable(items: DiskItem[]): Promise<boolean[]> {
+        return this.call('trashable', { items });
+    }
+
+    trash(items: DiskItem[]): Promise<TrashOutcome[]> {
+        return this.bridged(() => window.electronAPI.disk.trash(items));
+    }
+
+    showInFolder(rootId: string, path: string): Promise<void> {
+        return this.bridged(() => window.electronAPI.disk.showInFolder(rootId, path));
+    }
+
+    openWithDefault(rootId: string, path: string): Promise<boolean> {
+        return this.bridged(() => window.electronAPI.disk.openWithDefault(rootId, path));
+    }
+
+    private async bridged<T>(send: () => Promise<T>): Promise<T> {
+        try {
+            return await send();
+        } catch (error) {
+            throw diskFailureOf(error);
+        }
+    }
+
+    private call<T>(op: string, args: object, signal?: AbortSignal, onBytes?: OnDiskBytes): Promise<T> {
+        return this.tracked((api, id) => api.call(id, op, args), signal, onBytes);
+    }
+
+    /** One call by its id: cancelled with `signal`, its bytes reported to `onBytes`. */
+    private async tracked<T>(send: (api: DiskApi, id: string) => Promise<unknown>,
+                             signal?: AbortSignal, onBytes?: OnDiskBytes): Promise<T> {
         signal?.throwIfAborted();
         const api = window.electronAPI.disk;
         const id = crypto.randomUUID();
         const abort = () => api.cancel(id);
         signal?.addEventListener('abort', abort, { once: true });
+        if (onBytes) this.progressOf(api).set(id, onBytes);
         try {
-            return await api.call(id, op, args) as T;
+            return await send(api, id) as T;
         } catch (error) {
             throw diskFailureOf(error);
         } finally {
+            this.progress?.delete(id);
             signal?.removeEventListener('abort', abort);
         }
+    }
+
+    /** One listener for every call's bytes, by call id, rather than one listener per call. */
+    private progress?: Map<string, OnDiskBytes>;
+
+    private progressOf(api: DiskApi): Map<string, OnDiskBytes> {
+        if (!this.progress) {
+            const progress = this.progress = new Map<string, OnDiskBytes>();
+            api.onProgress((callId, bytes) => progress.get(callId)?.(bytes));
+        }
+        return this.progress;
     }
 }

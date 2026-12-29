@@ -32,6 +32,7 @@ note before changing its area**; every rule there is expensive to rediscover and
 | Zip, tar, `.gz` and `.zst` files | `docs/design-notes/archives.md` |
 | CORS errors on a read, `<app-cors-remedy>` | `docs/design-notes/browser-read-cors.md` |
 | Zoom and Webex recordings | `docs/design-notes/recordings-connectors.md` |
+| Azure Blob Storage connections | `docs/design-notes/azure-connector.md` |
 | This PC, the disk connector, `LocalDisk`, `svfile:` | `docs/design-notes/this-pc.md`, `electron/README.md` |
 | The Activity log page | `docs/design-notes/activity-log.md` |
 | The Share dialog, public links | `docs/design-notes/sharing.md` |

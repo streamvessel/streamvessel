@@ -16,7 +16,8 @@ public enum Connector {
     /** Zoom cloud recordings; the backend holds its tokens (oauth_connection_tokens, V034). */
     ZOOM("zoom", true),
     /** Webex meeting recordings; the backend holds its tokens, like Zoom's (V039). */
-    WEBEX("webex", true);
+    WEBEX("webex", true),
+    AZURE("azure", false);
 
     private final String wireName;
     private final boolean createdBySignIn;

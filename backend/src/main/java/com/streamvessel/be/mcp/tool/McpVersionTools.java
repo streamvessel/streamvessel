@@ -65,7 +65,7 @@ public class McpVersionTools {
             Set.of(FileOperation.LIST, FileOperation.HISTORY, FileOperation.WRITE, FileOperation.REPLACE);
 
     static final Set<FileOperation> PURGING = Set.of(FileOperation.HISTORY, FileOperation.PURGE);
-    static final Set<FileOperation> READING_ACTIVITY = Set.of(FileOperation.LIST);
+    static final Set<FileOperation> READING_ACTIVITY = Set.of(FileOperation.LIST, FileOperation.HISTORY);
 
     /** Keys one undelete_objects call takes; each costs its own listing. */
     static final int MAX_UNDELETE_KEYS = 100;
@@ -587,7 +587,8 @@ public class McpVersionTools {
                     + "undelete and version deleted forever, versioning turned on or suspended, and "
                     + "changes to a share's History, each with when, who, whether it came through an AI "
                     + "app, the path, the version and the outcome. Pass nextBefore back as before for "
-                    + "the next page. Only the connection's owner can read it.",
+                    + "the next page. Needs List and See history, and only the connection's owner's key for the "
+                    + "whole connection can read it.",
             annotations =
                     @McpTool.McpAnnotations(
                             title = "List connection activity",

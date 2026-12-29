@@ -1207,7 +1207,8 @@ public class V2StorageGateway implements StorageGateway {
                 List.copyOf(rule.allowedMethods()),
                 List.copyOf(rule.allowedHeaders()),
                 List.copyOf(rule.exposeHeaders()),
-                List.copyOf(rule.allowedOrigins()));
+                List.copyOf(rule.allowedOrigins()),
+                rule.maxAgeSeconds());
     }
 
     private static CORSRule toSdkRule(CorsRule rule) {
@@ -1217,6 +1218,7 @@ public class V2StorageGateway implements StorageGateway {
                 .allowedHeaders(rule.getAllowedHeaders())
                 .exposeHeaders(rule.getExposedHeaders())
                 .allowedOrigins(rule.getAllowedOrigins())
+                .maxAgeSeconds(rule.getMaxAgeSeconds())
                 .build();
     }
 

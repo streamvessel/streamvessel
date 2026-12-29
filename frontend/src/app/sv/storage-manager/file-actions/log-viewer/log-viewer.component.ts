@@ -375,7 +375,7 @@ export class LogViewerComponent implements OnInit, AfterViewInit, OnDestroy {
                 this.listedAt = clock(Date.now());
                 if (!files.length) {
                     this.fail('No log files here. Files ending in .log, .jsonl or .ndjson, compressed or not (.gz, .zst), '
-                        + 'and Datadog log archives are read, in this folder and two levels below it.');
+                        + 'and Datadog log archives are read, in this folder and two levels below it, and Azure Monitor archives at any depth.');
                     return;
                 }
                 if (files.length <= DEFAULT_MAX_FILES) {

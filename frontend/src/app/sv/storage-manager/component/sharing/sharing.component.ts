@@ -1,6 +1,6 @@
 import { IconFieldModule } from 'primeng/iconfield';
 import { InputIconModule } from 'primeng/inputicon';
-import { isS3Connection } from '../../service/dto/connection';
+import { isObjectStorage, isS3Connection } from '../../service/dto/connection';
 import { Component, DestroyRef, OnDestroy, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -383,9 +383,8 @@ export class SharingComponent implements OnInit, OnDestroy {
             .subscribe({
                 next: ({ shares, connections, keys }) => {
                     if (generation !== this.generation) return;
-                    const owned = connections.filter(isS3Connection);
-                    this.rows = toSharingRows(shares, owned);
-                    this.aiRows = keys ? toAiShareRows(keys.own, keys.others, owned) : [];
+                    this.rows = toSharingRows(shares, connections.filter(isObjectStorage));
+                    this.aiRows = keys ? toAiShareRows(keys.own, keys.others, connections.filter(isS3Connection)) : [];
                     this.connectionOptions = sharingConnectionOptions([...this.rows, ...this.aiRows]);
                     // Revoking a connection's last grant takes it out of the list; left selected,
                     // it would filter to nothing with nothing on screen saying why.

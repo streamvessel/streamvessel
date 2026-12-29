@@ -24,8 +24,9 @@ function tabType(id: string, name: string | undefined): string | undefined {
 }
 
 /** Whether the connector may have a link of its own for this item: known before asking it. */
-export function mayHaveOwnLink(connector: Connector, id: string): boolean {
-    return !isArchivePath(id) && !!(connector.tabUrl || connector.streamingUrl);
+export function mayHaveOwnLink(connector: Connector, scope: ConnectionScope, id: string): boolean {
+    return !isArchivePath(id) && !!(connector.tabUrl || connector.streamingUrl)
+        && (connector.signsLinks?.(scope) ?? true);
 }
 
 /**
@@ -33,8 +34,9 @@ export function mayHaveOwnLink(connector: Connector, id: string): boolean {
  * its link only downloads it, which Download does. In the desktop app, only a file with a link of
  * its own: the system browser cannot open an object URL.
  */
-export function opensInTab(connector: Connector, id: string, name: string | undefined): boolean {
-    return !!tabType(id, name) && (!desktopApp() || mayHaveOwnLink(connector, id));
+export function opensInTab(connector: Connector, scope: ConnectionScope, id: string,
+                           name: string | undefined): boolean {
+    return !!tabType(id, name) && (!desktopApp() || mayHaveOwnLink(connector, scope, id));
 }
 
 /** The connector's own link for a tab, or undefined where the app has to read the file (`tabObjectUrl`). */

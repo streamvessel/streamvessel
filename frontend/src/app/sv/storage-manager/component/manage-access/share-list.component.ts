@@ -8,14 +8,16 @@ import { TooltipModule } from 'primeng/tooltip';
 import { TagModule } from 'primeng/tag';
 import { AccessLevel, ConnectionShare, invitationEmailLimited, invitationEmailLimitNote } from '../../service/dto/connection-share';
 import { shortDateTime } from '../../common/compact-date';
+import { ConnectorId } from '../../connectors/connector-id';
 import { HISTORY_PUBLIC_LINK_REASON, HISTORY_UPLOAD_ONLY_REASON, HistoryBadge, historyOptions, LEVEL_OPTIONS } from '../../common/access-level';
-import { HistoryAccess } from '../../common/history-access';
+import { HistoryAccess, keepsHistory } from '../../common/history-access';
 import { shareScopeLabel } from '../../common/share-scope';
 import { AllRowsCheckboxComponent, RowCheckboxComponent } from '../../../common/components/table-checkbox/table-checkbox.component';
 
 export interface ShareRow extends ConnectionShare {
     /** Joined page-side; ConnectionShare carries only connectionId. */
     connectionName?: string;
+    connector?: ConnectorId;
     /** Set page-side on every row but the first of a connection's run. */
     dimConnection?: boolean;
     /** Set page-side where the page shows history as a badge; null for none. */
@@ -62,6 +64,12 @@ export class ShareListComponent {
 
     readonly levelOptions = LEVEL_OPTIONS;
 
+    @Input() connector?: ConnectorId;
+
+    scopeLabel(share: ShareRow): string {
+        return shareScopeLabel(share, share.connector ?? this.connector);
+    }
+
     /** Why the row's History is greyed at No history, or null where the owner may change it. */
     historyLockedReason(share: ShareRow): string | null {
         if (share.permission === 'WRITE_ONLY') return HISTORY_UPLOAD_ONLY_REASON;
@@ -80,12 +88,10 @@ export class ShareListComponent {
         return choices;
     }
 
-    /** An older backend sends no history, and then the row offers none. */
+    /** An older backend sends no history, and an Azure connection keeps none: then the row offers none. */
     showsHistory(share: ShareRow): boolean {
-        return share.history !== undefined;
+        return share.history !== undefined && keepsHistory(share.connector ?? this.connector);
     }
-
-    readonly scopeLabel = shareScopeLabel;
 
     /** Types the row template's context, which PrimeNG leaves as `any`. */
     asRow(share: ShareRow): ShareRow {

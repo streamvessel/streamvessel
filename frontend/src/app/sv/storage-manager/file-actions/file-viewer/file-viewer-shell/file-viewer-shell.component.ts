@@ -253,7 +253,7 @@ export class FileViewerShellComponent implements OnInit, AfterViewInit, ViewerHo
     get canOpenTab(): boolean {
         const event = this.event;
         return !!event && this.canDownload
-            && opensInTab(this.connectors.for(event.storageDescriptor), event.key, event.name);
+            && opensInTab(this.connectors.for(event.storageDescriptor), event.storageDescriptor, event.key, event.name);
     }
     /** The name the default program's copy takes; undefined where this build or this file has none. */
     get defaultAppName(): string | undefined {
