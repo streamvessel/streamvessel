@@ -116,7 +116,9 @@ test('a zip on This PC opens as a read-only folder, and an entry in it opens in 
         await appPage.locator(`${rowByName('This PC')} ${sel.connectionRowOpen}`).click();
         const view = VIEWS[1];
         await view.activate(appPage);
-        await appPage.locator(view.nameCell('bundle.zip')).dblclick();
+        // The workspace reopens the folder an earlier test left open (Home/docs): back to Home.
+        await appPage.locator(sel.feBreadcrumb).getByText('Home', { exact: true }).click();
+        await appPage.locator(view.nameCell('bundle.zip')).dblclick({ timeout: 20_000 });
         await expect(appPage.locator(view.nameCell('docs'))).toBeVisible({ timeout: 20_000 });
         await expect.soft(appPage.locator(view.nameCell('top.txt'))).toBeVisible();
         await expect.soft(appPage.locator('[data-testid^="breadcrumb-archive-readonly-"]')).toHaveText('Read-only');
