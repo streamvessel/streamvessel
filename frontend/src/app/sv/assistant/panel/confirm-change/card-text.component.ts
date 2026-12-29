@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { CardPart, cardParts, CardText } from './confirm-change';
 
 /** The longest value a list row shows whole. */
-const CUT_AT = 48;
+const CUT_AT = 36;
 
 /**
  * A card's line: the server's words as they are, and each value (a name the user or the model chose) as

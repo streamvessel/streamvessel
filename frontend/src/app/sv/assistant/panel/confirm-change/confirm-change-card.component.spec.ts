@@ -305,7 +305,7 @@ describe('ConfirmChangeCardComponent', () => {
         expect(page().querySelector('img, b, i:not(.pi)')).toBeNull();
         expect(text('confirm-change-title')).toBe(`Note: Let the assistant read ${planted}?`);
         expect(all('confirm-change-line').map(spoken)).toEqual([planted, '<i>server text is text too</i>']);
-        expect(text('confirm-change-list')).toBe(planted);
+        expect(page().querySelector<HTMLElement>('[data-testid="confirm-change-list"] [data-testid="card-value"]').title).toBe(planted);
     });
 
     it('shows a name\'s direction characters as \uFFFD, so it cannot hide its extension', async () => {
@@ -331,9 +331,9 @@ describe('ConfirmChangeCardComponent', () => {
         const name = 'reports/2026/quarterly-review-of-every-storage-bucket-we-own-final-v2.xlsx';
         await show({ ...DELETE_CARD, list: { items: [{ value: name }], more: 0 } });
         const shown = text('confirm-change-list');
-        expect(Array.from(shown).length).toBe(48);
+        expect(Array.from(shown).length).toBe(36);
         expect(shown.startsWith('reports/2026/')).toBe(true);
-        expect(shown.endsWith('-final-v2.xlsx')).toBe(true);
+        expect(shown.endsWith('-v2.xlsx')).toBe(true);
         expect(shown).toContain('…');
         expect(page().querySelector<HTMLElement>('[data-testid="confirm-change-list"] [data-testid="card-value"]').title).toBe(name);
     });
