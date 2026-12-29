@@ -5,8 +5,8 @@ import { openExplorerView, sendHeldDelete } from '../../helpers/explorer';
 
 /**
  * A Zoom connection browsed in the Explorer: Recordings → year → month → meeting, its transcript
- * read through the backend, and a recording moved to the Zoom trash. The flag is off in every
- * environment, so the page turns it on with `?features=ZOOM`.
+ * read through the backend, and a recording moved to the Zoom trash. The flag is on in the web
+ * environments; `?features=ZOOM` keeps the spec independent of that default.
  */
 
 const UUID = 'aB/c+dEf==';
