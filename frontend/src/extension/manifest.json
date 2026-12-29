@@ -1,7 +1,7 @@
 {
     "manifest_version": 3,
     "name": "S3 Browser, WebDAV Client & Cloud Storage Manager — Stream Vessel",
-    "version": "1.11.0",
+    "version": "1.12.0",
     "description": "Browse, search, edit and move files on S3, S3-compatible storage and WebDAV (Nextcloud, NAS). Let AI agents work on S3 via MCP.",
     "background": {
         "service_worker": "background.js",
