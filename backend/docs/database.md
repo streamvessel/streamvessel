@@ -100,7 +100,9 @@ adds `ConnectionActivity` (`activity/`, `connection_activity`), the owner's reco
 connection's history, with an identity id that orders the page; see
 `docs/design-notes/connection-activity.md`. `V065`
 adds `azure` to the connector constraint and widens `s3_connections.secret_key` to 4096 characters, for
-an encrypted SAS token.
+an encrypted SAS token. `V066` adds `assistant_bucket_permissions`, one row per bucket the
+assistant may read for one AI service, its `file_permissions` named as `mcp_access_token.scope`
+names them; see `docs/design-notes/assistant.md` § Assistant rules.
 
 A security feature owns its entity **and** its repository inside its own package — `mcp/token/`,
 `security/client/`. `LoginChallengeEntity`/`LoginChallengeRepository` in `repository/entity/` +
