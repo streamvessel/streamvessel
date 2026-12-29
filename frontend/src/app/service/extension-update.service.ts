@@ -64,9 +64,15 @@ export class ExtensionUpdateService {
     }
 
     async applyUpdate(): Promise<void> {
-        const v = this.state$.value?.version;
-        if (!v) return;
-        this.analytics.trackExtensionUpdateApplied(v);
+        const state = this.state$.value;
+        if (!state) return;
+        // Only the download page opens, and the app keeps running: nothing is applied yet, and the
+        // flag below would have the next launch announce an update that never happened.
+        if (state.manual) {
+            this.runtimeInfo.applyUpdate();
+            return;
+        }
+        this.analytics.trackExtensionUpdateApplied(state.version);
         // Write the reopen flag first; markReopenAfterUpdate swallows its own
         // errors so we only need to await, not try/catch.
         await this.channel.markReopenAfterUpdate(window.location.href);
@@ -83,7 +89,9 @@ export class ExtensionUpdateService {
         case 'available':
             // Asked for, so a banner dismissed earlier comes back once the download lands.
             this.dismissed$.next(false);
-            this.appMessages.showInfo(`Downloading Stream Vessel v${outcome.version}. You can restart into it when it is ready.`);
+            this.appMessages.showInfo(outcome.manual
+                ? `Stream Vessel v${outcome.version} is ready to download.`
+                : `Downloading Stream Vessel v${outcome.version}. You can restart into it when it is ready.`);
             break;
         case 'unsupported':
             this.appMessages.showInfo('Only the installed app checks for updates.');

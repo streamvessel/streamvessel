@@ -6,11 +6,18 @@ const path = require('path');
 // entries on the appId, the install folder and shortcuts are named after the product, and
 // Electron names the userData folder (storage.json, the single-instance lock) after
 // extraMetadata.name, since the packaged package.json has no productName. The official build
-// overrides all three, and `publish`.
+// overrides all three, `publish` and `extraMetadata.downloadPage`.
 
 const appId = 'com.streamvessel.desktop.community';
 const packageName = 'stream-vessel-community';
 const productName = 'Stream Vessel Community';
+
+// The licences, where an installed copy can read them (AGPL §4): outside the asar, since the
+// renderer build carries the same three files inside it. Absolute, because electron-builder
+// resolves a relative `from` against the project directory, not directories.app, and skips a
+// missing source with only a log line.
+const licences = ['LICENSE', 'LICENSE_ENTERPRISE', 'NOTICE']
+    .map(name => ({ from: path.join(__dirname, '..', name), to: name }));
 
 /** @type {import('electron-builder').Configuration} */
 module.exports = {
@@ -34,15 +41,6 @@ module.exports = {
         // A FileSet takes only its own filter; the patterns above do not reach it.
         { from: '../dist/electron', to: 'dist/electron', filter: ['**/*', '!**/*.map', '!**/*.ts'] },
     ],
-    // The licences beside the executable, outside the asar, where an installed copy can read them
-    // (AGPL §4). The renderer build carries the same three files, but only inside the asar.
-    extraFiles: [
-        // Absolute: extraFiles resolves a relative `from` against the project directory, not
-        // directories.app, and skips a missing source with only a log line.
-        { from: path.join(__dirname, '..', 'LICENSE'), to: 'LICENSE' },
-        { from: path.join(__dirname, '..', 'LICENSE_ENTERPRISE'), to: 'LICENSE_ENTERPRISE' },
-        { from: path.join(__dirname, '..', 'NOTICE'), to: 'NOTICE' },
-    ],
     extraMetadata: {
         name: packageName,
         // main.ts sets this as the process's AppUserModelID; an override of appId must override it too.
@@ -52,6 +50,9 @@ module.exports = {
         desktopName: `${packageName}.desktop`,
         // The name Help › About shows (main/app-identity.ts displayName); productName does not reach it.
         displayName: productName,
+        // Where a Mac's "Download" sends the user for a new version, which the app cannot install
+        // itself (README, "Packaging (macOS)"). The release `publish` names.
+        downloadPage: 'https://github.com/streamvessel/streamvessel/releases/latest',
     },
     win: {
         target: [{ target: 'nsis', arch: ['x64'] }],
@@ -62,6 +63,7 @@ module.exports = {
         // Unsigned on purpose, and so no publisherName: with one, electron-updater
         // checks each update's signature and refuses every unsigned one
         // (electron/README.md, "Signing").
+        extraFiles: licences, // beside the executable
     },
     nsis: {
         oneClick: false,
@@ -82,6 +84,25 @@ module.exports = {
         category: 'Utility',
         synopsis: 'A file manager for your own S3-compatible storage',
         syncDesktopName: true,
+        extraFiles: licences,
+    },
+    mac: {
+        // One file for Apple silicon and Intel. A dmg and no zip: the zip is only what
+        // Squirrel.Mac installs an update from, which this build cannot (README, "Signing").
+        target: [{ target: 'dmg', arch: ['universal'] }],
+        artifactName: 'Stream-Vessel-macOS-${version}.${ext}',
+        icon: path.join(__dirname, 'resources', 'icon.icns'),
+        category: 'public.app-category.utilities',
+        // Ad-hoc: no certificate, but the signature Apple silicon needs to run anything. Named, so a
+        // certificate in the keychain of whoever builds is never used.
+        identity: '-',
+        // Only notarization asks for it, and under an ad-hoc signature its library validation would
+        // refuse Electron's own framework.
+        hardenedRuntime: false,
+        notarize: false,
+        // In Contents/Resources. extraFiles would put them in Contents itself, where codesign takes
+        // every file for code and fails on one that is not signed.
+        extraResources: licences,
     },
     toolsets: {
         // The static AppImage runtime: no libfuse2 (README, "Packaging (Linux)").

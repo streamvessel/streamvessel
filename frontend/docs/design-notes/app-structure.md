@@ -38,7 +38,7 @@ e2e/                      # Playwright e2e suite (extension mode + MiniStack in 
 ├── playwright.web.config.ts      #   chromium-web — needs only the dev server (CI: the production bundle, E2E_WEB_DIST)
 ├── playwright.electron.config.ts #   electron-app — needs the desktop build + Docker (MiniStack, mod_dav)
 ├── playwright.webdav.config.ts   #   chromium-webdav — needs Docker + the e2e extension build
-├── playwright.installer.config.ts # installer — the real app: Windows installer or Linux AppImage; run inside frontend-build-windows / frontend-build-linux
+├── playwright.installer.config.ts # installer — the real app: Windows installer, Linux AppImage or macOS dmg; run inside frontend-build-windows / -linux / -macos
 ├── playwright.smoke.config.ts     # transfer-ux-smoke — the transfer UX smoke test, run by hand (pnpm run e2e:smoke), never by CI's suite
 ├── playwright.bench.config.ts     # upload-bench — upload throughput and an extension folder copy, run by hand (pnpm run e2e:bench), never by CI's suite
 ├── playwright.copy-bench.config.ts # copy-bench — web copy throughput, run by hand (pnpm run e2e:bench:copy), never by CI's suite

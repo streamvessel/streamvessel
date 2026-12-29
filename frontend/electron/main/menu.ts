@@ -68,8 +68,22 @@ export function buildMenuTemplate({ platform, isPackaged, entries, send, enabled
     const helpMenu: MenuItemConstructorOptions =
         { label: title('help'), submenu: [...help, ...(help.length ? [{ type: 'separator' as const }] : []), checkForUpdates, ...about] };
 
+    // The role's own items, written out for their labels: Electron would name the app by the
+    // package name.
+    const appMenu: MenuItemConstructorOptions = { role: 'appMenu', submenu: [
+        { role: 'about', label: `About ${appName}` },
+        { type: 'separator' },
+        { role: 'services' },
+        { type: 'separator' },
+        { role: 'hide', label: `Hide ${appName}` },
+        { role: 'hideOthers' },
+        { role: 'unhide' },
+        { type: 'separator' },
+        { role: 'quit', label: `Quit ${appName}` },
+    ] };
+
     return mac
-        ? [{ role: 'appMenu' }, fileMenu, editMenu, viewMenu, { role: 'windowMenu' }, helpMenu]
+        ? [appMenu, fileMenu, editMenu, viewMenu, { role: 'windowMenu' }, helpMenu]
         : [fileMenu, editMenu, viewMenu, helpMenu];
 }
 

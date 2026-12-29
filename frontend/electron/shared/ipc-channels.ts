@@ -58,7 +58,8 @@ export interface StorageChangedEvent {
 // architectural seam), so this type is structurally duplicated there.
 export type UpdaterStatusEvent =
     | { state: 'checking' }
-    | { state: 'available'; version: string }
+    // `manual`: this app cannot install it, so it is offered as a download (macOS).
+    | { state: 'available'; version: string; manual?: true }
     | { state: 'downloaded'; version: string }
     // `download`: an update was found and failed to arrive; `check`: the feed could not be read.
     | { state: 'error'; message: string; during: 'check' | 'download' };
@@ -67,7 +68,7 @@ export type UpdaterStatusEvent =
 /** What a check the user asked for found. `unsupported`: not an installed app, which never checks. */
 export type UpdateCheckOutcome =
     | { state: 'current'; version: string }
-    | { state: 'available'; version: string }
+    | { state: 'available'; version: string; manual?: true }
     | { state: 'unsupported' }
     | { state: 'error'; message: string };
 

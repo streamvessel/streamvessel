@@ -3,7 +3,7 @@
     <span class="ext-update-banner__msg" data-testid="extension-update-version">A new version ({{ state.version }}) is available.</span>
     <button pButton type="button"
             class="p-button-sm ext-update-apply"
-            label="Update now"
+            [label]="state.manual ? 'Download' : 'Update now'"
             data-testid="extension-update-apply"
             (click)="apply()"></button>
     <button pButton type="button"

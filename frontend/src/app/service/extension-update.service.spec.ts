@@ -89,6 +89,14 @@ describe('ExtensionUpdateService', () => {
             expect(last?.version).toBe('0.2.0');
         }));
 
+        it('does not claim to download an update the user downloads', fakeAsync(() => {
+            const service = createService();
+            channel.checkNow.mockResolvedValue({ state: 'available', version: '0.2.0', manual: true });
+            void service.checkNow();
+            tick();
+            expect(appMessages.showInfo).toHaveBeenCalledWith('Stream Vessel v0.2.0 is ready to download.');
+        }));
+
         it('says why it could not check', fakeAsync(() => {
             const service = createService();
             channel.checkNow.mockResolvedValue({ state: 'error', message: 'ENOTFOUND github.com' });
@@ -231,6 +239,17 @@ describe('ExtensionUpdateService', () => {
         expect(channel.markReopenAfterUpdate).toHaveBeenCalledTimes(1);
         expect(channel.markReopenAfterUpdate).toHaveBeenCalledWith(window.location.href);
         expect(runtimeInfo.applyUpdate).toHaveBeenCalledTimes(1);
+    }));
+
+    it('applyUpdate only opens the download page for an update the user installs', fakeAsync(() => {
+        const service = createService({ available: true, initialState: { version: '1.2.3', detectedAt: 1000, manual: true } });
+        tick();
+        void service.applyUpdate();
+        tick();
+
+        expect(runtimeInfo.applyUpdate).toHaveBeenCalledTimes(1);
+        expect(channel.markReopenAfterUpdate).not.toHaveBeenCalled();
+        expect(analytics.trackExtensionUpdateApplied).not.toHaveBeenCalled();
     }));
 
     it('applyUpdate is a no-op when no update is available', fakeAsync(() => {

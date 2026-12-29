@@ -174,6 +174,34 @@ desktop entry and icons, and updates it to a build one version higher from a loo
 are built with `e2e/installer/feed-builder.config.js`, since an AppImage's `app-update.yml` is
 inside its read-only image.
 
+## Packaging (macOS)
+
+```sh
+pnpm run build:electron   # on a Mac
+```
+
+Outputs `release/Stream-Vessel-macOS-<version>.dmg` and `latest-mac.yml`. One universal app, for Apple
+silicon and Intel.
+
+- **Ad-hoc signed** (`identity: '-'`), without the hardened runtime, whose library validation would
+  refuse Electron's framework under such a signature. electron-builder signs nothing in a
+  pull request's build unless `CSC_FOR_PULL_REQUEST` is `true`, which CI sets.
+- **A new version is a download.** The app checks the feed as the others do but downloads nothing
+  (`autoDownload` off in `ipc/updater.ts`). The banner's button says Download and opens
+  `extraMetadata.downloadPage`; "Signing" says why it cannot install.
+- **The Keychain asks after an update.** `safeStorage` keeps its key in the login Keychain, which knows
+  the app by its signature, and an ad-hoc one is new in every build. Always Allow answers it until the
+  next version. Refused, the app says so and quits (`main/storage/keychain.ts`): going on would set the
+  encrypted store aside and start an empty one in plain text.
+- **The licences are in `Contents/Resources`**, not beside the executable: codesign takes a file at the
+  top of `Contents` for code, and fails on it.
+
+`resources/icon.icns` is the circle mark again, up to 1024 px, redrawn from the 256 px frame inside the
+margin macOS icons keep.
+
+`e2e/installer/macos-dmg.spec.ts` (CI's `frontend-build-macos`, and the release on the file it uploads)
+copies the app out of the dmg, checks its signature and starts it.
+
 ## Signing
 
 Community builds are **unsigned**, on purpose. An unsigned installer runs: SmartScreen shows "Windows
@@ -189,8 +217,8 @@ release can ship an update. That makes the release host's access the boundary.
 every update's Authenticode signature and refuses the unsigned ones, so installed copies silently stop
 updating. `frontend-build-windows` in CI fails if the packaged `app-update.yml` carries the field.
 
-macOS, when it comes, cannot follow the same path all the way. Apple Silicon runs nothing unsigned, so
-the build is ad-hoc signed (electron-builder does it without a certificate), and a downloaded app that
+macOS cannot follow the same path all the way. Apple silicon runs nothing unsigned, so
+the build is ad-hoc signed, which takes no certificate, and a downloaded app that
 Apple has not notarized has to be allowed once under System Settings → Privacy & Security → "Open
 Anyway". Squirrel.Mac accepts an update only under the running app's code-signing identity, which an
 ad-hoc signature ties to one build, so a macOS community build checks for a new version and offers its
@@ -199,7 +227,7 @@ signature.
 
 ## Releasing
 
-A `v*` tag releases the image, the extension and the desktop apps (Windows and Linux) together
+A `v*` tag releases the image, the extension and the desktop apps (Windows, Linux and macOS) together
 (`.github/workflows/release.yml`). The steps are in the root `AGENTS.md`, "Cutting a community
 release"; this is what the desktop app adds to them. The feed installed copies read is the
 repository `publish` names in `builder.config.js`, the public `streamvessel/streamvessel`.
@@ -209,7 +237,8 @@ repository `publish` names in `builder.config.js`, the public `streamvessel/stre
 - The workflow uploads the installer to a **draft** release on that tag. Installed copies read only
   the latest *published* release, so a draft reaches no one. Once it is published, they pick it up
   within six hours.
-- Install the Windows app and start the Linux AppImage from the draft before publishing.
+- Install the Windows app and start the Linux AppImage and the macOS app from the draft before
+  publishing.
 
 **What is left to you.** Before uploading, the release job installs, updates and uninstalls its
 own installer on the runner (`e2e/installer/install-update.spec.ts`; `ci.yml`'s
@@ -217,6 +246,8 @@ own installer on the runner (`e2e/installer/install-update.spec.ts`; `ci.yml`'s
 
 - the download from the draft, and SmartScreen's "Windows protected your PC" for an unsigned
   file ("More info", then "Run anyway");
+- on a Mac, the first start of a downloaded copy: macOS blocks it, and System Settings → Privacy &
+  Security → "Open Anyway" lets it run;
 - the installer's own pages, the icon and the shortcuts as a user sees them;
 - a connection to a real provider (AWS S3, and R2 or Wasabi): Test, browse, upload, download;
 - after the first published update, the "updated to vX" toast in the restarted app;
@@ -239,7 +270,7 @@ included, so delete the draft first. A published release is never replaced: ship
 ## Updates
 
 electron-updater checks the `publish` feed at launch and every 6 hours, downloads what it finds and
-shows the restart banner. Help › Check for Updates checks now and says what it found. A
+shows the restart banner (on macOS it downloads nothing and shows a Download button). Help › Check for Updates checks now and says what it found. A
 failed download is reported with a toast; a failed check is written only to the log, or an offline
 machine would be told so at every launch. The process sets the AppUserModelID the installer gave
 its shortcuts (`extraMetadata.appUserModelId`), without which Windows shows no notification for an

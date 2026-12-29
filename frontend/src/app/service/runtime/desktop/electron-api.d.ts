@@ -76,7 +76,7 @@ export interface ElectronAPI {
 // The renderer can't import from `electron/`, so this type is duplicated.
 export type UpdaterStatusEvent =
     | { state: 'checking' }
-    | { state: 'available'; version: string }
+    | { state: 'available'; version: string; manual?: true }
     | { state: 'downloaded'; version: string }
     | { state: 'error'; message: string; during: 'check' | 'download' };
 

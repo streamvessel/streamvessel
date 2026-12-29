@@ -17,7 +17,7 @@ nothing to migrate. The workspace has these tools built in:
 - **Recordings archive**: copy Zoom and Webex recordings to your storage on a schedule.
 - **Bucket care**: restore old versions, find public buckets and clean up unfinished uploads.
 
-It runs as a web app, a Chrome extension and a desktop app for Windows and Linux. The
+It runs as a web app, a Chrome extension and a desktop app for Windows, macOS and Linux. The
 [table below](#ways-to-run-it) shows what each one can do. The quickest way to start is
 [Stream Vessel Cloud](#stream-vessel-cloud), the web app we host. You can also run it on your own
 server.
@@ -30,7 +30,7 @@ file contents on.
 
 ## Ways to run it
 
-| | Web app | Chrome extension | Desktop app (Windows, Linux) |
+| | Web app | Chrome extension | Desktop app (Windows, macOS, Linux) |
 |---|---|---|---|
 | **Where** | [app.streamvessel.com](https://app.streamvessel.com) or your own server | In your browser | On your computer |
 | **Account** | Required | Optional | None |

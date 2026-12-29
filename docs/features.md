@@ -7,7 +7,7 @@ What Stream Vessel does, and which app does it.
 - **Soon**: shown in the app as Coming soon, and does not work yet.
 - **No**: not in this app.
 
-The web app always needs an account. The desktop app is for Windows and Linux (x86-64) and has no sign-in. A
+The web app always needs an account. The desktop app is for Windows and Linux (x86-64) and macOS (Apple silicon and Intel), and has no sign-in. A
 self-hosted server can switch some features off; the
 [configuration guide](../backend/docs/configuration.md) lists the switches.
 

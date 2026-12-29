@@ -16,7 +16,7 @@ Every script in `package.json` worth knowing, and what it needs.
 - `pnpm run e2e:extension` — Playwright e2e tests against a `MiniStack` AWS emulator in Docker (S3 + STS; requires Docker)
 - `pnpm run e2e:down` — Force teardown of **this checkout's** e2e containers (both of them) after an aborted run
 - `pnpm run e2e:web` / `pnpm run e2e:electron` — Web-bundle specs (no Docker, no extension build) / desktop specs (needs the Electron build, plus Docker for MiniStack and mod_dav: `pnpm exec tsx e2e/compose.ts up -d --wait ministack webdav`)
-- `pnpm run e2e:installer` — On a throwaway machine. Windows: installs the built NSIS installer for the current user, updates it from a loopback feed to a build one version higher, uninstalls it (run by CI's `frontend-build-windows` and the release via `.github/actions/desktop-installer-smoke`). Linux: starts the AppImage and updates it the same way (`frontend-build-linux`; see `electron/README.md` § "Packaging (Linux)"). Specs in `e2e/installer/`
+- `pnpm run e2e:installer` — On a throwaway machine. Windows: installs the built NSIS installer for the current user, updates it from a loopback feed to a build one version higher, uninstalls it (run by CI's `frontend-build-windows` and the release via `.github/actions/desktop-installer-smoke`). Linux: starts the AppImage and updates it the same way (`frontend-build-linux`; see `electron/README.md` § "Packaging (Linux)"). macOS: starts the app from the dmg `SV_SMOKE_DMG` names (`frontend-build-macos`). Specs in `e2e/installer/`
 - `pnpm run e2e:webdav` — WebDAV specs against a real Apache `mod_dav` in Docker (requires Docker; starts only that container, not MiniStack)
 - `pnpm run e2e:up` / `pnpm run e2e:logs` — Start / tail this checkout's MiniStack without running the suite
 - `pnpm run e2e:smoke` — The transfer UX smoke test (`e2e/smoke/`, its own config, not in CI's suite): moves, copies, deletes, renames, drags and Undo in both explorer views, with a video per scenario (`SMOKE_GREP`, `NO_BUILD=1`, `OUT=`); also the hand-run "Transfer UX smoke test" workflow. See `e2e/smoke/README.md`
@@ -24,7 +24,7 @@ Every script in `package.json` worth knowing, and what it needs.
 - `pnpm run e2e:bench:copy` — Copy throughput (`e2e/bench/copy-throughput.bench.ts`, not in CI's suite, no Docker): a web copy of small files between two account connections against fake buckets with added latency (`COPY_BENCH_CASES=300x1024@50/20`, `COPY_BENCH_BATCH=on|off|both`). Run it before and after a change to the copy path
 - `pnpm run build:electron-renderer` — Build the Angular bundle for the Electron app (`dist/electron/`)
 - `pnpm run build:electron-main` — Compile the Electron main + preload sources (`electron/dist-main/`)
-- `pnpm run build:electron` — Full desktop build (renderer + main + electron-builder NSIS installer)
+- `pnpm run build:electron` — Full desktop build (renderer + main + electron-builder: NSIS installer, AppImage or dmg, by the machine it runs on)
 - `pnpm run test:electron-main` — Run the main-process Node test suite (via `tsx --test`)
 - `pnpm run test:e2e-support` — Node tests for the e2e support code (env, seeding, extension-dir setup); no browser, no Docker
 - `pnpm run test:extension-worker` — Node tests for the extension's service worker (`src/extension/*.test.mjs`, which the extension build leaves out) and the build scripts, and the check that an edition adds nothing from `sv/` to the first load (`scripts/*.test.mjs`), and the checks of our own values (`private/*.test.mjs`)

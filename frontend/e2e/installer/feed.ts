@@ -4,8 +4,8 @@ import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 
 /**
- * Serves a directory over loopback HTTP, as a generic update feed: latest.yml or latest-linux.yml
- * and the build it names. `listenOn` 0 picks a free port; an AppImage needs the one it was built for.
+ * Serves a directory over loopback HTTP, as a generic update feed: latest.yml, latest-linux.yml
+ * or latest-mac.yml, and the build it names. `listenOn` 0 picks a free port; an AppImage needs the one it was built for.
  */
 export async function serveFeed(dir: string, listenOn = 0): Promise<{ url: string; close(): Promise<void> }> {
     const server = http.createServer((req, res) => {

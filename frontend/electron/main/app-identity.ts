@@ -22,7 +22,16 @@ export function displayName(appPath: string): string {
     return stampedField(appPath, 'displayName') ?? DEFAULT_DISPLAY_NAME;
 }
 
-function stampedField(appPath: string, field: 'appUserModelId' | 'displayName'): string | undefined {
+/**
+ * The page a Mac's user downloads a new version from, stamped by builder.config.js. Undefined when
+ * not packaged, or for anything but an https address.
+ */
+export function downloadPage(appPath: string): string | undefined {
+    const page = stampedField(appPath, 'downloadPage');
+    return page?.startsWith('https://') ? page : undefined;
+}
+
+function stampedField(appPath: string, field: 'appUserModelId' | 'displayName' | 'downloadPage'): string | undefined {
     try {
         // Security: a fixed file name inside the app's own folder.
         const pkg = JSON.parse(fs.readFileSync(path.join(appPath, 'package.json'), 'utf-8')) as Record<string, unknown>; // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal

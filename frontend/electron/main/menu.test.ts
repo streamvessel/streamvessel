@@ -40,6 +40,13 @@ describe('buildMenuTemplate', () => {
         assert.deepEqual(labels(t), ['appMenu', 'File', 'Edit', 'View', 'windowMenu', 'Help']);
     });
 
+    it('names the app in a Mac\'s app menu as people read it', () => {
+        const t = buildMenuTemplate({ platform: 'darwin', isPackaged: true, entries: [], send, appName: 'Stream Vessel Community' });
+        const items = t[0].submenu as { label?: string }[];
+        assert.deepEqual(items.filter(i => i.label).map(i => i.label),
+            ['About Stream Vessel Community', 'Hide Stream Vessel Community', 'Quit Stream Vessel Community']);
+    });
+
     it('puts the native edit menu on a Mac before the page sends its entries', () => {
         const t = buildMenuTemplate({ platform: 'darwin', isPackaged: true, entries: [], send });
         assert.ok(t.some(m => m.role === 'editMenu'));

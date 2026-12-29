@@ -1,11 +1,11 @@
 name: Release
 
 # A pushed v* tag publishes the community edition: the image (server and web app) to the GitHub
-# Container Registry, and the extension and the Windows and Linux desktop apps to a draft GitHub Release,
-# with provenance and SBOM attestations. The draft stays invisible to users and to
+# Container Registry, and the extension and the Windows, Linux and macOS desktop apps to a draft GitHub
+# Release, with provenance and SBOM attestations. The draft stays invisible to users and to
 # installed desktop apps until someone installs it once and publishes it by hand.
 #
-# The release holds only the files people download and the two update feeds (the release job's
+# The release holds only the files people download and the three update feeds (the release job's
 # list). The SBOMs are kept as attestations, not as files.
 #
 # Verify a download with: gh attestation verify <file> --repo streamvessel/streamvessel
@@ -384,8 +384,68 @@ jobs:
             frontend/release/latest-linux.yml
           if-no-files-found: error
 
+  # The macOS app: one dmg for Apple silicon and Intel, ad-hoc signed and not notarized.
+  desktop-macos:
+    needs: version
+    runs-on: macos-15
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: frontend
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          package_json_file: frontend/package.json
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: frontend/.nvmrc
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm run test:electron-main
+
+      - run: pnpm run build:electron-renderer
+
+      - run: pnpm run build:electron-main
+
+      - name: Package
+        # --publish never: the release job uploads the files.
+        run: |
+          pnpm exec electron-builder --config electron/builder.config.js --mac --publish never
+          artifact=$(node -p "require('./electron/builder.config.js').mac.artifactName")
+          dmg="release/${artifact//\$\{version\}/$VERSION}"
+          dmg="${dmg//\$\{ext\}/dmg}"
+          for file in "$dmg" release/latest-mac.yml; do
+            [[ -f $file ]] || { echo "::error::electron-builder wrote no $file"; exit 1; }
+          done
+          echo "DMG=frontend/$dmg" >> "$GITHUB_ENV"
+          echo "SV_SMOKE_DMG=$PWD/$dmg" >> "$GITHUB_ENV"
+
+      - name: Start the app from the dmg
+        # The file uploaded below, copied out as a user would.
+        run: pnpm run e2e:installer
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-macos
+          path: |
+            ${{ env.DMG }}
+            frontend/release/latest-mac.yml
+          if-no-files-found: error
+
   release:
-    needs: [version, image, extension, desktop, desktop-linux, desktop-e2e]
+    needs: [version, image, extension, desktop, desktop-linux, desktop-macos, desktop-e2e]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -402,16 +462,18 @@ jobs:
           merge-multiple: true
 
       - name: Pick the release's files
-        # Named one by one, so nothing else that ends up in dist/ is published. latest.yml and
-        # latest-linux.yml are what installed desktop apps read to find an update.
+        # Named one by one, so nothing else that ends up in dist/ is published. latest.yml,
+        # latest-linux.yml and latest-mac.yml are what installed desktop apps read to find an update.
         run: |
           mkdir release
           for file in \
             "Stream-Vessel-Windows-Setup-$VERSION.exe" \
             Stream-Vessel-Linux.AppImage \
+            "Stream-Vessel-macOS-$VERSION.dmg" \
             "Stream-Vessel-Chrome-Extension-$VERSION.zip" \
             latest.yml \
-            latest-linux.yml; do
+            latest-linux.yml \
+            latest-mac.yml; do
             mv "dist/$file" release/
           done
           ls -l release
@@ -428,6 +490,7 @@ jobs:
             release/*.zip
             release/*.exe
             release/*.AppImage
+            release/*.dmg
           sbom-path: dist/stream-vessel-${{ env.VERSION }}-frontend.spdx.json
 
       - name: Create the draft release
@@ -449,9 +512,10 @@ jobs:
             |---|---|
             | `Stream-Vessel-Windows-Setup-${{ env.VERSION }}.exe` | Windows. It is unsigned, so Windows warns before the first run. |
             | `Stream-Vessel-Linux.AppImage` | Linux (x86-64). Make it executable (`chmod +x`), then run it. |
+            | `Stream-Vessel-macOS-${{ env.VERSION }}.dmg` | macOS (Apple silicon and Intel). Drag the app to Applications. Apple has not notarized it, so macOS blocks the first start: allow it under System Settings › Privacy & Security › Open Anyway. |
             | `Stream-Vessel-Chrome-Extension-${{ env.VERSION }}.zip` | Chrome. Unzip it and load the folder unpacked. |
 
-            `latest.yml` and `latest-linux.yml` are for the desktop apps, which read them to find updates.
+            `latest.yml`, `latest-linux.yml` and `latest-mac.yml` are for the desktop apps, which read them to find updates.
 
             Check where a file came from with `gh attestation verify <file> --repo ${{ github.repository }}`.
         run: |
