@@ -44,7 +44,14 @@ the transcript and input) over `@ag-ui/client`'s `HttpAgent` on the server's `PO
   `footnote` or `storageClass` the card does not get is left out, an unknown offer is dropped
   (`ConfirmChangeOffersComponent` knows TURN_ON_VERSIONING and ASK_OWNER), and a card that does
   not parse offers Don't allow (`DENY`) rather than waiting. The card takes the focus itself, never
-  a button: the first choice may be the one that cannot be undone. The card parses its arguments
+  a button: the first choice may be the one that cannot be undone. It reads in a fixed order: title,
+  lines, facts, list, buttons, footnote. The buttons are one row: the choices but `DENY`, then an
+  offer (outlined), then `DENY` as text, so on a phone, where they stack, the safe choice is last;
+  danger colour only on a `DANGER` choice. The versioning step takes the row's place until Back. The
+  list shows 5 rows, then "and N more · show all" (the server still sends up to 20), a long name cut
+  in the middle so its extension shows. The tone shows without colour too: danger a filled
+  triangle, a warning an outlined one, a note a circle. An answered card is one row, its answer,
+  which opens to the question. The card parses its arguments
   against `CONFIRM_CHANGE_ARGS` before drawing them, since a call is shown while they stream. A
   card names the write it asks about
   (`toolCallId`), which the server sends only once the card is settled; a write whose result starts

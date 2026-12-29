@@ -79,17 +79,27 @@ export const NO_ANSWER = 'NO_ANSWER';
 
 export const UNREADABLE_CARD = 'This question can\'t be shown in this version of Stream Vessel. Reload the page to answer it.';
 
-/** A part as the card draws it: words, or a value with its place as a link. */
-export type CardPart = { text: string } | { value: string; link: PlaceLink | null };
+/** A part as the card draws it: words, or a value (cut short, with the whole of it) with its place as a link. */
+export type CardPart = { text: string } | { value: string; whole: string; link: PlaceLink | null };
 
-export function cardParts(parts: readonly CardText[]): CardPart[] {
+/** Parts to draw; with {@code cutAt}, a longer value is cut in the middle. */
+export function cardParts(parts: readonly CardText[], cutAt: number | null = null): CardPart[] {
     return parts.map(part => {
         if (!('value' in part)) {
             return { text: part.text };
         }
-        const value = shownValue(part.value);
-        return { value, link: part.place ? { place: { ...part.place }, label: value } : null };
+        const whole = shownValue(part.value);
+        const value = cutAt === null ? whole : middleCut(whole, cutAt);
+        return { value, whole, link: part.place ? { place: { ...part.place }, label: value } : null };
     });
+}
+
+/** At most {@code max} characters: the start, an ellipsis, and the end, so a file's extension shows. */
+export function middleCut(value: string, max: number): string {
+    const characters = Array.from(value);
+    if (characters.length <= max) return value;
+    const end = Math.min(16, Math.floor((max - 1) / 3));
+    return characters.slice(0, max - 1 - end).join('') + '…' + characters.slice(characters.length - end).join('');
 }
 
 // Control and text-direction characters: a right-to-left override shows "fdp.exe" as "exe.pdf".

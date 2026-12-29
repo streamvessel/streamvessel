@@ -86,6 +86,7 @@ describe('ConfirmChangeCardComponent', () => {
             expect(values.map(value => value.title)).toEqual(['photos', 'Work (Claude) · Anthropic']);
             expect(card().dataset['tone']).toBe('INFO');
             expect(card().querySelector('.confirm-change-tone').classList).toContain('pi-info-circle');
+            expect(card().querySelector<HTMLElement>('[data-testid="confirm-change-tone"]').dataset['icon']).toBe('info');
         });
 
         it('links the bucket to its place', async () => {
@@ -112,11 +113,19 @@ describe('ConfirmChangeCardComponent', () => {
             expect(document.activeElement).toBe(card());
         });
 
-        it('keeps the chosen choice\'s line once answered, and no buttons', async () => {
+        it('folds to one row once answered, saying what was decided, and opens to the question', async () => {
             await show(READ_CARD, 'complete', JSON.stringify({ confirmationId: 'c1', choice: 'DENY' }));
+            expect(text('confirm-change-summary')).toBe('Not allowed. Nothing was read. Show the question');
             expect(text('confirm-change-outcome')).toBe('Not allowed. Nothing was read.');
-            expect(all('confirm-change-choice')).toEqual([]);
+            expect(page().querySelector('[data-testid="confirm-change-summary"] [data-testid="confirm-change-tone"]')).not.toBeNull();
+            expect(page().querySelector('[data-testid="confirm-change-title"]')).toBeNull();
+            expect(page().querySelector('[data-testid="confirm-change-summary"]').getAttribute('aria-expanded')).toBe('false');
+            page().querySelector<HTMLButtonElement>('[data-testid="confirm-change-summary"]').click();
+            fixture.detectChanges();
             expect(text('confirm-change-title')).toBe('Note: Let the assistant read photos?');
+            expect(all('confirm-change-line').length).toBe(2);
+            expect(all('confirm-change-choice')).toEqual([]);
+            expect(page().querySelector('[data-testid="confirm-change-summary"]').getAttribute('aria-expanded')).toBe('true');
         });
 
         it('reads the answer of a card from before choices', async () => {
@@ -139,7 +148,8 @@ describe('ConfirmChangeCardComponent', () => {
                 'The assistant may not read private. Once these files are in public-site, it can read them and send them to Work (Claude) · Anthropic.',
             ]);
             expect(card().dataset['tone']).toBe('DANGER');
-            expect(card().querySelector('.confirm-change-tone').classList).toContain('pi-exclamation-circle');
+            expect(card().querySelector<HTMLElement>('[data-testid="confirm-change-tone"]').dataset['icon']).toBe('danger');
+            expect(card().querySelector('svg.confirm-change-tone-filled')).not.toBeNull();
             expect(text('confirm-change-list')).toBe('passport.pdf');
             expect(all('confirm-change-more')).toEqual([]);
             expect(choices()).toEqual([
@@ -196,7 +206,7 @@ describe('ConfirmChangeCardComponent', () => {
         it('says what was allowed once answered', async () => {
             await show(DELETE_CARD, 'complete', JSON.stringify({ confirmationId: 'c3', choice: 'ALLOW' }));
             expect(text('confirm-change-outcome')).toBe('Allowed: delete 8 folders from app-logs.');
-            expect(page().querySelector('[data-testid="confirm-change-offers"]')).toBeNull();
+            expect(page().querySelector('[data-testid="confirm-change-offer-versioning"]')).toBeNull();
         });
     });
 
@@ -239,7 +249,7 @@ describe('ConfirmChangeCardComponent', () => {
 
         it('leaves out an offer it does not know', async () => {
             await show({ ...READ_CARD, offers: [{ type: 'BUY_MORE_STORAGE', connectionId: 'c-1', bucket: 'photos' }] });
-            expect(page().querySelector('[data-testid="confirm-change-offers"]')).toBeNull();
+            expect(page().querySelectorAll('[data-testid="confirm-change-answers"] p-button').length).toBe(2);
             expect(choices().length).toBe(2);
         });
 
@@ -302,16 +312,89 @@ describe('ConfirmChangeCardComponent', () => {
             .toBe('invoice\u202Efdp.exe');
     });
 
-    it('lists the first 10 files, counts the rest, and shows their names when asked', async () => {
+    it('lists the first 5 files, counts the rest, and shows all the server sent when asked', async () => {
         const items = Array.from({ length: 20 }, (_, i) => ({ value: `f${i}.txt` }));
         await show({ ...DELETE_CARD, list: { items, more: 5 } });
         const rows = () => Array.from(page().querySelectorAll('[data-testid="confirm-change-list"] li')).map(spoken);
-        expect(rows().length).toBe(11);
-        expect(text('confirm-change-more')).toBe('and 15 more · show their names');
+        expect(rows().length).toBe(6);
+        expect(text('confirm-change-more')).toBe('and 20 more · show all');
         page().querySelector<HTMLButtonElement>('[data-testid="confirm-change-show-all"]').click();
         fixture.detectChanges();
         expect(rows().length).toBe(21);
         expect(text('confirm-change-more')).toBe('and 5 more');
+    });
+
+    it('cuts a long name in the middle, so its extension shows, with the whole of it on hover', async () => {
+        const name = 'reports/2026/quarterly-review-of-every-storage-bucket-we-own-final-v2.xlsx';
+        await show({ ...DELETE_CARD, list: { items: [{ value: name }], more: 0 } });
+        const shown = text('confirm-change-list');
+        expect(Array.from(shown).length).toBe(48);
+        expect(shown.startsWith('reports/2026/')).toBe(true);
+        expect(shown.endsWith('-final-v2.xlsx')).toBe(true);
+        expect(shown).toContain('…');
+        expect(page().querySelector<HTMLElement>('[data-testid="confirm-change-list"] [data-testid="card-value"]').title).toBe(name);
+    });
+
+    it('shows a short name whole, and a title\'s long name whole too', async () => {
+        const long = 'a-bucket-with-a-very-long-name-that-goes-on-and-on-and-on';
+        await show({ ...DELETE_CARD, title: [{ text: 'Delete from ' }, { value: long }, { text: '?' }],
+            list: { items: [{ value: 'logs/a.txt' }], more: 0 } });
+        expect(text('confirm-change-list')).toBe('logs/a.txt');
+        expect(text('confirm-change-title')).toBe(`Danger: Delete from ${long}?`);
+    });
+
+    describe('its layout', () => {
+        const order = () => Array.from(card().querySelectorAll<HTMLElement>('[data-testid]'))
+            .map(element => element.dataset['testid'])
+            .filter(id => ['confirm-change-title', 'confirm-change-line', 'confirm-change-facts', 'confirm-change-list',
+                'confirm-change-answers', 'confirm-change-footnote'].includes(id))
+            .filter((id, index, ids) => ids[index - 1] !== id);
+
+        it('reads title, lines, facts, list, buttons, then the footnote', async () => {
+            await show(DELETE_CARD);
+            expect(order()).toEqual(['confirm-change-title', 'confirm-change-line', 'confirm-change-facts', 'confirm-change-list',
+                'confirm-change-answers', 'confirm-change-footnote']);
+        });
+
+        it('puts the action first, the offer in the middle and the refusal last, as text', async () => {
+            await show(DELETE_CARD);
+            const row = page().querySelector('[data-testid="confirm-change-answers"]');
+            const buttons = Array.from(row.querySelectorAll<HTMLElement>(':scope > * , :scope > ng-component'))
+                .map(element => element.dataset['choice'] ?? element.dataset['testid']).filter(Boolean);
+            expect(buttons).toEqual(['ALLOW', 'confirm-change-offer-versioning', 'DENY']);
+            expect(row.querySelector('[data-choice="ALLOW"] .p-button-danger')).not.toBeNull();
+            expect(row.querySelector('[data-testid="confirm-change-offer-versioning"] .p-button-outlined')).not.toBeNull();
+            expect(row.querySelector('[data-choice="DENY"] .p-button-text')).not.toBeNull();
+            expect(row.querySelector('[data-choice="DENY"] .p-button-danger')).toBeNull();
+            expect(row.querySelector('[data-testid="confirm-change-offer-versioning"] .p-button-danger')).toBeNull();
+        });
+
+        it('draws a warning\'s triangle outlined, and no danger colour on a card that is not danger', async () => {
+            await show({ ...DELETE_CARD, tone: 'WARN', choices: [{ ...DELETE_CARD.choices[0], style: 'PRIMARY' }, DELETE_CARD.choices[1]] });
+            const icon = card().querySelector<HTMLElement>('[data-testid="confirm-change-tone"]');
+            expect(icon.dataset['icon']).toBe('warn');
+            expect(icon.classList).toContain('pi-exclamation-triangle');
+            expect(card().querySelector('.p-button-danger')).toBeNull();
+        });
+
+        it('replaces the buttons with the versioning step, and Back brings them back', async () => {
+            await show(DELETE_CARD);
+            await click('[data-testid="confirm-change-offer-versioning"]');
+            expect(page().querySelector('[data-testid="confirm-change-answers"]')).toBeNull();
+            expect(all('confirm-change-choice')).toEqual([]);
+            expect(text('confirm-change-turn-on-step')).toContain('Turn on versioning in app-logs');
+            await click('[data-testid="confirm-change-back"]');
+            expect(page().querySelector('[data-testid="confirm-change-turn-on-step"]')).toBeNull();
+            expect(choices().map(choice => choice.label)).toEqual(['Delete', 'Don\'t delete']);
+            await choose('DENY');
+            expect(answers).toEqual([{ confirmationId: 'c3', choice: 'DENY' }]);
+        });
+
+        it('focuses the card, never a button, also with an offer', async () => {
+            await show(DELETE_CARD);
+            await new Promise(resolve => setTimeout(resolve));
+            expect(document.activeElement).toBe(card());
+        });
     });
 
     describe('its offers', () => {

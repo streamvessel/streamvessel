@@ -51,7 +51,60 @@
 }
 
 .confirm-change-tone {
+    flex: none;
     color: var(--confirm-change-tone-color);
+}
+
+// Danger's filled triangle: the shape in the tone's colour, the mark cut out of it.
+.confirm-change-tone-filled {
+    align-self: center;
+
+    .confirm-change-tone-shape {
+        fill: currentColor;
+    }
+
+    .confirm-change-tone-mark {
+        fill: var(--p-content-background);
+    }
+}
+
+// An answered card: one row, its answer, which opens to the question.
+.confirm-change-collapsed {
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+}
+
+.confirm-change-summary {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+
+    .confirm-change-outcome {
+        flex: 1;
+        min-width: 0;
+        color: var(--p-text-color);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--p-focus-ring-color);
+        outline-offset: 2px;
+        border-radius: var(--p-content-border-radius);
+    }
+}
+
+.confirm-change-chevron {
+    flex: none;
+    color: var(--p-text-muted-color);
+    font-size: 0.75rem;
 }
 
 .confirm-change-preparing {
@@ -156,6 +209,28 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.375rem;
+}
+
+// On a phone the buttons stack, full width, the refusal (the safe choice) last.
+@media (max-width: 640px) {
+    .confirm-change-answers {
+        flex-direction: column;
+        align-items: stretch;
+
+        > p-button,
+        > p-button > .p-button,
+        p-button .p-button {
+            width: 100%;
+        }
+    }
+}
+
+.confirm-change-step-title {
+    font-weight: 600;
+}
+
+.confirm-change-muted {
+    color: var(--p-text-muted-color);
 }
 
 .confirm-change-offers,

@@ -8,7 +8,8 @@ import {
 } from './confirm-change';
 import { versioningOutcome, VersioningTurnedOn } from './confirm-change-offers.component';
 
-const TONE_ICONS: Record<CardTone, string> = { INFO: 'pi-info-circle', WARN: 'pi-exclamation-triangle', DANGER: 'pi-exclamation-circle' };
+/** Danger draws its own filled triangle. */
+const TONE_ICONS: Record<CardTone, string> = { INFO: 'pi-info-circle', WARN: 'pi-exclamation-triangle', DANGER: 'pi-exclamation-triangle' };
 const TONE_WORDS: Record<CardTone, string> = { INFO: 'Note', WARN: 'Warning', DANGER: 'Danger' };
 
 /** The line an answered card keeps. */
@@ -21,14 +22,17 @@ export function outcomeLine(call: ChatToolCall, args: ConfirmChangeArgs | null):
     return call.choice === DENY ? 'Not allowed.' : 'Answered.';
 }
 
-/**
- * A question the assistant asks before it goes on: the server writes its title, lines, facts, list and
- * choices, and the card shows them as they come, the choices as buttons in their order. Offers it
- * knows (`ConfirmChangeOffersComponent`) are added under them. A card that does not parse offers
- * only to refuse it, so it never waits on an answer the user cannot give.
- */
 /** How many files a card lists before it counts the rest. */
-const LIST_SHOWN = 10;
+const LIST_SHOWN = 5;
+
+/**
+ * A question the assistant asks before it goes on: the server writes its title, lines, facts, list,
+ * choices and footnote, and the card shows them as they come, in that order. The buttons are one row:
+ * the choices in their order, then the offers it knows (`ConfirmChangeOffersComponent`), then the
+ * refusal. Once answered, the card is one row saying what was decided, which opens to the question.
+ * A card that does not parse offers only to refuse it, so it never waits on an answer the user cannot
+ * give.
+ */
 
 @Component({
     styleUrl: './confirm-change-card.component.scss',
@@ -60,7 +64,8 @@ export class ConfirmChangeCardComponent {
         if (card) return plainText(card.title);
         return this.unreadable() ? 'A question that can\'t be shown' : 'A question';
     });
-    protected readonly icon = computed(() => TONE_ICONS[this.card()?.tone ?? 'WARN']);
+    protected readonly tone = computed<CardTone>(() => this.card()?.tone ?? 'WARN');
+    protected readonly icon = computed(() => TONE_ICONS[this.tone()]);
     protected readonly toneWord = computed(() => TONE_WORDS[this.card()?.tone ?? 'WARN']);
     /** The label of the choice an offer answers with, when the card has it. */
     protected readonly allowLabel = computed(() => this.card()?.choices.find(choice => choice.id === ALLOW)?.label ?? null);
@@ -71,6 +76,15 @@ export class ConfirmChangeCardComponent {
         return line && turnedOn && this.toolCall().choice === ALLOW && !this.toolCall().writeNotRun
             ? versioningOutcome(line, turnedOn) : line;
     });
+    /** Answered: the card is the one row of its answer. */
+    protected readonly answered = computed(() => !!this.card() && this.outcome() !== null);
+    /** The user opened an answered card to read the question again. */
+    protected readonly expanded = signal(false);
+    protected readonly collapsed = computed(() => this.answered() && !this.expanded());
+    /** Every choice but the refusal, in the server's order. */
+    protected readonly actions = computed(() => (this.card()?.choices ?? []).filter(choice => choice.id !== DENY));
+    /** The refusal, drawn last, as text. */
+    protected readonly refusal = computed(() => this.card()?.choices.find(choice => choice.id === DENY) ?? null);
     protected readonly unreadableText = UNREADABLE_CARD;
     protected readonly listOpened = signal(false);
     /** The first files, then a count of the rest: a long list never scrolls inside the card. */

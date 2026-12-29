@@ -1,44 +1,44 @@
-<div class="confirm-change-offers" data-testid="confirm-change-offers">
-    <div *ngIf="busy(); else offered" class="confirm-change-busy">
+<div class="confirm-change-offers" data-testid="confirm-change-answering">
+    <div *ngIf="busy(); else answering" class="confirm-change-busy">
         <i class="pi pi-spin pi-spinner" aria-hidden="true"></i> Turning on versioning…
     </div>
 
-    <ng-template #offered>
-        <ng-container *ngIf="turnOn() as offer">
-            <div *ngIf="step() === 'turn-on'; else turnOnButton" class="confirm-change-turn-on" data-testid="confirm-change-turn-on-step">
-                <p class="confirm-change-step-title">Turn on versioning in <bdi class="card-value" [title]="offer.bucket">{{ offer.bucket }}</bdi></p>
-                <p>From now on, a file that is changed or deleted keeps its old versions, so it can be brought back.</p>
-                <p class="confirm-change-muted">Old versions use space your provider may charge for. Versioning can be paused later,
-                    but not removed.</p>
-                <p class="m-0"><app-old-version-days [(days)]="days"></app-old-version-days></p>
-                <div class="confirm-change-answers">
-                    <p-button [label]="turnOnLabel()" size="small" data-testid="confirm-change-turn-on"
-                              (onClick)="turnOnVersioning(offer)"></p-button>
-                    <p-button label="Back" size="small" severity="secondary" [text]="true" (onClick)="step.set('offers')"></p-button>
-                </div>
+    <ng-template #answering>
+        <!-- The versioning step takes the place of the buttons; Back brings them back. -->
+        <div *ngIf="step() === 'turn-on' && turnOn() as offer; else buttons" class="confirm-change-turn-on"
+             data-testid="confirm-change-turn-on-step">
+            <p class="confirm-change-step-title">Turn on versioning in <bdi class="card-value" [title]="offer.bucket">{{ offer.bucket }}</bdi></p>
+            <p>From now on, a file that is changed or deleted keeps its old versions, so it can be brought back.</p>
+            <p class="confirm-change-muted">Old versions use space your provider may charge for. Versioning can be paused later,
+                but not removed.</p>
+            <p class="m-0"><app-old-version-days [(days)]="days"></app-old-version-days></p>
+            <div class="confirm-change-answers">
+                <p-button [label]="turnOnLabel()" size="small" data-testid="confirm-change-turn-on"
+                          (onClick)="turnOnVersioning(offer)"></p-button>
+                <p-button label="Back" size="small" severity="secondary" [text]="true" data-testid="confirm-change-back"
+                          (onClick)="step.set('offers')"></p-button>
             </div>
-            <ng-template #turnOnButton>
-                <div class="confirm-change-answers">
-                    <p-button label="Turn on versioning first…" size="small" severity="secondary" [outlined]="true"
-                              data-testid="confirm-change-offer-versioning" (onClick)="step.set('turn-on')"></p-button>
-                </div>
-            </ng-template>
-        </ng-container>
+        </div>
 
-        <ng-container *ngIf="step() === 'offers'">
+        <ng-template #buttons>
             <ng-container *ngFor="let offer of askOwners()">
-                <p *ngIf="wasAsked(offer); else askButton" class="confirm-change-note" data-testid="confirm-change-asked">
+                <p *ngIf="wasAsked(offer)" class="confirm-change-note" data-testid="confirm-change-asked">
                     Asked <bdi class="card-value" [title]="ownerOf(offer)">{{ ownerOf(offer) }}</bdi> to turn on versioning.
                     This card does not wait for the answer: {{ chooseNow() }}.</p>
-                <ng-template #askButton>
-                    <div class="confirm-change-answers">
-                        <p-button size="small" severity="secondary" [outlined]="true" data-testid="confirm-change-ask-owner"
-                                  (onClick)="askOwner(offer)"><span class="p-button-label">Ask <bdi class="card-value">{{ ownerOf(offer) }}</bdi>
-                            to turn on versioning</span></p-button>
-                    </div>
-                </ng-template>
             </ng-container>
-        </ng-container>
+            <!-- The action first, an offer in the middle, the refusal last. -->
+            <div class="confirm-change-answers" data-testid="confirm-change-answers">
+                <ng-content select="[actions]"></ng-content>
+                <p-button *ngIf="turnOn()" label="Turn on versioning first…" size="small" severity="secondary" [outlined]="true"
+                          data-testid="confirm-change-offer-versioning" (onClick)="step.set('turn-on')"></p-button>
+                <ng-container *ngFor="let offer of askOwners()">
+                    <p-button *ngIf="!wasAsked(offer)" size="small" severity="secondary" [outlined]="true"
+                              data-testid="confirm-change-ask-owner" (onClick)="askOwner(offer)"><span class="p-button-label">Ask
+                        <bdi class="card-value">{{ ownerOf(offer) }}</bdi> to turn on versioning</span></p-button>
+                </ng-container>
+                <ng-content select="[refusal]"></ng-content>
+            </div>
+        </ng-template>
     </ng-template>
 
     <p *ngIf="problem() as problem" class="confirm-change-problem" role="alert" data-testid="confirm-change-problem">{{ problem }}</p>
