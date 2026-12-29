@@ -183,8 +183,9 @@ test('a change asks first, and its choice is the whole answer', async ({ page, m
     const chat = await openChat(page);
     await ask(chat, 'Delete old/a.txt');
     const card = chat.getByTestId('confirm-change-card');
-    await expect(card.getByTestId('confirm-change-title')).toContainText(`Delete 1 file in ${MOCK_BUCKET}?`);
-    await expect.soft(card.getByTestId('confirm-change-line')).toHaveText('Versioning is on: earlier versions are kept in the bucket.');
+    await expect(card.getByTestId('confirm-change-title')).toContainText(`Delete 1 file from ${MOCK_BUCKET}?`);
+    await expect.soft(card.getByTestId('confirm-change-line'))
+        .toHaveText(['Deleted files cannot be brought back.', 'This bucket keeps no old versions of files.']);
     await expect.soft(card.getByTestId('confirm-change-choice')).toHaveText(['Delete', 'Don\'t delete']);
 
     await card.locator('[data-choice="ALLOW"]').click();
