@@ -165,6 +165,12 @@ export interface Connector {
     rename?(scope: ConnectionScope, id: string, newName: string): Observable<unknown>;
 
     /**
+     * Moves a folder whole in one step where it can (This PC: one rename), asked before the walk.
+     * False, with nothing changed, where it cannot; the walk then moves it. Never merges. Emits once.
+     */
+    moveFolder?(source: ConnectionScope, id: string, destination: ConnectionScope, destinationId: string): Observable<boolean>;
+
+    /**
      * Brings a trashed file or folder back where it was, or on S3 a deleted one (a row with
      * `deleted`, from Show deleted). Present where `capabilities().restore`; gated per item by
      * `itemCapabilities`. Emits once.
@@ -366,6 +372,24 @@ export interface Connector {
 
     /** Opens the item with the computer's default program; false where the person declined. Absent likewise. */
     openWithDefault?(scope: ConnectionScope, id: string): Observable<boolean>;
+
+    /** Adds a root the person picks in the OS dialog (This PC's pins); undefined if cancelled. Takes no path. */
+    pinFolder?(connectionId: string): Observable<string | undefined>;
+
+    /** Whether a root is one `pinFolder` added. */
+    isPinnedRoot?(rootId: string): boolean;
+
+    /** Takes a pinned root away; the folder itself stays. */
+    unpinRoot?(connectionId: string, rootId: string): Observable<void>;
+
+    /** Emits after each burst of outside changes to this folder (not below it). Unsubscribe to stop. */
+    watchFolder?(scope: ConnectionScope, folderId: string): Observable<void>;
+
+    /**
+     * Starts an OS drag of these rows from `dragstart`, so another program can take them. True when
+     * it started one, and the caller cancels its own; false for rows the OS cannot take.
+     */
+    dragOut?(scope: ConnectionScope, items: readonly ExplorerItem[]): boolean;
 
     /**
      * Why the browser refused a read straight from storage, and the fix this user may apply.

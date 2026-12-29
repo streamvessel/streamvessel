@@ -98,7 +98,7 @@ each one works.
 - **Viewers.** Preview PDF, Word, Excel, CSV, Markdown, images, video and audio.
 - **Text editor.** Edit text and code files and save them back to your storage.
 - **Archives.** Zip and tar archives open as read-only folders. *S3 and Azure
-  connections only.*
+  connections, and This PC in the desktop app.*
 - **Log viewer.** Open a log file or a folder of logs, then filter, search or query it with SQL. The
   queries run on your device.
 - **Compare.** See the differences between any two text files, even from different connections.

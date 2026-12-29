@@ -64,6 +64,35 @@ export async function dragRowToRow(
     }
 }
 
+/** The format the explorer's own drags carry (`EXPLORER_DRAG_TYPE`). Written out: importing it pulls a runtime src/ module into the e2e bundle. */
+const EXPLORER_DRAG_TYPE = 'application/x-streamvessel-items';
+
+/** What a row's own dragstart writes, read back without dropping it anywhere. */
+export async function dragPayloadOf(row: Locator): Promise<string> {
+    await row.waitFor({ state: 'attached' });
+    return row.evaluate((element, type) => {
+        const dt = new DataTransfer();
+        element.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
+        element.dispatchEvent(new DragEvent('dragend', { bubbles: true, cancelable: true, dataTransfer: dt }));
+        return dt.getData(type);
+    }, EXPLORER_DRAG_TYPE);
+}
+
+/**
+ * Drops `payload` on a row as a drag from another tab or window arrives: the data alone, with no
+ * dragstart in this page, so no pane here is the one it left.
+ */
+export async function dropPayloadOnRow(dest: Locator, payload: string): Promise<void> {
+    await dest.waitFor({ state: 'attached' });
+    await dest.evaluate((element, { type, payload }) => {
+        const dt = new DataTransfer();
+        dt.setData(type, payload);
+        for (const kind of ['dragenter', 'dragover', 'drop'] as const) {
+            element.dispatchEvent(new DragEvent(kind, { bubbles: true, cancelable: true, dataTransfer: dt }));
+        }
+    }, { type: EXPLORER_DRAG_TYPE, payload });
+}
+
 export type DroppedFile = { name: string; content: string };
 
 /**

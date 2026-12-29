@@ -31,9 +31,8 @@ import { asFolderKey } from '../../common/folder-key';
 import { encodePathSegments } from '../../common/encode-path-segments';
 import { goesUpInOneRequest, SMALL_FILE_UPLOAD_CONCURRENCY } from '../../service/multipart-plan';
 import { archiveSegmentLabel, isArchivePath, splitArchivePath } from '../../common/archive/archive-path';
-import {
-    ARCHIVE_ENTRY_CAPABILITIES, archiveAsFolder, archiveCopyRefusal, ArchiveFolders, readOnlyArchive,
-} from '../archive/archive-folders';
+import { ARCHIVE_ENTRY_CAPABILITIES, readOnlyArchive } from '../archive/archive-entries';
+import { archiveAsFolder, archiveCopyRefusal, ArchiveFolders } from '../archive/archive-folders';
 import { ArchiveReaderService } from '../archive/archive-reader.service';
 import { answersSpan, ByteSpan, lastBytes, ObjectChanged, RangeNotHonoured, rangeHeader } from '../../service/dto/byte-span';
 import { ObjectRead } from '../../service/dto/object-read';

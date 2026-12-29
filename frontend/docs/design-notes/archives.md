@@ -2,11 +2,11 @@
 
 How a zip, a tar or a lone compressed file opens in the explorer.
 
-On the S3 and Azure connectors (web, extension and desktop alike) a `.zip`/`.jar`/… or `.tar`/`.tar.gz`/`.tar.zst`
+On the S3 and Azure connectors (web, extension and desktop alike), and on This PC, a `.zip`/`.jar`/… or `.tar`/`.tar.gz`/`.tar.zst`
 opens as a folder: `openAsFolder` gives `FileExplorerComponent.onOpenFile` the
 archive's root id, `<key>!/` (see `common/archive/archive-path.ts`), and every connector call on
 an id that splits there is answered by `ArchiveFolders`
-(`connectors/archive/archive-folders.ts`), which both connectors share, from `ArchiveReaderService`. A zip is read in
+(`connectors/archive/archive-folders.ts`), which S3 and Azure share, from `ArchiveReaderService`. A zip is read in
 place with ranged GETs (`S3Service.getObjectRange`; "On Azure" below): one suffix read for its end records and
 central directory, then a local header and the data per entry, inflated with the browser's
 `DecompressionStream`. A tar has no index, so listing one streams it (capped at 1 GiB). A lone
@@ -34,7 +34,14 @@ public link): `ConnectorRegistry.for` wraps a connector with no `viewAs` of its 
 and `decodeIfCompressed`, outside the zone, and leaves an optional read the connector lacks
 (`readHead`, the links) absent; it reads no head of the file inside either, which would cost the
 whole archive. A view of a row whose id does not name its file (a one-file public link reads it at
-`''`) is remembered as it is handed out, since `!/app.log` cannot be split back. Browsing a zip or tar stays S3's and Azure's. On web every archive read goes from the page straight to the bucket, so it needs the bucket's
+`''`) is remembered as it is handed out, since `!/app.log` cannot be split back. Browsing a zip or
+tar is S3's, Azure's and This PC's. **This PC** (`DiskConnector`) answers the same ids from the same reader,
+its ranges read through one-fetch `svfile:` tokens of the archive file with a `Range` header
+(`withBytes`; a 200 to a ranged read fails rather than be read as the span). Main is only ever
+asked for the archive file: an id that splits at `!/` never reaches it (`onDisk` refuses it), so a
+write into an archive fails closed in the page. A lone `.gz` or `.zst` there is still
+`withLoneFileViews`'s, as `DiskConnector` has no `viewAs`. The shared pieces, the entries'
+capabilities and the refusal, are `connectors/archive/archive-entries.ts`. On web every archive read goes from the page straight to the bucket, so it needs the bucket's
 CORS rules; a refused read is a `userFacing` error that says to press Apply CORS. Rows
 inside carry `permission: 'READ'` and `itemCapabilities` withdraws every change, so the existing
 gates grey out writes; the connector also refuses them, and `share: false` withdraws both kinds of
@@ -73,7 +80,7 @@ contents, and `mergeRow` turns that node into the archive's row when the listing
 - **`ETag` and `Content-Range` must be readable by the page**, or a changed blob goes unnoticed. The CORS rule
   this app applies and the relay both expose them.
 
-## Limits on both
+## Limits everywhere
 
 - Files are not copied out of an archive, only downloaded (`copy: false`).
 - `!/` after an archive's name always means "inside it", so a real folder named `a.zip!` cannot be opened. A

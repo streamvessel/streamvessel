@@ -18,7 +18,7 @@ const UNNAMED_VIEWS = 200;
  * A lone `.gz` or `.zst` viewed as the file it holds, on a connector that has no `viewAs` of its
  * own (WebDAV, GitHub, Drive, a public link; S3 has the whole archive reader). Only a lone file:
  * its bytes need one whole read and `decodeIfCompressed`, which every connector can give through
- * `downloadStream`. Browsing a zip or tar stays S3's and Azure's (`ArchiveFolders`).
+ * `downloadStream`. Browsing a zip or tar is S3's, Azure's and This PC's.
  *
  * The file inside is addressed as S3 addresses it, `<key>!/<name>` (`archiveEntryId`), and only
  * that one id is answered here: a real path of the same shape would be a folder named `a.gz!`

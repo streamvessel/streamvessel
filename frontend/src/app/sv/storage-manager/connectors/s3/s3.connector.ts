@@ -30,9 +30,8 @@ import { BucketSizeChunk, BucketMetrics } from '../../service/dto/bucket-size';
 import { CreatedBucket } from '../../service/dto/CreatedBucket';
 import { archiveSegmentLabel, isArchivePath, splitArchivePath } from '../../common/archive/archive-path';
 import { ArchiveReaderService } from '../archive/archive-reader.service';
-import {
-    ARCHIVE_ENTRY_CAPABILITIES, archiveAsFolder, archiveCopyRefusal, ArchiveFolders, readOnlyArchive,
-} from '../archive/archive-folders';
+import { ARCHIVE_ENTRY_CAPABILITIES, readOnlyArchive } from '../archive/archive-entries';
+import { archiveAsFolder, archiveCopyRefusal, ArchiveFolders } from '../archive/archive-folders';
 import { readHeadToBlob } from '../../common/read-to-blob';
 import { callInsideZone, outsideZone } from '../../../../utils/zone';
 import { isLoneFile, loneFileView } from '../../common/archive/lone-file';
@@ -275,10 +274,6 @@ export class S3Connector implements Connector {
         const base = toRelativeKey(scope, parentOf(bare)).replace(/\/$/, '');
         const asRow = (object: S3Object | undefined) => object ? mapListing(base, [object], scope).rows[0] : undefined;
         const inArchive = splitArchivePath(id);
-        // An archive's root (`a.zip!/`) is no entry of its own: nothing to read the index for.
-        if (inArchive?.entryPath === '') {
-            return of(undefined);
-        }
         if (inArchive) {
             return this.archiveFolders.item(scope, inArchive).pipe(map(asRow));
         }

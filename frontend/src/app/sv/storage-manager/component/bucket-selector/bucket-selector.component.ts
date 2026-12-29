@@ -3,7 +3,7 @@ import { turnedOffOnServer, turnedOffOnServerNow } from '../../connectors/connec
 import { ConnectionTypeEnum } from '../../service/dto/connection';
 import { maintenanceFor } from '../../../../service/maintenance-enabled';
 import { ServerFeatures } from '../../../../service/server-config/server-features.service';
-import { forkJoin, from } from 'rxjs';
+import { forkJoin, from, Subject } from 'rxjs';
 import { filter, skip } from 'rxjs/operators';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { SelectChangeEvent } from "primeng/select";
@@ -22,6 +22,7 @@ import { parseBucketPath } from '@stream-vessel/s3-endpoint-kit';
 import { PlacePermission } from '../../common/access-level';
 import { FeaturesService } from '../../../../service/features.service';
 import { ConnectorRegistry } from '../../connectors/connector-registry.service';
+import { Connector } from '../../connectors/connector';
 import { ConnectorId, DEFAULT_CONNECTOR } from '../../connectors/connector-id';
 import { schemeFor } from '../../connectors/connector-scheme';
 import { MessageService } from 'primeng/api';
@@ -34,6 +35,7 @@ import { githubEnabled } from '../../../../service/github-enabled';
 import { GitHubConnectDialogService } from '../github-connect/github-connect-dialog.service';
 import { MaintenanceResultStore, storedVerdict, touches } from '../../service/maintenance-result.store';
 import { ExposureVerdict } from '../../service/dto/bucket-exposure';
+import { permissionMessage } from '../../../../service/app-messages.service';
 import { EXPOSURE_BADGE } from '../../common/exposure-wording';
 import { CreateBucketDialogService } from '../create-bucket/create-bucket-dialog.service';
 import { CreatedBucket } from '../../service/dto/CreatedBucket';
@@ -47,6 +49,16 @@ import { ConnectionEditor } from '../s3-connections/connection-editor';
 
 /** Numbers each selector's toast key: two panes show two selectors. */
 let corsToasts = 0;
+
+function pinFailure(error: unknown): string {
+    return permissionMessage(error) ?? 'Try again.';
+}
+
+/** A pin added or removed in one selector, which every selector of the window follows (two panes). */
+const pinsChanged = new Subject<{ connectionId: string; added?: BucketOption; removed?: string }>();
+
+/** `exposure`: the last stored exposure reading. `pinned`: a folder pinned to This PC (offers Unpin). */
+type BucketOption = { name: string; label?: string; exposure?: ExposureVerdict; pinned?: boolean };
 
 @Component({
     selector: 'app-bucket-selector',
@@ -85,8 +97,7 @@ export class BucketSelectorComponent implements OnInit {
 
     private connectionList: Connection[];
     private marksKinds = false;
-    /** `exposure` is the last stored exposure reading, when Maintenance has one for the bucket. */
-    buckets: { name: string; label?: string; exposure?: ExposureVerdict }[];
+    buckets: BucketOption[];
     readonly exposureBadge = EXPOSURE_BADGE;
 
     connection: any;
@@ -267,6 +278,8 @@ export class BucketSelectorComponent implements OnInit {
                 private bucketListChanges: BucketListChanges,
                 private newBucketOffers: NewBucketOffers) {
         this.destroyRef.onDestroy(() => this.newBucketOffers.withdraw(this));
+        pinsChanged.pipe(filter(change => change.connectionId === this.connection), takeUntilDestroyed(this.destroyRef))
+            .subscribe(({ connectionId, added, removed }) => added ? this.knowPin(added) : this.forgetPin(connectionId, removed!));
     }
 
     /** Only once the buckets are listed: a refused grant or a failed listing leaves a host the
@@ -379,6 +392,67 @@ export class BucketSelectorComponent implements OnInit {
         this.messageService.add({ severity: 'success', summary: `Bucket ${created.name} created` });
     }
 
+    /** The connection's connector where it pins folders as roots of their own (This PC). */
+    private get pinner(): Connector | undefined {
+        if (!this.connection || this.scoped) { return undefined; }
+        const connector = this.registry.for({ connectionId: this.connection, rootId: '', connector: this.connector });
+        return connector.pinFolder && connector.unpinRoot ? connector : undefined;
+    }
+
+    /** "Add a folder…" in the root dropdown, once the roots are listed. */
+    get canPinFolder(): boolean {
+        return !this.bucketsLoading && this.rootsListed && !!this.pinner;
+    }
+
+    /** Pins a folder the person picks in main's dialog, and opens it. */
+    pinFolder(): void {
+        const connectionId = this.connection;
+        const pinner = this.pinner;
+        if (!pinner) { return; }
+        pinner.pinFolder(connectionId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+            next: id => {
+                if (!id || connectionId !== this.connection) { return; }
+                pinsChanged.next({ connectionId, added: { name: id, label: rootLabelOf(this.connector, id), pinned: true } });
+                this.pickerVisible = false;
+                this.bucket = id;
+                this.stateService.saveBucket(connectionId, id);
+                this.emitStorage(connectionId, id);
+            },
+            error: error => this.messageService.add({
+                severity: 'error', summary: 'Could not add the folder', detail: pinFailure(error), life: 8000,
+            }),
+        });
+    }
+
+    /** A pane on the pin moves to the first root; the folder itself stays. */
+    unpin(option: BucketOption, event: Event): void {
+        event.stopPropagation();
+        event.preventDefault();
+        const connectionId = this.connection;
+        const pinner = this.pinner;
+        if (!pinner) { return; }
+        pinner.unpinRoot(connectionId, option.name).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+            next: () => pinsChanged.next({ connectionId, removed: option.name }),
+            error: error => this.messageService.add({
+                severity: 'error', summary: `Could not unpin ${option.label ?? option.name}`, detail: pinFailure(error), life: 8000,
+            }),
+        });
+    }
+
+    private knowPin(option: BucketOption): void {
+        if (!this.rootsListed) { return; }
+        this.buckets = [...(this.buckets ?? []).filter(known => known.name !== option.name), option];
+    }
+
+    private forgetPin(connectionId: string, id: string): void {
+        this.buckets = (this.buckets ?? []).filter(known => known.name !== id);
+        if (this.bucket === id) {
+            this.bucket = this.buckets[0]?.name ?? '';
+            this.stateService.saveBucket(connectionId, this.bucket);
+            this.emitStorage(connectionId, this.bucket);
+        }
+    }
+
     /** The bucket-created toast's Try CORS again. */
     retryCors(scope: ConnectionScope): void {
         const apply$ = this.registry.for(scope).applyCorsRule?.(scope);
@@ -423,7 +497,7 @@ export class BucketSelectorComponent implements OnInit {
     }
 
     /** The bucket the dropdown currently shows, with its badge. */
-    get selectedBucketOption(): { name: string; label?: string; exposure?: ExposureVerdict } | undefined {
+    get selectedBucketOption(): BucketOption | undefined {
         return this.buckets?.find(option => option.name === this.bucket);
     }
 
@@ -847,9 +921,10 @@ export class BucketSelectorComponent implements OnInit {
                     this.settleRootListing(generation);
                     this.rootsListed = true;
                     // A root's name on screen (This PC's `home` is Home); the value stays the id.
+                    const pins = this.registry.for({ connectionId, rootId: '', connector });
                     this.buckets = buckets.map(name => {
                         const label = rootLabelOf(connector, name);
-                        return label === name ? { name } : { name, label };
+                        return { name, ...(label !== name ? { label } : {}), ...(pins.isPinnedRoot?.(name) ? { pinned: true } : {}) };
                     });
                     for (const waiting of this.namesAwaitingListing.splice(0)) {
                         if (waiting.connectionId === connectionId) {

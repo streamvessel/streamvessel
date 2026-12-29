@@ -28,6 +28,9 @@ import { spyObj } from '../../../../../testing/spy-obj';
 import { MultipartPipelineService } from '../../connectors/s3/multipart-pipeline.service';
 import { MultipartTransport } from '../../connectors/s3/multipart-transport';
 import { InFlightUploadsService } from '../../service/in-flight-uploads.service';
+import { Connection } from '../../service/dto/connection';
+import { DynamicS3ConnectionService } from '../../service/dynamic-s3-connection.service';
+import { parseExplorerDragPayload } from '../../../common/directives/file-drop-area/explorer-drag-payload';
 import { CompletedPart, MultipartTransferRequest, PartRange } from '../../service/dto/multipart';
 import { MULTIPART_THRESHOLD_BYTES, RELAY_PART_BYTES, RELAY_PART_CONCURRENCY } from '../../service/multipart-plan';
 import { EtagUnreadableError, SourceChangedError } from '../../service/multipart-errors';
@@ -90,7 +93,8 @@ function foldersLeftOf(svc: FileCopyMoveService): FoldersLeft[] {
     return left;
 }
 
-function buildService(byConnector: Record<string, Connector> = {}, panes: Partial<ExplorerPane>[] = [], flushMs = 0): ServiceParts {
+function buildService(byConnector: Record<string, Connector> = {}, panes: Partial<ExplorerPane>[] = [], flushMs = 0,
+                      saved: Partial<Connection>[] = []): ServiceParts {
     const s3Service = fakeConnector();
     const progress = new TransferProgressData();
     const appMessages = spyObj<AppMessagesService>('AppMessagesService', ['showError', 'showWarn', 'showInfo']);
@@ -106,7 +110,9 @@ function buildService(byConnector: Record<string, Connector> = {}, panes: Partia
     const deletions = new FolderDeletions();
     const svc = new FileCopyMoveService(fakeRegistry(s3Service, byConnector), analyticsService, appMessages, bucketSearch, progress, dialog, layout, confirmationService, spyObj<ActionOverlayService>('ActionOverlayService', ['markOpen', 'markClosed']),
     // The real one drags in three more services; only `panes` is read here.
-    { panes } as unknown as ExplorerPanesService, zone, new WritePreflightService(fakeRegistry(s3Service, byConnector), prompt), undo, deletions, new PageFlush(zone, flushMs));
+    { panes } as unknown as ExplorerPanesService, zone, new WritePreflightService(fakeRegistry(s3Service, byConnector), prompt), undo, deletions, new PageFlush(zone, flushMs),
+    // The connections saved on this device, which name each one's connector.
+    { getDeviceConnection: (id: string) => of(saved.find(c => c.connectionId === id) as Connection) } as Pick<DynamicS3ConnectionService, 'getDeviceConnection'> as DynamicS3ConnectionService);
     return { s3Service, progress, appMessages, analyticsService, bucketSearch, dialog, layout, confirmationService, svc, zone, prompt, undo, deletions } as unknown as ServiceParts;
 }
 
@@ -2594,6 +2600,182 @@ describe('FileCopyMoveService — the connector a drag dropped', () => {
         await svc.copyMove(descriptor);
 
         expect(descriptor.sourceStorageDescriptor.connector).toBeUndefined();
+    });
+});
+
+/**
+ * A drop as the drop area hands it over: the payload the source pane wrote, through the same parse,
+ * which keeps no connector but This PC's. Whether the item is then read through its own connector,
+ * for a drag out of a WebDAV or a GitHub pane.
+ */
+describe('FileCopyMoveService — the connector a dropped drag is read through', () => {
+    const destination = { connectionId: 'cid-1', rootId: 'dst-bucket' };
+    const sources = {
+        webdav: { connectionId: 'dav-1', rootId: '', connector: 'webdav' as const },
+        github: { connectionId: 'gh-1', rootId: 'octocat/hello-world', connector: 'github' as const },
+    };
+    const readme = { id: 'docs/README.md', parentId: 'docs/', displayPath: 'docs/README.md',
+        name: 'README.md', isFolder: false, extension: 'md', size: 5 };
+
+    /** The source as the drop area parses it out of what the source pane's dragstart wrote. */
+    const dropped = (source: object) => parseExplorerDragPayload(JSON.stringify({ source, items: [readme] }))!.source;
+
+    function setUp(panes: Partial<ExplorerPane>[], saved: Partial<Connection>[]) {
+        const webdav = fakeConnector();
+        const github = fakeConnector();
+        for (const connector of [webdav, github]) {
+            connector.downloadStream.mockReturnValue(of(new Blob(['hello']).stream()));
+        }
+        const parts = buildService({ webdav, github }, panes, 0, saved);
+        parts.s3Service.listItems.mockReturnValue(of({ rows: [] }));
+        parts.s3Service.downloadStream.mockReturnValue(of(new Blob(['hello']).stream()));
+        parts.s3Service.upload.mockReturnValue(of({ status: 'completed', uploadingFile: null } as any));
+        parts.s3Service.copy.mockReturnValue(of({ destinationObject: object('README.md') } as any));
+        return { connectors: { webdav, github }, ...parts };
+    }
+
+    const drop = (source: object): any => ({
+        sourceStorageDescriptor: dropped(source),
+        destinationStorageDescriptor: destination,
+        copyMoveItemsHandle: { action: 'copy', sourceItem: readme },
+        destinationPrefix: '',
+        batchId: 'drop-batch',
+    });
+
+    for (const kind of ['webdav', 'github'] as const) {
+        const source = sources[kind];
+
+        it(`loses the ${kind} connector at the parse, as it should: the drag is untrusted`, () => {
+            expect(dropped(source).connector).toBeUndefined();
+        });
+
+        it(`reads a ${kind} drag from a pane of this window through ${kind}`, async () => {
+            const { connectors, s3Service, svc } = setUp([{ id: 'p1', storageDescriptor: source }, { id: 'p2', storageDescriptor: destination }], []);
+
+            expect(await svc.copyMoveChecked([drop(source)])).toEqual([true]);
+
+            expect(connectors[kind].downloadStream).toHaveBeenCalled();
+            expect(s3Service.copy).not.toHaveBeenCalled();
+            expect(s3Service.upload).toHaveBeenCalled();
+        });
+
+        // Another tab or window has panes of its own: none here shows the source.
+        it(`reads a ${kind} drag from another window through the connector its connection was saved with`, async () => {
+            const { connectors, s3Service, svc } = setUp([{ id: 'p2', storageDescriptor: destination }],
+                [{ connectionId: source.connectionId, connector: kind }]);
+
+            expect(await svc.copyMoveChecked([drop(source)])).toEqual([true]);
+
+            expect(connectors[kind].downloadStream).toHaveBeenCalled();
+            expect(s3Service.copy).not.toHaveBeenCalled();
+        });
+    }
+
+    it('takes nothing but the saved connection\'s connector: a payload that names one is still parsed blind', async () => {
+        const { connectors, svc } = setUp([], [{ connectionId: 'dav-1', connector: 'webdav' }]);
+
+        await svc.copyMoveChecked([drop({ ...sources.webdav, connector: 'github' })]);
+
+        expect(connectors.webdav.downloadStream).toHaveBeenCalled();
+        expect(connectors.github.downloadStream).not.toHaveBeenCalled();
+    });
+
+    it('reads a connection saved with no connector, or not saved here, as S3', async () => {
+        const { connectors, s3Service, svc } = setUp([], [{ connectionId: 'cid-2' }]);
+
+        await svc.copyMoveChecked([drop({ connectionId: 'cid-2', rootId: 'src-bucket' })]);
+        await svc.copyMoveChecked([drop({ connectionId: 'account-1', rootId: 'src-bucket' })]);
+
+        expect(s3Service.copy).toHaveBeenCalledTimes(2);
+        expect(connectors.webdav.downloadStream).not.toHaveBeenCalled();
+    });
+});
+
+/** A folder move within one connection whose connector moves a folder whole (`moveFolder`), as This PC's does. */
+describe('FileCopyMoveService — a folder moved whole', () => {
+    const home = { connectionId: 'this-pc', rootId: 'home', connector: 'disk' as const };
+    const documents = { ...home, rootId: 'documents' };
+    const photos = { id: 'photos/', parentId: '', displayPath: 'photos/', name: 'photos', isFolder: true, extension: '' };
+
+    function setUp(moved: boolean) {
+        const disk = fakeConnector();
+        disk.moveFolder = vi.fn(() => of(moved));
+        disk.listPaged.mockReturnValue(of({ files: [object('photos/a.jpg')] }));
+        disk.copy.mockImplementation((_s, source, _b, key, move) => of({ sourceObject: source, destinationObject: { ...source, key }, moved: move }));
+        const parts = buildService({ disk });
+        const changes: ExplorerChange[] = [];
+        parts.svc.changes$.subscribe(change => changes.push(change));
+        return { disk, changes, ...parts };
+    }
+
+    const move = (action: 'move' | 'copy' = 'move', destination: any = documents): any => ({
+        sourceStorageDescriptor: home,
+        destinationStorageDescriptor: destination,
+        copyMoveItemsHandle: { action, sourceItem: photos },
+        destinationPrefix: 'archive/',
+        batchId: 'b1',
+    });
+
+    it('moves it by one call, walks nothing, and draws it where it landed and gone where it left', async () => {
+        const { disk, changes, progress, svc } = setUp(true);
+        const results: FileTransferResult[] = [];
+        svc.result$.subscribe(result => results.push(result));
+
+        expect(await svc.copyMove(move())).toBe(true);
+
+        // The tree-table hears arrivals on result$ alone.
+        expect(results).toEqual([expect.objectContaining({
+            destinationObject: expect.objectContaining({ key: 'archive/photos/' }), moved: true,
+            destination: { connectionId: 'this-pc', rootId: 'documents' },
+        })]);
+
+        expect(disk.moveFolder).toHaveBeenCalledWith(home, 'photos/', documents, 'archive/photos/');
+        expect(disk.listPaged).not.toHaveBeenCalled();
+        expect(disk.copy).not.toHaveBeenCalled();
+        expect(changes).toContainEqual(expect.objectContaining({
+            storage: { connectionId: 'this-pc', rootId: 'documents' }, parentId: 'archive/', entryIsFolder: true,
+            entry: expect.objectContaining({ row: expect.objectContaining({ id: 'archive/photos/', isFolder: true }) }),
+        }));
+        expect(changes).toContainEqual(expect.objectContaining({
+            storage: { connectionId: 'this-pc', rootId: 'home' }, parentId: '', entry: { row: photos, gone: true },
+        }));
+        expect(progress.overallProgress().completed).toBe(1);
+    });
+
+    it('lands under the name the preflight gave it', async () => {
+        const { disk, svc } = setUp(true);
+
+        await svc.copyMove({ ...move(), targetName: 'photos (1)' });
+
+        expect(disk.moveFolder).toHaveBeenCalledWith(home, 'photos/', documents, 'archive/photos (1)/');
+    });
+
+    it('walks it file by file where the connector cannot move it whole', async () => {
+        const { disk, svc } = setUp(false);
+
+        expect(await svc.copyMove(move())).toBe(true);
+
+        expect(disk.moveFolder).toHaveBeenCalled();
+        expect(disk.listPaged).toHaveBeenCalled();
+        expect(disk.copy).toHaveBeenCalledWith(home, expect.objectContaining({ key: 'photos/a.jpg' }), 'documents', 'archive/photos/a.jpg', true, documents, expect.anything());
+    });
+
+    it('walks it where the one-step move fails', async () => {
+        const { disk, svc } = setUp(true);
+        disk.moveFolder = vi.fn(() => throwError(() => new Error('This is no longer on this computer.')));
+
+        expect(await svc.copyMove(move())).toBe(true);
+
+        expect(disk.copy).toHaveBeenCalledWith(home, expect.objectContaining({ key: 'photos/a.jpg' }), 'documents', 'archive/photos/a.jpg', true, documents, expect.anything());
+    });
+
+    it('is never asked for a copy, or a move into another connection', async () => {
+        const { disk, svc } = setUp(true);
+
+        await svc.copyMove(move('copy'));
+        await svc.copyMove(move('move', { connectionId: 'cid-1', rootId: 'bucket' }));
+
+        expect(disk.moveFolder).not.toHaveBeenCalled();
     });
 });
 

@@ -1,4 +1,5 @@
 import { restoreRefusal } from '../../file-actions/version-history/version-history-access';
+import { isArchivePath } from '../../common/archive/archive-path';
 import { Inject, Injectable, Injector, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ServerFeatures } from '../../../../service/server-config/server-features.service';
@@ -218,8 +219,9 @@ export class ItemMenuActionService {
             available: e => !e.item.deleted && !this.compare.isFirst(e.storageDescriptor, e.item),
             command: e => this.compare.select(e.storageDescriptor, e.item) },
         // Where the item is a file on this computer (This PC), which Explorer and its programs reach.
+        // Not a file inside an archive: no program could open it where it is.
         { itemType: 'object', group: 'open', name: 'Open with default app', icon: 'sv-icon sv-icon-external-link',
-            available: e => !!this.connectorOf(e).openWithDefault,
+            available: e => !!this.connectorOf(e).openWithDefault && !isArchivePath(e.item.id),
             command: e => this.connectorOf(e).openWithDefault!(e.storageDescriptor, e.item.id)
                 .subscribe({ error: error => this.failed(error, `Could not open ${e.item.name}`) }) },
         { itemType: 'all', group: 'open', name: 'Show in folder', icon: 'sv-icon sv-icon-folder-open',
