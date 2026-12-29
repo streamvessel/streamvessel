@@ -1,4 +1,4 @@
-import { MIN_SQUEEZED_NAME_PX, naturalTableWidth, toColumnWidths } from './file-list-column-widths';
+import { draggedColumnWidths, MIN_SQUEEZED_NAME_PX, naturalTableWidth, toColumnWidths } from './file-list-column-widths';
 
 // Content widths in px, read out of the running two-pane Explorer against MiniStack,
 // in DOM order [checkbox, name, size, lastModified]. The checkbox entry is its
@@ -33,7 +33,7 @@ const sumOf = (w: {
     lastModified: string;
 }) => percentIn(w.name) + percentIn(w.size) + percentIn(w.lastModified);
 
-/** The width the list is held to for `content`, which is what the columns are declared at. */
+/** The width at which the columns hold `content` and no more. */
 const natural = (content: number[]) => naturalTableWidth(content)!;
 
 describe('toColumnWidths', () => {
@@ -83,20 +83,19 @@ describe('toColumnWidths', () => {
         expect(resolvedPx(widths.name, width)).toBeLessThan(300);
     });
 
-    // The list is held to this width, so it is what a wide window shows: the columns
-    // and nothing beside them. 544 = two 42px gutters + 240 + 90 + 130.
-    it('sizes the list to the columns rather than the pane', () => {
+    // What a pane added beside this one leaves the list. 544 = two 42px gutters + 240 + 90 + 130.
+    it('needs the width of the columns rather than the pane', () => {
         expect(natural(SHORT_NAMES)).toBe(544);
         expect(natural(SHORT_NAMES)).toBeLessThan(NARROW_PANE);
     });
 
-    it('widens the list with a long name', () => {
+    it('needs more for a long name', () => {
         expect(natural(LONG_NAMES)).toBe(84 + 1607 + 90 + 130);
     });
 
-    // Wide Size and Modified beside a short name: the list is held to their content, and
-    // at that width toColumnWidths must not cut the date to give Name room.
-    it('leaves the metadata whole at the width it holds the list to', () => {
+    // Wide Size and Modified beside a short name: at the width the content needs,
+    // toColumnWidths must not cut the date to give Name room.
+    it('leaves the metadata whole at the width the content needs', () => {
         const content = [42, 108, 97, 161];
         const width = natural(content);
         const widths = toColumnWidths(content, width)!;
@@ -205,5 +204,40 @@ describe('toColumnWidths', () => {
 
         expect(resolvedPx(widths.name, NARROW_PANE) + resolvedPx(widths.size, NARROW_PANE)
             + resolvedPx(widths.lastModified, NARROW_PANE) + (6 * REM_PX)).toBeCloseTo(NARROW_PANE, 0);
+    });
+});
+
+describe('draggedColumnWidths', () => {
+    // [checkbox, Name, Size, Modified, actions], 600px in all.
+    const HEADERS = [42, 276, 100, 140, 42];
+    const px = (dragged: number, delta: number) => {
+        const widths = draggedColumnWidths(HEADERS, dragged, delta)!;
+        expect(sumOf(widths), 'the columns must fill the table').toBeCloseTo(100, 3);
+        return [widths.name, widths.size, widths.lastModified].map(width => Math.round(resolvedPx(width, 600)));
+    };
+
+    it('hands the room freed to Modified, the last column', () => {
+        expect(px(1, -60)).toEqual([216, 100, 200]);
+        expect(px(2, -30)).toEqual([276, 70, 170]);
+    });
+
+    it('takes the room a wider Name needs from Modified and then Size, down to their floor', () => {
+        expect(px(1, 50)).toEqual([326, 100, 90]);
+        expect(px(1, 110)).toEqual([386, 82, 48]);
+        expect(px(1, 900)).toEqual([420, 48, 48]);
+    });
+
+    it('trades Name for Modified at the last divider', () => {
+        expect(px(3, 40)).toEqual([236, 100, 180]);
+        expect(px(3, -40)).toEqual([316, 100, 100]);
+    });
+
+    it('stops a column at its floor', () => {
+        expect(px(1, -900)).toEqual([48, 100, 368]);
+    });
+
+    it('leaves a header that is not a content column alone', () => {
+        expect(draggedColumnWidths(HEADERS, 0, 20)).toBeNull();
+        expect(draggedColumnWidths(HEADERS, -1, 20)).toBeNull();
     });
 });

@@ -17,11 +17,16 @@ drops it makes a scoped connection ignore its own change events.
 
 **Do not reintroduce `TreeNode` into `src/app/sv/storage-manager/file-actions/` or the drop directive** — that coupling is what kept the Explorer read-only, and it grew a new leak every time a feature touched those services.
 
-## Adding a pane
+## Pane widths
 
-**A new pane takes the free room beside what the last one shows**, and the last keeps the width of
-its folder tree and its list. A list ends where its columns do, so an equal split narrowed the tree
-and left a gap beside the list. The shell measures the room (`ExplorerPanesService.roomForNewPane`,
+**A list fills its pane** whatever border the user moves, so no gap opens beside it: Name takes the
+room the other columns leave, and a dragged column divider is declared as shares of the pane, never
+as the px widths PrimeNG pins. A pane's share goes to flex scaled up (`growOf`), as grow factors that
+sum to less than 1 leave part of the row empty.
+
+**A new pane takes the room the last one has to spare**, and the last keeps the width of its folder
+tree and the width its list's columns need (`data-needed-width` on the list). An equal split narrowed
+the tree. The shell measures the room (`ExplorerPanesService.roomForNewPane`,
 `widthsWithNewPane`); where it holds no pane of `MIN_PANE_WIDTH`, the new pane takes an equal share.
 The folder tree's size is a percentage, so keeping its width raises it; `folderPaneSizeAlone` is what
 it goes back to once the pane after it closes, unless the user has resized it since.

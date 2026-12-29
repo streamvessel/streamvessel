@@ -53,6 +53,30 @@ describe('SplitterLabelDirective', () => {
         expect(panels.some(panel => panel.hasAttribute('tabindex'))).toBe(false);
     });
 
+    // The first move shifts the gutter off the pressed point, and the browser then drags the row
+    // now under it, which swallowed the release and left the gutter following the pointer.
+    it('keeps a drag of the gutter from dragging a row, and only that', () => {
+        TestBed.configureTestingModule({
+            imports: [SplitterModule],
+            declarations: [HostComponent, SplitterLabelDirective],
+        });
+        const fixture = TestBed.createComponent(HostComponent);
+        fixture.detectChanges();
+        const host = fixture.nativeElement as HTMLElement;
+        const row = host.querySelector('.p-splitterpanel > div')!;
+        const dragRow = () => {
+            const event = new DragEvent('dragstart', { bubbles: true, cancelable: true });
+            row.dispatchEvent(event);
+            return event.defaultPrevented;
+        };
+
+        expect(dragRow(), 'a row drags while the gutter is at rest').toBe(false);
+        host.querySelector('.p-splitter-gutter')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+        expect(dragRow()).toBe(true);
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+        expect(dragRow(), 'and again once it is released').toBe(false);
+    });
+
     // FileExplorerComponent restores a collapsed folder pane by assigning panelSizes after
     // PrimeNG's own layout, which never updates PrimeNG's value.
     it('follows sizes assigned after the first layout', () => {

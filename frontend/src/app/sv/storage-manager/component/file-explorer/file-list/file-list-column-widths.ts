@@ -55,9 +55,9 @@ function wanted(content: number[]): Wanted | null {
 }
 
 /**
- * The table width at which every column holds its content: the width the list's panel
- * is held to, so a wide window shows the columns and nothing beside them. Name's floor is
- * above `MIN_SQUEEZED_NAME_PX`, so at this width `toColumnWidths` cuts none of the three.
+ * The table width at which every column holds its content: what a pane beside this one leaves
+ * the list. Name's floor is above `MIN_SQUEEZED_NAME_PX`, so at this width `toColumnWidths`
+ * cuts none of the three.
  */
 export function naturalTableWidth(content: number[]): number | null {
     const w = wanted(content);
@@ -93,9 +93,8 @@ function fitMetadata(w: Wanted, budget: number): { size: number; lastModified: n
  * `[checkbox, name, size, lastModified]` — into declared widths for the three
  * content columns, summing to the whole of `available`.
  *
- * Content widths, not rendered ones: a rendered `<th>` is already stretched. The list
- * is held to `naturalTableWidth`, so `available` is at most that and Name takes
- * whatever the metadata columns leave: Size and Modified keep their content until Name
+ * Content widths, not rendered ones: a rendered `<th>` is already stretched. Name takes
+ * whatever the metadata columns leave, so the list fills its pane at any width: Size and Modified keep their content until Name
  * is down to `MIN_SQUEEZED_NAME_PX`, and only then shrink, floors last.
  */
 export function toColumnWidths(content: number[], available: number): ColumnWidths | null {
@@ -108,6 +107,11 @@ export function toColumnWidths(content: number[], available: number): ColumnWidt
         Math.max(room - MIN_SQUEEZED_NAME_PX, room * (1 - MIN_NAME_SHARE)));
     const { size, lastModified } = fitMetadata(w, budget);
 
+    return asShares(size, lastModified, available);
+}
+
+/** The columns as shares of `available`, so they keep filling the pane when it changes width. */
+function asShares(size: number, lastModified: number, available: number): ColumnWidths {
     // Four decimal places, with Name the remainder: the three always sum to
     // exactly 100, so table-layout: fixed has no shortfall to redistribute.
     const share = (px: number) => Math.round((px / available) * 1e6) / 1e4;
@@ -121,4 +125,36 @@ export function toColumnWidths(content: number[], available: number): ColumnWidt
         size: `${sizeShare.toFixed(4)}%`,
         lastModified: `${lastModifiedShare.toFixed(4)}%`,
     };
+}
+
+/** The narrowest a divider drag makes a column. */
+const MIN_DRAGGED_PX = 48;
+
+/**
+ * The three columns after the divider at the right edge of header `dragged` moved by `delta`
+ * pixels, from the rendered widths of all five headers. The table keeps its width: the columns
+ * after the divider move with it, and Modified, the last, takes the room freed or gives up the
+ * room needed, then Size. Modified's own divider trades with Name. Null where the drag changes nothing.
+ */
+export function draggedColumnWidths(headers: number[], dragged: number, delta: number): ColumnWidths | null {
+    const givers = { 1: [3, 2], 2: [3], 3: [1] }[dragged];
+    if (headers.length !== 5 || !givers) {
+        return null;
+    }
+    const widths = [...headers];
+    const spare = (column: number) => Math.max(widths[column] - MIN_DRAGGED_PX, 0);
+    if (delta < 0) {
+        const given = Math.min(-delta, spare(dragged));
+        widths[dragged] -= given;
+        widths[givers[0]] += given;
+    } else {
+        let wanted = delta;
+        for (const giver of givers) {
+            const given = Math.min(wanted, spare(giver));
+            widths[giver] -= given;
+            widths[dragged] += given;
+            wanted -= given;
+        }
+    }
+    return asShares(widths[2], widths[3], widths.reduce((sum, width) => sum + width, 0));
 }

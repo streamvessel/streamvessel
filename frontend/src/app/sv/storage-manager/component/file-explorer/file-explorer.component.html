@@ -77,34 +77,29 @@
                              (copyMoveDrop)="onCopyMoveDrop($event)"></app-folder-tree>
         </ng-template>
         <ng-template pTemplate>
-            <!-- The list ends where its columns do, so what follows it here sits in the
-                 room beside the columns rather than at the far edge of the window. -->
-            <div class="fe-list-row">
-                <app-file-list [rows]="rows" [listingId]="listingId" [loading]="loading" [currentFolderId]="currentFolderId"
-                               [twoLine]="isNarrow"
-                               [currentAncestorIds]="currentAncestorIds"
-                               [parentFolderId]="parentFolderId"
-                               [storageDescriptor]="sd"
-                               [selection]="selection" [cutPaths]="cutPaths" [deletingPaths]="deletingPaths"
-                               [denyReason]="locationDenyReason"
-                               [neverWritten]="neverWrittenHere"
-                               [loadError]="loadError"
-                               [editConnection]="editConnection"
-                               [connectionPermission]="$safeNavigationMigration(sd?.permission)"
-                               [folderPermission]="currentFolderPermission"
-                               [moreRows]="moreRows"
-                               (loadMore)="loadMore()"
-                               (openParent)="onOpenParent($event)"
-                               (openFolder)="onOpenFolder($event)"
-                               (openFile)="onOpenFile($event)"
-                               (uploadHere)="openUploadDialog(null)"
-                               (retry)="refresh()"
-                               (itemMenu)="onItemMenu($event)"
-                               (uploadDrop)="onUploadDrop($event)"
-                               (copyMoveDrop)="onCopyMoveDrop($event)"
-                               (selectionChange)="onSelectionChange($event)"></app-file-list>
-                <ng-content select="[listEnd]"></ng-content>
-            </div>
+            <app-file-list [rows]="rows" [listingId]="listingId" [loading]="loading" [currentFolderId]="currentFolderId"
+                           [twoLine]="isNarrow"
+                           [currentAncestorIds]="currentAncestorIds"
+                           [parentFolderId]="parentFolderId"
+                           [storageDescriptor]="sd"
+                           [selection]="selection" [cutPaths]="cutPaths" [deletingPaths]="deletingPaths"
+                           [denyReason]="locationDenyReason"
+                           [neverWritten]="neverWrittenHere"
+                           [loadError]="loadError"
+                           [editConnection]="editConnection"
+                           [connectionPermission]="$safeNavigationMigration(sd?.permission)"
+                           [folderPermission]="currentFolderPermission"
+                           [moreRows]="moreRows"
+                           (loadMore)="loadMore()"
+                           (openParent)="onOpenParent($event)"
+                           (openFolder)="onOpenFolder($event)"
+                           (openFile)="onOpenFile($event)"
+                           (uploadHere)="openUploadDialog(null)"
+                           (retry)="refresh()"
+                           (itemMenu)="onItemMenu($event)"
+                           (uploadDrop)="onUploadDrop($event)"
+                           (copyMoveDrop)="onCopyMoveDrop($event)"
+                           (selectionChange)="onSelectionChange($event)"></app-file-list>
         </ng-template>
     </p-splitter>
 

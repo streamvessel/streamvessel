@@ -273,9 +273,8 @@ describe('ExplorerPaneComponent', () => {
         expect(paneAt(fixture, 1).nativeElement.classList).toContain('multi-pane');
     });
 
-    // Beside the list rather than at the far end of the toolbar, and only on the pane
-    // the shell names: the row's room for another pane is room after the last one.
-    it('offers Add pane beside its list only when the shell says it may', () => {
+    // Only on the pane the shell names: the row's room for another pane is room after the last one.
+    it('offers Add pane only when the shell says it may', () => {
         const fixture = TestBed.createComponent(TwoPaneHostComponent);
         fixture.detectChanges();
         const pane = paneAt(fixture, 1);
@@ -289,7 +288,6 @@ describe('ExplorerPaneComponent', () => {
         pane.componentInstance.addRequested.subscribe(() => asked++);
         button()!.click();
 
-        expect(button()!.hasAttribute('listEnd'), 'the slot FileExplorer projects beside its list').toBe(true);
         expect(asked).toBe(1);
         expect(paneAt(fixture, 0).nativeElement.querySelector('[data-testid="add-pane"]')).toBeNull();
     });

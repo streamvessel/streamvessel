@@ -239,22 +239,32 @@ export class ExplorerShellComponent implements OnInit, OnDestroy {
     }
 
     /**
-     * A file list ends where its columns do, so the last pane may show nothing past it. A new pane
-     * goes there and the others stay as they are. A list that fills its pane leaves no such room.
+     * A file list fills its pane, so the last pane may hold more room than its columns need. A new
+     * pane takes that and the others stay as they are. A list that needs its whole pane spares none.
      */
     private roomForNewPane(): NewPaneRoom | null {
         const elements = Array.from(this.rowElement?.querySelectorAll<HTMLElement>('app-explorer-pane') ?? []);
         const last = elements[elements.length - 1];
-        const list = last?.querySelector('app-file-list');
+        const list = last?.querySelector<HTMLElement>('app-file-list');
         if (!list || elements.length !== this.panes.panes.length) {
             return null;
         }
         const widths = elements.map(element => element.getBoundingClientRect().width);
         const at = widths.length - 1;
         // A pixel over: the shares round, and a list given less than its columns need cuts them.
-        const used = Math.ceil(list.getBoundingClientRect().right - last.getBoundingClientRect().left) + 1;
+        const box = list.getBoundingClientRect();
+        const needed = Math.min(Number(list.dataset['neededWidth']) || box.width, box.width);
+        const used = Math.ceil(box.left - last.getBoundingClientRect().left + needed) + 1;
         const next = widthsWithNewPane(widths, used, MIN_PANE_WIDTH, PANE_GUTTER);
         return next && { weights: toShares(next), narrowed: widths[at] / next[at] };
+    }
+
+    /**
+     * A pane's share as its flex-grow. Scaled up because flex hands out only part of the row while
+     * the grow factors sum to less than 1, which one pane left with a share of 0.86 does.
+     */
+    growOf(pane: ExplorerPane): number {
+        return (pane.weight ?? 1) * 100;
     }
 
     /** The gutter's siblings are the two panes it divides, so no ViewChildren query

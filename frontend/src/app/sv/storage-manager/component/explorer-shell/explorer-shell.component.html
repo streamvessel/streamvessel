@@ -48,7 +48,7 @@
                      (pointerdown)="startPaneDrag($event, i)"
                      (keydown)="onGutterKey($event, i)"></div>
                 <app-explorer-pane [pane]="pane"
-                                   [style.flexGrow]="pane.weight ?? 1"
+                                   [style.flexGrow]="growOf(pane)"
                                    [view]="renderedView"
                                    [focused]="pane.id === panes.focusedId"
                                    [multiPane]="panes.renderedPanes.length > 1"
