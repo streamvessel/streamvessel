@@ -162,7 +162,8 @@ abstract class AssistantRunnerHarness {
                                 "Work (Claude)",
                                 "Anthropic",
                                 new AiServiceEndpoint(AiServiceKind.ANTHROPIC, URI.create("https://x"), "m", "k")),
-                        input),
+                        input,
+                        false),
                 active,
                 new RunEvents() {
                     @Override

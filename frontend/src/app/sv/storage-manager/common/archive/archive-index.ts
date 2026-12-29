@@ -36,6 +36,8 @@ export interface ArchiveIndex {
     folders: Map<string, ArchiveFolder>;
     /** Files only, keyed by path. */
     files: Map<string, ArchiveEntry>;
+    /** The archive's ETag when it was indexed, where the storage gave one. */
+    revision?: string;
 }
 
 /** Thrown for anything about an archive's contents the app cannot read. The message is the

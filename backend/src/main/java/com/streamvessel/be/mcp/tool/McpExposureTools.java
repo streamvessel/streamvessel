@@ -76,7 +76,7 @@ public class McpExposureTools {
                     + "Vessel state, but it does send one request per reading to the bucket's own "
                     + "host on the caller's behalf. Owner-only: works only for a connection this "
                     + "account created itself, never one shared with it - a shared connection's id "
-                    + "answers the same not-found a wrong id would.",
+                    + "answers the same not-found a wrong id would. S3 connections only.",
             annotations =
                     @McpTool.McpAnnotations(
                             title = "Check if a bucket is public",
@@ -101,6 +101,11 @@ public class McpExposureTools {
                 throw ConnectionShareService.connectionNotFound();
             }
             S3ConnectionEntity connection = s3ConnectionService.getConnection(userId, connectionId);
+            if (ConnectorGuard.isAzure(connection)) {
+                throw new McpToolException("This check works on S3 connections only, and this is an Azure one. "
+                        + "Whether an Azure container is public is its access level, shown in the Azure portal; "
+                        + "retrying will not help.");
+            }
             // Said in words, as McpCallContext#refusalOf says it for every tool that goes through
             // authorize: the service's own guard is a 400, which McpStorageErrors flattens to "the
             // request could not be completed" and a model would retry.

@@ -23,7 +23,7 @@ formats times. Rules that are load-bearing:
 
 An owned account S3 connection's row on the connections page opens its Activity
 (`storage-manager/component/connection-activity/`), a dialog that reads the server's `/api/s3/activity`
-(`ConnectionActivityService`): restores, undeletes, versions deleted for good, versioning switched on
+(`ConnectionActivityService`): restores, undeletes, versions deleted forever, versioning switched on
 or suspended, and a share's access to old versions changed. It is not behind the `MCP` flag. It shares
 the Activity log's row styles (`_activity-rows.scss`), day headings (`dayStarts`) and times, and
 pages the same way, by `before`/`nextBefore`. A 404 (not the owner, or an older server) says the

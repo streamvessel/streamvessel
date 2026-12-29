@@ -14,7 +14,7 @@
     </div>
 
     <div class="section-label">Which folder to watch</div>
-    <app-mcp-places credential="automation" [single]="true" [initialPlace]="initialPlace"></app-mcp-places>
+    <app-mcp-places credential="automation" [single]="true" [s3Only]="true" [initialPlace]="initialPlace"></app-mcp-places>
     @if (placesField.initialPlaceUnavailable) {
         <small class="block p-error -mt-1 mb-3" data-testid="automation-place-unavailable">
             This automation's connection isn't available to you any more. Choose the folder to watch again.

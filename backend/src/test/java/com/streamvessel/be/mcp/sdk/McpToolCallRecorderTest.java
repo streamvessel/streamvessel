@@ -45,7 +45,8 @@ class McpToolCallRecorderTest {
                 TokenScopes.UNRESTRICTED,
                 true,
                 McpTokenKind.PERSONAL,
-                McpAutomationPermission.NONE);
+                McpAutomationPermission.NONE,
+                "agent");
 
         String answer = recorder.recordedCall(caller, "read_object", Map.of("bucket", "photos"), () -> "done");
 

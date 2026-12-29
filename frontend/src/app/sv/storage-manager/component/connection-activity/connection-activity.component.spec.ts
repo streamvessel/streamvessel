@@ -56,7 +56,7 @@ describe('ConnectionActivityComponent', () => {
         expect(api.page).toHaveBeenCalledWith('c1');
         expect(text('connection-activity-what')).toEqual([
             'Restored file-1.txt to version 3HL4kqtJ…',
-            'Deleted a version of file-2.txt for good',
+            'Deleted a version of file-2.txt forever',
             'Brought back file-3.txt',
         ]);
         const who = all('connection-activity-who').map(cell => Array.from(cell.children)

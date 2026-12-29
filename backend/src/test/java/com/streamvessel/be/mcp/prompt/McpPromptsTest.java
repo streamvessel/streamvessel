@@ -213,6 +213,14 @@ class McpPromptsTest {
 
     private static McpConnection connection(String name, String bucketPath) {
         return new McpConnection(
-                UUID.randomUUID(), name, "https://s3.invalid", bucketPath, true, null, List.of("LIST", "OPEN"));
+                UUID.randomUUID(),
+                name,
+                "s3",
+                "https://s3.invalid",
+                bucketPath,
+                true,
+                null,
+                List.of("LIST", "OPEN"),
+                null);
     }
 }

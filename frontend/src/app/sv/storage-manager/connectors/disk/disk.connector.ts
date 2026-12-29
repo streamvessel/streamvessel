@@ -15,7 +15,7 @@ import { BytesMoved } from '../../service/bytes-moved';
 import { DeleteDeclinedError } from '../../service/dto/delete-summary';
 import { NameTakenError } from '../../service/dto/name-taken';
 import { UnsupportedByConnector } from '../../service/dto/unsupported-by-connector';
-import { PartSpan, rangeHeader } from '../../service/dto/byte-span';
+import { PartSpan, rangeHeader, sizeInContentRange } from '../../service/dto/byte-span';
 import { UnfinishedUpload, UnfinishedUploadParts } from '../../service/dto/unfinished-upload';
 import { BucketExposure } from '../../service/dto/bucket-exposure';
 import { BucketSizeChunk, BucketMetrics } from '../../service/dto/bucket-size';
@@ -34,13 +34,14 @@ import { userFacing } from '../../../../service/user-facing-error';
 import { DiskEntry, DiskFailure, DiskItem, DiskPage, LocalDisk, TrashOutcome } from '../../../../service/runtime/local-disk';
 import { addPinNames, diskId, forgetPinName, hiddenInViews, isPinNameKnown, isPinRootId, setPinNames } from './disk-ids';
 import {
-    ARCHIVE_READ_ONLY, ArchivePath, archiveKindOf, archiveRootId, archiveSegmentLabel, isArchivePath,
-    isLoneFileKind, splitArchivePath,
+    ARCHIVE_READ_ONLY, ArchivePath, archiveKindOf, archiveSegmentLabel, isArchivePath,
+    splitArchivePath,
 } from '../../common/archive/archive-path';
 import { ArchiveError, ArchiveIndex } from '../../common/archive/archive-index';
 import { ArchiveBytes, ArchiveReaderService } from '../archive/archive-reader.service';
 import { archiveFile, archiveFilesUnder, archiveItem, archiveListing } from '../archive/archive-listing';
-import { ARCHIVE_ENTRY_CAPABILITIES, ArchiveSpanReader, fileArchiveKind, readOnlyArchive, withArchiveIndex } from '../archive/archive-entries';
+import { ARCHIVE_ENTRY_CAPABILITIES, ArchiveSpanReader, readOnlyArchive, withArchiveIndex } from '../archive/archive-entries';
+import { archiveAsFolder, archiveCopyRefusal } from '../archive/archive-folders';
 import { mimeOf } from '../../common/file-types';
 import { isFetchableLink, SourceLinkRefused } from '../../common/fetchable-link';
 
@@ -175,8 +176,7 @@ export class DiskConnector implements Connector {
 
     /** Zip and tar open as folders; a lone .gz or .zst is `withLoneFileViews`'s. */
     openAsFolder(item: ExplorerItem): string | undefined {
-        const kind = fileArchiveKind(item);
-        return kind && !isLoneFileKind(kind) ? archiveRootId(item.id) : undefined;
+        return archiveAsFolder(item);
     }
 
     /** Home, the known folders, the drives, then the pins, whose names the labels read. */
@@ -486,7 +486,7 @@ export class DiskConnector implements Connector {
             };
         }).pipe(
             switchMap(response => {
-                const total = Number(/\/(\d+)$/.exec(response.headers.get('Content-Range') ?? '')?.[1]);
+                const total = sizeInContentRange(response.headers.get('Content-Range'));
                 if (response.status !== 206 || total !== size) {
                     void response.body?.cancel();
                     throw new SourceChangedError();
@@ -589,10 +589,8 @@ export class DiskConnector implements Connector {
      */
     copy(scope: ConnectionScope, sourceObject: S3Object, _destinationRootId: string, destinationId: string,
          deleteAfterCopy: boolean, destinationScope?: ConnectionScope, onProgress?: BytesMoved): Observable<FileCopiedMoved> {
-        if (isArchivePath(destinationId)) { return readOnlyArchive(); }
-        if (isArchivePath(sourceObject.key)) {
-            return readOnlyArchive('Files cannot be copied out of an archive. Download the file instead.');
-        }
+        const refusal = archiveCopyRefusal(sourceObject.key, destinationId);
+        if (refusal) { return refusal; }
         const destination = destinationScope ?? scope;
         const sourceKey = onDisk(sourceObject.key);
         const to = onDisk(destinationId);

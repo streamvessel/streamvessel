@@ -49,7 +49,8 @@ public class InstallConfigController {
                 connectionReports.report().enabled(),
                 switches.maintenance(),
                 switches.assistant(),
-                switches.sharing());
+                switches.sharing(),
+                switches.mcp());
         var front = provider.dedicated() ? providerFront.getObject() : null;
         // Asked again on every read: a switch changed at the next deploy must not be served stale.
         return ResponseEntity.ok()

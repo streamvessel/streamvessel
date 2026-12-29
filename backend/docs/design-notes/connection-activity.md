@@ -25,8 +25,14 @@ versioning turned on or suspended, and a share's History setting changed.
 - **A version is named by when it was written, read as the row is written.** A restore takes
   `versionLastModified` from the HEAD it already makes; a purge reads it just before the purge,
   since nothing can read it after. It is null where the provider gives none (a delete marker), and
-  the web app then shows the id. Today no MCP tool reaches any recorded change, so every row's
-  `channel` is `WEB`; the column is there for when one does.
+  the web app then shows the id. A key that may purge but not open reads no date, so its row
+  has none either.
+- **An MCP tool builds its own actor.** `McpVersionTools#actorOf` names the channel `MCP` and the
+  key by id and name, since a tool call carries no web session. `list_connection_activity` reads
+  the same page as `GET /api/s3/activity`, for the owner's key only, only for a key that reaches
+  the whole connection (the record covers every bucket and folder), and only with See history
+  as well as List: the record names the people the connection is shared with, so a key made
+  before history existed never reads it.
 - **Kept until the connection is deleted.** `ConnectionActivityConnectionListener` deletes the rows
   in the delete's own transaction, matched on the owner as well as the connection id, because the
   event also follows a delete that found nothing of the caller's.

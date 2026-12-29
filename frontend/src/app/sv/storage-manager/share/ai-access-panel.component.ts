@@ -19,7 +19,7 @@ import { McpToken } from '../../common/service/dto/McpToken';
 import { CreatedMcpToken } from '../../common/service/dto/CreatedMcpToken';
 import { accessPhrase } from '../../common/access-names';
 import {
-    accessNameOf, FILE_PERMISSION_PRESETS, FilePermissionPreset, FilePermissionPresetId, shareLevelNeeded,
+    accessNameOf, accessWithHistoryOf, FILE_PERMISSION_PRESETS, historyClauseOf, FilePermissionPreset, FilePermissionPresetId, shareLevelNeeded,
 } from '../../common/service/mcp/mcp-file-permissions';
 import {
     customExpiryDefault, customExpiryError, EXPIRY_PRESET_OPTIONS, ExpiryPreset, expiryFromPreset, maxExpiryDate,
@@ -411,7 +411,7 @@ export class AiAccessPanelComponent implements OnInit, OnChanges, OnDestroy, Unc
         const created = `${token.kind === 'OAUTH' ? 'Connected' : 'Created'} ${datePipe.transform(token.createdAt, 'd MMM')}`;
         const used = token.lastUsedAt ? `last used ${datePipe.transform(token.lastUsedAt, 'd MMM')}` : 'never used';
         const places = (token.scopes ?? []).map(scope => scope.keyPrefix || scope.bucket || 'whole connection').join(', ');
-        const detail = `${created}, ${used} · ${accessNameOf(token)} · ${places}`;
+        const detail = `${created}, ${used} · ${accessWithHistoryOf(token)} · ${places}`;
         return { label: `${token.name} · ${kind}`, value: token.id, name: token.name, kind, detail };
     }
 
@@ -448,7 +448,7 @@ export class AiAccessPanelComponent implements OnInit, OnChanges, OnDestroy, Unc
         const token = this.chosenExtend;
         if (!token) { return null; }
         const level = accessPhrase(accessNameOf(token));
-        return `${token.name} has ${level} everywhere it reaches, and will have it here too. `
+        return `${token.name} has ${level}${historyClauseOf(token)} everywhere it reaches, and will have it here too. `
             + 'To give it less, create a new key instead.';
     }
 

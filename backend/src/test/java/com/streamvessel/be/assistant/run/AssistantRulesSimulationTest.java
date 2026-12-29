@@ -128,7 +128,7 @@ class AssistantRulesSimulationTest {
             AssistantCaller caller = call.getArgument(0);
             String name = call.getArgument(1);
             JsonNode args = call.getArgument(2);
-            boolean probe = caller.filePermissions().equals(FilePermissions.ALL)
+            boolean probe = caller.filePermissions().equals(FilePermissions.ON_CURRENT_FILE)
                     && caller.scopes().isUnrestricted();
             if (probe && name.equals("stat_prefix")) {
                 long objects = prefixCounts.getOrDefault(args.path("prefix").asString(""), 12L);
@@ -475,7 +475,8 @@ class AssistantRulesSimulationTest {
                                 aiName,
                                 aiName,
                                 new AiServiceEndpoint(AiServiceKind.ANTHROPIC, URI.create("https://x"), "m", "k")),
-                        input),
+                        input,
+                        false),
                 ActiveRun.detached(42L, thread),
                 new RunEvents() {
                     @Override

@@ -25,9 +25,10 @@ sections after them carry the argument.
   `NONE`/`VIEW`/`MANAGE`), which is apart from the file permissions: neither implies the other, and
   every token and grant made before it holds `NONE`. `/api/webhooks` asks it too (`webhook-api.md`).
   Ask `FilePermissions#allows(FileOperation)`, **never** a granted authority.
-- **A token holds four file permissions, and none includes another** (`mcp_access_token.scope`,
-  `V052`; § File permissions). List, Open, Write, and Replace and delete (`FilePermission`:
-  `LIST`, `OPEN`, `WRITE`, `REPLACE_AND_DELETE`; OAuth `files:list|read|write|delete`). A tool asks
+- **A token holds up to six file permissions, and none includes another** (`mcp_access_token.scope`,
+  `V052`, `V066`; § File permissions). List, Open, Write, Replace and delete, See history and Purge
+  history (`FilePermission`: `LIST`, `OPEN`, `WRITE`, `REPLACE_AND_DELETE`, `HISTORY`,
+  `PURGE_HISTORY`; OAuth `files:list|read|write|delete|history|purge`). A tool asks
   for operations (`FileOperation`), never for a permission:
   - `LIST`: names, sizes, dates, search by name, total a folder. Needs List.
   - `OPEN`: content, metadata, download links. Needs Open.
@@ -36,6 +37,9 @@ sections after them carry the argument.
   - `REPLACE`: overwrite an existing file (`overwrite=true`, `ifMatch`) or edit its metadata. Needs
     Write **and** Replace and delete.
   - `DELETE`: needs Replace and delete.
+  - `HISTORY`: list, read and copy from old versions. Needs See history. `PURGE`: delete a version
+    forever. Needs Purge history. `mcp:full` holds neither (`McpScope.FULL` names its four).
+    The tools that use them: `versioning.md` § MCP tools.
   - Copy is `OPEN` at the source and `WRITE` at the destination (plus `REPLACE` when it overwrites);
     move is a copy plus `DELETE` at the source.
   One set per token, for all its places. Full, Read only and the rest are presets in the web app,
@@ -48,9 +52,9 @@ sections after them carry the argument.
 - **A share's level is a set of operations too, and a caller holds both.** READ is `LIST`+`OPEN`,
   WRITE adds `WRITE`+`REPLACE`, FULL adds `DELETE` (`FileOperation#allowedBy`). The token's set is
   refused first in `McpCallContext#requireOperations`, then again inside `ScopedStorageGateway` with
-  the share's level at that key. Every token is wrapped, an owner's whole-account token included:
-  no permission grants `HISTORY` (`docs/design-notes/versioning.md`), so no token holds every
-  operation (`S3ClientProvider#getStorageGateway(access, extra, operations, …)`).
+  the share's level at that key, and the share's History for `HISTORY` and `PURGE`. Every token is
+  wrapped but an owner's whole-account token holding all six permissions
+  (`S3ClientProvider#getStorageGateway(access, extra, operations, …)`; `docs/design-notes/versioning.md`).
 - **Write-only really is write-only.** Without `LIST` every listing is refused in the gateway, not
   just listings outside the place. `doesObjectExist`, the "name is free" check before a write,
   needs `LIST`, `OPEN` or `WRITE`, and answers only whether the name is taken. Without `REPLACE` the
@@ -102,9 +106,9 @@ sections after them carry the argument.
   `tokenGrant ∩ (bucketPath | share grant)` in `ConnectionAccess#effectiveGrant`, and enforcement is
   still only `ScopedStorageGateway` — which is why a copy/move destination is covered without a
   second check.
-- **A connection that is not S3 is dropped from `list_connections` and refused in words on a call.**
-  Every tool here is an S3 object operation, so a row of another connector is not an entry the
-  listing shows and every call refuses — the same rule as an inert share. The per-call refusal
+- **A connection that is neither S3 nor Azure is dropped from `list_connections` and refused in words
+  on a call.** Every tool here is an object operation, so a row of another connector is not an entry
+  the listing shows and every call refuses — the same rule as an inert share. The per-call refusal
   carries its own sentence rather than travelling as a status: this layer echoes a reason only for a
   404 and flattens everything else to "the request could not be completed", which tells a model
   nothing and invites a retry. Both readings must stay one question asked in one place; a guard in
@@ -713,8 +717,15 @@ and Replace and delete) and a copy needs two places (Open at the source, Write a
 so a tool that asked for permissions would restate those rules at every call site. `FileOperation`
 names the things that can happen to a file, and `FilePermissions#operations` is the one place
 the permissions turn into them. A share level turns into the same five file operations
-(`FileOperation#allowedBy`), so composing a token with a share is a set intersection. `HISTORY` is
-the connection owner's alone: no permission and no level grants it.
+(`FileOperation#allowedBy`), so composing a token with a share is a set intersection. A share's
+History adds `HISTORY` and `PURGE` the same way.
+
+**History is two permissions of their own, and no older key gains them.** See history and Purge
+history (`V066`) are ticked only by choice. `mcp:full` and a stored Replace and delete key keep
+exactly what they held: an old version is often the one copy of what a delete removed, so reading
+it or purging it is a grant nobody made when they made the key. Purge is apart from See history so
+a cleanup app can be given the one without reading old content, but a purge of a file's newest
+entry still needs what deleting the file needs (`versioning.md`).
 
 **Replace and delete is one permission.** Replacing a file destroys its old content as surely as
 deleting it does, so a key that may not delete must not overwrite either. Write alone creates new
@@ -725,7 +736,7 @@ for `overwrite=false`, but a write-only key reaches the gateway through paths a 
 one by one: a prefix copy, a multipart completion hours after the start. So `ScopedStorageGateway`,
 without `REPLACE`, asks the provider whether the name is taken before a PUT, a copy and a completion,
 and refuses an occupied one. That costs one HEAD per write for those keys only; a whole-account key
-holding all four is not wrapped. It leaves the same race the `overwrite=false` check always had
+holding all six is not wrapped. It leaves the same race the `overwrite=false` check always had
 (something else writes the name between the HEAD and the PUT). Where the provider honours
 `If-None-Match`, the direct paths close it: an upload link is signed with it whatever `overwrite`
 says.
@@ -1036,6 +1047,34 @@ answers `INVALID_PARAMS` as a JSON-RPC error. Verified by running the regression
 `McpPrompts` removed from the source tree, so the refusal owes nothing to the prompts registered
 beside it. The test stays, because the failure it guards is what un-advertising a capability would
 bring back.
+
+## Azure connections
+
+The tools reach Azure through the same `StorageGateway` and the same scope check, a container standing
+for a bucket (`azure-connections.md`). `list_connections` says which entries are Azure (`storageType`)
+and what does not work there (`limits`), so a model knows before it calls.
+
+| Tools | On Azure |
+|---|---|
+| List, search, read, write, copy, move, delete, metadata, links, `measure_bucket` | As on S3 |
+| `start_multipart_upload`, `presign_upload_parts`, `complete_multipart_upload` | Work. A block has no `ETag` of its own, so each part URL comes with the `eTag` to report |
+| `abort_multipart_upload` | Answers, and changes nothing: Azure drops the blocks after a week |
+| `get_storage_class` | The access tier |
+| `set_storage_class`, `list_multipart_uploads`, `abort_unfinished_uploads`, `check_bucket_exposure` | Refused in words |
+| `get_bucket_versioning` | `NOT_SUPPORTED` |
+| Old versions and deleted files | Refused in words. A key's history permissions stay out of `allowed` |
+| Automations | Refused in words |
+
+- **A key for "All connections" reaches Azure too**, also one made before Azure was supported. Such a key
+  has no place rows, and its page says it reaches connections added later.
+- **A path with a whole `.` or `..` segment is refused**, in a listing's prefix too: a URL drops the
+  segment, so it could name a folder outside the key's own.
+- **A link outlives the key that made it**, by at most the link's own 60 minutes, as on S3. A relayed link
+  also ends with the connection.
+- **On an account with a hierarchical namespace** a folder is a real directory. Deleting or moving a folder
+  removes its emptied directories last, and the answer's note says when one stays.
+- **A completed upload is known by its block list**, not its `ETag` (`StorageGateway.isResultOf`): Azure's
+  `ETag` says nothing about the parts.
 
 ## Moving a folder
 

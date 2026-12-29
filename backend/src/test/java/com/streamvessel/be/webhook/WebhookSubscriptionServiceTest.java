@@ -260,7 +260,12 @@ class WebhookSubscriptionServiceTest {
     @Test
     void aTokenMovingItToAnUnapprovedHostLeavesItWaitingForTheUser() {
         WebhookCaller token = new WebhookCaller(
-                user, ActorType.TOKEN, UUID.randomUUID(), "n8n", TokenScopes.UNRESTRICTED, FilePermissions.ALL);
+                user,
+                ActorType.TOKEN,
+                UUID.randomUUID(),
+                "n8n",
+                TokenScopes.UNRESTRICTED,
+                FilePermissions.ON_CURRENT_FILE);
 
         AutomationResponse shown = service.update(
                 token, watch.getId(), edit("Thumbnails", "photos", "raw/", "*.jpg", "https://new.example.test/x"));

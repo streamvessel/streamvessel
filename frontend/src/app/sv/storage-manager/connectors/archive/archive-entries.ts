@@ -55,21 +55,26 @@ export function withArchiveBytes<T>(read: ArchiveSpanReader,
     });
 }
 
+/** What the reader caches an archive's index under. */
+export function archiveCacheKey(scope: ConnectionScope, archiveKey: string, version?: string): string {
+    return JSON.stringify([scope.connectionId, scope.rootId, archiveKey, ...(version === undefined ? [] : [version])]);
+}
+
 /**
  * Work over an archive's index, read once and cached by the reader under `version` too, where the
  * caller can tell one (a local file's size and time), so a rewritten archive is read again. The index is shared: a build
  * another caller started and then abandoned fails with its abort and leaves the cache, so this
- * caller builds its own.
+ * caller builds its own. `revision` names the one the index was read from, for a reader that pins its reads.
  */
 export function withArchiveIndex<T>(archives: ArchiveReaderService, scope: ConnectionScope, archiveKey: string,
                                     kind: ArchiveKind, read: ArchiveSpanReader,
                                     work: (index: ArchiveIndex, bytes: ArchiveBytes) => T | Promise<T>,
-                                    version?: string): Observable<T> {
-    const cacheKey = JSON.stringify([scope.connectionId, scope.rootId, archiveKey, ...(version === undefined ? [] : [version])]);
+                                    version?: string, revision?: () => string | undefined): Observable<T> {
+    const cacheKey = archiveCacheKey(scope, archiveKey, version);
     const name = getFileNameFromPath(archiveKey);
-    return withArchiveBytes(read, (bytes, signal) => archives.index(cacheKey, kind, bytes, name)
+    return withArchiveBytes(read, (bytes, signal) => archives.index(cacheKey, kind, bytes, name, revision)
         .catch(error => isAbort(error) && !signal.aborted
-            ? archives.index(cacheKey, kind, bytes, name)
+            ? archives.index(cacheKey, kind, bytes, name, revision)
             : Promise.reject(error))
         .then(index => work(index, bytes)));
 }

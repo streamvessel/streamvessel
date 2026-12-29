@@ -415,7 +415,7 @@ public class McpAuthorizationServerConfig {
                 return converted;
             }
             FilePermissions ceiling = asked.getScopes().isEmpty()
-                    ? FilePermissions.ALL
+                    ? FilePermissions.ON_CURRENT_FILE
                     : FilePermissions.fromOAuthScopes(asked.getScopes()).orElse(null);
             if (ceiling == null) {
                 return converted;

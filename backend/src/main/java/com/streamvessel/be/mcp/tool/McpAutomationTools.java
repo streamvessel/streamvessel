@@ -543,7 +543,8 @@ public class McpAutomationTools {
             if (e.getStatusCode().value() == HttpStatus.NOT_FOUND.value()) {
                 // The same words for a missing id and one outside this token's reach.
                 throw new McpToolException((e.getReason() == null ? "Not found" : e.getReason())
-                        + ". Call list_automations or list_connections for the ids this token can use.");
+                        + ". Call list_automations or list_connections for the ids this token can use. Automations "
+                        + "watch S3 connections only, not Azure ones.");
             }
             log.warn("MCP automation call failed (tokenId={}, status={})", callContext.tokenId(), e.getStatusCode());
             throw new McpToolException(McpStorageErrors.UNEXPLAINED);

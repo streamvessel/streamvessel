@@ -105,7 +105,7 @@ describe('VersionHistoryComponent', () => {
 
         expect(text('version-history-kept')).toBe('6 B kept in history');
         expect(text('version-history-oldest')).toContain('A renamed or moved file keeps its older history under its old name');
-        expect(text('version-history-suspended')).toContain('New saves and deletes replace the file for good');
+        expect(text('version-history-suspended')).toContain('New saves and deletes replace the file and keep no copy of the old one');
     });
 
     it('says how much is in the loaded part of a longer history, and no oldest line yet', () => {
@@ -230,7 +230,7 @@ describe('VersionHistoryComponent', () => {
 
         expect(store.refresh).toHaveBeenCalledWith(scope);
         expect(text('version-history-status')).toBe('SUSPENDED');
-        expect(text('version-history-suspended')).toContain('replace the file for good');
+        expect(text('version-history-suspended')).toContain('keep no copy of the old one');
     });
 
     it('asks again, and does not restore, when versioning was suspended since the dialog opened', () => {

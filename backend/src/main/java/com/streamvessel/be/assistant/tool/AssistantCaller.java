@@ -20,7 +20,7 @@ public record AssistantCaller(Long userId, boolean auditLogEnabled, FilePermissi
         implements ToolCaller {
 
     public AssistantCaller(Long userId, boolean auditLogEnabled) {
-        this(userId, auditLogEnabled, FilePermissions.ALL, TokenScopes.UNRESTRICTED);
+        this(userId, auditLogEnabled, FilePermissions.ON_CURRENT_FILE, TokenScopes.UNRESTRICTED);
     }
 
     /** The same user, holding only {@code permissions} in {@code places}. */

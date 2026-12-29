@@ -167,7 +167,7 @@ export interface RowActions {
     explanation?: string;
     /** Why the shown Restore this version or Undo deletion is greyed: the share's level or history refuses it. */
     restoreRefused?: string;
-    /** Why the shown Delete version is greyed: the share does not allow deleting versions for good. */
+    /** Why the shown Delete version is greyed: the share does not allow deleting versions forever. */
     purgeRefused?: string;
 }
 
@@ -189,11 +189,11 @@ export function actionsFor(row: HistoryRow): RowActions {
     return { restore: true, read: true, purge: true };
 }
 
-/** The inline confirmation of Delete version, in red: what goes, the space it frees, and that it is for good. */
+/** The inline confirmation of Delete version, in red: what goes, the space it frees, and that it cannot be undone. */
 export function purgeConfirmation(version: ObjectVersion, fileName: string, among: readonly ObjectVersion[] = [],
                                   locale?: string): string {
     const frees = version.size ? ` It frees ${formatBytes(version.size)}.` : '';
-    return `Delete the ${versionName(version, among, locale)} version of ${fileName} for good?${frees} It cannot be restored afterwards.`;
+    return `Delete the ${versionName(version, among, locale)} version of ${fileName} forever?${frees} It cannot be restored afterwards.`;
 }
 
 /**

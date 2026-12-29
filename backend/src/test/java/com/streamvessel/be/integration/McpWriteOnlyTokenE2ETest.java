@@ -102,7 +102,7 @@ class McpWriteOnlyTokenE2ETest extends AbstractMcpToolE2ETest {
     void aTokenHoldingAllFourDoesWhatWriteOnlyCannot() {
         put(BUCKET, "inbox/taken.txt", "old");
 
-        try (McpSyncClient client = connect(mint(userId, FilePermissions.ALL))) {
+        try (McpSyncClient client = connect(mint(userId, FilePermissions.ON_CURRENT_FILE))) {
             client.initialize();
 
             assertThat(callOnTheBucket(client, "list_objects", Map.of("prefix", "inbox/"))

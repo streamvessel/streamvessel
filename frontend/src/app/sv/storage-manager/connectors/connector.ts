@@ -187,7 +187,7 @@ export interface Connector {
     /** The bucket's versioning with the owner's facts beside it (Maintenance, Show deleted). Emits once. */
     readVersioningFacts?(scope: ConnectionScope): Observable<BucketVersioningFacts>;
 
-    /** Deletes one version or delete marker for good: Version history's Delete version. Emits once. */
+    /** Deletes one version or delete marker forever: Version history's Delete version. Emits once. */
     deleteVersion?(scope: ConnectionScope, ref: VersionRef): Observable<void>;
 
     /** ONE page of `id`'s history, newest first; pass `next` back for the page after. Nothing drains. */

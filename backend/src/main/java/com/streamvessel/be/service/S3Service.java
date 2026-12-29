@@ -62,6 +62,7 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -71,6 +72,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -902,6 +904,37 @@ public class S3Service {
                 next);
     }
 
+    private static boolean removedEmptyFolders(StorageGateway gw, String bucket, String keyPrefix) {
+        return removedFolders(bucket, () -> {
+            // A share may reach below this folder without covering it.
+            if (gw.permissionAt(bucket, keyPrefix) == SharePermission.FULL) {
+                String resume = gw.deleteEmptyFolders(bucket, keyPrefix, null);
+                while (resume != null) {
+                    resume = gw.deleteEmptyFolders(bucket, keyPrefix, resume);
+                }
+            }
+            return true;
+        });
+    }
+
+    /** The files are gone by now, so a folder that stays is reported and never fails the call. */
+    private static boolean removedFolders(String bucket, BooleanSupplier removal) {
+        try {
+            return removal.getAsBoolean();
+        } catch (StorageException | ScopeDeniedException e) {
+            log.warn("Emptied folders stay in bucket {}: {}", bucket, e.getMessage());
+            return false;
+        }
+    }
+
+    /** Each folder {@code key} is in, from {@code prefix} down, with its closing slash. */
+    private static List<String> foldersOf(String key, String prefix) {
+        return IntStream.rangeClosed(Math.max(prefix.length(), 1), key.length())
+                .filter(end -> key.charAt(end - 1) == '/')
+                .mapToObj(end -> key.substring(0, end))
+                .toList();
+    }
+
     private static String deleteEmptyFolders(StorageGateway gw, String bucket, String keyPrefix, String resume) {
         // Asked first: a share may reach below this folder without covering it, and its files are gone by now.
         if (gw.permissionAt(bucket, keyPrefix) != SharePermission.FULL) {
@@ -1022,7 +1055,8 @@ public class S3Service {
                 }
                 return true;
             });
-            return new DeleteResult(deleted[0], failures, scan.truncated());
+            boolean foldersLeft = !scan.truncated() && !removedEmptyFolders(gw, bucket, keyPrefix);
+            return new DeleteResult(deleted[0], failures, scan.truncated(), foldersLeft);
         } catch (StorageException e) {
             // Refused keys are not deletions: with nothing destroyed there is no partial delete to
             // report, and the storage error already describes the situation exactly.
@@ -1055,6 +1089,7 @@ public class S3Service {
         List<DeleteFailure> undeleted = new ArrayList<>();
         int[] copied = {0};
         int[] sourcesDeleted = {0};
+        Set<String> emptied = new LinkedHashSet<>();
         try {
             PrefixScan.Result scan =
                     PrefixScan.scan(gw, request.sourceBucket(), request.sourcePrefix(), maxObjects, objects -> {
@@ -1077,11 +1112,19 @@ public class S3Service {
                             }
                             undeleted.addAll(refused);
                             sourcesDeleted[0] += moved.size() - refused.size();
+                            moved.forEach(key -> emptied.addAll(foldersOf(key, request.sourcePrefix())));
                         }
                         onProgress.accept(objects.size());
                         return true;
                     });
-            return new PrefixCopyResult(copied[0], undeleted, scan.truncated());
+            boolean removed = emptied.isEmpty()
+                    || removedFolders(
+                            request.sourceBucket(),
+                            () -> gw.deleteEmptiedFolders(request.sourceBucket(), List.copyOf(emptied))
+                                    .isEmpty());
+            // A folder that still holds what was refused, or not looked at yet, is meant to stay.
+            boolean foldersLeft = !removed && undeleted.isEmpty() && !scan.truncated();
+            return new PrefixCopyResult(copied[0], undeleted, scan.truncated(), foldersLeft);
         } catch (StorageException | ScopeDeniedException e) {
             if (copied[0] == 0) {
                 throw e;

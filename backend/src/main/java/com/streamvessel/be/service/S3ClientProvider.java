@@ -1,7 +1,6 @@
 package com.streamvessel.be.service;
 
 import com.streamvessel.be.provider.federation.FederatedKeysUnavailableException;
-import com.streamvessel.be.repository.entity.Connector;
 import com.streamvessel.be.repository.entity.S3ConnectionEntity;
 import com.streamvessel.be.security.outbound.StorageEndpointPolicy;
 import com.streamvessel.be.service.share.ConnectionAccess;
@@ -387,7 +386,7 @@ public class S3ClientProvider {
      * calls it names.
      */
     private StorageGateway rawGateway(S3ConnectionEntity connection) {
-        if (isAzure(connection)) {
+        if (ConnectorGuard.isAzure(connection)) {
             return azureGateway(connection);
         }
         return createGeneralGateway(
@@ -402,7 +401,7 @@ public class S3ClientProvider {
 
     /** With the caller's own timeouts on every call. */
     private StorageGateway rawGateway(S3ConnectionEntity connection, ClientTimeouts timeouts) {
-        if (isAzure(connection)) {
+        if (ConnectorGuard.isAzure(connection)) {
             return azureGateway(accountOf(connection), connection.getId(), timeouts, timeouts);
         }
         return createGeneralGateway(
@@ -413,10 +412,6 @@ public class S3ClientProvider {
                 null,
                 regionHintsOf(connection),
                 userKeysOf(connection));
-    }
-
-    private static boolean isAzure(S3ConnectionEntity connection) {
-        return connection.getConnector() == Connector.AZURE;
     }
 
     private AzureAccount accountOf(S3ConnectionEntity connection) {
@@ -631,7 +626,7 @@ public class S3ClientProvider {
      * themselves, so it is decided in one way.
      */
     public boolean isAwsConnection(S3ConnectionEntity connection) {
-        return !isAzure(connection) && isAwsEndpoint(connection.getServiceEndpoint());
+        return !ConnectorGuard.isAzure(connection) && isAwsEndpoint(connection.getServiceEndpoint());
     }
 
     /** {@link #isAwsConnection} for an endpoint not yet saved, which may not even parse: that one is not AWS. */
@@ -645,7 +640,10 @@ public class S3ClientProvider {
 
     /** What this connection's provider honours on a PUT, for every caller that signs or sends a conditional one. */
     public ProviderCapabilities capabilitiesOf(S3ConnectionEntity connection) {
-        return ProviderCapabilities.of(ProviderCapabilities.Provider.of(isAwsConnection(connection)));
+        return ProviderCapabilities.of(
+                ConnectorGuard.isAzure(connection)
+                        ? ProviderCapabilities.Provider.AZURE
+                        : ProviderCapabilities.Provider.of(isAwsConnection(connection)));
     }
 
     /**

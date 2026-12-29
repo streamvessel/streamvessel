@@ -111,7 +111,7 @@ public class ObjectVersionController {
         return objectVersionService.undelete(acting.gateway(), acting.actor(), bucket, request);
     }
 
-    /** Deletes one version or delete marker for good; refused with 503 when it cannot be recorded first. */
+    /** Deletes one version or delete marker forever; refused with 503 when it cannot be recorded first. */
     @DeleteMapping
     public ResponseEntity<Void> deleteVersion(
             @RequestParam UUID connectionId,
