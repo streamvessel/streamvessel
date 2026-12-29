@@ -33,6 +33,9 @@ every key to an open popup, so `ItemMenuComponent` handles them itself, on the d
 phase: focus enters the menu only once it has faded in, and PrimeNG would take Alt+Enter as Enter. A
 plain Enter stays the highlighted entry's.
 
+**The menu never opens over its own button** while there is room beside it (`moveOffTarget`). Where it
+fits neither above nor below, PrimeNG lays it over the button, which put the pointer on Delete.
+
 ## The URL
 
 **Storage owns the screen; the URL is mail.** The persisted workspace (`explorer_workspace`)

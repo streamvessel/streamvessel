@@ -70,7 +70,31 @@ export class ItemMenuComponent implements OnInit, AfterViewInit, OnDestroy {
         this.menu.alignOverlay = () => {
             const target = that.target? that.target : this.target;
             if (that.relativeAlign) DomHandler.relativePosition(that.container, target);
-            else DomHandler.absolutePosition(that.container, target);
+            else {
+                DomHandler.absolutePosition(that.container, target);
+                this.moveOffTarget(that.container, target);
+            }
+        }
+    }
+
+    /**
+     * Beside the button where the menu fits neither above nor below it: PrimeNG then lays the menu
+     * over the button, with the pointer on whatever entry lands there, Delete included. On a screen
+     * with no room on either side it stays where PrimeNG put it.
+     */
+    private moveOffTarget(menu: HTMLElement, target: HTMLElement): void {
+        const button = target.getBoundingClientRect();
+        // Not the menu's rect: it is still scaled down by its opening animation.
+        const top = parseFloat(menu.style.top) - window.scrollY;
+        const covers = top + menu.offsetHeight > button.top + 1 && top < button.bottom - 1;
+        if (!covers) {
+            return;
+        }
+        const before = button.left - menu.offsetWidth;
+        const room = document.documentElement.clientWidth;
+        const left = button.right + menu.offsetWidth <= room ? button.right : before >= 0 ? before : null;
+        if (left !== null) {
+            menu.style.left = `${left + window.scrollX}px`;
         }
     }
 
