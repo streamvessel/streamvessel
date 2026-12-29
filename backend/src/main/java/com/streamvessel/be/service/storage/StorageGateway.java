@@ -168,6 +168,11 @@ public interface StorageGateway {
     CopiedObject completeMultipartUpload(
             String bucket, String key, String uploadId, List<MultipartPart> parts, String ifMatch);
 
+    /** Whether the object at the key is what this upload, completed from {@code parts}, made. */
+    default boolean isResultOf(String bucket, String key, String uploadId, List<MultipartPart> parts) {
+        return MultipartETag.matches(getObjectMetadata(bucket, key).eTag(), parts);
+    }
+
     /** Discards an open multipart upload and its parts, which are billed until removed. */
     void abortMultipartUpload(String bucket, String key, String uploadId);
 

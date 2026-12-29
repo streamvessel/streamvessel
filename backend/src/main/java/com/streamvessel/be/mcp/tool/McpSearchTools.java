@@ -200,7 +200,7 @@ public class McpSearchTools {
         }
         if (prefix.length() > MAX_PREFIX_LENGTH) {
             throw new McpToolException(("That prefix is %d characters and the limit is %d, which is also the longest "
-                            + "key S3 accepts - nothing could match it.")
+                            + "key the storage accepts - nothing could match it.")
                     .formatted(prefix.length(), MAX_PREFIX_LENGTH));
         }
         return prefix;

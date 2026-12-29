@@ -304,7 +304,16 @@ describe('CreateMcpTokenComponent', () => {
             expect(places.places.length).toBe(1);
         });
 
-        it('leaves out a connection that is not S3', () => {
+        it('offers an Azure connection and lists its containers through its own connector', () => {
+            const registry = vi.spyOn(TestBed.inject(ConnectorRegistry), 'for');
+            connections.getConnections.mockReturnValue(of([{ ...owned, connectionId: 'z1', connector: 'azure' } as any]));
+            limit();
+            expect(places.connectionOptions.map(o => o.value)).toEqual(['z1']);
+            expect(registry).toHaveBeenCalledWith({ connectionId: 'z1', rootId: '', connector: 'azure' });
+            expect(places.rootName(0)).toBe('container');
+        });
+
+        it('leaves out a connection with no object storage', () => {
             connections.getConnections.mockReturnValue(of([owned, { ...owned, connectionId: 'd1', connector: 'drive' } as any]));
             limit();
             expect(places.connectionOptions.map(o => o.value)).toEqual(['c1']);

@@ -645,7 +645,10 @@ public class S3ClientProvider {
 
     /** What this connection's provider honours on a PUT, for every caller that signs or sends a conditional one. */
     public ProviderCapabilities capabilitiesOf(S3ConnectionEntity connection) {
-        return ProviderCapabilities.of(ProviderCapabilities.Provider.of(isAwsConnection(connection)));
+        return ProviderCapabilities.of(
+                ConnectorGuard.isAzure(connection)
+                        ? ProviderCapabilities.Provider.AZURE
+                        : ProviderCapabilities.Provider.of(isAwsConnection(connection)));
     }
 
     /**

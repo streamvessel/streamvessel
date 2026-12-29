@@ -16,6 +16,7 @@ import com.streamvessel.be.mcp.McpTestSecurityContext;
 import com.streamvessel.be.mcp.McpToolException;
 import com.streamvessel.be.mcp.dto.McpStorageClassChange;
 import com.streamvessel.be.mcp.token.McpScope;
+import com.streamvessel.be.repository.entity.Connector;
 import com.streamvessel.be.repository.entity.S3ConnectionEntity;
 import com.streamvessel.be.service.S3ClientProvider;
 import com.streamvessel.be.service.S3Service;
@@ -81,6 +82,22 @@ class McpStorageClassToolsTest {
         assertThat(result.storageClass()).isNull();
         assertThat(result.reportedBy()).isEqualTo("NOT_REPORTED");
         assertThat(result.note()).isEqualTo(McpStorageClassTools.NOT_REPORTED_NOTE);
+    }
+
+    @Test
+    void anAzureBlobsAccessTierIsReadAndNotChanged() {
+        S3ConnectionEntity azure = new S3ConnectionEntity();
+        azure.setConnector(Connector.AZURE);
+        McpTestAccess.asOwner(userService, connectionShareService, 1L, azure);
+        when(s3Service.readStorageClass(gateway, "b", "a.txt")).thenReturn(reading("Cool", "OBJECT_HEADERS"));
+
+        assertThat(tools.getStorageClass(connectionId, "b", "a.txt").storageClass())
+                .isEqualTo("Cool");
+        assertThatThrownBy(() -> tools.setStorageClass(connectionId, "b", "a.txt", "Archive"))
+                .isInstanceOf(McpToolException.class)
+                .hasMessageContaining("access tier")
+                .hasMessageContaining("Nothing was changed");
+        verify(s3Service, never()).changeStorageClass(any(), any(), any(), any(), any());
     }
 
     @Test

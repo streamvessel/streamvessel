@@ -20,11 +20,11 @@ export const CONNECTIONS_RETRY_MS = 30_000;
 /** The place on screen; the selected keys are read only when a run starts (`runView`). */
 export type PlaceView = Omit<ExplorerView, 'selectedKeys'>;
 
-/** `ready` only on an S3 connection with a bucket open. */
+/** `ready` only on an S3 or Azure connection on the account, with a bucket open. */
 export type AssistantPlace =
     | { state: 'ready'; view: PlaceView; connectionName: string; owned: boolean; selectionCount: number }
     | { state: 'no-bucket' }
-    | { state: 'not-s3'; connectionName: string };
+    | { state: 'unsupported'; connectionName: string };
 
 /** A folder id as the assistant names it: inside an archive, the folder that holds the archive. */
 function folderOutsideArchive(prefix: string): string {
@@ -114,8 +114,8 @@ export class AssistantContextService {
         }
         const connection = this.connections().get(sd.connectionId);
         const connectionName = connection?.connectionName ?? '';
-        if ((sd.connector ?? DEFAULT_CONNECTOR) !== DEFAULT_CONNECTOR || connection?.type === ConnectionTypeEnum.local) {
-            return { state: 'not-s3', connectionName };
+        if (!['s3', 'azure'].includes(sd.connector ?? DEFAULT_CONNECTOR) || connection?.type === ConnectionTypeEnum.local) {
+            return { state: 'unsupported', connectionName };
         }
 
         // Folder and item ids are absolute already: they hold a scoped connection's root.

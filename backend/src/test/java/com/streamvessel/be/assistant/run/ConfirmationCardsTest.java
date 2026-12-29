@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.streamvessel.be.assistant.aiservice.ToolCall;
@@ -12,6 +13,7 @@ import com.streamvessel.be.assistant.tool.AssistantTools;
 import com.streamvessel.be.assistant.tool.ToolRun;
 import com.streamvessel.be.assistant.versioning.VersioningRequestService;
 import com.streamvessel.be.controller.dto.BucketVersioningDto;
+import com.streamvessel.be.repository.entity.Connector;
 import com.streamvessel.be.repository.entity.S3ConnectionEntity;
 import com.streamvessel.be.repository.entity.User;
 import com.streamvessel.be.service.share.ConnectionAccess;
@@ -32,6 +34,7 @@ class ConfirmationCardsTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final UUID CONNECTION = UUID.fromString("11111111-1111-1111-1111-111111111111");
 
+    private final S3ConnectionEntity connection = new S3ConnectionEntity();
     private final ConnectionShareService shares = mock(ConnectionShareService.class);
     private final BucketVersioningService versioning = mock(BucketVersioningService.class);
     private final AssistantTools tools = mock(AssistantTools.class);
@@ -43,7 +46,6 @@ class ConfirmationCardsTest {
     @BeforeEach
     void setUp() {
         user.setId(42L);
-        S3ConnectionEntity connection = new S3ConnectionEntity();
         connection.setId(CONNECTION);
         connection.setUserId(42L);
         connection.setConnectionName("store");
@@ -84,6 +86,17 @@ class ConfirmationCardsTest {
         assertThat(plain.canTurnOnVersioning()).isTrue();
         assertThat(plain.overwrites()).isFalse();
         assertThat(overwriting.overwrites()).isTrue();
+    }
+
+    @Test
+    void anAzureCardOffersNoVersioning() {
+        connection.setConnector(Connector.AZURE);
+
+        ConfirmChangeArgs card = card("delete_object", "\"bucket\":\"photos\",\"key\":\"a\"");
+
+        assertThat(card.versioning()).isEqualTo(ConfirmCardVersioning.NOT_SUPPORTED);
+        assertThat(card.canTurnOnVersioning()).isFalse();
+        verifyNoInteractions(versioning);
     }
 
     @Test

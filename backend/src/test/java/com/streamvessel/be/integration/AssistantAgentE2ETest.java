@@ -3,8 +3,17 @@ package com.streamvessel.be.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.streamvessel.be.assistant.aiservice.FakeAiService;
+import com.streamvessel.be.controller.dto.settings.S3ConnectionDto;
+import com.streamvessel.be.repository.entity.Connector;
+import com.streamvessel.be.service.S3ClientProvider;
+import com.streamvessel.be.service.account.S3ConnectionService;
+import com.streamvessel.be.service.storage.ObjectAttributes;
+import com.streamvessel.be.service.storage.StorageGateway;
+import com.streamvessel.be.service.storage.azure.AzureAccount;
+import com.streamvessel.be.service.storage.azure.AzuriteSupport;
 import io.restassured.http.ContentType;
 import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.URI;
@@ -22,6 +31,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.TestPropertySource;
 import software.amazon.awssdk.core.sync.RequestBody;
@@ -52,7 +62,15 @@ class AssistantAgentE2ETest extends AbstractS3E2ETest {
             java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
 
     private FakeAiService fake;
+    private Long userId;
     private UUID connectionId;
+
+    @Autowired
+    private S3ConnectionService s3ConnectionService;
+
+    @Autowired
+    private S3ClientProvider s3ClientProvider;
+
     private Session session;
 
     @BeforeEach
@@ -62,7 +80,7 @@ class AssistantAgentE2ETest extends AbstractS3E2ETest {
         adminS3().putObject(b -> b.bucket(BUCKET).key("a.txt"), RequestBody.fromString("first"));
         adminS3().putObject(b -> b.bucket(BUCKET).key("b.txt"), RequestBody.fromString("second"));
         adminS3().putObject(b -> b.bucket(OTHER_BUCKET).key("c.txt"), RequestBody.fromString("third"));
-        Long userId = seedUser(EMAIL);
+        userId = seedUser(EMAIL);
         connectionId = seedConnection(userId, "store");
         session = login(EMAIL);
         fake = new FakeAiService();
@@ -238,6 +256,25 @@ class AssistantAgentE2ETest extends AbstractS3E2ETest {
                 .orElseThrow();
     }
 
+    /** Puts the runs on an Azure connection of the account, over a new container. */
+    private StorageGateway connectAzure(String container) {
+        S3ConnectionDto dto = new S3ConnectionDto();
+        dto.setConnector(Connector.AZURE);
+        dto.setAccessKey(AzuriteSupport.ACCOUNT);
+        dto.setSecretKey(AzuriteSupport.KEY);
+        dto.setServiceEndpoint(AzuriteSupport.ENDPOINT);
+        dto.setConnectionName("blobs");
+        dto.setCorsAllowed(false);
+        connectionId = s3ConnectionService
+                .createConnection(userId, dto, "http://localhost")
+                .connection()
+                .getId();
+        StorageGateway storage = s3ClientProvider.azureGateway(
+                AzureAccount.of(AzuriteSupport.ACCOUNT, AzuriteSupport.ENDPOINT, AzuriteSupport.KEY));
+        storage.createBucket(container, null);
+        return storage;
+    }
+
     // --- tests -------------------------------------------------------------------------------------
 
     @Test
@@ -276,6 +313,32 @@ class AssistantAgentE2ETest extends AbstractS3E2ETest {
         assertThat(stream).contains("Deleted.");
         assertThat(fake.received.stream().map(FakeAiService.Received::body).collect(Collectors.joining()))
                 .doesNotContain("confirm_change");
+    }
+
+    @Test
+    void anAzureContainerIsReadAndChangedLikeABucket() {
+        String container = "c" + UUID.randomUUID();
+        StorageGateway storage = connectAzure(container);
+        byte[] content = "first".getBytes(StandardCharsets.UTF_8);
+        storage.putObject(container, "a.txt", new ByteArrayInputStream(content), ObjectAttributes.NONE, content.length);
+
+        calls("c1", "list_objects", args().put("bucket", container));
+        calls("c2", "delete_object", args().put("bucket", container).put("key", "a.txt"));
+        String asked = say("t-azure", container, "Delete a.txt");
+
+        // The model is told what the connection is, and reads the container's listing.
+        assertThat(fake.last().body()).contains("Azure Blob Storage").contains("a.txt");
+        JsonNode card = card(asked);
+        assertThat(card.path("versioning").asString()).isEqualTo("NOT_SUPPORTED");
+        assertThat(card.path("canTurnOnVersioning").asBoolean()).isFalse();
+        assertThat(storage.listKeys(container, "")).containsExactly("a.txt");
+
+        says("Deleted.");
+        answer("t-azure", container, card, "ALLOW");
+
+        assertThat(storage.listKeys(container, "")).isEmpty();
+        assertThat(fake.received.stream().map(FakeAiService.Received::body).collect(Collectors.joining()))
+                .doesNotContain(AzuriteSupport.KEY);
     }
 
     @Test

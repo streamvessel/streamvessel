@@ -156,12 +156,12 @@ public class McpCallContext {
     }
 
     /**
-     * Why this call cannot go on. A connector with no S3 objects is said out loud, because the
+     * Why this call cannot go on. A connector with no object storage is said out loud, because the
      * caller holds the connection and a model told only "not found" would keep looking for it;
      * anything else stays the 404.
      */
     private static RuntimeException refusalOf(ConnectionAccess access) {
-        if (!ConnectorGuard.isS3(access.connection())) {
+        if (!ConnectorGuard.isObjectStorage(access.connection().getConnector())) {
             return new McpToolException(
                     ConnectorGuard.toolRefusal(access.connection().getConnector()));
         }
@@ -169,12 +169,12 @@ public class McpCallContext {
     }
 
     /**
-     * Whether the caller reaches the connection at all: it is S3, the caller was given it, and what
+     * Whether the caller reaches the connection at all: it is object storage, the caller was given it, and what
      * it was given still resolves to something once the connection's own limits apply. The listing
      * and the per-call gate ask this one question, so they cannot disagree about a connection.
      */
     public boolean reaches(ToolCaller caller, ConnectionAccess access) {
-        return ConnectorGuard.isS3(access.connection())
+        return ConnectorGuard.isObjectStorage(access.connection().getConnector())
                 && scopesOf(caller).covers(access.connection().getId())
                 && !effectiveGrant(caller, access).isEmpty();
     }

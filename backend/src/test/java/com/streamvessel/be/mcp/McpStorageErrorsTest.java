@@ -261,11 +261,29 @@ class McpStorageErrorsTest {
         assertThat(delivered(() -> {
                     throw SecretDecryptionException.forConnection(CONNECTION);
                 }))
-                .isEqualTo("The stored secret key for this connection could not be read. "
+                .isEqualTo("The stored secret for this connection could not be read. "
                         + "The user must re-enter it; retrying will not help.");
         assertThat(logs.list)
                 .as("ConnectionSecrets already recorded it; a second WARN restores the volume")
                 .isEmpty();
+    }
+
+    @Test
+    void aNameAzureCannotReachIsExplained() {
+        assertThat(delivered(() -> {
+                    throw StorageException.service("InvalidBlobName", 400, "detail", null);
+                }))
+                .contains("“.” or “..”")
+                .doesNotContain("detail");
+    }
+
+    @Test
+    void metadataNamesThatWouldBeOneOnAzureAreExplained() {
+        assertThat(delivered(() -> {
+                    throw StorageException.service("InvalidMetadata", 400, "detail", null);
+                }))
+                .contains("letters, digits and _")
+                .doesNotContain("detail");
     }
 
     /** The cause-free invariant stated directly, so reattaching a cause fails with a message that

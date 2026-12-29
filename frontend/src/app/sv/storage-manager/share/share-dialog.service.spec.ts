@@ -75,5 +75,9 @@ describe('ShareDialogService', () => {
                 method: 'ai',
             }),
         }));
+
+        service.openForConnection({ connectionId: 'c3', connectionName: 'Blobs', owned: true, connector: 'azure' });
+        expect((dialogs.open.mock.lastCall![1].data as { storageDescriptor: object }).storageDescriptor)
+            .toEqual(expect.objectContaining({ connectionId: 'c3', connector: 'azure' }));
     });
 });
