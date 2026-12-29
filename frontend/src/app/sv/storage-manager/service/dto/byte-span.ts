@@ -36,3 +36,22 @@ export class RangeNotHonoured extends Error {
         this.name = 'RangeNotHonoured';
     }
 }
+
+/** An object's last `count` bytes, for a storage that answers no suffix range (Azure). */
+export function lastBytes(size: number, count: number): PartSpan {
+    return { start: Math.max(0, size - count), end: size };
+}
+
+/** The whole object's size, as an answer to a ranged read names it; undefined when hidden or unknown. */
+export function sizeInContentRange(contentRange: string | null): number | undefined {
+    const size = /\/(\d+)$/.exec(contentRange ?? '')?.[1];
+    return size === undefined ? undefined : Number(size);
+}
+
+/** Raised when an object is not the revision that was asked for any more. */
+export class ObjectChanged extends Error {
+    constructor() {
+        super('This file changed while it was being read. Try again.');
+        this.name = 'ObjectChanged';
+    }
+}
