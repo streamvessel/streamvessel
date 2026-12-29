@@ -25,6 +25,9 @@ the same. A 409 `ZoomReauthorize` becomes the user-facing
 again; the row's Archive opens
 `RecordingsArchiveComponent`, whose copying runs on the backend worker, never in the browser.
 
+An archive writes to an S3 or Azure connection on the account that the user owns (`archiveDestinations`), and the
+dialog calls its bucket what that storage does (`rootNoun`).
+
 ## Webex
 
 Webex (`connectors/webex/`, flag `WEBEX`, `ServerFeatures.shown('webex')`; coming soon on desktop) is the Zoom connector

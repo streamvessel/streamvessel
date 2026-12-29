@@ -29,6 +29,7 @@ import jakarta.annotation.PreDestroy;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -422,6 +423,11 @@ public class S3ClientProvider {
     private AzureAccount accountOf(S3ConnectionEntity connection) {
         return AzureAccount.of(
                 connection.getAccessKey(), connection.getServiceEndpoint(), connectionSecrets.secretKeyOf(connection));
+    }
+
+    /** Empty for any other connection, an account key, or a token that names no expiry. */
+    public Optional<Instant> azureTokenExpiry(S3ConnectionEntity connection) {
+        return isAzure(connection) ? accountOf(connection).tokenExpiry() : Optional.empty();
     }
 
     private static SdkHttpClient azurePool(StorageEndpointPolicy endpointPolicy) {

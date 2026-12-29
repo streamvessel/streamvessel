@@ -4,6 +4,7 @@ import com.streamvessel.be.repository.entity.S3ConnectionEntity;
 import com.streamvessel.be.service.ConnectorGuard;
 import com.streamvessel.be.service.S3ClientProvider;
 import com.streamvessel.be.service.account.S3ConnectionService;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -26,11 +27,23 @@ public class ArchiveDestinations {
 
     private final S3ConnectionService connections;
     private final S3ClientProvider clients;
+    private final Clock clock;
 
-    /** 404 (ResponseStatusException) when the connection is gone or not the user's; 400 when not S3. */
+    /** 404 (ResponseStatusException) when the connection is gone or not the user's; 400 when it is not object storage. */
     public ArchiveDestination open(Long userId, UUID connectionId, String bucket) {
         S3ConnectionEntity connection = connections.getConnection(userId, connectionId);
-        ConnectorGuard.requireS3(connection);
-        return new S3ArchiveDestination(clients.getStorageGateway(connection, bucket, TIMEOUTS), bucket);
+        ConnectorGuard.requireObjectStorage(connection);
+        requireUnexpired(connection);
+        return new ObjectStorageArchiveDestination(clients.getStorageGateway(connection, bucket, TIMEOUTS), bucket);
+    }
+
+    /** Otherwise every file would use up its attempts, and a new token would not bring them back. */
+    private void requireUnexpired(S3ConnectionEntity connection) {
+        if (clients.azureTokenExpiry(connection)
+                .filter(expiry -> !clock.instant().isBefore(expiry))
+                .isPresent()) {
+            throw new IllegalStateException(
+                    "The destination connection's SAS token has expired. Save a new one on the connection.");
+        }
     }
 }

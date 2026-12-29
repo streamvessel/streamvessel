@@ -20,6 +20,8 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -82,31 +84,37 @@ class TransferServiceTest {
         verify(repository, never()).save(any());
     }
 
-    private static S3ConnectionEntity githubConnection() {
+    private static S3ConnectionEntity connectionOf(Connector connector) {
         S3ConnectionEntity connection = new S3ConnectionEntity();
-        connection.setConnector(Connector.GITHUB);
+        connection.setConnector(connector);
         return connection;
     }
 
     /** Both ends move S3 objects, so a connector that has none is refused before a job exists —
      *  not left to fail per object once a worker picks it up. */
-    @Test
-    void aSourceThatIsNotAnS3ConnectionIsRefusedBeforeAJobExists() {
-        when(connections.getConnection(7L, SOURCE)).thenReturn(githubConnection());
+    @ParameterizedTest
+    @EnumSource(
+            value = Connector.class,
+            names = {"GITHUB", "AZURE"})
+    void aSourceThatIsNotAnS3ConnectionIsRefusedBeforeAJobExists(Connector connector) {
+        when(connections.getConnection(7L, SOURCE)).thenReturn(connectionOf(connector));
 
         assertThatThrownBy(() -> service.create(7L, request(null)))
                 .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("github");
+                .hasMessageContaining(connector.wireName());
         verify(repository, never()).save(any());
     }
 
-    @Test
-    void aDestinationThatIsNotAnS3ConnectionIsRefusedBeforeAJobExists() {
-        when(connections.getConnection(7L, DESTINATION)).thenReturn(githubConnection());
+    @ParameterizedTest
+    @EnumSource(
+            value = Connector.class,
+            names = {"GITHUB", "AZURE"})
+    void aDestinationThatIsNotAnS3ConnectionIsRefusedBeforeAJobExists(Connector connector) {
+        when(connections.getConnection(7L, DESTINATION)).thenReturn(connectionOf(connector));
 
         assertThatThrownBy(() -> service.create(7L, request(null)))
                 .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("github");
+                .hasMessageContaining(connector.wireName());
         verify(repository, never()).save(any());
     }
 

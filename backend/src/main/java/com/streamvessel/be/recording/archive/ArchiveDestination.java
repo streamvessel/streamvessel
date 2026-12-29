@@ -8,8 +8,8 @@ import java.util.Optional;
 import java.util.OptionalLong;
 
 /**
- * Where an archive rule writes. S3 is the one implementation; Google Drive would be the
- * next, once it has backend tokens. WebDAV and GitHub never can: device-only and read-only.
+ * Where an archive rule writes. Object storage (S3 and Azure) is the one implementation; Google Drive
+ * would be the next, once it has backend tokens. WebDAV and GitHub never can: device-only and read-only.
  */
 public interface ArchiveDestination {
 
@@ -36,6 +36,6 @@ public interface ArchiveDestination {
 
     void completeUpload(String key, String uploadId, List<MultipartPart> parts);
 
-    /** Discards an open upload and the parts it holds. Already gone counts as done. */
+    /** Discards an open upload and its parts; Azure drops them itself, within a week. Already gone counts as done. */
     void abortUpload(String key, String uploadId);
 }

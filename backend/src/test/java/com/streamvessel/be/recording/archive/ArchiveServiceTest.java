@@ -463,7 +463,34 @@ class ArchiveServiceTest {
     }
 
     @Test
-    void theDestinationMustBeAnOwnedS3Connection() {
+    void anAzureConnectionCanBeTheDestination() {
+        toAzure();
+
+        ArchiveRuleDto saved = service.save(1L, SOURCE, Connector.ZOOM, body("zoom", List.of("VIDEO"), null, 24));
+
+        assertThat(saved.destinationConnectionId()).isEqualTo(DESTINATION);
+        assertThat(saved.destinationPrefix()).isEqualTo("zoom/");
+    }
+
+    /** A URL drops such a segment, so every copy would fail. */
+    @Test
+    void aFolderAzureCannotReachIsRefusedWhenTheRuleIsSaved() {
+        for (String prefix : List.of("a/../b", "./zoom", "zoom/..", "a\\..\\b")) {
+            toAzure();
+            assertBadRequest(() -> service.save(1L, SOURCE, Connector.ZOOM, body(prefix, List.of("VIDEO"), null, 24)));
+        }
+        verify(rules, never()).save(any());
+    }
+
+    private void toAzure() {
+        S3ConnectionEntity azure = new S3ConnectionEntity();
+        azure.setId(DESTINATION);
+        azure.setConnector(Connector.AZURE);
+        when(connections.getConnection(1L, DESTINATION)).thenReturn(azure);
+    }
+
+    @Test
+    void theDestinationMustBeAnOwnedS3OrAzureConnection() {
         S3ConnectionEntity github = new S3ConnectionEntity();
         github.setConnector(Connector.GITHUB);
         when(connections.getConnection(1L, DESTINATION)).thenReturn(github);
