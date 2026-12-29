@@ -19,6 +19,7 @@ export class WebLocalDisk extends LocalDisk {
     token(): Promise<never> { return this.refuse(); }
     mkdir(): Promise<never> { return this.refuse(); }
     rename(): Promise<never> { return this.refuse(); }
+    moveFolder(): Promise<never> { return this.refuse(); }
     copy(): Promise<never> { return this.refuse(); }
     saveUrl(): Promise<never> { return this.refuse(); }
     isOnDisk(): boolean { return false; }

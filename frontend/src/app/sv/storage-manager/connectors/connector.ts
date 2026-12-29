@@ -165,6 +165,15 @@ export interface Connector {
     rename?(scope: ConnectionScope, id: string, newName: string): Observable<unknown>;
 
     /**
+     * Present where a folder moves within one connection in one step (This PC: one rename on a
+     * drive). A move consults it before it walks a folder, as Rename consults `rename`: true when
+     * the folder moved whole to `destinationId` (a folder id, ending `/`), false where it could not,
+     * with nothing changed, and the walk then moves it file by file. Never merges into a folder
+     * already at `destinationId`: that is the walk's. Emits once.
+     */
+    moveFolder?(source: ConnectionScope, id: string, destination: ConnectionScope, destinationId: string): Observable<boolean>;
+
+    /**
      * Brings a trashed file or folder back where it was, or on S3 a deleted one (a row with
      * `deleted`, from Show deleted). Present where `capabilities().restore`; gated per item by
      * `itemCapabilities`. Emits once.

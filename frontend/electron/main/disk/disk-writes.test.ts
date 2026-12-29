@@ -138,6 +138,35 @@ describe('DiskWrites', () => {
         await assert.rejects(fs.stat(at('src')));
     });
 
+    it('moves a folder whole by one rename, its contents and all, making the folders above it', async () => {
+        await fs.mkdir(at('photos', 'sub'), { recursive: true });
+        await fs.writeFile(at('photos', 'sub', 'a.jpg'), 'a');
+        const before = await fs.stat(at('photos', 'sub', 'a.jpg'));
+        assert.deepEqual(await writes.moveFolder(at('photos'), at('archive', '2026', 'photos')), { moved: true });
+        await assert.rejects(fs.stat(at('photos')));
+        const after = await fs.stat(at('archive', '2026', 'photos', 'sub', 'a.jpg'));
+        // Renamed, not copied: the same file.
+        assert.equal(after.ino, before.ino);
+    });
+
+    it('leaves a folder already at the target to the walk, changing nothing', async () => {
+        await fs.mkdir(at('photos'));
+        await fs.writeFile(at('photos', 'a.jpg'), 'a');
+        await fs.mkdir(at('archive', 'photos'), { recursive: true });
+        await fs.writeFile(at('archive', 'photos', 'b.jpg'), 'b');
+        assert.deepEqual(await writes.moveFolder(at('photos'), at('archive', 'photos')), { moved: false });
+        assert.deepEqual(await fs.readdir(at('photos')), ['a.jpg']);
+        assert.deepEqual(await fs.readdir(at('archive', 'photos')), ['b.jpg']);
+    });
+
+    it('refuses to move a folder into itself, and a file as a folder', async () => {
+        await fs.mkdir(at('photos'));
+        await fs.writeFile(at('a.txt'), 'a');
+        await assert.rejects(writes.moveFolder(at('photos'), at('photos', 'inner', 'photos')), { code: 'EINVAL' });
+        await assert.rejects(writes.moveFolder(at('a.txt'), at('b')), { code: 'ENOTDIR' });
+        assert.deepEqual((await fs.readdir(dir)).sort(), ['a.txt', 'photos']);
+    });
+
     it('renames, refusing a taken name', async () => {
         await fs.writeFile(at('a.txt'), 'a');
         await fs.writeFile(at('b.txt'), 'b');

@@ -1121,13 +1121,15 @@ export class FileCopyMoveService {
             // Self-draining: one subscription yields every page. Do NOT add an
             // expand/repeat loop to "get the next page" — that re-drains from each
             // page and copies objects many times over.
-            return this.storage.for(copyMoveFileDescriptor.sourceStorageDescriptor).listPaged(
+            const walk$ = defer(() => this.storage.for(copyMoveFileDescriptor.sourceStorageDescriptor).listPaged(
                 copyMoveFileDescriptor.sourceStorageDescriptor,
                 sourceKey
-            ).pipe(
+            )).pipe(
                 tap(page => this.announceCopies(copyMoveFileDescriptor, page.files)),
                 mergeMap(page => page.files),
             );
+            // A folder moved whole lists nothing: the listing ends, and the batch settles with it.
+            return this.movedWhole(copyMoveFileDescriptor).pipe(switchMap(moved => moved ? EMPTY : walk$));
         }
         const file = {
             key: sourceKey,
@@ -1139,6 +1141,57 @@ export class FileCopyMoveService {
             this.announceCopies(copyMoveFileDescriptor, [file]);
             return of(file);
         });
+    }
+
+    /**
+     * A folder moved by one call of its connector's (`moveFolder`), consulted before the walk as
+     * Rename consults `rename`: only a move within one connection, through one connector that has
+     * it. True once it moved, its rows published as one object's; false, with nothing changed,
+     * where it must be walked (the connector found a folder there to merge into, or another drive).
+     */
+    private movedWhole(descriptor: CopyMoveFileDescriptor): Observable<boolean> {
+        const source = descriptor.sourceStorageDescriptor;
+        const destination = descriptor.destinationStorageDescriptor;
+        const connector = this.storage.for(source);
+        if (descriptor.copyMoveItemsHandle.action !== 'move' || !connector.moveFolder
+            || source.connectionId !== destination.connectionId || !sameConnector(descriptor)) {
+            return of(false);
+        }
+        const item = descriptor.copyMoveItemsHandle.sourceItem;
+        const name = topSegment(descriptor.targetName ?? item.name);
+        const destinationId = `${absoluteDestinationPrefix(descriptor.destinationPrefix)}${name}/`;
+        return connector.moveFolder(source, item.id, destination, destinationId).pipe(
+            take(1),
+            tap(moved => {
+                if (moved) {
+                    this.folderMovedWhole(descriptor, name);
+                }
+            }),
+        );
+    }
+
+    /** What a folder moved whole changes: one row of the panel, its row where it landed, and where it left. */
+    private folderMovedWhole(descriptor: CopyMoveFileDescriptor, name: string): void {
+        const item = descriptor.copyMoveItemsHandle.sourceItem;
+        this.transferProgress.objectListed(descriptor, item.id, 0);
+        this.transferProgress.objectCompleted(descriptor, item.id);
+        const source = storageRef(descriptor.sourceStorageDescriptor);
+        const destination = storageRef(descriptor.destinationStorageDescriptor);
+        this.bucketSearch.invalidate(destination.connectionId, destination.rootId);
+        this.bucketSearch.invalidate(source.connectionId, source.rootId);
+        const parentId = absoluteDestinationPrefix(descriptor.destinationPrefix);
+        this.page.later(() => {
+            this.changesSubject.next({
+                storage: destination,
+                parentId,
+                entryIsFolder: true,
+                entry: { row: folderEntry(descriptor.destinationStorageDescriptor, parentId, name, undefined) },
+            });
+            this.publishSourceChange(descriptor, true);
+        });
+        if (!descriptor.rename) {
+            this.analyticsService.trackFileCopyMove(descriptor.destinationStorageDescriptor.connector);
+        }
     }
 
     private showProgress(): void {

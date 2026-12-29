@@ -151,6 +151,21 @@ describe('disk channels', () => {
         await assert.rejects(call('r', 'rename', { rootId: 'home', path: '', newName: 'x' }), /cannot be renamed/);
     });
 
+    it('moves a folder whole only from a folder to a folder, never a place itself, held to Windows\' names', async () => {
+        child.answer = () => ({ moved: true });
+        assert.deepEqual(await call('m', 'moveFolder', { rootId: 'home', path: 'Docs/Old/', toRootId: 'home', toPath: 'Archive/Old/' }), { moved: true });
+        assert.deepEqual((child.sent[0] as { op: string; args: unknown }), {
+            id: (child.sent[0] as { id: number }).id, op: 'moveFolder',
+            args: { from: '/home/u/Docs/Old', to: '/home/u/Archive/Old' },
+        });
+        await assert.rejects(call('m', 'moveFolder', { rootId: 'home', path: '', toRootId: 'home', toPath: 'x/' }), /not a folder/);
+        await assert.rejects(call('m', 'moveFolder', { rootId: 'home', path: 'a.txt', toRootId: 'home', toPath: 'b/' }), /not a folder/);
+        await assert.rejects(call('m', 'moveFolder', { rootId: 'home', path: 'a/', toRootId: 'home', toPath: 'b' }), /not a folder/);
+        await assert.rejects(call('m', 'moveFolder', { rootId: 'home', path: 'a/', toRootId: 'home', toPath: 'con/' }), /EBADNAME/);
+        await assert.rejects(call('m', 'moveFolder', { rootId: 'home', path: 'a/', toRootId: 'home', toPath: '../b/' }), /not a path/);
+        assert.equal(child.sent.length, 1);
+    });
+
     it('copies a picked file only from an absolute path, and sends its progress to the page', async () => {
         await assert.rejects(call('u', 'copyFromPath', { from: 'relative.txt', rootId: 'home', path: 'a.txt' }), /not a file/);
         await assert.rejects(call('u', 'copyFromPath', { from: '/x\0y', rootId: 'home', path: 'a.txt' }), /not a file/);

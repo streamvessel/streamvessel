@@ -28,6 +28,12 @@ const ZONE_MARK = '[ZoneTransfer]\r\nZoneId=3\r\n';
 const NAME_MAX = 255;
 /** A temporary file nothing has written to for this long was left by a write that never ended. */
 const STALE_TEMP_MS = 60 * 60 * 1000;
+/**
+ * Why a folder's one rename failed with nothing changed, so the walk moves it file by file: another
+ * drive, a name that appeared at the target, or Windows refusing it (a file held open inside).
+ */
+const WALK_INSTEAD = new Set(['EXDEV', 'EEXIST', 'ENOTEMPTY', 'EPERM', 'EACCES', 'EBUSY']);
+
 /** What the journal holds a temporary file's path in: one file per write, named by its random tail. */
 const JOURNAL_ENTRY = /^[0-9a-f]{8}\.txt$/;
 
@@ -198,6 +204,32 @@ export class DiskWrites {
         }, signal);
         if (move) await fs.rm(from, { force: true });
         return { size };
+    }
+
+    /**
+     * A folder moved whole by one `fs.rename`, where one can do it. Never a merge: a folder (or
+     * anything) already at `to` is left to the page's walk, which settles each file by the
+     * preflight's answers. Across drives (`EXDEV`), or where Windows refuses the rename (a file held
+     * open inside, a folder it may not rename), nothing was changed either, and the walk moves what
+     * it can and names what it cannot.
+     */
+    async moveFolder(from: string, to: string): Promise<{ moved: boolean }> {
+        const own = await fs.lstat(from);
+        if (!own.isDirectory()) throw coded('ENOTDIR', 'This is not a folder.');
+        // Into itself: the page refuses it first; a rename would fail, or nest the folder in itself.
+        const inside = path.relative(from, to);
+        if (inside === '' || (!inside.startsWith('..') && !path.isAbsolute(inside))) {
+            throw coded('EINVAL', 'A folder cannot be moved into itself.');
+        }
+        if (await fs.lstat(to).then(() => true, () => false)) return { moved: false };
+        await fs.mkdir(path.dirname(to), { recursive: true });
+        try {
+            await fs.rename(from, to);
+            return { moved: true };
+        } catch (error) {
+            if (WALK_INSTEAD.has((error as NodeJS.ErrnoException).code ?? '')) return { moved: false };
+            throw error;
+        }
     }
 
     /** Fetches an http(s) link and streams it to `to`, marked as from the internet. No byte passes the page. */

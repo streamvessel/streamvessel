@@ -8,7 +8,7 @@ import { ExplorerItem, parentOf, rowFor } from '../../common/explorer-item';
 
 export const CONNECTOR_METHODS = [
     'listRoots', 'createRoot', 'capabilities', 'itemCapabilities', 'openAsFolder', 'viewAs', 'list', 'listItems', 'listItemsPage', 'item', 'ancestors', 'locationAddresses', 'listPaged', 'createFolder',
-    'delete', 'deletePrefix', 'rename', 'restore', 'copy', 'sameBucket', 'upload', 'uploadConcurrency', 'uploadsQueued', 'copiesQueued', 'releaseBatch', 'releaseAll',
+    'delete', 'deletePrefix', 'rename', 'moveFolder', 'restore', 'copy', 'sameBucket', 'upload', 'uploadConcurrency', 'uploadsQueued', 'copiesQueued', 'releaseBatch', 'releaseAll',
     'downloadStream', 'mediaUrl', 'streamingUrl', 'tabUrl', 'saveUrl', 'signsLinks', 'readHead', 'readRange', 'uploadParts', 'saveFromUrl', 'holds', 'trashTakes', 'showInFolder', 'openWithDefault', 'readFile', 'relativeRoot', 'writeFile',
     'diagnoseBrowserRead', 'allowBrowserRead', 'applyCorsRule',
     'getProperties', 'setProperties', 'share', 'shareBatch',
@@ -88,6 +88,8 @@ export function fakeConnector(overrides: Partial<MockedObject<Connector>> = {}):
     // Absent too: a destination that fetches a link itself is This PC's alone.
     delete fake.saveFromUrl;
     delete fake.holds;
+    // Absent too: a folder moved whole by one call is This PC's alone, and every folder spec walks.
+    delete fake.moveFolder;
     delete fake.trashTakes;
     delete fake.showInFolder;
     delete fake.openWithDefault;

@@ -63,7 +63,8 @@ placeholder folder (`e2e/specs/electron-disk-windows.spec.ts` makes real Cloud F
 the Windows runner).
 
 Writes (`main/disk/disk-writes.ts`) take the same route: `mkdir`, `rename`, `copy` (a move on one
-drive is a rename), `saveUrl` (an http(s) link the disk process fetches with `net.fetch`, so a copy
+drive is a rename), `moveFolder` (a folder moved whole by one rename, or `moved: false` with nothing
+changed, and the page walks it), `saveUrl` (an http(s) link the disk process fetches with `net.fetch`, so a copy
 from S3 passes no byte through the page), `copyFromPath` (a picked file, by the path the preload
 reads with `webUtils.getPathForFile` and sends itself: the page's generic channel refuses `copyFromPath`), `writeStream` with its `writeChunk`s (a file the page holds, 8 MB at a time),
 `writeBytes` (the editor's Save) and `removeEmptied`. Main holds every name a

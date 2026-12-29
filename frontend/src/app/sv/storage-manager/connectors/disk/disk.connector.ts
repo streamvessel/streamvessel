@@ -442,6 +442,12 @@ export class DiskConnector implements Connector {
             this.explain(), this.perObject());
     }
 
+    /** One rename in the disk process, where the folder can move whole (`LocalDisk.moveFolder`). */
+    moveFolder(source: ConnectionScope, id: string, destination: ConnectionScope, destinationId: string): Observable<boolean> {
+        return defer(() => from(this.disk.moveFolder(source.rootId, asFolderKey(diskId(id)),
+            destination.rootId, asFolderKey(diskId(destinationId))))).pipe(this.explain(), this.perObject());
+    }
+
     /**
      * Notes the folders of a batch, so that once a move of them is done (`releaseBatch`) the source
      * folders it emptied are removed. A folder's own `<name>/` entry comes through `copy` too.

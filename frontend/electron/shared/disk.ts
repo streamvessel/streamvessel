@@ -33,6 +33,12 @@ export interface DiskCalls {
     rename: { args: { rootId: string; path: string; newName: string }; result: void };
     /** Within This PC. A folder's entry (`path` ending `/`) makes the folder. */
     copy: { args: { rootId: string; path: string; toRootId: string; toPath: string; move: boolean }; result: { size: number } };
+    /**
+     * A folder (`path` and `toPath` ending `/`) moved whole within This PC by one rename. `moved` is
+     * false where it cannot be (another drive, a folder already at `toPath`, a file held open in
+     * it): nothing was changed, and the page walks it file by file instead.
+     */
+    moveFolder: { args: { rootId: string; path: string; toRootId: string; toPath: string }; result: { moved: boolean } };
     /** Fetches an http(s) link in the disk process and writes it, marked as downloaded. */
     saveUrl: { args: { url: string; rootId: string; path: string }; result: { size: number } };
     /** Copies a file the person picked or dropped, by the path the preload read from it. */
@@ -64,7 +70,7 @@ export interface DiskCalls {
 export type DiskOp = keyof DiskCalls;
 
 export const DISK_OPS: readonly DiskOp[] = ['roots', 'page.open', 'page.next', 'page.close', 'stat',
-    'mkdir', 'rename', 'copy', 'saveUrl', 'copyFromPath', 'writeBytes', 'writeStream', 'writeChunk', 'removeEmptied', 'holds', 'trashable'];
+    'mkdir', 'rename', 'copy', 'moveFolder', 'saveUrl', 'copyFromPath', 'writeBytes', 'writeStream', 'writeChunk', 'removeEmptied', 'holds', 'trashable'];
 
 /** One item of a delete, by root and id. */
 export interface DiskItem {

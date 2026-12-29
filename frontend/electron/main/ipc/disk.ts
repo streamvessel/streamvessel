@@ -199,6 +199,13 @@ export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
                     move: a.move === true,
                 }, undefined, progressTo(sender, callId));
                 break;
+            case 'moveFolder':
+                // Folders alone, and never a place itself: a root is no folder to move.
+                if (typeof a.path !== 'string' || !a.path.endsWith('/') || typeof a.toPath !== 'string' || !a.toPath.endsWith('/')) {
+                    refuse('That is not a folder on this computer.');
+                }
+                started = deps.host.start('moveFolder', { from: where(a.rootId, a.path), to: target(a.toRootId, a.toPath) });
+                break;
             case 'saveUrl':
                 if (typeof a.url !== 'string') refuse('That is not a link.');
                 started = deps.host.start('saveUrl', { url: a.url, to: target(a.rootId, a.path) },

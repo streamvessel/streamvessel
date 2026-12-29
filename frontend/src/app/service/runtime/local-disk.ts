@@ -87,6 +87,12 @@ export abstract class LocalDisk {
     abstract copy(rootId: string, path: string, toRootId: string, toPath: string, move: boolean,
                   onBytes?: OnDiskBytes, signal?: AbortSignal): Promise<{ size: number }>;
 
+    /**
+     * A folder (`path` and `toPath` ending `/`) moved whole within This PC by one rename: false where
+     * it cannot be (another drive, a folder already at `toPath`), with nothing changed.
+     */
+    abstract moveFolder(rootId: string, path: string, toRootId: string, toPath: string): Promise<boolean>;
+
     /** Fetches an http(s) link in the disk process and writes it; no byte passes the page. */
     abstract saveUrl(url: string, rootId: string, path: string, onBytes?: OnDiskBytes, signal?: AbortSignal): Promise<{ size: number }>;
 

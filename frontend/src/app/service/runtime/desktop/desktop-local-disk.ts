@@ -72,6 +72,10 @@ export class DesktopLocalDisk extends LocalDisk {
         return this.call('copy', { rootId, path, toRootId, toPath, move }, signal, onBytes);
     }
 
+    async moveFolder(rootId: string, path: string, toRootId: string, toPath: string): Promise<boolean> {
+        return (await this.call<{ moved: boolean }>('moveFolder', { rootId, path, toRootId, toPath })).moved;
+    }
+
     saveUrl(url: string, rootId: string, path: string, onBytes?: OnDiskBytes, signal?: AbortSignal): Promise<{ size: number }> {
         return this.call('saveUrl', { url, rootId, path }, signal, onBytes);
     }

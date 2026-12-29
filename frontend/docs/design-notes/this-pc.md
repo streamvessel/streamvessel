@@ -59,7 +59,12 @@ path under it (`disk-ids.ts`), so `rootPrefix` is never set. Rules that are load
   `rootLabel`, `diskRootLabel`), in the picker, the tree and the breadcrumb, and a root shows a
   folder's icon, not a bucket's (`rootsAreFolders`). Show in folder and Open with default app are
   optional `Connector` methods, so the item menu offers them wherever a connector has them.
-- **A move within This PC is the disk process's** (a rename on one drive). The folders it empties
+- **A move within This PC is the disk process's** (a rename on one drive). A folder moves whole by
+  one rename first (`Connector.moveFolder`, consulted by `FileCopyMoveService` before the walk, as
+  Rename consults `rename`): the disk process answers `moved: false`, having changed nothing, where
+  something is already at the target (a merge is the walk's, with the preflight's answers), on
+  another drive, or where Windows refuses the rename (a file held open inside), and then the folder
+  is walked file by file. The folders a walk empties
   are removed on `releaseBatch`, deepest first, and only if empty (`removeEmptied`), so a file
   skipped or failed keeps its folder. `FileCopyMoveService` releases a batch before it publishes the
   source side, and This PC's listings wait for that removal, so the re-list never draws a moved

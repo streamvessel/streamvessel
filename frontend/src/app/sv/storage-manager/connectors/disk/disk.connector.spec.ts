@@ -90,6 +90,12 @@ class FakeDisk extends LocalDisk {
         if (this.failRename) throw this.failRename;
         this.writes.push(`rename ${rootId}:${path} ${newName}`);
     }
+    /** What `moveFolder` answers: moved whole, or left to the walk. */
+    movesWhole = true;
+    async moveFolder(rootId: string, path: string, toRootId: string, toPath: string): Promise<boolean> {
+        this.writes.push(`moveFolder ${rootId}:${path} ${toRootId}:${toPath} ${this.movesWhole ? 'moved' : 'walk'}`);
+        return this.movesWhole;
+    }
     /** Holds each `copy` until released, where set; records whether it was given up on. */
     copyHeld?: Promise<void>;
     copyAborted = false;
@@ -606,6 +612,19 @@ describe('DiskConnector', () => {
             expect(disk.writes).toEqual(['rename home:docs/a.txt b.txt']);
             disk.failRename = new DiskFailure('EEXIST', 'That name is taken.');
             await expect(firstValueFrom(disks.rename(scope, 'docs/a.txt', 'c.txt'))).rejects.toBeInstanceOf(NameTakenError);
+        });
+
+        it('moves a folder whole by one rename, its ids as folders; or answers that the walk must', async () => {
+            const disk = new FakeDisk({});
+            const disks = connector(disk);
+            const to: ConnectionScope = { ...scope, rootId: 'documents' };
+            expect(await firstValueFrom(disks.moveFolder(scope, 'photos/', to, 'archive/photos/'))).toBe(true);
+            disk.movesWhole = false;
+            expect(await firstValueFrom(disks.moveFolder(scope, 'photos', to, 'archive/photos'))).toBe(false);
+            expect(disk.writes).toEqual([
+                'moveFolder home:photos/ documents:archive/photos/ moved',
+                'moveFolder home:photos/ documents:archive/photos/ walk',
+            ]);
         });
 
         it('moves within This PC, and removes the folders the batch emptied once it is done, before listing again', async () => {

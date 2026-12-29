@@ -2587,6 +2587,77 @@ describe('FileCopyMoveService — the connector a dropped drag is read through',
     });
 });
 
+/** A folder move within one connection whose connector moves a folder whole (`moveFolder`), as This PC's does. */
+describe('FileCopyMoveService — a folder moved whole', () => {
+    const home = { connectionId: 'this-pc', rootId: 'home', connector: 'disk' as const };
+    const documents = { ...home, rootId: 'documents' };
+    const photos = { id: 'photos/', parentId: '', displayPath: 'photos/', name: 'photos', isFolder: true, extension: '' };
+
+    function setUp(moved: boolean) {
+        const disk = fakeConnector();
+        disk.moveFolder = vi.fn(() => of(moved));
+        disk.listPaged.mockReturnValue(of({ files: [object('photos/a.jpg')] }));
+        disk.copy.mockImplementation((_s, source, _b, key, move) => of({ sourceObject: source, destinationObject: { ...source, key }, moved: move }));
+        const parts = buildService({ disk });
+        const changes: ExplorerChange[] = [];
+        parts.svc.changes$.subscribe(change => changes.push(change));
+        return { disk, changes, ...parts };
+    }
+
+    const move = (action: 'move' | 'copy' = 'move', destination: any = documents): any => ({
+        sourceStorageDescriptor: home,
+        destinationStorageDescriptor: destination,
+        copyMoveItemsHandle: { action, sourceItem: photos },
+        destinationPrefix: 'archive/',
+        batchId: 'b1',
+    });
+
+    it('moves it by one call, walks nothing, and draws it where it landed and gone where it left', async () => {
+        const { disk, changes, progress, svc } = setUp(true);
+
+        expect(await svc.copyMove(move())).toBe(true);
+
+        expect(disk.moveFolder).toHaveBeenCalledWith(home, 'photos/', documents, 'archive/photos/');
+        expect(disk.listPaged).not.toHaveBeenCalled();
+        expect(disk.copy).not.toHaveBeenCalled();
+        expect(changes).toContainEqual(expect.objectContaining({
+            storage: { connectionId: 'this-pc', rootId: 'documents' }, parentId: 'archive/', entryIsFolder: true,
+            entry: expect.objectContaining({ row: expect.objectContaining({ id: 'archive/photos/', isFolder: true }) }),
+        }));
+        expect(changes).toContainEqual(expect.objectContaining({
+            storage: { connectionId: 'this-pc', rootId: 'home' }, parentId: '', entry: { row: photos, gone: true },
+        }));
+        expect(progress.overallProgress().completed).toBe(1);
+    });
+
+    it('lands under the name the preflight gave it', async () => {
+        const { disk, svc } = setUp(true);
+
+        await svc.copyMove({ ...move(), targetName: 'photos (1)' });
+
+        expect(disk.moveFolder).toHaveBeenCalledWith(home, 'photos/', documents, 'archive/photos (1)/');
+    });
+
+    it('walks it file by file where the connector cannot move it whole', async () => {
+        const { disk, svc } = setUp(false);
+
+        expect(await svc.copyMove(move())).toBe(true);
+
+        expect(disk.moveFolder).toHaveBeenCalled();
+        expect(disk.listPaged).toHaveBeenCalled();
+        expect(disk.copy).toHaveBeenCalledWith(home, expect.objectContaining({ key: 'photos/a.jpg' }), 'documents', 'archive/photos/a.jpg', true, documents, expect.anything());
+    });
+
+    it('is never asked for a copy, or a move into another connection', async () => {
+        const { disk, svc } = setUp(true);
+
+        await svc.copyMove(move('copy'));
+        await svc.copyMove(move('move', { connectionId: 'cid-1', rootId: 'bucket' }));
+
+        expect(disk.moveFolder).not.toHaveBeenCalled();
+    });
+});
+
 describe('FileCopyMoveService — names the destination already holds', () => {
     let s3Service: MockedObject<Connector>;
     let progress: TransferProgressData;

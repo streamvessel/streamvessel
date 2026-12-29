@@ -15,7 +15,7 @@ describe('fakeConnector', () => {
 
         // Left out on purpose: with both, a relay moves in parts; with saveFromUrl, by link; with
         // holds, a copy between two roots is checked. A spec asks for any of them.
-        expect(missing).toEqual(['readRange', 'uploadParts', 'saveFromUrl', 'holds', 'trashTakes', 'showInFolder', 'openWithDefault']);
+        expect(missing).toEqual(['moveFolder', 'readRange', 'uploadParts', 'saveFromUrl', 'holds', 'trashTakes', 'showInFolder', 'openWithDefault']);
     });
 
     it('answers capabilities() and itemCapabilities() without extra stubbing', () => {
