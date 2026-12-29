@@ -13,7 +13,7 @@ import { ExplorerClipboardService } from "../../file-actions/clipboard/explorer-
 import { canDelete, canWrite, DenyPlace, denialReason, permissionAt, PlacePermission, readRefusal }
     from "../../common/access-level";
 import { renameRefusal } from "../../common/rename-refusal";
-import { moveToTrashLabel } from "../../connectors/connection-types";
+import { moveToTrashLabel, trashNameFor } from "../../connectors/connection-types";
 import { ConnectorRegistry } from "../../connectors/connector-registry.service";
 import { EffectiveCapabilities, effectiveCapabilities, writableInto } from "../../connectors/capabilities";
 import { SendToDriveService } from "../../file-actions/send-to-drive/send-to-drive.service";
@@ -312,15 +312,15 @@ export class ItemMenuActionService {
             reason: e => restoreRefusal(e.storageDescriptor, e.item),
             command: e => this.actionsService.delete.restore(e.storageDescriptor, e.item) },
         { itemType: 'all', group: 'delete', name: 'Delete', action: 'delete', shortcut: 'delete', icon: 'sv-icon sv-icon-trash-2',
-            label: (c, e) => c.trash ? moveToTrashLabel(this.connectorOf(e).trashName) : 'Delete',
+            label: (c, e) => c.trash ? moveToTrashLabel(this.trashName(e)) : 'Delete',
             available: (e, c) => c.delete,
             permitted: e => canDelete(levelAt(e)),
-            selection: { run: 'delete', label: (n, c, e) => c.trash ? moveToTrashLabel(this.connectorOf(e).trashName).replace('Move', `Move ${plural(n.all, 'item')}`)
+            selection: { run: 'delete', label: (n, c, e) => c.trash ? moveToTrashLabel(this.trashName(e), plural(n.all, 'item'))
                     : `Delete ${plural(n.all, 'item')}`, available: c => c.delete,
                 removes: true } },
         // Past the bin Delete moves to (This PC). The connector asks before anything goes.
         { itemType: 'all', group: 'delete', name: 'Delete permanently', shortcut: 'deleteForGood', icon: 'sv-icon sv-icon-x',
-            available: (e, c) => c.delete && !!this.connectorOf(e).deleteForGood,
+            available: (e, c) => c.delete && !!this.connectorOf(e).deleteForGood && !isScopeRoot(e),
             permitted: e => canDelete(levelAt(e)),
             command: e => this.deleteForGood(e, [e.item]),
             selection: { label: n => `Delete ${plural(n.all, 'item')} permanently`,
@@ -339,6 +339,10 @@ export class ItemMenuActionService {
                 @Inject(KEY_PLATFORM) private platform: KeyPlatform,
                 @Inject(PANE_KEYS) private paneKeys: boolean,
                 @Inject(MENU_BAR) private menuBar: boolean) {
+    }
+
+    private trashName(event: ItemMenuEvent): string {
+        return trashNameFor(this.connectorOf(event), event.storageDescriptor.connector);
     }
 
     private deleteForGood(event: ItemMenuEvent, items: readonly ExplorerItem[]): void {

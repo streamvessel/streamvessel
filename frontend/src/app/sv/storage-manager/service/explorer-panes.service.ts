@@ -13,7 +13,7 @@ export interface ExplorerPane {
     folderPaneSize?: number;
     /**
      * What `folderPaneSize` was before a pane added beside this one narrowed it and raised the share
-     * to keep the folder pane's width. Put back once this is the only pane again.
+     * to keep the folder pane's width. Put back once that pane closes.
      */
     folderPaneSizeAlone?: number;
     /** This pane's share of the row. Absent means an equal share. */
@@ -198,10 +198,9 @@ export class ExplorerPanesService {
             return;
         }
         this.paneList = this.paneList.filter(pane => pane.id !== id);
-        if (this.paneList.length === 1) {
-            this.paneList = this.paneList.map(({ folderPaneSizeAlone, ...pane }) =>
-                folderPaneSizeAlone === undefined ? pane : { ...pane, folderPaneSize: folderPaneSizeAlone });
-        }
+        // The pane before it is the one it narrowed when it was added.
+        this.paneList = this.paneList.map((pane, i) => i === index - 1 && pane.folderPaneSizeAlone !== undefined
+            ? { ...pane, folderPaneSize: pane.folderPaneSizeAlone, folderPaneSizeAlone: undefined } : pane);
         if (this.displacedFocus === id) {
             this.displacedFocus = null;
         }
@@ -352,9 +351,7 @@ export class ExplorerPanesService {
             // A new id, so the shell draws the pane afresh; its size stays.
             const { weight, folderPaneSize, folderPaneSizeAlone } = focused;
             this.paneList = this.paneList.map((pane, i) => i === index
-                ? { ...shown, ...(weight !== undefined ? { weight } : {}), ...(folderPaneSize !== undefined ? { folderPaneSize } : {}),
-                    ...(folderPaneSizeAlone !== undefined ? { folderPaneSizeAlone } : {}) }
-                : pane);
+                ? { ...shown, weight, folderPaneSize, folderPaneSizeAlone } : pane);
         }
         this.focusedIdSubject.next(shown.id);
         this.persist();

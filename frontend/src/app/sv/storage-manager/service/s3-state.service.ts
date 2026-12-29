@@ -32,7 +32,7 @@ export interface PersistedPane {
     prefix?: string;
     /** The folder pane's share of the split, as a percentage. Absent means the default. */
     folderPaneSize?: number;
-    /** The share to go back to once this is the only pane (`ExplorerPane.folderPaneSizeAlone`). */
+    /** The share to go back to once the pane after this one closes (`ExplorerPane.folderPaneSizeAlone`). */
     folderPaneSizeAlone?: number;
     /** This pane's share of the row. Absent means an equal share. */
     weight?: number;

@@ -24,7 +24,7 @@ its folder tree and its list. A list ends where its columns do, so an equal spli
 and left a gap beside the list. The shell measures the room (`ExplorerPanesService.roomForNewPane`,
 `widthsWithNewPane`); where it holds no pane of `MIN_PANE_WIDTH`, the new pane takes an equal share.
 The folder tree's size is a percentage, so keeping its width raises it; `folderPaneSizeAlone` is what
-it goes back to once one pane is left, unless the user has resized it since.
+it goes back to once the pane after it closes, unless the user has resized it since.
 
 ## The item menu's keys
 

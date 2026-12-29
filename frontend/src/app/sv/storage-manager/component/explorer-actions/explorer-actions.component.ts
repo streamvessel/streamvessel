@@ -114,8 +114,8 @@ export class ExplorerActionsComponent implements DoCheck, AfterViewInit, OnDestr
     @Input() writableHere = true;
     /** The weakest level across the selection: gates Cut and Delete. */
     @Input() canDeleteSelection = true;
-    /** Where Delete moves things, as the connector words it (`Connector.trashName`). */
-    @Input() trashName?: string;
+    /** Where Delete moves things, as the connector words it (`trashNameFor`). */
+    @Input() trashName = 'the trash';
     /**
      * Why the greyed controls are greyed, one reason per scope. Empty when nothing is restricted,
      * and each is shown on the controls its own level gates.
@@ -429,7 +429,7 @@ export class ExplorerActionsComponent implements DoCheck, AfterViewInit, OnDestr
             this.showsDelete && {
                 id: 'delete', group: 'delete', label: this.caps.trash ? moveToTrashLabel(this.trashName) : 'Delete',
                 icon: 'sv-icon sv-icon-trash-2',
-                tooltip: this.caps.trash ? `Move the selection to ${this.trashName ?? 'the trash'}` : 'Delete the selection for good',
+                tooltip: this.caps.trash ? `Move the selection to ${this.trashName}` : 'Delete the selection for good',
                 shortcut: 'delete', danger: true,
                 disabled: !this.hasSelection || !this.canDeleteSelection, reason: this.destructiveReason, run: () => this.deleteSelected.emit(),
             },

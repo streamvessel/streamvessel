@@ -6,5 +6,5 @@ export interface DeleteObjectEvent {
     storageDescriptor: ConnectionScope;
     items: ExplorerItem[];
     /** Past the trash (`Connector.deleteForGood`). */
-    forGood?: true;
+    forGood?: boolean;
 }

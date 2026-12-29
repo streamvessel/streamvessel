@@ -14,6 +14,7 @@ import { BehaviorSubject, EMPTY, Observable, Subject, asyncScheduler, combineLat
 import { catchError, distinctUntilChanged, filter, first, map, mergeMap, switchMap, take, tap, throttleTime } from 'rxjs/operators';
 import { ConnectionScope, sameScopedStorage, sameStorage, StorageRef, storageRef } from '../../common/connection-scope';
 import { ExplorerNavStateService } from '../../service/explorer-nav-state.service';
+import { trashNameFor } from '../../connectors/connection-types';
 import { ConnectorRegistry } from '../../connectors/connector-registry.service';
 import { DEFAULT_CONNECTOR } from '../../connectors/connector-id';
 import { EffectiveCapabilities, NO_CAPABILITIES, effectiveCapabilities } from '../../connectors/capabilities';
@@ -138,7 +139,7 @@ export class FileExplorerComponent implements OnInit, AfterViewInit, OnDestroy {
             scope: this.sd,
             caps: this.sd?.rootId ? rowCaps(this.storage.for(this.sd), rows.map(row => row.item)) : NO_CAPABILITIES,
             connectorCaps: this.caps,
-            deletesForGood: !!this.sd?.rootId && !!this.storage.for(this.sd).deleteForGood,
+            deletesForGood: !!this.writeConnector?.deleteForGood,
             held: this.actions.clipboard.contents,
             destination: this.writeDestination(from),
         }),
@@ -273,7 +274,7 @@ export class FileExplorerComponent implements OnInit, AfterViewInit, OnDestroy {
         this.panes.setFolderPaneSize(this.paneId, size);
     }
 
-    /** The pane's record moves without a drag here when a pane is added beside it, or closed. */
+    /** The pane's record, which moves without a drag here when a pane is added beside it, or closed. */
     @Input() set folderPaneSize(size: number | undefined) {
         const folder = size ?? FOLDER_PANE_DEFAULT;
         if (folder !== this.panelSizes[0]) {
@@ -281,15 +282,8 @@ export class FileExplorerComponent implements OnInit, AfterViewInit, OnDestroy {
         }
     }
 
-    private restoreSplit(): void {
-        const pane = this.paneId ? this.panes.panes.find(p => p.id === this.paneId) : undefined;
-        const folder = pane?.folderPaneSize ?? FOLDER_PANE_DEFAULT;
-        this.panelSizes = [folder, 100 - folder];
-    }
-
     ngOnInit(): void {
         this.toolbarSlot.setActionTarget(this.actionTarget);
-        this.restoreSplit();
 
         // Outside the zone, and only a field: the user's own scroll or input ends a landing's hold.
         this.zone.runOutsideAngular(() => {
@@ -1080,8 +1074,8 @@ export class FileExplorerComponent implements OnInit, AfterViewInit, OnDestroy {
 
     get toolbarCaps(): EffectiveCapabilities { return this.placeHere.caps; }
 
-    get trashName(): string | undefined {
-        return this.sd ? this.storage.for(this.sd).trashName : undefined;
+    get trashName(): string {
+        return this.sd ? trashNameFor(this.storage.for(this.sd), this.sd.connector) : 'the trash';
     }
 
     /** False inside an archive: the write controls are left out, not greyed. */
@@ -1357,7 +1351,7 @@ export class FileExplorerComponent implements OnInit, AfterViewInit, OnDestroy {
             this.messageService.add({ severity: 'warn', summary: 'Select at least one item to delete.', life: 4000 });
             return;
         }
-        this.actions.delete.delete({ storageDescriptor: this.sd, items: [...items], ...(forGood ? { forGood } : {}) });
+        this.actions.delete.delete({ storageDescriptor: this.sd, items: [...items], forGood });
     }
 
     copyItems(items: readonly ExplorerItem[]): void {

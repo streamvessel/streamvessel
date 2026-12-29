@@ -161,7 +161,7 @@ export function chordsFor(shortcut: Shortcut, platform: KeyPlatform, paneKeys: b
 export function matchCommand(event: KeyboardEvent, platform: KeyPlatform, paneKeys: boolean,
                              menuBar = false): CommandShortcut | null {
     return SHORTCUTS.find((s): s is CommandShortcut => s.kind === 'command'
-        && chordsFor(s, platform, paneKeys, menuBar).some(chord => matchesChord(event, chord, platform))) ?? null;
+        && matchesShortcut(event, s.action, platform, paneKeys, menuBar)) ?? null;
 }
 
 /** Whether `event` is one of the keys shown for `action`. */

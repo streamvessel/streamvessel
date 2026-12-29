@@ -855,6 +855,18 @@ describe('ExplorerPanesService', () => {
             expect(svc.panes[0].folderPaneSize).toBe(28);
         });
 
+        it('is given back to the pane before a closed one, however many stay', () => {
+            svc.roomForNewPane = () => ({ weights: [0.8, 1.2], narrowed: 2 });
+            svc.add();
+            svc.roomForNewPane = () => ({ weights: [0.8, 1, 1.2], narrowed: 3 });
+            svc.add();
+            expect(svc.panes.map(p => p.folderPaneSize)).toEqual([56, 84, undefined]);
+
+            svc.remove(svc.panes[2].id);
+
+            expect(svc.panes.map(p => p.folderPaneSize)).toEqual([56, 28]);
+        });
+
         it('leaves a folder pane the user resized since as they set it', () => {
             svc.roomForNewPane = () => ({ weights: [0.8, 1.2], narrowed: 2 });
             svc.add();

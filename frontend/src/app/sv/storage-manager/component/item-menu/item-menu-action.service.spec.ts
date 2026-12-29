@@ -594,11 +594,11 @@ describe('ItemMenuActionService.getItemActionMenuItems', () => {
     });
 
     // Zoom: delete moves to its trash, and what is in the trash comes back with Restore.
-    it('names Delete "Move to trash" where the connector trashes', () => {
+    it('names Delete for the trash the connector moves to', () => {
         withCaps({ trash: true });
 
-        const shown = labelsOf(fileEvent());
-        expect(shown).toContain('Move to trash');
+        const shown = labelsOf({ ...fileEvent(), storageDescriptor: { ...SD, connector: 'zoom' } });
+        expect(shown).toContain('Move to Zoom trash');
         expect(shown).not.toContain('Delete');
     });
 
@@ -611,6 +611,8 @@ describe('ItemMenuActionService.getItemActionMenuItems', () => {
         Object.assign(actionsService, { delete: { delete: remove } });
 
         expect(labelsOf(fileEvent())).toEqual(expect.arrayContaining(['Move to Recycle Bin', 'Delete permanently']));
+        const root = { id: '', parentId: '', displayPath: '', name: 'Home', isFolder: true, extension: '' };
+        expect(labelsOf({ ...fileEvent(), item: root }), 'a whole place').not.toContain('Delete permanently');
         service.getItemActionMenuItems(fileEvent()).find(i => i.label === 'Delete permanently').command({});
         expect(remove).toHaveBeenCalledWith({ storageDescriptor: SD, items: [fileEvent().item], forGood: true });
     });

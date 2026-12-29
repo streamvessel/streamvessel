@@ -16,9 +16,9 @@ import { plural } from "../../common/plural";
 import { BucketSearchService } from "../../search/bucket-search.service";
 import { ConnectionScope, storageRef } from "../../common/connection-scope";
 import { ExplorerChange, FoldersLeft } from "../../common/explorer-change";
-import { DeletedPage, DeleteDeclinedError, DeleteStoppedError, DeleteSummary } from "../../service/dto/delete-summary";
+import { DeletedPage, DeleteDeclinedError, DeleteStoppedError, DeleteSummary, StopSignal } from "../../service/dto/delete-summary";
 import { UnsupportedByConnector } from "../../service/dto/unsupported-by-connector";
-import { trashNameOf } from "../../connectors/connection-types";
+import { trashNameFor } from "../../connectors/connection-types";
 import { AppMessagesService, summarizeError } from "../../../../service/app-messages.service";
 import { fileEntry } from "../../common/explorer-entry";
 import { S3Object } from "../../service/dto/s3-object";
@@ -314,7 +314,7 @@ export class DeleteObjectService {
         const scope = sending.event.storageDescriptor;
         const deletion$ = item.isFolder
             ? this.deleteFolder(sending, item)
-            : sending.event.forGood ? this.forGood(scope, item) : this.storage.for(scope).delete(scope, item.id);
+            : this.remove(sending.event, item);
         return deletion$.pipe(
             // A folder's row leaves on this, so a delete that completes without a word must still emit.
             defaultIfEmpty(null),
@@ -401,10 +401,17 @@ export class DeleteObjectService {
         return restorableNote(scope, this.versioning.peekFacts(scope));
     }
 
-    private forGood(scope: ConnectionScope, item: ExplorerItem): Observable<unknown> {
-        // Never `delete` instead: that would hold a file in the trash the person chose to skip.
-        return this.storage.for(scope).deleteForGood?.(scope, item.id)
-            ?? throwError(() => new UnsupportedByConnector('deleteForGood', scope.connector));
+    /** The connector's delete for one item: the one place that chooses which. */
+    private remove(event: DeleteObjectEvent, item: ExplorerItem, onPage?: (page: DeletedPage) => void,
+                   stop?: StopSignal): Observable<unknown> {
+        const scope = event.storageDescriptor;
+        const connector = this.storage.for(scope);
+        if (event.forGood) {
+            // Never `delete` instead: that would hold a file in the trash the person chose to skip.
+            return connector.deleteForGood?.(scope, item.id)
+                ?? throwError(() => new UnsupportedByConnector('deleteForGood', scope.connector));
+        }
+        return item.isFolder ? connector.deletePrefix(scope, item.id, onPage, stop) : connector.delete(scope, item.id);
     }
 
     /** Where this delete moves its items, or null where it is for good. */
@@ -419,7 +426,7 @@ export class DeleteObjectService {
         if (!connector.capabilities().trash) {
             return null;
         }
-        return connector.trashName ?? trashNameOf(scope.connector);
+        return trashNameFor(connector, scope.connector);
     }
 
     /** "Kept notes.txt", or "Kept 2 items" where only some of a selection was kept. */
@@ -448,8 +455,7 @@ export class DeleteObjectService {
                 followed?.changed();
             };
             // defer: a throw on the call still runs the finalize below, which unlocks the folder.
-            return defer(() => sending.event.forGood ? this.forGood(scope, item)
-                : this.storage.for(scope).deletePrefix(scope, item.id, onPage, followed?.stop)).pipe(
+            return defer(() => this.remove(sending.event, item, onPage, followed?.stop)).pipe(
                 tap({
                     next: summary => {
                         // Storage that deletes in one request says how many only here, if at all.

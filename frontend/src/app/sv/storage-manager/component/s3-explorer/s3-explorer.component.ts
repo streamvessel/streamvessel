@@ -54,6 +54,7 @@ import { renameRefusal } from '../../common/rename-refusal';
 import { canWrite as writeAllowed, canDelete as deleteAllowed, denialReason, permissionAt,
     weakestPermissionAt, PlacePermission, writeOnly, readRefusal } from '../../common/access-level';
 import { EffectiveCapabilities, NO_CAPABILITIES, effectiveCapabilities } from '../../connectors/capabilities';
+import { trashNameFor } from '../../connectors/connection-types';
 import { ConnectorRegistry } from '../../connectors/connector-registry.service';
 import { FeaturesService } from '../../../../service/features.service';
 import { driveEnabled } from '../../../../service/drive-enabled';
@@ -625,7 +626,7 @@ export class S3ExplorerComponent implements OnInit, AfterViewChecked, AfterViewI
                 ? rowCaps(this.storage.for(this.storageDescriptor), rows.map(row => row.item))
                 : NO_CAPABILITIES,
             connectorCaps: this.caps,
-            deletesForGood: !!this.storageDescriptor?.rootId && !!this.storage.for(this.storageDescriptor).deleteForGood,
+            deletesForGood: !!this.writeConnector?.deleteForGood,
             held: this.fileActionService.clipboard.contents,
             destination: this.writeDestination(from),
         }),
@@ -756,8 +757,8 @@ export class S3ExplorerComponent implements OnInit, AfterViewChecked, AfterViewI
 
     get toolbarCaps(): EffectiveCapabilities { return this.placeHere.caps; }
 
-    get trashName(): string | undefined {
-        return this.storageDescriptor ? this.storage.for(this.storageDescriptor).trashName : undefined;
+    get trashName(): string {
+        return this.storageDescriptor ? trashNameFor(this.storage.for(this.storageDescriptor), this.storageDescriptor.connector) : 'the trash';
     }
 
     /** False with a row inside an archive selected: the write controls are left out, not greyed. */
@@ -1316,7 +1317,7 @@ export class S3ExplorerComponent implements OnInit, AfterViewChecked, AfterViewI
             this.messageService.add({ severity: 'warn', summary: 'Select at least one item to delete.', life: 4000 });
             return;
         }
-        this.fileActionService.delete.delete({ storageDescriptor: this.storageDescriptor, items: [...items], ...(forGood ? { forGood } : {}) });
+        this.fileActionService.delete.delete({ storageDescriptor: this.storageDescriptor, items: [...items], forGood });
     }
 
     copyItems(items: readonly ExplorerItem[]): void {
