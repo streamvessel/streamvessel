@@ -87,7 +87,7 @@ export const HISTORY_GAP_NOTE = 'The Size card counts the files as they are now.
     + 'A walk counts what it lists while it runs: versions written or expired meanwhile may be missed or counted.';
 
 /** Said beside the reading when the history needs attention. */
-export const HISTORY_ATTENTION_NOTE = 'No lifecycle rule removes these old versions, so they are kept, and billed, until someone deletes them.';
+export const HISTORY_ATTENTION_NOTE = 'This history is large and keeps growing: expire old versions after a number of days, or delete the ones you no longer need from each file\'s Version history.';
 
 /** The walk's failure, worded: a refusal, a provider without version listings, or a server too old for the walk. */
 export function historyFailureMessage(error: unknown): string {
