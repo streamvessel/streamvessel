@@ -1,9 +1,12 @@
 # Stream Vessel
 
-Stream Vessel is a file manager for storage you already own. Connect an S3-compatible account (AWS
-S3, Cloudflare R2, Backblaze B2, Wasabi, DigitalOcean Spaces, MinIO, Ceph or any other S3 endpoint)
-and work with your buckets like folders on a disk: browse, upload, download, preview, edit, copy,
-move, rename and delete. It runs as a web app, a Chrome extension and a Windows desktop app.
+**Work with your files where they already are.**
+
+Stream Vessel is a workspace for the files in your own storage. Connect S3-compatible storage, or a
+WebDAV server such as Nextcloud or a NAS. Browse, open, edit and move what is there. Share it with
+people, give AI clients controlled access, query your logs, and archive your Webex recordings. It
+runs as a web app, a Chrome extension and a Windows desktop app; the [table below](#ways-to-run-it)
+shows what each one can do.
 
 Stream Vessel does not store your files. Uploads and downloads go directly between your device and
 your storage. [Where your files go](#where-your-files-go) lists the few cases where a server passes
@@ -16,9 +19,10 @@ file contents on.
 | **Where** | [app.streamvessel.com](https://app.streamvessel.com) or your own server | In your browser | On your computer |
 | **Account** | Required | Optional | None |
 | **Where connections are saved** | On the server, secret keys encrypted | In the browser, or in your account | On your computer, encrypted by the OS |
-| **S3-compatible storage** | Yes | Yes | Yes |
+| **S3-compatible storage** (AWS S3, Cloudflare R2, Backblaze B2, Wasabi, DigitalOcean Spaces, MinIO, Ceph and others) | Yes | Yes | Yes |
 | **WebDAV** | No | Yes | Yes |
 | **Invites, public links, AI access** | Yes | With an account | No |
+| **Webex recordings** | Yes | With an account | No |
 
 The extension and the desktop app talk to your storage straight from your machine, so they work
 without any Stream Vessel server. To use an account in the extension, sign in to app.streamvessel.com
