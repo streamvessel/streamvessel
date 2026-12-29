@@ -36,7 +36,9 @@ const OPTIONAL = ['rename', 'openAsFolder', 'viewAs', 'streamingUrl', 'tabUrl', 
     'pinFolder', 'isPinnedRoot', 'unpinRoot', 'watchFolder', 'dragOut',
     // A file's history: S3's alone, and absent here, which is what makes Drive refuse it.
     'readVersioning', 'listVersions', 'restoreVersion', 'readVersion', 'versionStream', 'versionLink', 'versionHead',
-    'versionProperties', 'readVersioningFacts', 'deleteVersion'];
+    'versionProperties', 'readVersioningFacts', 'deleteVersion',
+    // A bucket's history size: S3's alone too.
+    'measureHistoryChunk'];
 
 function uploadingFile(bytes = 'hello'): UploadingFile {
     const file = new File([bytes], 'notes.txt', { type: 'text/plain' });

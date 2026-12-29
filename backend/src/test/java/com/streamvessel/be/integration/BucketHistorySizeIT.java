@@ -62,7 +62,7 @@ class BucketHistorySizeIT extends AbstractMiniStackGatewayIT {
     }
 
     /**
-     * Twelve entries over several chunks of three, a key's versions split across chunk boundaries:
+     * Ten entries over several chunks of three, a key's versions split across chunk boundaries:
      * a.txt three saves (two old, 2 + 2 bytes), b.txt two saves then deleted twice (two old, 3 + 3
      * bytes, two markers), c.txt one save then deleted (one old, 1 byte, one marker), d.txt one save.
      */
@@ -82,7 +82,7 @@ class BucketHistorySizeIT extends AbstractMiniStackGatewayIT {
 
         Totals totals = walk("", 2, 3);
 
-        assertThat(totals.entries()).isEqualTo(12);
+        assertThat(totals.entries()).isEqualTo(10);
         assertThat(totals.versions()).isEqualTo(5);
         assertThat(totals.bytes()).isEqualTo(2 + 2 + 3 + 3 + 1);
         assertThat(totals.markers()).isEqualTo(3);
