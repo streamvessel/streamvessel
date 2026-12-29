@@ -31,6 +31,7 @@ import software.amazon.awssdk.http.SdkHttpMethod;
 public class AzureBlobClient {
 
     private static final DateTimeFormatter HTTP_DATE = DateTimeFormatter.RFC_1123_DATE_TIME.withZone(ZoneOffset.UTC);
+    static final int MAX_LIST_RESULTS = 1000;
     private static final int ATTEMPTS = 3;
     private static final long BACKOFF_MILLIS = 200;
 
@@ -67,6 +68,33 @@ public class AzureBlobClient {
         AzureResponse response = send(request);
         response.close();
         return response;
+    }
+
+    /** One page of a container's blobs. {@code include} names what Azure lists beside the current files. */
+    Element listBlobs(
+            String container, String prefix, String delimiter, String include, int maxResults, String marker) {
+        requireAddressableFolder(prefix);
+        return xml(AzureRequest.container("GET", container)
+                .query("comp", "list")
+                .query("prefix", blankToNull(prefix))
+                .query("delimiter", blankToNull(delimiter))
+                .query("include", include)
+                .query("maxresults", String.valueOf(Math.clamp(maxResults, 1, MAX_LIST_RESULTS)))
+                .query("marker", blankToNull(marker)));
+    }
+
+    /** The end of a prefix may be the start of a name, such as {@code ..rc}; its folders are whole. */
+    private static void requireAddressableFolder(String prefix) {
+        if (prefix != null) {
+            int end = Math.max(prefix.lastIndexOf('/'), prefix.lastIndexOf('\\'));
+            if (end >= 0 && AzureAccount.hasDotSegment(prefix.substring(0, end))) {
+                throw AzureErrors.notAddressable(prefix);
+            }
+        }
+    }
+
+    static String blankToNull(String value) {
+        return value == null || value.isEmpty() ? null : value;
     }
 
     Element xml(AzureRequest request) {

@@ -56,13 +56,16 @@ public class AzureRelayController {
     @GetMapping(AzureRelayLinks.PATH + "{token}")
     public void read(@PathVariable String token, HttpServletRequest request, HttpServletResponse response)
             throws IOException {
-        Relay relay = open(token, AzureRelayTicket.Action.GET);
+        Relay relay = open(token, AzureRelayTicket.Action.GET, AzureRelayTicket.Action.GET_VERSION);
         if (!"GET".equals(request.getMethod())) {
             // Spring sends a HEAD here too, and answering it would read the whole blob.
             throw new ResponseStatusException(HttpStatus.METHOD_NOT_ALLOWED);
         }
         AzureRelayTicket ticket = relay.ticket();
         try (AzureResponse blob = StorageException.maskingOwnerAccount(() -> send(relay, request))) {
+            if (ticket.versionId() != null) {
+                AzureBlobVersions.requireVersion(blob, ticket.blob(), ticket.versionId());
+            }
             response.setStatus(blob.status());
             PASSED_ON_READ.forEach(name -> set(response, name, blob.header(name)));
             set(response, HttpHeaders.CONTENT_TYPE, ticket.contentType());
@@ -114,7 +117,9 @@ public class AzureRelayController {
     }
 
     private static AzureRequest read(AzureRelayTicket ticket, HttpServletRequest request) {
-        AzureRequest read = AzureRequest.blob("GET", ticket.container(), ticket.blob());
+        AzureRequest read = ticket.versionId() == null
+                ? AzureRequest.blob("GET", ticket.container(), ticket.blob())
+                : AzureBlobVersions.request("GET", ticket.container(), ticket.blob(), ticket.versionId());
         CONDITIONS_ON_READ.forEach(name -> read.header(name, request.getHeader(name)));
         return read.unbounded();
     }

@@ -1061,7 +1061,7 @@ and what does not work there (`limits`), so a model knows before it calls.
 | `abort_multipart_upload` | Answers, and changes nothing: Azure drops the blocks after a week |
 | `get_storage_class` | The access tier |
 | `set_storage_class`, `list_multipart_uploads`, `abort_unfinished_uploads`, `check_bucket_exposure` | Refused in words |
-| `get_bucket_versioning` | `NOT_SUPPORTED` |
+| `get_bucket_versioning` | `NOT_REPORTED`, or `NOT_SUPPORTED` with a hierarchical namespace; the history is `NONE` |
 | Old versions and deleted files | Refused in words. A key's history permissions stay out of `allowed` |
 | Automations | Refused in words |
 

@@ -73,12 +73,16 @@ final class AzureSignatures {
         return "SharedKey " + account + ":" + hmac(key, toSign.toString());
     }
 
-    /** A service SAS for one blob. The disposition and type, when set, replace the response's headers. */
+    /**
+     * A service SAS for one blob, or for one version of it. The disposition and type, when set, replace the
+     * response's headers.
+     */
     static Map<String, String> blobSas(
             AzureAccount account,
             AzureCredential.AccountKey key,
             String container,
             String blob,
+            String versionId,
             String permissions,
             Instant expiresAt,
             String contentDisposition,
@@ -87,6 +91,7 @@ final class AzureSignatures {
         String protocol = "https".equalsIgnoreCase(account.endpoint().getScheme()) ? "https" : "https,http";
         String disposition = contentDisposition == null ? "" : contentDisposition;
         String type = contentType == null ? "" : contentType;
+        String resource = versionId == null ? "b" : "bv";
         String toSign = String.join(
                 "\n",
                 permissions,
@@ -97,8 +102,8 @@ final class AzureSignatures {
                 "", // IP range
                 protocol,
                 VERSION,
-                "b",
-                "", // snapshot
+                resource,
+                versionId == null ? "" : versionId, // or a snapshot's time
                 "", // encryption scope
                 "", // cache control
                 disposition,
@@ -109,7 +114,7 @@ final class AzureSignatures {
         query.put("sv", VERSION);
         query.put("spr", protocol);
         query.put("se", expiry);
-        query.put("sr", "b");
+        query.put("sr", resource);
         query.put("sp", permissions);
         if (!disposition.isEmpty()) {
             query.put("rscd", disposition);
@@ -118,6 +123,9 @@ final class AzureSignatures {
             query.put("rsct", type);
         }
         query.put("sig", hmac(key, toSign));
+        if (versionId != null) {
+            query.put("versionid", versionId);
+        }
         return query;
     }
 

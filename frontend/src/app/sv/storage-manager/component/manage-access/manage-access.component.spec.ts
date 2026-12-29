@@ -1262,17 +1262,18 @@ describe('ManageAccessComponent on an Azure connection', () => {
         expect(component.lastGranted).toContain('Shared $web/site/ with bob@acme.io');
     });
 
-    it('offers and sends no history, though the server knows it', async () => {
+    it('offers and sends history, as for S3', async () => {
         const connection = { connectionId: 'c1', connectionName: 'Acme', connector: 'azure', bucketPath: 'logs/' };
         const { fixture, component, shareService } = await buildDialog({
             list: of([share({ history: 'NONE' })]),
             connectionService: { getConnection: () => of(connection), getBuckets: () => of(['logs']) },
         });
 
-        expect((fixture.nativeElement as HTMLElement).querySelector('[data-testid="share-history-field"]')).toBeNull();
-        expect((fixture.nativeElement as HTMLElement).querySelector('[data-testid="share-row-history"]')).toBeNull();
+        expect((fixture.nativeElement as HTMLElement).querySelector('[data-testid="share-history-field"]')).not.toBeNull();
+        expect((fixture.nativeElement as HTMLElement).querySelector('[data-testid="share-row-history"]')).not.toBeNull();
         component.form.controls.recipientEmail.setValue('new@acme.io');
+        component.form.controls.history.setValue('SEE');
         component.submit();
-        expect(shareService.grant).toHaveBeenCalledWith(expect.not.objectContaining({ history: expect.anything() }));
+        expect(shareService.grant).toHaveBeenCalledWith(expect.objectContaining({ history: 'SEE' }));
     });
 });

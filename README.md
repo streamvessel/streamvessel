@@ -129,10 +129,10 @@ are not in the desktop app.*
 
 ### Look after your buckets
 
-*S3 connections only.*
+*S3 connections only, except version history, which Azure has too.*
 
 - **Version history.** List, open, compare and restore old versions of a file, and bring deleted
-  files back. The bucket must have versioning turned on.
+  files back. The bucket, or the Azure storage account, must have versioning turned on.
 - **Maintenance.** See which buckets strangers can read, how much each one holds, and which unfinished
   uploads you are still paying for.
 

@@ -7,7 +7,7 @@ import { EffectiveCapabilities } from '../../connectors/capabilities';
 import { BucketVersioningStore, historyMayExist } from '../../service/bucket-versioning-store.service';
 import { ActionOverlayService } from '../action-overlay.service';
 import { VERSION_HISTORY_DIALOG } from '../dialog-components';
-import { historyOffered, historyRefusal } from './version-history-access';
+import { HIERARCHICAL_KEEPS_NO_HISTORY, historyOffered, historyRefusal } from './version-history-access';
 import type { VersionHistoryData } from './version-history.component';
 
 /** The class the dialog's size rules hang on. */
@@ -27,19 +27,25 @@ export class VersionHistoryService {
     /**
      * Whether the item menu shows Version history on `item`: a file on a connector with history,
      * in a bucket that may keep it, where the caller holds history or a share could give it
-     * (greyed then, with `refusal`). A bucket not asked about yet is asked now (see `waitingOn`).
+     * (greyed then, with `refusal`), as on an Azure account that cannot keep any. A bucket not asked
+     * about yet is asked now (see `waitingOn`).
      * A recipient whose share holds no history anywhere is not asked about the bucket: the entry
      * is greyed whatever it keeps.
      */
     offered(scope: ConnectionScope, item: ExplorerItem, caps: EffectiveCapabilities): boolean {
         if (item.isFolder || !caps.history) { return false; }
         if (!historyOffered(scope)) { return !!historyRefusal(scope, item); }
-        return historyMayExist(this.store.peek(scope));
+        return historyMayExist(this.store.peek(scope)) || this.neverKept(scope);
+    }
+
+    /** An Azure account that can keep no versions: said on the greyed entry rather than left out. */
+    private neverKept(scope: ConnectionScope): boolean {
+        return scope.connector === 'azure' && this.store.peek(scope) === 'NOT_SUPPORTED';
     }
 
     /** Why the entry is greyed on `item`, or '' where the caller may open it. */
     refusal(scope: ConnectionScope, item: ExplorerItem): string {
-        return historyRefusal(scope, item);
+        return historyRefusal(scope, item) || (this.neverKept(scope) ? HIERARCHICAL_KEEPS_NO_HISTORY : '');
     }
 
     /**
