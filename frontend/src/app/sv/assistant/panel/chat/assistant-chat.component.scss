@@ -279,8 +279,9 @@
 // On a phone: 16 px text, or iOS zooms the page in when the box takes the focus; and room under the
 // box for the home indicator, where the browser leaves one.
 @media (max-width: 767.98px) {
+    // In pixels: the app's root size is 14 px.
     .assistant-input {
-        font-size: 1rem;
+        font-size: 16px;
     }
 
     .assistant-compose {
@@ -292,14 +293,14 @@
 // the side away from the link, so the two do not overlap.
 @media (pointer: coarse) {
     .assistant-place-view {
-        min-height: 1.75rem;
-        min-width: 2rem;
+        min-height: 28px;
+        min-width: 32px;
         margin-left: 0.375rem;
         padding: 0.25rem 0.5rem 0.25rem 0.375rem;
     }
 
     .assistant-transcript .p-button.p-button-icon-only {
-        min-width: 2.75rem;
-        min-height: 2.75rem;
+        min-width: 44px;
+        min-height: 44px;
     }
 }

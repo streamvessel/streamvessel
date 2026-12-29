@@ -66,7 +66,8 @@
                             (closeRequested)="sheet.close()"></app-assistant-dock>
     </div>
 
-    <!-- On a phone the strip opens the assistant, and while it peeks at a place, returns to it. -->
+    <!-- On a phone the strip opens the assistant, and while it peeks at a place, returns to it. A plain
+         pButton: a p-button sets the autofocus attribute even with its input false, and took the focus on load. -->
     <app-explorer-status-strip [selectionCount]="selectionCount" [shown]="isNarrow && assistantShown"
                                [attr.inert]="sheetCovers ? '' : null">
         <button *ngIf="isNarrow && assistantShown && sheet.mode() === 'peek'" stripEnd type="button"
@@ -78,12 +79,12 @@
                     {{ activity === 'answering' ? 'Answering…' : 'Waiting for your answer' }}</span>
             </span>
         </button>
-        <p-button *ngIf="isNarrow && assistantShown && sheet.mode() !== 'peek'" stripEnd icon="pi pi-sparkles"
-                  label="Assistant" [text]="true" styleClass="assistant-strip-toggle"
-                  data-testid="assistant-strip-toggle" [attr.data-activity]="sheet.activity()"
-                  [ariaLabel]="sheet.activity() === 'answering' ? 'Assistant, answering'
-                      : sheet.activity() === 'waiting' ? 'Assistant, waiting for your answer' : 'Assistant'"
-                  (onClick)="sheet.open()"></p-button>
+        <button *ngIf="isNarrow && assistantShown && sheet.mode() !== 'peek'" stripEnd pButton type="button"
+                icon="pi pi-sparkles" label="Assistant" class="p-button-text assistant-strip-toggle"
+                data-testid="assistant-strip-toggle" [attr.data-activity]="sheet.activity()"
+                [attr.aria-label]="sheet.activity() === 'answering' ? 'Assistant, answering'
+                    : sheet.activity() === 'waiting' ? 'Assistant, waiting for your answer' : 'Assistant'"
+                (click)="sheet.open()"></button>
     </app-explorer-status-strip>
 
     <app-file-downloader></app-file-downloader>

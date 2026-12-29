@@ -104,7 +104,7 @@ export class ExplorerShellComponent implements OnInit, OnDestroy {
         this.panes.roomForNewPane = () => this.roomForNewPane();
         // Closed on a phone, by its arrow or by Back, the focus goes back to the button that opens it, once it is drawn.
         this.sheet.closedNarrow = () => setTimeout(() => this.host.nativeElement
-            .querySelector<HTMLElement>('[data-testid="assistant-strip-toggle"] button')?.focus());
+            .querySelector<HTMLElement>('[data-testid="assistant-strip-toggle"]')?.focus());
     }
 
     /** Whether the toolbar offers the assistant: read at each check, as the server's answer can change. */
