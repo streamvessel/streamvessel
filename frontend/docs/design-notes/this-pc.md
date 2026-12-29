@@ -79,7 +79,8 @@ path under it (`disk-ids.ts`), so `rootPrefix` is never set. Rules that are load
   `MaxCapacity` and `NukeOnDelete` read with `mountvol` and `reg query`, once per volume per batch).
   `NukeOnDelete` is read even where Group Policy sets the size. A size set by Group Policy, or an
   unread `MaxCapacity`, leaves the limit unknown, and then only files under 16 MB go: it fails
-  closed. A path through a link or a mount point is refused, and so is any volume whose bin is off,
+  closed. A Group Policy key that cannot be read may turn the bin off, so it is taken as off:
+  every item goes to the dialog. A path through a link or a mount point is refused, and so is any volume whose bin is off,
   unread or has no drive letter. Off Windows nothing is held back by size: `shell.trashItem` there
   moves or refuses, never deletes. The check exists because on Windows it deletes a file too big
   for the bin for good and calls it trashed. What the check or the bin refuses is named in one

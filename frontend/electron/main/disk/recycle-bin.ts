@@ -155,18 +155,19 @@ export class BinLimits {
     }
 
     /**
-     * What Group Policy sets for the bin: `off` (`NoRecycleFiles` on), `sized` (any other bin
-     * policy, a value that could not be read among them: its limit is then not the volume's), or
-     * nothing.
+     * What Group Policy sets for the bin: `off` (`NoRecycleFiles` on, or a policy key that could
+     * not be read, which may turn it off), `sized` (any other bin policy: its limit is then not
+     * the volume's), or nothing.
      */
     private governed(): Promise<'off' | 'sized' | undefined> {
-        // A key that is not there sets nothing; one that could not be read may set anything.
+        // A key that is not there sets nothing; one that could not be read may turn the bin off,
+        // and is taken to: nothing is sent to a bin that may delete without the dialog.
         const UNREAD = '\0unread';
         this.policy ??= Promise.all(POLICIES.map(key => this.run('reg', ['query', key])
             .catch(error => absent(error) ? '' : UNREAD)))
             .then(outputs => {
-                if (outputs.some(out => (dwordOf(out, 'NoRecycleFiles') ?? 0) !== 0)) return 'off';
-                return outputs.some(out => out === UNREAD || POLICY_VALUES.test(out)) ? 'sized' : undefined;
+                if (outputs.some(out => out === UNREAD || (dwordOf(out, 'NoRecycleFiles') ?? 0) !== 0)) return 'off';
+                return outputs.some(out => POLICY_VALUES.test(out)) ? 'sized' : undefined;
             });
         return this.policy;
     }

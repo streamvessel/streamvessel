@@ -95,14 +95,14 @@ describe('reading the bin\'s settings', () => {
         const notThere = Object.assign(new Error('not there'), { code: 1 });
         const fresh = new BinLimits(async program => { if (program === 'mountvol') return MOUNTVOL; throw notThere; }, 'win32');
         assert.deepEqual(await fresh.limitFor('C:\\a.txt'), {});
-        // A policy key that timed out may set a size: the volume's own maximum is not used.
+        // A policy key that timed out may turn the bin off: nothing goes to it.
         const timedOut = Object.assign(new Error('timed out'), { killed: true, signal: 'SIGTERM' });
         const slow = new BinLimits(async (program, args) => {
             if (args[1]?.includes('HKLM')) throw timedOut;
             if (args[1]?.includes('Policies')) throw notThere;
             return program === 'mountvol' ? MOUNTVOL : REG;
         }, 'win32');
-        assert.deepEqual(await slow.limitFor('C:\\a.txt'), {});
+        assert.deepEqual(await slow.limitFor('C:\\a.txt'), { nuke: true });
     });
 
     it('holds nothing back off Windows, where the Trash moves or refuses and never deletes', async () => {
