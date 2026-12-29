@@ -231,6 +231,28 @@ class ConfirmationCardsTest {
                 .containsExactly(OfferType.TURN_ON_VERSIONING);
     }
 
+    /** The answered line names the bucket as a value, the same as the title does. */
+    @Test
+    void theAnsweredLineMarksTheBucketAsAName() {
+        ConfirmChangeArgs card =
+                loss("delete_prefix", "\"bucket\":\"photos\",\"keyPrefix\":\"logs/\"", new Count(3, 30L));
+
+        ConfirmChangeArgs.CardChoice allow = card.choices().getFirst();
+        assertThat(words(allow.answeredParts())).isEqualTo(allow.answered());
+        assertThat(allow.answeredParts().get(1).value()).isEqualTo("photos");
+        assertThat(allow.answeredParts().get(1).place().bucket()).isEqualTo("photos");
+        assertThat(card.choices().getLast().answeredParts()).isNull();
+    }
+
+    /** After "Versioning is on in photos." the Allow line does not name photos again. */
+    @Test
+    void theTurnOnOfferKeepsAnAllowLineWithoutTheBucket() {
+        ConfirmChangeArgs card =
+                loss("delete_prefix", "\"bucket\":\"photos\",\"keyPrefix\":\"logs/\"", new Count(3, 30L));
+
+        assertThat(words(card.offers().getFirst().answered())).isEqualTo("Allowed: delete 1 folder.");
+    }
+
     @Test
     void aMoveNamesBothBuckets() {
         ConfirmChangeArgs card = loss(

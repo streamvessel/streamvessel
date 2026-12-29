@@ -8,7 +8,7 @@ import { AssistantApiService } from '../api/assistant-api.service';
 import { OldVersionExpiry } from '../api/assistant-api.types';
 import { AssistantContextService } from '../assistant-context.service';
 import { errorCodeOf, wordsFor } from '../assistant-errors';
-import { CardOffer } from './confirm-change';
+import { CardOffer, CardText } from './confirm-change';
 
 type TurnOnOffer = Extract<CardOffer, { type: 'TURN_ON_VERSIONING' }>;
 type AskOwnerOffer = Extract<CardOffer, { type: 'ASK_OWNER' }>;
@@ -22,17 +22,18 @@ export interface VersioningTurnedOn {
 
 /**
  * The answered row of a card allowed after versioning was turned on: "Versioning is on in app-logs. Allowed:
- * delete 8 folders. They can be brought back for 30 days."
+ * delete 8 folders. They can be brought back for 30 days." `answered` is the offer's Allow line, which does
+ * not name the bucket again, or else the choice's.
  */
-export function versioningOutcome(answered: string, turnedOn: VersioningTurnedOn): string {
-    const on = `Versioning is on in ${turnedOn.bucket}. ${answered}`;
+export function versioningOutcome(answered: readonly CardText[], turnedOn: VersioningTurnedOn): CardText[] {
+    const on: CardText[] = [{ text: 'Versioning is on in ' }, { value: turnedOn.bucket }, { text: '. ' }, ...answered];
     if (turnedOn.expiry === 'KEPT_UNTIL_DELETED' || turnedOn.expiry === 'NOT_SUPPORTED') {
-        return `${on} They can be brought back: this storage keeps old versions until they are deleted.`;
+        return [...on, { text: ' They can be brought back: this storage keeps old versions until they are deleted.' }];
     }
     if (turnedOn.expiry === 'FAILED') {
-        return `${on} They can be brought back, but the rule that removes old versions could not be added: they are kept until deleted.`;
+        return [...on, { text: ' They can be brought back, but the rule that removes old versions could not be added: they are kept until deleted.' }];
     }
-    return `${on} They can be brought back for ${turnedOn.days} ${turnedOn.days === 1 ? 'day' : 'days'}.`;
+    return [...on, { text: ` They can be brought back for ${turnedOn.days} ${turnedOn.days === 1 ? 'day' : 'days'}.` }];
 }
 
 export function versioningRequestText(bucket: string): string {

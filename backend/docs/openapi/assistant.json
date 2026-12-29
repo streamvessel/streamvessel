@@ -1960,6 +1960,13 @@
           "answered": {
             "type": "string",
             "description": "The line the chat keeps once this choice was made."
+          },
+          "answeredParts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CardText"
+            },
+            "description": "The same line in parts, with names as values. Absent when it names nothing; an app without it shows answered."
           }
         },
         "required": [
@@ -1993,6 +2000,13 @@
           "owner": {
             "type": "string",
             "description": "ASK_OWNER: the owner's display name, shown as a value."
+          },
+          "answered": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CardText"
+            },
+            "description": "TURN_ON_VERSIONING: the Allow line to keep once versioning is on, without the bucket, which the line saying versioning is on names."
           }
         },
         "required": [

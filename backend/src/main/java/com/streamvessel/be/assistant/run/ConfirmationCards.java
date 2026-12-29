@@ -149,15 +149,19 @@ public class ConfirmationCards {
         List<CardQuestion.BucketPlace> buckets = read.buckets();
         boolean one = buckets.size() == 1;
         List<CardText> title = new ArrayList<>(List.of(CardText.text("Let the assistant read ")));
-        String allowed;
+        List<CardText> allowed;
         CardList list = null;
         if (one) {
             CardQuestion.BucketPlace only = buckets.getFirst();
             title.add(bucket(only.connectionId(), only.bucket()));
-            allowed = "Allowed: the assistant may read " + CardText.shown(only.bucket()) + ".";
+            allowed = List.of(
+                    CardText.text("Allowed: the assistant may read "),
+                    bucket(only.connectionId(), only.bucket()),
+                    CardText.text("."));
         } else {
             title.add(CardText.text("these " + count(buckets.size(), "bucket")));
-            allowed = "Allowed: the assistant may read " + count(buckets.size(), "bucket") + ".";
+            allowed =
+                    List.of(CardText.text("Allowed: the assistant may read " + count(buckets.size(), "bucket") + "."));
             list = new CardList(
                     buckets.stream()
                             .map(place -> bucket(place.connectionId(), place.bucket()))
@@ -172,7 +176,7 @@ public class ConfirmationCards {
                         .title(title)
                         .list(list)
                         .choices(List.of(
-                                new CardChoice(ALLOW, "Allow reading", ChoiceStyle.PRIMARY, allowed),
+                                CardChoice.answeredIn(ALLOW, "Allow reading", ChoiceStyle.PRIMARY, allowed),
                                 new CardChoice(
                                         DENY, "Don't allow", ChoiceStyle.PLAIN, "Not allowed. Nothing was read."))),
                 List.of(List.of(
@@ -210,7 +214,6 @@ public class ConfirmationCards {
                     CardText.value(sentTo),
                     CardText.text(".")));
         }
-        String destination = CardText.shown(copy.destination());
         return new Draft(
                 ConfirmChangeArgs.builder()
                         .kind(CardKind.COPY)
@@ -227,11 +230,14 @@ public class ConfirmationCards {
                                 bucket(connectionId, copy.source()),
                                 bucket(connectionId, copy.destination())))
                         .choices(List.of(
-                                new CardChoice(
+                                CardChoice.answeredIn(
                                         ALLOW,
                                         verb,
                                         exposed ? ChoiceStyle.DANGER : ChoiceStyle.PRIMARY,
-                                        "Allowed: " + verb.toLowerCase(Locale.ROOT) + " to " + destination + "."),
+                                        List.of(
+                                                CardText.text("Allowed: " + verb.toLowerCase(Locale.ROOT) + " to "),
+                                                bucket(connectionId, copy.destination()),
+                                                CardText.text("."))),
                                 new CardChoice(
                                         DENY,
                                         "Don't " + verb.toLowerCase(Locale.ROOT),
@@ -276,7 +282,9 @@ public class ConfirmationCards {
         CardKind kind;
         String allowLabel;
         String denyLabel;
-        String allowed;
+        // The Allow line, and the same line without the bucket for after versioning is turned on there.
+        List<CardText> allowed;
+        List<CardText> allowedOnceVersioned;
         String denied = "Nothing was changed.";
         switch (action) {
             case DELETE -> {
@@ -286,7 +294,11 @@ public class ConfirmationCards {
                 consequences.add(List.of(CardText.text("Deleted files " + lost + ".")));
                 allowLabel = "Delete";
                 denyLabel = "Don't delete";
-                allowed = "Allowed: delete " + amount + " from " + CardText.shown(affected) + ".";
+                allowed = List.of(
+                        CardText.text("Allowed: delete " + amount + " from "),
+                        bucket(connectionId, affected),
+                        CardText.text("."));
+                allowedOnceVersioned = List.of(CardText.text("Allowed: delete " + amount + "."));
                 denied = "Not deleted. " + denied;
                 contents(loss).ifPresent(contents -> facts.add(new CardFact("", contents)));
                 footnote = footnote("deletes in", bucket(connectionId, affected));
@@ -313,7 +325,11 @@ public class ConfirmationCards {
                     allowLabel = "Move";
                 }
                 denyLabel = "Don't move";
-                allowed = "Allowed: move " + amount + " to " + CardText.shown(destination) + ".";
+                allowed = List.of(
+                        CardText.text("Allowed: move " + amount + " to "),
+                        bucket(connectionId, destination),
+                        CardText.text("."));
+                allowedOnceVersioned = List.of(CardText.text("Allowed: move " + amount + "."));
                 denied = "Not moved. " + denied;
                 contents(loss).ifPresent(contents -> facts.add(new CardFact("", contents)));
                 footnote = footnote(
@@ -331,7 +347,8 @@ public class ConfirmationCards {
                 reason = List.of(CardText.text("Finished files are not touched."));
                 allowLabel = "Discard";
                 denyLabel = "Keep them";
-                allowed = "Allowed: discard " + uploads + ".";
+                allowed = List.of(CardText.text("Allowed: discard " + uploads + "."));
+                allowedOnceVersioned = allowed;
                 denied = "Kept.";
                 footnote = footnote("unfinished uploads discarded in", bucket(connectionId, affected));
             }
@@ -339,7 +356,7 @@ public class ConfirmationCards {
                 kind = CardKind.OVERWRITE;
                 // One file written in place is named in the title: a list would repeat it.
                 boolean named = !args.copiesOrMoves() && loss.items().size() == 1;
-                String replaced = named ? CardText.shown(loss.items().getFirst()) : amount;
+                CardText replaced = named ? CardText.value(loss.items().getFirst()) : CardText.text(amount);
                 title.add(CardText.text("Replace "));
                 if (named) {
                     title.add(CardText.value(
@@ -358,7 +375,13 @@ public class ConfirmationCards {
                 consequences.add(List.of(CardText.text("The current contents " + lost + ".")));
                 allowLabel = "Replace";
                 denyLabel = "Don't replace";
-                allowed = "Allowed: replace " + replaced + " in " + CardText.shown(affected) + ".";
+                allowed = List.of(
+                        CardText.text("Allowed: replace "),
+                        replaced,
+                        CardText.text(" in "),
+                        bucket(connectionId, affected),
+                        CardText.text("."));
+                allowedOnceVersioned = List.of(CardText.text("Allowed: replace "), replaced, CardText.text("."));
                 denied = "Not replaced. " + denied;
                 footnote = footnote("replacements in", bucket(connectionId, affected));
             }
@@ -366,11 +389,11 @@ public class ConfirmationCards {
         title.add(CardText.text("?"));
         List<CardOffer> offers = new ArrayList<>();
         if (state != null && canTurnOnVersioning(access, affected, state)) {
-            offers.add(new CardOffer(OfferType.TURN_ON_VERSIONING, connectionId, affected, null));
+            offers.add(new CardOffer(OfferType.TURN_ON_VERSIONING, connectionId, affected, null, allowedOnceVersioned));
         }
         if (state != null && state.canBeTurnedOn() && versioningRequests.offered(access, affected)) {
-            offers.add(
-                    new CardOffer(OfferType.ASK_OWNER, connectionId, affected, versioningRequests.ownerName(access)));
+            offers.add(new CardOffer(
+                    OfferType.ASK_OWNER, connectionId, affected, versioningRequests.ownerName(access), null));
         }
         return new Draft(
                 ConfirmChangeArgs.builder()
@@ -382,7 +405,7 @@ public class ConfirmationCards {
                         .offers(offers.isEmpty() ? null : offers)
                         .footnote(footnote)
                         .choices(List.of(
-                                new CardChoice(ALLOW, allowLabel, ChoiceStyle.DANGER, allowed),
+                                CardChoice.answeredIn(ALLOW, allowLabel, ChoiceStyle.DANGER, allowed),
                                 new CardChoice(DENY, denyLabel, ChoiceStyle.PLAIN, denied))),
                 consequences,
                 reason);

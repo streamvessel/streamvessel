@@ -211,6 +211,20 @@ describe('ConfirmChangeCardComponent', () => {
             expect(text('confirm-change-outcome')).toBe('Allowed: delete 8 folders from app-logs.');
             expect(page().querySelector('[data-testid="confirm-change-offer-versioning"]')).toBeNull();
         });
+
+        it('shows the bucket in the answered line as a name, not a link inside the button', async () => {
+            await show(DELETE_CARD, 'complete', JSON.stringify({ confirmationId: 'c3', choice: 'ALLOW' }));
+            const summary = page().querySelector('[data-testid="confirm-change-summary"]');
+            expect(Array.from(summary.querySelectorAll('[data-testid="card-value"]')).map(spoken)).toEqual(['app-logs']);
+            expect(summary.querySelector('a, [data-testid="assistant-place"]')).toBeNull();
+        });
+
+        it('shows the plain answered line from an older server', async () => {
+            const older = { ...DELETE_CARD, choices: DELETE_CARD.choices.map(({ answeredParts: _, ...choice }) => choice) };
+            await show(older, 'complete', JSON.stringify({ confirmationId: 'c3', choice: 'ALLOW' }));
+            expect(text('confirm-change-outcome')).toBe('Allowed: delete 8 folders from app-logs.');
+            expect(page().querySelector('[data-testid="confirm-change-summary"] [data-testid="card-value"]')).toBeNull();
+        });
     });
 
     describe('what this build does not know', () => {
@@ -455,6 +469,21 @@ describe('ConfirmChangeCardComponent', () => {
             } satisfies ChatToolCall);
             fixture.detectChanges();
             expect(text('confirm-change-outcome')).toBe(
+                'Versioning is on in app-logs. Allowed: delete 8 folders. They can be brought back for 30 days.');
+        });
+
+        it('keeps the choice\'s Allow line after a turn-on when an older server sends the offer none', async () => {
+            const older = { ...DELETE_CARD, offers: [{ type: 'TURN_ON_VERSIONING', connectionId: 'c-1', bucket: 'app-logs' }] };
+            await show(older);
+            await click('[data-testid="confirm-change-offer-versioning"]');
+            await click('[data-testid="confirm-change-turn-on"]');
+            versioningPost().flush({ status: 'ON', oldVersionExpiry: 'EXPIRES' });
+            await fixture.whenStable();
+            fixture.componentRef.setInput('toolCall', {
+                id: 'call-1', name: 'confirm_change', status: 'complete', args: older, choice: 'ALLOW',
+            } satisfies ChatToolCall);
+            fixture.detectChanges();
+            expect(text('confirm-change-outcome')).toBe(
                 'Versioning is on in app-logs. Allowed: delete 8 folders from app-logs. They can be brought back for 30 days.');
         });
 
@@ -468,7 +497,7 @@ describe('ConfirmChangeCardComponent', () => {
                 id: 'call-1', name: 'confirm_change', status: 'complete', args: DELETE_CARD, choice: 'ALLOW',
             } satisfies ChatToolCall);
             fixture.detectChanges();
-            expect(text('confirm-change-outcome')).toBe('Versioning is on in app-logs. Allowed: delete 8 folders from app-logs. '
+            expect(text('confirm-change-outcome')).toBe('Versioning is on in app-logs. Allowed: delete 8 folders. '
                 + 'They can be brought back: this storage keeps old versions until they are deleted.');
         });
 

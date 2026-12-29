@@ -108,8 +108,25 @@ public record ConfirmChangeArgs(
     /** The files or folders the card is about, the first few; {@code more} counts the rest. */
     public record CardList(List<CardText> items, int more) {}
 
-    /** One button. {@code answered} is the line the chat keeps once it was chosen. */
-    public record CardChoice(String id, String label, ChoiceStyle style, String answered) {}
+    /**
+     * One button. {@code answered} is the line the chat keeps once it was chosen; {@code answeredParts}
+     * is the same line in parts, with names as values, absent when it names nothing.
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record CardChoice(
+            String id, String label, ChoiceStyle style, String answered, List<CardText> answeredParts) {
+
+        public CardChoice(String id, String label, ChoiceStyle style, String answered) {
+            this(id, label, style, answered, null);
+        }
+
+        /** A choice whose answered line is {@code parts}, also sent as plain text for older apps. */
+        public static CardChoice answeredIn(String id, String label, ChoiceStyle style, List<CardText> parts) {
+            StringBuilder line = new StringBuilder();
+            parts.forEach(part -> line.append(part.value() != null ? part.value() : part.text()));
+            return new CardChoice(id, label, style, line.toString(), List.copyOf(parts));
+        }
+    }
 
     public enum ChoiceStyle {
         PRIMARY,
@@ -117,9 +134,12 @@ public record ConfirmChangeArgs(
         PLAIN
     }
 
-    /** An action the app may offer beside the choices, then answer the card itself. */
+    /**
+     * An action the app may offer beside the choices, then answer the card itself. {@code answered}:
+     * TURN_ON_VERSIONING's Allow line without the bucket, which the line saying versioning is on names.
+     */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record CardOffer(OfferType type, UUID connectionId, String bucket, String owner) {}
+    public record CardOffer(OfferType type, UUID connectionId, String bucket, String owner, List<CardText> answered) {}
 
     public enum OfferType {
         /** Turn on versioning in the bucket (owner only), then allow. */
