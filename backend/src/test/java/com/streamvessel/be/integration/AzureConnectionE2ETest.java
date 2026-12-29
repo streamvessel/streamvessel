@@ -348,7 +348,7 @@ class AzureConnectionE2ETest extends AbstractS3E2ETest {
                 .then()
                 .statusCode(200)
                 .body("name", equalTo("shared"))
-                .body("mcp", equalTo(false));
+                .body("mcp", equalTo(true));
         given().queryParam("path", "")
                 .when()
                 .get("/public/links/{token}/list", token)
