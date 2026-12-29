@@ -257,6 +257,14 @@ export interface Connector {
     copiesQueued?(scope: ConnectionScope, destination: ConnectionScope, batchId: string,
                   copies: readonly QueuedCopy[]): void;
 
+    /**
+     * Removes those of `folders` that a move has emptied, where a folder outlives its files (Azure with
+     * a hierarchical namespace). All of them lie in one moved folder, which is among them. One that still
+     * holds anything stays, by the storage's own refusal and not by a listing. Emits the folders still
+     * there. Absent: the storage keeps no emptied folder, or the connector sees to it itself.
+     */
+    removeEmptiedFolders?(scope: ConnectionScope, folders: readonly string[]): Observable<readonly string[]>;
+
     /** Release what a batch held. Its files may never settle, so it cannot self-clean. */
     releaseBatch(batchId: string): void;
 

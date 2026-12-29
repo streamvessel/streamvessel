@@ -49,7 +49,11 @@ class AzureHierarchicalAccountTest {
         when(http.prepareRequest(any())).thenAnswer(call -> {
             HttpExecuteRequest request = call.getArgument(0);
             sent.add(
-                    request.httpRequest().method() + " " + request.httpRequest().encodedPath());
+                    request.httpRequest().method() + " " + request.httpRequest().encodedPath()
+                            + request.httpRequest()
+                                    .firstMatchingHeader("if-match")
+                                    .map(eTag -> " if-match " + eTag)
+                                    .orElse(""));
             SdkHttpFullResponse answer = answers.remove();
             ExecutableHttpRequest exchange = mock(ExecutableHttpRequest.class);
             when(exchange.call())
@@ -195,6 +199,82 @@ class AzureHierarchicalAccountTest {
                         "DELETE /c/d/b/c/e",
                         "DELETE /c/d/b/c",
                         "DELETE /c/d/b");
+    }
+
+    private void answerHierarchical(boolean hierarchical) {
+        answer(200, "", "x-ms-is-hns-enabled", String.valueOf(hierarchical));
+    }
+
+    private void answerDirectory() {
+        answer(200, "", "x-ms-resource-type", "directory", "ETag", "\"dir\"");
+    }
+
+    @Test
+    void removesTheFoldersAMoveEmptiedDeepestFirst() {
+        answerHierarchical(true);
+        answerDirectory();
+        answer(202, "");
+        answerDirectory();
+        answer(202, "");
+
+        assertThat(gateway.deleteEmptiedFolders("c", List.of("d/", "d/a/"))).isEmpty();
+
+        assertThat(sent)
+                .containsExactly(
+                        "GET /c",
+                        "HEAD /c/d/a",
+                        "DELETE /c/d/a if-match \"dir\"",
+                        "HEAD /c/d",
+                        "DELETE /c/d if-match \"dir\"");
+    }
+
+    @Test
+    void aFolderAzureWillNotDeleteStaysAndIsNamed() {
+        answerHierarchical(true);
+        answerDirectory();
+        answer(202, "");
+        answerDirectory();
+        answer(409, "<Error><Code>DirectoryIsNotEmpty</Code><Message>no</Message></Error>");
+
+        assertThat(gateway.deleteEmptiedFolders("c", List.of("d/", "d/a/"))).containsExactly("d/");
+    }
+
+    /** Someone removed the directory and wrote a file, or another directory, under its name. */
+    @Test
+    void whatTookTheNameOfAnEmptiedFolderIsNotDeleted() {
+        answerHierarchical(true);
+        answer(200, "", "x-ms-resource-type", "file", "ETag", "\"file\"");
+        answerDirectory();
+        answer(412, "<Error><Code>ConditionNotMet</Code><Message>no</Message></Error>");
+
+        assertThat(gateway.deleteEmptiedFolders("c", List.of("d/", "d/a/"))).containsExactly("d/");
+        assertThat(sent).containsExactly("GET /c", "HEAD /c/d/a", "HEAD /c/d", "DELETE /c/d if-match \"dir\"");
+    }
+
+    @Test
+    void anEmptiedFolderAlreadyGoneIsDone() {
+        answerHierarchical(true);
+        answer(404, "");
+
+        assertThat(gateway.deleteEmptiedFolders("c", List.of("d/"))).isEmpty();
+    }
+
+    @Test
+    void anAccountWithoutDirectoriesIsLeftAlone() {
+        answerHierarchical(false);
+
+        assertThat(gateway.deleteEmptiedFolders("c", List.of("d/", "d/a/"))).isEmpty();
+        assertThat(sent).containsExactly("GET /c");
+    }
+
+    /** A token may not read the account's kind. A flat account's own marks name no resource type. */
+    @Test
+    void whereAzureWillNotSayOnlyWhatItCallsADirectoryIsDeleted() {
+        answer(403, "<Error><Code>AuthorizationFailure</Code><Message>no</Message></Error>");
+        answer(200, "", "x-ms-meta-hdi_isfolder", "true", "ETag", "\"mark\"");
+
+        assertThat(gateway.deleteEmptiedFolders("c", List.of("d/"))).isEmpty();
+        assertThat(sent).containsExactly("GET /c", "HEAD /c/d");
     }
 
     /** The position comes back from the browser, which could name any other folder in it. */

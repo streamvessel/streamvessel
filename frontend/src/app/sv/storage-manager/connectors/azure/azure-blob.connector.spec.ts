@@ -324,6 +324,69 @@ describe('AzureBlobConnector', () => {
         });
     });
 
+    describe('the folders a move emptied', () => {
+        /** An account with a hierarchical namespace: a name to its resource type. A refusal answers a delete. */
+        const account = (types: Record<string, string>, refusals: Record<string, AzureBlobError> = {}) => {
+            client.send.mockImplementation(async (_id, request) => {
+                requests.push(request);
+                if (request.method === 'DELETE') {
+                    if (refusals[request.blob!]) throw refusals[request.blob!];
+                    return new Response(null, { status: 202 });
+                }
+                if (!(request.blob! in types)) throw notFound();
+                return new Response(null, { headers: { 'x-ms-resource-type': types[request.blob!], etag: `"${request.blob}"` } });
+            });
+        };
+        const deleted = () => requests.filter(r => r.method === 'DELETE').map(r => r.blob);
+
+        it('are deleted deepest first, each only as the directory just seen', async () => {
+            account({ a: 'directory', 'a/b': 'directory', 'a/b/c': 'directory' });
+
+            expect(await firstValueFrom(connector.removeEmptiedFolders(scope, ['a/b/', 'a/', 'a/b/c/']))).toEqual([]);
+
+            expect(deleted()).toEqual(['a/b/c', 'a/b', 'a']);
+            expect(requests.find(r => r.method === 'DELETE')!.headers).toEqual({ 'if-match': '"a/b/c"' });
+        });
+
+        it('stay, and are named, when Azure refuses because something is in them', async () => {
+            const full = new AzureBlobError(409, 'DirectoryIsNotEmpty', 'not empty');
+            account({ a: 'directory', 'a/b': 'directory', 'a/c': 'directory' }, { a: full, 'a/b': full });
+
+            expect(await firstValueFrom(connector.removeEmptiedFolders(scope, ['a/', 'a/b/', 'a/c/']))).toEqual(['a/b/', 'a/']);
+            expect(deleted()).toEqual(['a/b', 'a/c', 'a']);
+        });
+
+        it('leave a file written under the name of one alone', async () => {
+            account({ a: 'directory', 'a/b': 'file' });
+
+            await firstValueFrom(connector.removeEmptiedFolders(scope, ['a/', 'a/b/']));
+
+            expect(deleted()).toEqual(['a']);
+        });
+
+        it('cost one request where the account has no directories, even beside a file of the folder\'s name', async () => {
+            answer(new Response(null, { headers: { 'x-ms-meta-hdi_isfolder': 'true', etag: '"mark"' } }));
+
+            expect(await firstValueFrom(connector.removeEmptiedFolders(scope, ['a/', 'a/b/']))).toEqual([]);
+
+            expect(requests.map(r => [r.method, r.blob])).toEqual([['HEAD', 'a']]);
+        });
+
+        it('stay, and are named, when the CORS rule hides the ETag', async () => {
+            const seen = () => new Response(null, { headers: { 'x-ms-resource-type': 'directory' } });
+            answer(seen(), seen());
+
+            expect(await firstValueFrom(connector.removeEmptiedFolders(scope, ['a/']))).toEqual(['a/']);
+            expect(deleted()).toEqual([]);
+        });
+
+        it('fail when Azure does not answer', async () => {
+            answer(azureUnreachable('acct.blob.core.windows.net'));
+
+            await expect(firstValueFrom(connector.removeEmptiedFolders(scope, ['a/']))).rejects.toThrow();
+        });
+    });
+
     it('builds fixed-length block ids', () => {
         expect(atob(blockId('abc', 7))).toBe('abc-000007');
         expect(blockId('abc', 7).length).toBe(blockId('abc', 123456).length);

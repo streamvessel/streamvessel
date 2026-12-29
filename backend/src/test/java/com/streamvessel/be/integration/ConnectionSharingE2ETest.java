@@ -1166,6 +1166,24 @@ class ConnectionSharingE2ETest extends AbstractS3E2ETest {
     }
 
     @Test
+    void deleteEmptiedFolders_removesNothingOnS3AndNamesTheFoldersOutsideTheGrant() {
+        shareScope(RECIPIENT, BUCKET, "projects/alpha", "FULL");
+        accept();
+
+        onConnection(recipientSession)
+                .contentType(ContentType.JSON)
+                .body("{\"folders\": [\"projects/alpha/\", \"projects/alpha-secret/\"]}")
+                .when()
+                .post("/api/s3/object/folder/emptied")
+                .then()
+                .statusCode(200)
+                .body("kept", contains("projects/alpha-secret/"));
+
+        assertThat(objectExists(BUCKET, "projects/alpha/clip.mp4")).isTrue();
+        assertThat(objectExists(BUCKET, "projects/alpha-secret/leak.mp4")).isTrue();
+    }
+
+    @Test
     void copyIsAllowedInsideTheScopeAndMoveNeedsFullOnTheSource() {
         shareScope(RECIPIENT, BUCKET, "projects/alpha", "WRITE");
         accept();

@@ -284,6 +284,16 @@ public interface StorageGateway {
         return null;
     }
 
+    /**
+     * Removes those of {@code folders}, each ending in {@code /}, that a move has emptied. The provider
+     * refuses one that still holds anything. A no-op where a folder is only a prefix.
+     *
+     * @return the folders still there
+     */
+    default List<String> deleteEmptiedFolders(String bucket, List<String> folders) {
+        return List.of();
+    }
+
     /** Drives the connection-test error mapping, which branches on the translated exception. */
     List<BucketInfo> listBuckets();
 

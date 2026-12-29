@@ -911,6 +911,24 @@ public class S3Service {
         return next == null ? null : encodeFolderCursor(EMPTY_FOLDERS + next);
     }
 
+    /** Removes the folders a move emptied, and answers those still there. */
+    public List<String> deleteEmptiedFolders(StorageGateway gw, String bucket, List<String> folders) {
+        // A folder with no name would address the bucket itself.
+        if (folders.stream()
+                .anyMatch(folder ->
+                        !folder.endsWith("/") || folder.replace("/", "").isBlank())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Each folder must have a name and end in '/'");
+        }
+        // A share may reach below a moved folder without covering it.
+        Map<Boolean, List<String>> byFullPermission = folders.stream()
+                .collect(Collectors.partitioningBy(folder -> gw.permissionAt(bucket, folder) == SharePermission.FULL));
+        List<String> kept = new ArrayList<>(byFullPermission.get(false));
+        if (!byFullPermission.get(true).isEmpty()) {
+            kept.addAll(gw.deleteEmptiedFolders(bucket, byFullPermission.get(true)));
+        }
+        return kept;
+    }
+
     /** A backend that names no deletion took every listed key it did not refuse. */
     private static List<String> deletedKeysInListingOrder(List<String> keys, BulkDeleteResponse response) {
         Set<String> refusedKeys =
