@@ -104,7 +104,7 @@ public class ObjectVersionService {
         ObjectVersionPage page = isBlank(key)
                 ? gw.listVersionsPage(bucket, prefix, blankToNull(delimiter), limit, fromKey, fromVersion)
                 : gw.listKeyVersionsPage(bucket, key, limit, fromKey, fromVersion);
-        return ObjectVersionPageDto.of(page);
+        return ObjectVersionPageDto.of(page, gw, bucket);
     }
 
     /** A download link for one version, or with {@code inline} one a browser tab may show it in. */

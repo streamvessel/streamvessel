@@ -3327,6 +3327,10 @@
           "etag" : {
             "type" : "string"
           },
+          "history" : {
+            "type" : "string",
+            "enum" : [ "NONE", "SEE", "PURGE" ]
+          },
           "key" : {
             "type" : "string"
           },
@@ -3336,6 +3340,10 @@
           },
           "latest" : {
             "type" : "boolean"
+          },
+          "permission" : {
+            "type" : "string",
+            "enum" : [ "READ", "WRITE", "FULL", "WRITE_ONLY" ]
           },
           "size" : {
             "type" : "integer",
@@ -3348,7 +3356,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "deleteMarker", "etag", "key", "lastModified", "latest", "size", "storageClass", "versionId" ]
+        "required" : [ "deleteMarker", "etag", "history", "key", "lastModified", "latest", "permission", "size", "storageClass", "versionId" ]
       },
       "ObjectVersionPageDto" : {
         "type" : "object",

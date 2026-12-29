@@ -18,6 +18,8 @@ import com.streamvessel.be.activity.ConnectionActivityRecorder;
 import com.streamvessel.be.activity.ConnectionActor;
 import com.streamvessel.be.controller.dto.RestoredVersionDto;
 import com.streamvessel.be.controller.dto.VersionRestoreRequest;
+import com.streamvessel.be.repository.entity.HistoryAccess;
+import com.streamvessel.be.repository.entity.SharePermission;
 import com.streamvessel.be.service.S3Service;
 import com.streamvessel.be.service.WriteConflictException;
 import com.streamvessel.be.service.storage.CopiedObject;
@@ -298,6 +300,30 @@ class ObjectVersionServiceTest {
                         markerId));
         when(gw.copyObject(any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(new CopiedObject(new Date(), "v4", "\"e1\""));
+    }
+
+    /** Each entry carries what the caller may do at its key, so a recipient's actions follow the file, not the connection. */
+    @Test
+    void aVersionListingStampsEachEntryWithTheCallersAccessAtItsKey() {
+        Instant at = Instant.parse("2026-12-21T12:00:00Z");
+        when(gw.listVersionsPage(BUCKET, "", "/", 10, null, null))
+                .thenReturn(new ObjectVersionPage(
+                        List.of(
+                                new ObjectVersion("read/a.txt", "m1", true, true, null, at, null, null),
+                                new ObjectVersion("full/b.txt", "v1", true, false, 3L, at, "\"e\"", null)),
+                        List.of(),
+                        null,
+                        null));
+        when(gw.permissionAt(BUCKET, "read/a.txt")).thenReturn(SharePermission.READ);
+        when(gw.historyAt(BUCKET, "read/a.txt")).thenReturn(HistoryAccess.SEE);
+        when(gw.permissionAt(BUCKET, "full/b.txt")).thenReturn(SharePermission.FULL);
+        when(gw.historyAt(BUCKET, "full/b.txt")).thenReturn(HistoryAccess.PURGE);
+
+        var page = service.listVersions(gw, BUCKET, null, "", "/", null, null, 10);
+
+        assertThat(page.versions())
+                .extracting(entry -> entry.key() + " " + entry.permission() + " " + entry.history())
+                .containsExactly("read/a.txt READ SEE", "full/b.txt FULL PURGE");
     }
 
     @Test

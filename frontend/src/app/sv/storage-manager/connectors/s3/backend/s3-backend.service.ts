@@ -98,7 +98,11 @@ function versionCursorParams(cursor: VersionCursor | undefined): Record<string, 
 /** A version page's entries, and the cursor to its next page if it has one. */
 function versionPageOf(page: WireVersionPage): { entries: ObjectVersion[]; next?: VersionCursor } {
     return {
-        entries: page.versions.map(version => withoutNulls(version) as ObjectVersion),
+        // A null level is "may see it, do nothing", as on a listed file; every other null is absent.
+        entries: page.versions.map(version => ({
+            ...withoutNulls(version),
+            ...(version.permission === null ? { permission: 'NONE' as const } : {}),
+        }) as ObjectVersion),
         ...(page.nextKeyMarker
             ? { next: { keyMarker: page.nextKeyMarker, ...(page.nextVersionIdMarker ? { versionIdMarker: page.nextVersionIdMarker } : {}) } }
             : {}),
