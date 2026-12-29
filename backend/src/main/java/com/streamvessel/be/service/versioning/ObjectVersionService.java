@@ -56,7 +56,7 @@ public class ObjectVersionService {
 
     /**
      * Entries of a prefix's history read per undelete call. Each deleted file on the page costs its
-     * own listing and removals, so the page stays well under S3's ceiling to keep one call short.
+     * own removals, and a listing where its history runs on past the page, so the page stays well under S3's ceiling to keep one call short.
      */
     static final int UNDELETE_PAGE_SIZE = 200;
 
@@ -169,23 +169,45 @@ public class ObjectVersionService {
             if (request.keys().stream().anyMatch(key -> isBlank(key))) {
                 throw badRequest("A key is required");
             }
-            return undeleteAll(gw, actor, bucket, request.keys()).answer(null);
+            Map<String, MarkersAbove> read = new LinkedHashMap<>();
+            for (String key : request.keys()) {
+                read.put(key, markersAbove(gw, bucket, key));
+            }
+            return undeleteAll(gw, actor, bucket, read).answer(null);
         }
         ObjectVersionPage page = gw.listVersionsPage(
                 bucket, request.prefix(), null, UNDELETE_PAGE_SIZE, blankToNull(request.keyMarker()), null);
         // A key whose newest entry fell on an earlier page was handled there, whole.
-        List<String> deleted = page.versions().stream()
-                .filter(entry -> entry.latest() && entry.deleteMarker())
-                .map(ObjectVersion::key)
-                .toList();
-        return undeleteAll(gw, actor, bucket, deleted).answer(nextKeyAfter(page));
+        Map<String, MarkersAbove> read = new LinkedHashMap<>();
+        for (int i = 0; i < page.versions().size(); i++) {
+            ObjectVersion entry = page.versions().get(i);
+            if (entry.latest() && entry.deleteMarker()) {
+                List<String> markers = markersOnPage(page.versions(), i);
+                read.put(
+                        entry.key(),
+                        markers == null ? markersAbove(gw, bucket, entry.key()) : new MarkersAbove(null, markers));
+            }
+        }
+        return undeleteAll(gw, actor, bucket, read).answer(nextKeyAfter(page));
     }
 
-    private Undeleted undeleteAll(StorageGateway gw, ConnectionActor actor, String bucket, List<String> keys) {
-        Map<String, MarkersAbove> read = new LinkedHashMap<>();
-        for (String key : keys) {
-            read.put(key, markersAbove(gw, bucket, key));
+    /** The markers from {@code first} to the version they hide, or null where the page does not reach that version. */
+    private static List<String> markersOnPage(List<ObjectVersion> page, int first) {
+        List<String> markers = new ArrayList<>();
+        for (ObjectVersion entry : page.subList(first, page.size())) {
+            if (!entry.key().equals(page.get(first).key())) {
+                return null;
+            }
+            if (!entry.deleteMarker()) {
+                return markers;
+            }
+            markers.add(entry.versionId());
         }
+        return null;
+    }
+
+    private Undeleted undeleteAll(
+            StorageGateway gw, ConnectionActor actor, String bucket, Map<String, MarkersAbove> read) {
         // A scope may let the caller read a key's history but not write the file back.
         read.forEach((key, above) ->
                 above.markers().forEach(marker -> gw.requireMayRemoveDeleteMarker(bucket, key, marker)));

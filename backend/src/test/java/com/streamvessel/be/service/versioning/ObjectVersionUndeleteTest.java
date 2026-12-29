@@ -175,13 +175,29 @@ class ObjectVersionUndeleteTest {
                         List.of(),
                         "docs/b.txt",
                         "v5"));
-        history("docs/a.txt", marker("docs/a.txt", "m1", true), version("docs/a.txt", "v1", false));
 
         UndeleteResultDto result = service.undelete(gw, ACTOR, BUCKET, new UndeleteRequest(null, "docs/", null));
 
         assertThat(result.restored()).containsExactly("docs/a.txt");
         assertThat(result.nextKeyMarker()).isEqualTo("docs/b.txt");
-        verify(gw, never()).listKeyVersionsPage(eq(BUCKET), eq("docs/b.txt"), anyInt(), any(), any());
+        verify(gw, never()).listKeyVersionsPage(any(), any(), anyInt(), any(), any());
+    }
+
+    @Test
+    void aFileWhoseVersionIsPastThePrefixPageIsReadOnItsOwn() {
+        when(gw.listVersionsPage(eq(BUCKET), eq("docs/"), isNull(), anyInt(), isNull(), isNull()))
+                .thenReturn(new ObjectVersionPage(
+                        List.of(marker("docs/a.txt", "m2", true)), List.of(), "docs/a.txt", "m2"));
+        history(
+                "docs/a.txt",
+                marker("docs/a.txt", "m2", true),
+                marker("docs/a.txt", "m1", false),
+                version("docs/a.txt", "v1", false));
+
+        UndeleteResultDto result = service.undelete(gw, ACTOR, BUCKET, new UndeleteRequest(null, "docs/", null));
+
+        assertThat(result.restored()).containsExactly("docs/a.txt");
+        verify(gw).removeDeleteMarker(BUCKET, "docs/a.txt", "m1");
     }
 
     @Test

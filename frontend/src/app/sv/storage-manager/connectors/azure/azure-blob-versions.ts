@@ -5,7 +5,7 @@ import {
     VersionCursor, VersionRef,
 } from '../../service/dto/object-version';
 import { sameEtag } from '../../service/dto/etag';
-import { WriteConflict } from '../../service/dto/stored-file';
+import { isWriteConflict, WriteConflict } from '../../service/dto/stored-file';
 import { userFacing } from '../../../../service/user-facing-error';
 import { noEarlierVersion, stillArchived } from '../deleted-rows';
 import { AzureBlobClientService } from './azure-blob-client.service';
@@ -250,8 +250,7 @@ export class AzureBlobVersions {
         try {
             return await copyBlob(this.client, scope, ref.key, scope, ref.key, options);
         } catch (error) {
-            const { status, code } = error as AzureBlobError;
-            throw status === 412 || code === 'BlobAlreadyExists' ? new WriteConflict() : error;
+            throw isWriteConflict(error) || (error as AzureBlobError)?.code === 'BlobAlreadyExists' ? new WriteConflict() : error;
         }
     }
 

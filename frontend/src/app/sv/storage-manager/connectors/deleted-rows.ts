@@ -1,6 +1,7 @@
 import { catchError, EMPTY, expand, map, Observable, of, reduce } from 'rxjs';
 import { ExplorerItem } from '../common/explorer-item';
 import { compareKeys, lastKey } from '../common/key-order';
+import { plural } from '../common/plural';
 import { ItemCapabilities } from './capabilities';
 import { FolderPage } from './connector';
 import { userFacing } from '../../../service/user-facing-error';
@@ -22,7 +23,7 @@ export function deletedRowCapabilities(item: ExplorerItem): ItemCapabilities {
 export function stillArchived(count: number, inFolder: boolean): Error {
     return userFacing(new Error(!inFolder
         ? 'This file\'s newest version is in the Archive tier. Move it to another tier in the Azure portal first.'
-        : `${count} ${count === 1 ? 'file stays' : 'files stay'} deleted: the newest version is in the Archive tier. `
+        : `${plural(count, 'file')} ${count === 1 ? 'stays' : 'stay'} deleted: the newest version is in the Archive tier. `
             + 'Move it to another tier in the Azure portal first.'));
 }
 

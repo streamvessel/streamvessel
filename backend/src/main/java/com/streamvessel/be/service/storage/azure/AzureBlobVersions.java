@@ -6,7 +6,6 @@ import com.streamvessel.be.service.storage.ObjectVersion;
 import com.streamvessel.be.service.storage.ObjectVersionPage;
 import com.streamvessel.be.service.storage.StorageException;
 import com.streamvessel.be.util.Base64Url;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -55,7 +54,7 @@ final class AzureBlobVersions {
         private static final Position START = new Position(null, null, true, null);
 
         String encoded() {
-            return Base64Url.encode(JSON.writeValueAsString(this).getBytes(StandardCharsets.UTF_8));
+            return Base64Url.encode(JSON.writeValueAsBytes(this));
         }
 
         static Position decoded(String keyMarker) {
@@ -90,7 +89,6 @@ final class AzureBlobVersions {
         ObjectVersion newest = at.newest();
         String marker = at.marker();
         List<ObjectVersion> entries = new ArrayList<>();
-        List<String> prefixes = List.of();
         for (int read = 1; ; read++) {
             ListedPage page = list(container, prefix, delimiter, limit, marker);
             for (Listed blob : page.blobs()) {
@@ -111,15 +109,14 @@ final class AzureBlobVersions {
                     newest = newer(newest, version);
                 }
             }
-            prefixes = page.prefixes();
             marker = page.next();
             if (marker == null) {
                 addDeletion(entries, told, newest);
-                return new ObjectVersionPage(entries, prefixes, null, null);
+                return new ObjectVersionPage(entries, page.prefixes(), null, null);
             }
-            if (!entries.isEmpty() || !prefixes.isEmpty() || read == AzureStorageGateway.MAX_EMPTY_PAGES) {
+            if (!entries.isEmpty() || !page.prefixes().isEmpty() || read == AzureStorageGateway.MAX_EMPTY_PAGES) {
                 String next = new Position(marker, key, told, told ? null : newest).encoded();
-                return new ObjectVersionPage(entries, prefixes, next, null);
+                return new ObjectVersionPage(entries, page.prefixes(), next, null);
             }
         }
     }

@@ -205,34 +205,30 @@ export class AzureBlobConnector implements Connector {
         }
         if (opts?.includeDeleted) { return this.listHistoryPage(scope, parentId, opts); }
         const prefix = asFolderKey(parentId);
-        const base = toRelativeKey(scope, parentId).replace(/\/$/, '');
         return defer(() => from(this.listBlobs(scope, prefix, { delimiter: '/', marker: opts?.token }))).pipe(
-            map(page => {
-                const objects = this.folderRows(scope, prefix, page);
-                const listing = mapListing(base, opts?.token ? objects : [this.marker(scope, prefix), ...objects], scope);
-                return {
-                    rows: opts?.foldersOnly ? listing.rows.filter(r => r.isFolder) : listing.rows,
-                    ...(opts?.token ? {} : { folderPermission: listing.folderPermission }),
-                    ...(page.nextMarker ? { nextToken: page.nextMarker } : {}),
-                };
-            }),
+            map(page => this.folderPage(scope, parentId, opts, this.folderRows(scope, prefix, page), page.nextMarker)),
             outsideZone(this.zone));
+    }
+
+    private folderPage(scope: ConnectionScope, parentId: string, opts: PageOptions | undefined,
+                       objects: S3Object[], nextToken: string | undefined): FolderPage {
+        const base = toRelativeKey(scope, parentId).replace(/\/$/, '');
+        const listing = mapListing(base, opts?.token ? objects : [this.marker(scope, asFolderKey(parentId)), ...objects], scope);
+        return {
+            rows: opts?.foldersOnly ? listing.rows.filter(row => row.isFolder) : listing.rows,
+            ...(opts?.token ? {} : { folderPermission: listing.folderPermission }),
+            ...(nextToken ? { nextToken } : {}),
+        };
     }
 
     /** Show deleted: the folder from its history, with a folder that holds only deleted files marked too. */
     private listHistoryPage(scope: ConnectionScope, parentId: string, opts: PageOptions): Observable<FolderPage> {
         const prefix = asFolderKey(parentId);
-        const base = toRelativeKey(scope, parentId).replace(/\/$/, '');
         return defer(() => from(this.versions.folderPage(scope, prefix, '/', versionCursorOf(opts.token)))).pipe(
             map(history => {
                 const page = deletedListingPage(scope.rootId, history, opts.foldersOnly);
                 const files = page.files.map(file => ({ ...file, permission: file.permission ?? scope.permission }));
-                const listing = mapListing(base, opts.token ? files : [this.marker(scope, prefix), ...files], scope);
-                return {
-                    rows: opts.foldersOnly ? listing.rows.filter(row => row.isFolder) : listing.rows,
-                    ...(opts.token ? {} : { folderPermission: listing.folderPermission }),
-                    ...(page.nextContinuationToken ? { nextToken: page.nextContinuationToken } : {}),
-                };
+                return this.folderPage(scope, parentId, opts, files, page.nextContinuationToken);
             }),
             switchMap(page => markDeletedFolders(page, token =>
                 this.listItemsPage(scope, parentId, { foldersOnly: true, ...(token ? { token } : {}) }).pipe(
@@ -583,9 +579,12 @@ export class AzureBlobConnector implements Connector {
         if (inArchive) {
             return this.archiveFolders.head(scope, inArchive, maxBytes);
         }
-        return this.request(scope, {
-            method: 'GET', blob: id, headers: { 'x-ms-range': `bytes=0-${Math.max(0, maxBytes - 1)}` },
-        }).pipe(
+        return this.firstBytes(maxBytes, headers => this.request(scope, { method: 'GET', blob: id, headers }));
+    }
+
+    /** An empty file has no first byte, which Azure answers with a 416. */
+    private firstBytes(maxBytes: number, read: (headers: Record<string, string>) => Observable<Response>): Observable<Blob> {
+        return read({ 'x-ms-range': `bytes=0-${Math.max(0, maxBytes - 1)}` }).pipe(
             switchMap(response => from(response.blob())),
             catchError(error => (error as AzureBlobError)?.status === 416 ? of(new Blob([])) : throwError(() => error)),
             outsideZone(this.zone));
@@ -681,11 +680,7 @@ export class AzureBlobConnector implements Connector {
     }
 
     versionHead(scope: ConnectionScope, ref: VersionRef, maxBytes: number): Observable<Blob> {
-        const range = { 'x-ms-range': `bytes=0-${Math.max(0, maxBytes - 1)}` };
-        return defer(() => from(this.versions.read(scope, ref, range))).pipe(
-            switchMap(response => from(response.blob())),
-            catchError(error => (error as AzureBlobError)?.status === 416 ? of(new Blob([])) : throwError(() => error)),
-            outsideZone(this.zone));
+        return this.firstBytes(maxBytes, headers => defer(() => from(this.versions.read(scope, ref, headers))));
     }
 
     versionProperties(scope: ConnectionScope, ref: VersionRef): Observable<ObjectMetadata> {
