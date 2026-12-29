@@ -185,6 +185,25 @@ class CorsServiceTest {
         assertThat(writtenRules().getFirst().getExposedHeaders()).contains("Content-Range");
     }
 
+    /** The version a browser's own write or delete made, for the web app to name it without a second call. */
+    @Test
+    void setCors_writesTheVersionExposedHeaders() {
+        when(gateway.getCorsRules(BUCKET)).thenReturn(null);
+
+        corsService.setCors(gateway, BUCKET, APP_ORIGIN);
+
+        assertThat(writtenRules().getFirst().getExposedHeaders()).contains("x-amz-version-id", "x-amz-delete-marker");
+    }
+
+    /** A bucket set up before the version headers were exposed is still configured: only ETag is required. */
+    @Test
+    void checkCors_aRuleWithoutTheVersionHeadersIsStillConfigured() {
+        when(gateway.getCorsRules(BUCKET))
+                .thenReturn(List.of(ourRuleExposing(List.of("Access-Control-Allowed-Origin", "x-amz-acl", "ETag"))));
+
+        assertThat(corsService.checkCors(gateway, BUCKET).status()).isEqualTo(CorsStatus.CONFIGURED);
+    }
+
     // --- setCors: the write must actually stick -------------------------------
 
     /** A provider can accept PutBucketCors and silently drop ExposeHeaders. Nothing downstream

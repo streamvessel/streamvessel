@@ -1,6 +1,7 @@
 package com.streamvessel.be.controller;
 
 import com.streamvessel.be.controller.dto.BucketExposureDto;
+import com.streamvessel.be.controller.dto.BucketHistorySizeChunkDto;
 import com.streamvessel.be.controller.dto.BucketMetricsDto;
 import com.streamvessel.be.controller.dto.BucketSizeChunkDto;
 import com.streamvessel.be.controller.dto.CompleteMultipartUploadRequest;
@@ -61,6 +62,7 @@ public class S3Controller {
     public static final String BUCKET_EXPOSURE = "/object/bucket/exposure";
     public static final String BUCKET_SIZE = "/object/bucket/size";
     public static final String BUCKET_METRICS = "/object/bucket/metrics";
+    public static final String BUCKET_HISTORY_SIZE = "/object/bucket/versions/size";
 
     /** Its POST is the only endpoint that takes a multipart body, for older clients; see {@link MultipartBodyFilter}. */
     public static final String OBJECT_CONTENT = "/object/content";
@@ -291,6 +293,20 @@ public class S3Controller {
             @RequestParam(required = false) String continuationToken) {
         var s3 = authService.getS3Client(connectionId, bucket);
         return s3Service.measureBucketChunk(s3, bucket, prefix, continuationToken);
+    }
+
+    /** The Maintenance page's history-size chunk: old versions and delete markers under
+     *  {@code prefix}, one bounded piece per call, continued from both markers. Share-aware as the
+     *  size chunk is; the gateway asks for history at every key it lists. */
+    @GetMapping(BUCKET_HISTORY_SIZE)
+    public BucketHistorySizeChunkDto measureBucketHistoryChunk(
+            @RequestParam UUID connectionId,
+            @RequestParam String bucket,
+            @RequestParam(required = false, defaultValue = "") String prefix,
+            @RequestParam(required = false) String keyMarker,
+            @RequestParam(required = false) String versionIdMarker) {
+        var s3 = authService.getS3Client(connectionId, bucket);
+        return s3Service.measureBucketHistoryChunk(s3, bucket, prefix, keyMarker, versionIdMarker);
     }
 
     /** Owner-only, and not by accident: CloudWatch reports figures for the whole bucket and

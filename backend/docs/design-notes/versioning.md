@@ -98,6 +98,19 @@ are not built; this note holds what the code relies on.
   status alone. `managedByProvider` is Backblaze B2, whose buckets always keep versions, and a
   provider's own connection on a dedicated install, where `POST` is 403 `FederatedConnectionLocked`
   as every other change to that connection is.
+- **Turning on a bucket that is already on only sets the expiry rule.** `POST /versioning` with
+  `enabled: true` reads the status first; when it is `ON`, nothing is toggled, no activity row is
+  written and no "turned on" event goes out. That is how the Maintenance card adds "expire old
+  versions after N days" to a bucket that keeps them for ever. The rule is ours alone
+  (`EXPIRY_RULE_ID`): the bucket's configuration is read, our rule replaced, every other rule and
+  the bucket-wide transition setting written back.
+- **A bucket's history size is walked one bounded chunk per call.**
+  `GET /api/s3/object/bucket/versions/size` lists versions with ListObjectVersions under `prefix`
+  until `S3Service.HISTORY_CHUNK_ENTRIES` entries or the end, sums old versions' bytes and count and
+  the delete markers, and hands back both markers; the client calls again until none comes, as with
+  the size chunk. Each page is summed and dropped, so the 128 MB heap holds one page. A provider
+  whose markers do not move ends the walk rather than repeating it. It is a Maintenance read, behind
+  the maintenance switch, and the gateway asks history at every key it lists.
 - **Facts the storage will not give read as unknown.** MFA delete and Object Lock are null when
   refused and false when the provider has no such call (501). The lifecycle reads as
   `oldVersionExpiry`: `EXPIRES` with the fewest days of any enabled rule removing old versions
@@ -125,6 +138,7 @@ caller without history there is 403.
 | `POST /api/s3/object/versions/restore` with `{key, versionId, expectedCurrentVersionId?, expectedCurrentETag?}` | The new current version and the one it replaced |
 | `POST /api/s3/object/versions/undelete` with `{keys[]}` or `{prefix, keyMarker?}` | `restored`, `nothingToRestore`, `notDeleted`, and with a prefix `nextKeyMarker` |
 | `DELETE /api/s3/object/versions` with `key`, `versionId` | 204; the version or marker is gone forever |
+| `GET /api/s3/object/bucket/versions/size` with `prefix`, `keyMarker`, `versionIdMarker` | One chunk of the bucket's history: `noncurrentBytes`, `noncurrentVersions`, `deleteMarkers`, `entries`, both next-markers |
 
 The bucket's versioning status is `GET /api/s3/connections/{id}/versioning?bucket=` (owner or
 recipient): `ON`, `SUSPENDED`, `NEVER_ON` or `NOT_SUPPORTED`, and for the owner `canChange`,

@@ -111,6 +111,7 @@ public class FeatureSwitchConfiguration {
                 S3Controller.BASE + S3Controller.UNFINISHED_UPLOAD_PARTS,
                 S3Controller.BASE + S3Controller.BUCKET_EXPOSURE,
                 S3Controller.BASE + S3Controller.BUCKET_SIZE,
+                S3Controller.BASE + S3Controller.BUCKET_HISTORY_SIZE,
                 S3Controller.BASE + S3Controller.BUCKET_METRICS);
     }
 
