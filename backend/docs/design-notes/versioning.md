@@ -15,16 +15,21 @@ are not built; this note holds what the code relies on.
   `FileOperation.PURGE`. Overlapping scopes take the highest history each one allows at its own
   level. Every restore, undelete and purge is recorded in the connection's activity
   (`docs/design-notes/connection-activity.md`); a purge is refused when its row cannot be written.
-- **A share added from a public link, a visitor and a key hold no history.** `toScope` gives a
-  link-added share `NONE`, `ScopedStorageGateway` refuses every version method to a visitor before
-  the key is looked at, and `FilePermissions#neededFor` refuses to map history or purge.
+- **A share added from a public link and a visitor hold no history.** `toScope` gives a
+  link-added share `NONE`, and `ScopedStorageGateway` refuses every version method to a visitor
+  before the key is looked at.
+- **A key holds history only by its own permissions.** See history gives `HISTORY`, Purge history
+  gives `PURGE` (`FilePermissions#neededFor`); `mcp:full` and the four older permissions hold
+  neither. On a shared connection a key reaches history only where the share's History allows it
+  too.
 - **A version listing shows only what the history scopes cover.** Above them, with `delimiter=/`,
   it answers just the folders on the way down; beside them it is 403.
 - **Decide the caller from who is calling, not from the grant.** `S3ClientProvider` passes a
   `ScopedStorageGateway.Caller` (owner, share recipient, public link visitor) to every decorator it
   builds; the masking and the refusal wording follow from it.
-- **An owner's key is always decorated.** A key holding all four permissions holds every operation
-  but `HISTORY` and `PURGE`, so it gets the decorator. An owner's key reaches bucket administration (and, with
+- **An owner's key is decorated unless it holds every operation.** A key holding the four older
+  permissions lacks `HISTORY` and `PURGE`, so it gets the decorator; one holding all six reaches the
+  account as the owner does. An owner's key reaches bucket administration (and, with
   no scope, `createBucket`) only when it holds all of `onCurrentFile`, so a key with fewer
   permissions cannot change a bucket.
 - **A version never travels in a key.** Versioned reads are their own gateway methods

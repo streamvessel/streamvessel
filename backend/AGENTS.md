@@ -37,8 +37,8 @@ their own buckets. The app configures bucket CORS so the browser can talk to S3 
   `CreateMultipartUpload`/`CompleteMultipartUpload`/`AbortMultipartUpload` itself and presigns only
   `UploadPart`, so file bytes go browser→S3 directly without the backend ever holding them.
 - **MCP server** (`/mcp`, tokens at `/api/mcp/tokens`) — the same object operations as MCP tools for
-  AI clients, on user-minted bearer tokens holding four independent file permissions (List, Open, Write,
-  Replace and delete).
+  AI clients, on user-minted bearer tokens holding up to six independent file permissions (List, Open, Write,
+  Replace and delete, See history, Purge history).
 - **Auth** — Google/GitHub OAuth2 login; passwordless email login (magic link + OTP, `/auth/otp/*`);
   bearer-token sign-in for packaged clients (the Chrome extension, `/auth/token/*`). No billing or
   payments.

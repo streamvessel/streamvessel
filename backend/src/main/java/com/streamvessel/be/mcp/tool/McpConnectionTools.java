@@ -9,6 +9,7 @@ import com.streamvessel.be.service.account.S3ConnectionService;
 import com.streamvessel.be.service.share.ConnectionAccess;
 import com.streamvessel.be.service.share.ConnectionShareService;
 import com.streamvessel.be.service.share.Grant;
+import com.streamvessel.be.service.storage.FileOperation;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -97,11 +98,22 @@ public class McpConnectionTools {
 
     /**
      * The most this call may do anywhere on the connection: what both the token and the grant
-     * allow. Both are needed — the grant of a whole-account token allows everything whatever the
-     * token's permissions, and the token's permissions say nothing about a share that granted less.
+     * allow, HISTORY and PURGE included where the grant's history and the token both hold them.
+     * Both are needed — the grant of a whole-account token allows everything whatever the token's
+     * permissions, and the token's permissions say nothing about a share that granted less.
      */
     private List<String> heldOn(ToolCaller caller, Entry entry) {
-        return McpObjectTools.allowedOperations(entry.grant().highestPermission(), callContext.operationsOf(caller));
+        Set<FileOperation> tokenOperations = callContext.operationsOf(caller);
+        List<String> held = McpObjectTools.allowedOperations(entry.grant().highestPermission(), tokenOperations);
+        if (held == null) {
+            return null;
+        }
+        return Stream.concat(
+                        held.stream(),
+                        entry.grant().highestHistory().operations().stream()
+                                .filter(tokenOperations::contains)
+                                .map(FileOperation::name))
+                .toList();
     }
 
     @McpTool(

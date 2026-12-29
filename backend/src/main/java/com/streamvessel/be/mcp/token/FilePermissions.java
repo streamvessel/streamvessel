@@ -16,7 +16,13 @@ import java.util.Set;
  */
 public record FilePermissions(Set<FilePermission> granted) {
 
-    public static final FilePermissions ALL = new FilePermissions(EnumSet.allOf(FilePermission.class));
+    /**
+     * The four permissions on files as they are now: what {@code mcp:full}, a consent request naming
+     * none of ours, the web session and the assistant hold. Never the two history permissions,
+     * which are granted only by name.
+     */
+    public static final FilePermissions ON_CURRENT_FILE =
+            of(FilePermission.LIST, FilePermission.OPEN, FilePermission.WRITE, FilePermission.REPLACE_AND_DELETE);
 
     public FilePermissions {
         granted = Collections.unmodifiableSet(
@@ -57,10 +63,10 @@ public record FilePermissions(Set<FilePermission> granted) {
         return GRANTABLE.contains(operation) && granted.containsAll(neededFor(operation));
     }
 
-    /** The operations a key's permissions can grant. No permission grants HISTORY or PURGE. */
-    private static final Set<FileOperation> GRANTABLE = FileOperation.onCurrentFile();
+    /** The operations a key's permissions can grant: every one. */
+    private static final Set<FileOperation> GRANTABLE = FileOperation.all();
 
-    /** The one table of which permissions each operation needs. Refuses an operation no key can hold. */
+    /** The one table of which permissions each operation needs. */
     public static List<FilePermission> neededFor(FileOperation operation) {
         return switch (operation) {
             case LIST -> List.of(FilePermission.LIST);
@@ -68,7 +74,8 @@ public record FilePermissions(Set<FilePermission> granted) {
             case WRITE -> List.of(FilePermission.WRITE);
             case REPLACE -> List.of(FilePermission.WRITE, FilePermission.REPLACE_AND_DELETE);
             case DELETE -> List.of(FilePermission.REPLACE_AND_DELETE);
-            case HISTORY, PURGE -> throw new IllegalArgumentException("No key permission grants " + operation);
+            case HISTORY -> List.of(FilePermission.HISTORY);
+            case PURGE -> List.of(FilePermission.PURGE_HISTORY);
         };
     }
 
@@ -104,8 +111,8 @@ public record FilePermissions(Set<FilePermission> granted) {
 
     /**
      * The highest old tier whose shorthand set these permissions include; null when none does, as for
-     * a write-only token. Answered as the token API's {@code scope} field for a client that still
-     * reads it during the rollout.
+     * a write-only token. The history permissions are no tier's, so they change nothing here.
+     * Answered as the token API's {@code scope} field for a client that still reads it.
      */
     public McpScope nearestTier() {
         for (McpScope tier : List.of(McpScope.FULL, McpScope.WRITE, McpScope.READ)) {
