@@ -84,7 +84,7 @@ describe('ShareDialogComponent', () => {
         shares = spyObj<ConnectionShareService>('ConnectionShareService', ['list']);
         shares.list.mockReturnValue(of([]));
         connectionType = ConnectionTypeEnum.cloud;
-        connections = spyObj<DynamicS3ConnectionService>('DynamicS3ConnectionService', ['getConnection', 'getConnections', 'getBuckets']);
+        connections = spyObj<DynamicS3ConnectionService>('DynamicS3ConnectionService', ['getConnection', 'getDeviceConnection', 'getConnections', 'getBuckets']);
         connections.getBuckets.mockReturnValue(of(['acme-finance', 'acme-design']));
         connections.getConnection.mockReturnValue(of({ connectionId: 'c', connectionName: 'Main', owned: true } as never));
         connections.getConnections.mockReturnValue(of([{ connectionId: 'c', connectionName: 'Main', owned: true }] as never));
@@ -180,10 +180,21 @@ describe('ShareDialogComponent', () => {
 
     it('reads a device connection from the device, not from the account’s listing', () => {
         connectionType = ConnectionTypeEnum.local;
-        connections.getConnection.mockReturnValue(of({ connectionId: 'c', connectionName: 'Main', type: ConnectionTypeEnum.local } as never));
+        connections.getDeviceConnection.mockReturnValue(of({ connectionId: 'c', connectionName: 'Main', type: ConnectionTypeEnum.local } as never));
         open({ storageDescriptor: { connectionId: 'c', rootId: 'b' }, items: [file] });
         expect(connections.getConnections).not.toHaveBeenCalled();
         expect(dialog().states.find(s => s.method === 'people')!.fix!.kind).toBe('connections');
+    });
+
+    it('says why a SAS token saved on this device signs no link, instead of trying', () => {
+        connectionType = ConnectionTypeEnum.local;
+        connections.getDeviceConnection.mockReturnValue(of({
+            connectionId: 'c', connectionName: 'Main', connector: 'azure', auth: 'sas', type: ConnectionTypeEnum.local,
+        } as never));
+        open({ storageDescriptor: { connectionId: 'c', rootId: 'b', connector: 'azure' }, items: [file] });
+        expect(dialog().method).toBe('presigned');
+        expect(el().querySelector('[data-testid="share-unavailable"]')!.textContent).toContain('SAS token');
+        expect(el().querySelector('app-presigned-link-panel')).toBeNull();
     });
 
     it('closes when a move to another page passes its guards, not when the explorer rewrites its query', () => {

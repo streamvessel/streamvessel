@@ -2,6 +2,7 @@ import type { MockedObject } from 'vitest';
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { firstValueFrom, of, throwError } from 'rxjs';
 import { DynamicS3ConnectionService } from './dynamic-s3-connection.service';
+import { LocalDisk } from '../../../service/runtime/local-disk';
 import { S3BackendConnectionService } from '../connectors/s3/backend/s3-backend-connection.service';
 import { S3LocalConnectionService } from '../connectors/s3/extension/s3-local-connection.service';
 import { AuthService } from '../../../service/auth.service';
@@ -46,6 +47,9 @@ describe('DynamicS3ConnectionService', () => {
         type: ConnectionTypeEnum.local
     };
 
+    // Whether main serves the disk, as the preload tells the page (`LocalDisk.available`).
+    const localDiskSeam = { available: true } as LocalDisk;
+
     beforeEach(() => {
         originalTarget = environment.target;
         environment.target = 'web';
@@ -81,7 +85,8 @@ describe('DynamicS3ConnectionService', () => {
                 { provide: ConnectionTypeResolver, useValue: types },
                 { provide: AnalyticsService, useValue: analyticsService },
                 { provide: S3StateService, useValue: stateService },
-                { provide: BucketRegionCacheService, useValue: bucketRegionCache }
+                { provide: BucketRegionCacheService, useValue: bucketRegionCache },
+                { provide: LocalDisk, useValue: localDiskSeam },
             ]
         });
 
@@ -418,6 +423,14 @@ describe('DynamicS3ConnectionService', () => {
         }));
     });
 
+    it('reads a device connection whichever connector owns it, without asking the account', async () => {
+        const device = { connectionId: 'd', connector: 'azure', type: ConnectionTypeEnum.local } as any;
+        localConnectionService.getConnections.mockReturnValue(of([device]));
+        expect(await firstValueFrom(service.getDeviceConnection('d'))).toBe(device);
+        expect(await firstValueFrom(service.getDeviceConnection('gone'))).toBeUndefined();
+        expect(backendConnectionService.getConnections).not.toHaveBeenCalled();
+    });
+
     describe('getConnections on a packaged client', () => {
         const device = { ...localConnection, connectionId: 'dev-1', connectionName: 'on this device' };
         const account = { ...cloudConnection, connectionId: 'acct-1', connectionName: 'in the account' };
@@ -534,6 +547,17 @@ describe('DynamicS3ConnectionService', () => {
             localDisk(false);
 
             expect(await firstValueFrom(service.getConnections(true))).toEqual([device]);
+        });
+
+        it('is not listed where main serves no disk (macOS, Linux), whatever the flag says', async () => {
+            environment.target = 'desktop';
+            localDisk(true);
+            (localDiskSeam as { available: boolean }).available = false;
+            try {
+                expect(await firstValueFrom(service.getConnections(true))).toEqual([device]);
+            } finally {
+                (localDiskSeam as { available: boolean }).available = true;
+            }
         });
 
         it('is not listed outside the desktop app, whatever the flag says', async () => {

@@ -1,5 +1,6 @@
 import { ConnectionShare } from '../../service/dto/connection-share';
-import { S3Connection } from '../../service/dto/S3Connection';
+import { Connection } from '../../service/dto/connection';
+import { ConnectorId } from '../../connectors/connector-id';
 import { shareScopeLabel } from '../../common/share-scope';
 import { ShareRow } from '../manage-access/share-list.component';
 import { historyBadge } from '../../common/access-level';
@@ -35,15 +36,19 @@ export function withDimRuns<Row extends Pick<SharingRow, 'connectionId' | 'dimCo
     });
 }
 
-export function toSharingRows(shares: ConnectionShare[], connections: S3Connection[]): SharingRow[] {
+export function toSharingRows(shares: ConnectionShare[], connections: Connection[]): SharingRow[] {
     const byId = new Map<string, string>();
+    const connectors = new Map<string, ConnectorId | undefined>();
     for (const connection of connections) {
-        if (connection.connectionId) byId.set(connection.connectionId, connection.connectionName);
+        if (!connection.connectionId) continue;
+        byId.set(connection.connectionId, connection.connectionName);
+        connectors.set(connection.connectionId, connection.connector);
     }
 
     const rows: SharingRow[] = shares.map(share => ({
         ...share,
         connectionName: connectionNameOf(share.connectionId, byId),
+        connector: connectors.get(share.connectionId),
         dimConnection: false,
         historyBadge: historyBadge(share.history),
     }));
@@ -63,7 +68,7 @@ export function toSharingRows(shares: ConnectionShare[], connections: S3Connecti
 function matchesText(row: SharingRow, text: string): boolean {
     return row.recipientEmail.toLowerCase().includes(text)
         || row.connectionName.toLowerCase().includes(text)
-        || shareScopeLabel(row).toLowerCase().includes(text);
+        || shareScopeLabel(row, row.connector).toLowerCase().includes(text);
 }
 
 export function filterSharingRows(rows: SharingRow[], filter: SharingFilter): SharingRow[] {
@@ -98,7 +103,7 @@ export function sharingCountLabel(shown: number, total: number): string {
  *  own — "Whole connection" most of all — can describe the wrong grant. */
 export function grantScopeLabel(share: ShareRow): string {
     return share.bucket
-        ? `${shareScopeLabel(share)} on “${share.connectionName}”`
+        ? `${shareScopeLabel(share, share.connector)} on “${share.connectionName}”`
         : `all of “${share.connectionName}”`;
 }
 

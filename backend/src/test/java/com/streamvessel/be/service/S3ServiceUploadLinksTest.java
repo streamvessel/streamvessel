@@ -7,9 +7,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.streamvessel.be.controller.dto.UploadLinksDto;
-import com.streamvessel.be.repository.entity.SharePermission;
+import com.streamvessel.be.service.storage.ObjectAttributes;
+import com.streamvessel.be.service.storage.PresignedPut;
 import com.streamvessel.be.service.storage.StorageGateway;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
@@ -31,10 +33,10 @@ class S3ServiceUploadLinksTest {
 
     @Test
     void everyLinkIsSignedForTheLifetimeReported() {
-        when(gateway.permissionAt("b", "a.txt")).thenReturn(SharePermission.FULL);
         when(gateway.effectivePresignMinutes(S3Service.INTERNAL_PUT_LINK_MINUTES))
                 .thenReturn(35);
-        when(gateway.presignPut("b", "a.txt", 35)).thenReturn("https://s3.test/a");
+        when(gateway.presignPut("b", "a.txt", 35, false, ObjectAttributes.NONE))
+                .thenReturn(new PresignedPut("https://s3.test/a", Map.of()));
 
         UploadLinksDto links = s3Service.getPresignedUploadLinksInternal(gateway, "b", List.of("a.txt"));
 

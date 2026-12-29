@@ -1,11 +1,14 @@
+import { ConnectorId } from '../connectors/connector-id';
+import { schemeFor } from '../connectors/connector-scheme';
 import { ConnectionShare } from '../service/dto/connection-share';
 
 /** How every surface names a scope — the list, the dialog's confirmations, the sharing page's
  *  filter — so none of them can drift apart. Kept out of the list component so the pure row
  *  model can call it without importing Angular. */
-export function shareScopeLabel(share: Pick<ConnectionShare, 'bucket' | 'keyPrefix'>): string {
+export function shareScopeLabel(share: Pick<ConnectionShare, 'bucket' | 'keyPrefix'>, connector?: ConnectorId): string {
     if (!share.bucket) return 'Whole connection';
-    return share.keyPrefix ? `s3://${share.bucket}/${share.keyPrefix}` : `s3://${share.bucket}`;
+    const place = share.keyPrefix ? `${share.bucket}/${share.keyPrefix}` : share.bucket;
+    return schemeFor(connector) + place;
 }
 
 /** An invite, not a visitor who added a public link to their account (counted with the link). */

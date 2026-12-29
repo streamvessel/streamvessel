@@ -498,6 +498,10 @@
           "connectionName" : {
             "type" : [ "string", "null" ]
           },
+          "connector" : {
+            "type" : "string",
+            "enum" : [ "s3", "github", "drive", "zoom", "webex", "azure" ]
+          },
           "ownerEmail" : {
             "type" : "string"
           },
@@ -508,7 +512,7 @@
             }
           }
         },
-        "required" : [ "connectionId", "connectionName", "ownerEmail", "scopes" ]
+        "required" : [ "connectionId", "connectionName", "connector", "ownerEmail", "scopes" ]
       },
       "PermissionUpdate" : {
         "type" : "object",

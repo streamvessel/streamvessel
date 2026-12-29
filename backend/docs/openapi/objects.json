@@ -813,6 +813,81 @@
         "tags" : [ "Objects" ]
       }
     },
+    "/api/s3/object/folder/emptied" : {
+      "post" : {
+        "description" : "For a storage that keeps a folder once its files are gone (Azure with a hierarchical namespace); elsewhere nothing happens. Each folder ends in '/'. One that still holds anything stays. Answers kept, the folders still there.",
+        "operationId" : "deleteEmptiedFolders",
+        "parameters" : [ {
+          "description" : "The caller's own connection, or one shared with them",
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Bucket name; blank is a 400 before any storage call",
+          "in" : "query",
+          "name" : "bucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/EmptiedFoldersRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EmptiedFoldersDto"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/BadRequest"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/SecretKeyUnreadable"
+          },
+          "422" : {
+            "$ref" : "#/components/responses/ProviderRefused"
+          },
+          "429" : {
+            "$ref" : "#/components/responses/ProviderThrottled"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/StorageFailed"
+          },
+          "502" : {
+            "$ref" : "#/components/responses/NoAnswer"
+          }
+        },
+        "summary" : "Remove the folders a move emptied",
+        "tags" : [ "Objects" ]
+      }
+    },
     "/api/s3/object/folder/page" : {
       "delete" : {
         "description" : "keyPrefix must end in '/'. Answers how many objects went, deletedKeys (the keys removed, in listing order), the keys the provider refused, and nextContinuationToken: pass it back as continuationToken until it is null.",
@@ -3188,6 +3263,31 @@
           }
         }
       },
+      "EmptiedFoldersDto" : {
+        "type" : "object",
+        "properties" : {
+          "kept" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "EmptiedFoldersRequest" : {
+        "type" : "object",
+        "properties" : {
+          "folders" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            },
+            "maxItems" : 1000,
+            "minItems" : 0
+          }
+        },
+        "required" : [ "folders" ]
+      },
       "ErrorResponse" : {
         "type" : "object",
         "description" : "The app's error body, as StorageExceptionAdvice writes it",
@@ -3515,6 +3615,10 @@
       "PresignedPartDto" : {
         "type" : "object",
         "properties" : {
+          "eTag" : {
+            "type" : "string",
+            "description" : "Present only where the storage answers a part's PUT with no ETag (Azure): report this one"
+          },
           "partNumber" : {
             "type" : "integer",
             "format" : "int32"

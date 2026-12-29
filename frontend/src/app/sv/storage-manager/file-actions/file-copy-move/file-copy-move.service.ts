@@ -1,10 +1,9 @@
 import { progressDialogConfig } from '../../common/progress-panel/progress-dialog-config';
 import { Injectable, NgZone } from '@angular/core';
 import { DialogService, DynamicDialogRef } from "primeng/dynamicdialog";
-import { CopyMoveFileDescriptor, FileHandle } from "../../../common/directives/file-drop-area/dropped-files";
+import { CopyMoveFileDescriptor } from "../../../common/directives/file-drop-area/dropped-files";
 import { FileTransferResult } from "./FileTransferResult";
 import { catchError, defer, EMPTY, filter, finalize, first, firstValueFrom, map, mergeMap, Observable, of, OperatorFunction, repeat, Subject, Subscription, switchMap, take, takeUntil, tap, throwError } from "rxjs";
-import { getFileNameFromPath } from "../../common/key-path";
 import { parentOf } from "../../common/explorer-item";
 import { HostGrantDeniedError } from "../../../../service/client-token";
 import { ConnectionScope, sameStorage, StorageRef, storageKey, storageRef } from "../../common/connection-scope";
@@ -27,7 +26,7 @@ import { ActionOverlayService } from '../action-overlay.service';
 import { ExplorerPanesService } from '../../service/explorer-panes.service';
 import { outsideZoneToSubscriber } from '../../../../utils/zone';
 import { PageFlush } from '../../common/page-flush';
-import { readToBlob } from '../../common/read-to-blob';
+import { relayCopy } from '../../connectors/relay-copy';
 import { destinationLabel, WritePreflightService } from '../write-preflight/write-preflight.service';
 import { plannedKey, withPlan } from '../write-preflight/write-plan';
 import { Connector, QueuedCopy } from '../../connectors/connector';
@@ -35,6 +34,7 @@ import { MULTIPART_THRESHOLD_BYTES, RELAY_PART_CONCURRENCY, relayPartSize } from
 import { EtagUnreadableError } from '../../service/multipart-errors';
 import { countPartBytes } from '../../service/bytes-moved';
 import { baseName, mimeOf } from '../../common/file-types';
+import { isFetchableLink, SourceLinkRefused } from '../../common/fetchable-link';
 import { UndoService } from '../undo/undo.service';
 import { ExplorerItem } from '../../common/explorer-item';
 import { toRelativeKey } from '../../common/connection-scope';
@@ -127,6 +127,11 @@ interface TransferJob {
     ended?: () => void;
 }
 
+interface MovingFolder {
+    listed: number;
+    moved: number;
+}
+
 /** Moves still under way out of one storage, and the source folders they have left so far. */
 interface Removals {
     storage: StorageRef;
@@ -176,7 +181,14 @@ export class FileCopyMoveService {
      * since the folder row cannot change before then; a change per object made every view of the
      * source re-list for the whole move.
      */
-    private readonly foldersInFlight = new Map<CopyMoveFileDescriptor, { listed: number; moved: number }>();
+    private readonly foldersInFlight = new Map<CopyMoveFileDescriptor, MovingFolder>();
+    /**
+     * The folders the objects of a moved folder have left, up to the moved folder itself, where the
+     * connector has to remove them (`Connector.removeEmptiedFolders`).
+     */
+    private readonly foldersToRemove = new Map<CopyMoveFileDescriptor, Set<string>>();
+    /** Removals of emptied folders under way. A Stop publishes the source side only after them. */
+    private readonly removingFolders = new Set<Promise<unknown>>();
     /**
      * Moves out of each storage, by `storageKey`. A copyMove counts until its promise settles, a
      * retried object until its job ends. When a storage's count reaches 0, the folders its moves
@@ -466,13 +478,26 @@ export class FileCopyMoveService {
         }
         const finish = () => {
             this.liveListings.delete(entry);
-            this.folderSettled(copyMoveFileDescriptor, !!listed);
-            // The refusal belongs to the paste, not to the item that met it first.
+            // The refusal belongs to the paste, not to the item that met it first. Released before
+            // the source is published: This PC removes the folders a move emptied on release, and
+            // the re-list the publish brings waits for that.
             if (![...this.liveListings].some(live => live.batchId === entry.batchId)) {
                 this.declinedHostGrantByBatch.delete(entry.batchId);
                 entry.release();
             }
-            resolve(!!listed && jobsOk);
+            // Taken now: a Stop from here on has nothing left of this folder to settle.
+            const moving = this.foldersInFlight.get(copyMoveFileDescriptor);
+            this.foldersInFlight.delete(copyMoveFileDescriptor);
+            const settled = (removed: boolean) => {
+                this.folderSettled(copyMoveFileDescriptor, moving, !!listed && removed);
+                resolve(!!listed && jobsOk);
+            };
+            const removing = this.removeEmptiedFolders(copyMoveFileDescriptor);
+            if (removing === null) {
+                settled(true);
+            } else {
+                this.drawAfter(removing, settled);
+            }
         };
         // Drawn after the objects' own changes, which are already queued. A paste waits on all its
         // items (Undo, the toast), so the last of them draws them at once, in one pass.
@@ -570,10 +595,20 @@ export class FileCopyMoveService {
         this.declinedHostGrantByBatch.clear();
         // Queued jobs never settle, so a stopped move is published here: what left before the
         // stop may have emptied a folder.
-        [...this.foldersInFlight.keys()].forEach(descriptor => this.folderSettled(descriptor, false));
+        const folders = [...this.foldersInFlight];
+        this.foldersInFlight.clear();
         const removals = [...this.removals.values()];
         this.removals.clear();
-        removals.forEach(removal => this.publishFoldersLeft(removal));
+        const publish = () => {
+            folders.forEach(([descriptor, moving]) => this.folderSettled(descriptor, moving, false));
+            removals.forEach(removal => this.publishFoldersLeft(removal));
+        };
+        [...this.foldersToRemove.keys()].forEach(descriptor => { void this.removeEmptiedFolders(descriptor); });
+        if (this.removingFolders.size > 0) {
+            this.drawAfter(Promise.all(this.removingFolders), publish);
+        } else {
+            publish();
+        }
         this.transferProgress.clearTransfers();
     }
 
@@ -695,7 +730,21 @@ export class FileCopyMoveService {
         // Retrying is someone saying they are ready to be asked again, and a retried job
         // brings no listing with it, so nothing else would ever drop the refusal.
         this.declinedHostGrantByBatch.delete(row.descriptor.batchId);
-        const ended = this.removalStarted(row.descriptor);
+        const removalEnded = this.removalStarted(row.descriptor);
+        const ended = () => {
+            const removing = this.removeEmptiedFolders(row.descriptor);
+            if (removing === null) {
+                removalEnded();
+                return;
+            }
+            this.drawAfter(removing, removed => {
+                // The object's own change listed the source while its folder still stood.
+                if (removed) {
+                    this.publishSourceChange(row.descriptor, false);
+                }
+                removalEnded();
+            });
+        };
         this.queue({ descriptor: row.descriptor, s3Object: row.s3Object, done: () => {}, ended });
     }
 
@@ -761,11 +810,43 @@ export class FileCopyMoveService {
                   destinationKey: string): Observable<FileCopiedMoved> {
         const reader = this.storage.for(descriptor.sourceStorageDescriptor);
         const writer = this.storage.for(descriptor.destinationStorageDescriptor);
+        if (writer.saveFromUrl && reader.streamingUrl) {
+            return this.relayByLink(descriptor, s3Object, destinationKey, reader, writer);
+        }
         // At or below one request, the destination would send the file in one PUT all the same,
         // and a whole read shows its progress as it reads. A folder's `<name>/` entry is empty.
         return reader.readRange && writer.uploadParts && s3Object.size > MULTIPART_THRESHOLD_BYTES
             ? this.relayInParts(descriptor, s3Object, destinationKey, reader, writer)
             : this.relayWhole(descriptor, s3Object, destinationKey, reader, writer);
+    }
+
+    /**
+     * The destination fetches the source's own link (S3 to This PC: the disk process fetches it), so
+     * no byte passes the page and nothing but the signed link leaves it. A source with no plain
+     * link for the object (inside an archive) is read whole, as any other relay.
+     */
+    private relayByLink(descriptor: CopyMoveFileDescriptor, s3Object: S3Object, destinationKey: string,
+                        reader: Connector, writer: Connector): Observable<FileCopiedMoved> {
+        const source = descriptor.sourceStorageDescriptor;
+        const destination = descriptor.destinationStorageDescriptor;
+        const report = (written: number) => this.transferProgress.objectProgress(descriptor, s3Object.key, written);
+        // A folder's `<name>/` entry needs no link: the destination makes the folder.
+        const folder = s3Object.key.endsWith('/');
+        const link$ = folder ? of('') : reader.streamingUrl!(source, s3Object.key);
+        return defer(() => {
+            report(0);
+            return link$;
+        }).pipe(
+            switchMap(url => !folder && !isFetchableLink(url)
+                ? this.relayWhole(descriptor, s3Object, destinationKey, reader, writer)
+                : writer.saveFromUrl!(destination, destinationKey, url ?? '', report).pipe(
+                    outsideZoneToSubscriber(this.zone),
+                    this.relayed(s3Object, destination, destinationKey),
+                    // A link that works only from the page (a server's, with its cookie): read here.
+                    catchError(error => error instanceof SourceLinkRefused
+                        ? this.relayWhole(descriptor, s3Object, destinationKey, reader, writer)
+                        : throwError(() => error)))),
+        );
     }
 
     /**
@@ -778,50 +859,11 @@ export class FileCopyMoveService {
                        reader: Connector, writer: Connector): Observable<FileCopiedMoved> {
         const source = descriptor.sourceStorageDescriptor;
         const destination = descriptor.destinationStorageDescriptor;
-        // No move to handle: clampCrossConnectionMove already downgraded it to a copy,
-        // since the two ends never share a connection id.
-        const name = getFileNameFromPath(destinationKey);
-        // Every byte crosses the browser twice, in and then out, so each crossing fills half
-        // the row's bar. The readings come from outside the zone as well as inside it;
-        // objectProgress keeps its own redraws to a few a second either way.
-        let read = 0;
-        const report = (written: number) => this.transferProgress.objectProgress(
-            descriptor, s3Object.key, Math.round((read + written) / 2));
-        // Read in the zone the queue asks from, outside it: a connector whose read can draw
-        // (Drive's sign-in) enters the zone itself.
-        return defer(() => {
-            // At once, so the row shows a bar while the source is still answering.
-            report(0);
-            return reader.downloadStream(source, s3Object.key);
-        }).pipe(
-            // Chunk by chunk, and Zone.js would answer every chunk with a change detection pass.
-            switchMap(stream => readToBlob(stream, bytes => {
-                read = bytes;
-                report(0);
-            }).pipe(outsideZoneToSubscriber(this.zone))),
-            switchMap(blob => writer.upload(destination, {
-                batchId: descriptor.batchId,
-                storageDescriptor: destination,
-                key: destinationKey,
-                parentId: destination.rootId,
-                fileHandle: new FileHandle('', new File([blob], name)),
-            }, loaded => {
-                if (loaded > 0) {
-                    report(loaded);
-                }
-            }).pipe(
-                tap(event => {
-                    if (event.status === 'error') {
-                        throw event.uploadError ?? event.error ?? new Error('Upload failed');
-                    }
-                }),
-                filter(event => event.status === 'completed'),
-                // Not s3Object.size: what the listing reported is the source's own
-                // description, and a Git LFS file lists as its pointer.
-                map(() => blob.size),
-            )),
-            this.relayed(s3Object, destination, destinationKey),
-        );
+        return relayCopy({
+            from: reader, source, object: s3Object,
+            to: writer, destination, destinationKey, batchId: descriptor.batchId,
+            // objectProgress keeps its own redraws to a few a second.
+        }, this.zone, loaded => this.transferProgress.objectProgress(descriptor, s3Object.key, loaded));
     }
 
     /**
@@ -919,6 +961,7 @@ export class FileCopyMoveService {
                 // Before anything below can throw. Published when the move ends.
                 if (fileCopiedMoved.moved) {
                     this.noteFoldersLeft(source, descriptor, s3Object);
+                    this.noteFoldersToRemove(descriptor, s3Object);
                 }
                 this.transferProgress.objectCompleted(descriptor, s3Object.key, plannedDestination === null);
                 if (fileCopiedMoved.skipped) {
@@ -1033,6 +1076,52 @@ export class FileCopyMoveService {
         removal.folderIds.add(parentOf(s3Object.key));
     }
 
+    /** A loose file's folder is not noted: only the folder being moved goes with its files. */
+    private noteFoldersToRemove(descriptor: CopyMoveFileDescriptor, s3Object: S3Object): void {
+        const item = descriptor.copyMoveItemsHandle.sourceItem;
+        if (!item.isFolder || !this.storage.for(descriptor.sourceStorageDescriptor).removeEmptiedFolders) {
+            return;
+        }
+        const folders = this.foldersToRemove.get(descriptor) ?? new Set<string>();
+        this.foldersToRemove.set(descriptor, folders);
+        let folder = s3Object.key.endsWith('/') ? s3Object.key : parentOf(s3Object.key);
+        while (folder.startsWith(item.id) && !folders.has(folder)) {
+            folders.add(folder);
+            folder = parentOf(folder);
+        }
+    }
+
+    /**
+     * Has the connector remove the folders `descriptor`'s objects have left, and answers whether the
+     * moved folder went with them. Null when there are none. A failure undoes nothing of the move: the
+     * folder stays on screen, as it does in the storage.
+     */
+    private removeEmptiedFolders(descriptor: CopyMoveFileDescriptor): Promise<boolean> | null {
+        const folders = this.foldersToRemove.get(descriptor);
+        this.foldersToRemove.delete(descriptor);
+        if (!folders) {
+            return null;
+        }
+        const source = descriptor.sourceStorageDescriptor;
+        const removing = firstValueFrom(
+            defer(() => this.storage.for(source).removeEmptiedFolders!(source, [...folders])), { defaultValue: [] }).then(
+            kept => !kept.includes(descriptor.copyMoveItemsHandle.sourceItem.id),
+            err => {
+                console.error('Removing the folders a move emptied failed', err);
+                return false;
+            });
+        this.removingFolders.add(removing);
+        void removing.then(() => this.removingFolders.delete(removing));
+        return removing;
+    }
+
+    private drawAfter<T>(work: Promise<T>, step: (result: T) => void): void {
+        void work.then(result => {
+            this.page.later(() => step(result));
+            this.page.now();
+        });
+    }
+
     private publishFoldersLeft({ storage, folderIds }: Removals): void {
         if (folderIds.size > 0) {
             this.foldersLeftSubject.next({ storage, folderIds: [...folderIds] });
@@ -1059,17 +1148,15 @@ export class FileCopyMoveService {
 
     /**
      * Publishes a moved folder's source side once its objects have settled. It is named gone only
-     * when the whole listing came through, every object in it moved, and the connector's empty
-     * folders vanish.
+     * when nothing is known to hold it (`mayBeGone`: the whole listing came through, and the storage
+     * kept no directory of it), every object in it moved, and the connector's empty folders vanish.
      */
-    private folderSettled(descriptor: CopyMoveFileDescriptor, listingComplete: boolean): void {
-        const inFlight = this.foldersInFlight.get(descriptor);
-        this.foldersInFlight.delete(descriptor);
-        if (!inFlight || inFlight.moved === 0) {
+    private folderSettled(descriptor: CopyMoveFileDescriptor, moving: MovingFolder | undefined, mayBeGone: boolean): void {
+        if (!moving || moving.moved === 0) {
             return;
         }
         const source = descriptor.sourceStorageDescriptor;
-        const whole = listingComplete && inFlight.moved === inFlight.listed
+        const whole = mayBeGone && moving.moved === moving.listed
             && this.storage.for(source).capabilities().emptyFoldersVanish;
         this.publishSourceChange(descriptor, whole);
     }

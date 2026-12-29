@@ -12,6 +12,8 @@ The three test tiers, their harnesses, and where a change should actually be ver
   S3-compatible backend via MiniStack (`MiniStackSupport` / `MiniStackTestConfiguration`).
   The MiniStack version is pinned once, as the image tag in `compose.yaml`: `MiniStackSupport` reads
   it from there, so the tests and local dev run the same emulator, and Dependabot bumps it.
+  Azure connections run on Azurite the same way (`AzuriteSupport`), one per JVM; `AZURITE_ENDPOINT`
+  points the tests at one already running where there is no Docker.
 - E2E tests (`*E2ETest`) drive the running app over a real HTTP socket (rest-assured) against a real
   Postgres; OAuth2 login is stubbed with `mock-oauth2-server` via `TestLoginConfiguration`. Shared
   harness: `AbstractS3E2ETest` + `S3TestFixtures`, profile `application-e2e.properties`. Coverage:

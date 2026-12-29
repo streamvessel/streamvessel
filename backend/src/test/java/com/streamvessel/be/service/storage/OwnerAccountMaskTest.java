@@ -2,6 +2,7 @@ package com.streamvessel.be.service.storage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class OwnerAccountMaskTest {
@@ -118,5 +119,15 @@ class OwnerAccountMaskTest {
     void anArnInAnotherCaseIsMaskedTheSameWay() {
         assertThat(OwnerAccountMask.mask("User: ARN:AWS:IAM::123456789012:user/Bob is not authorized"))
                 .isEqualTo("User: ARN:AWS:IAM::***:user/*** is not authorized");
+    }
+
+    @Test
+    void aNameTheStorageGaveIsMaskedAsAWordAndTheLongestFirst() {
+        List<String> names = List.of("acme", "acme.blob.core.windows.net");
+
+        assertThat(OwnerAccountMask.mask("ACME at https://acme.blob.core.windows.net/docs refused", names))
+                .isEqualTo("*** at https://***/docs refused");
+        assertThat(OwnerAccountMask.mask("The blob acmeplan.txt is leased", names))
+                .isEqualTo("The blob acmeplan.txt is leased");
     }
 }

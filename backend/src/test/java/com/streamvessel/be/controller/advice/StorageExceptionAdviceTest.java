@@ -34,6 +34,9 @@ import java.net.UnknownHostException;
 import java.util.UUID;
 import javax.net.ssl.SSLHandshakeException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.web.servlet.MockMvc;
@@ -316,5 +319,16 @@ class StorageExceptionAdviceTest {
         assertThat(((CodedErrorResponse) answer.getBody()).getErrorCode()).isEqualTo("VersioningNotSupported");
         assertThat(answer.getBody().getFieldErrors().getFirst().getErrorCode()).isEqualTo("VersioningNotSupported");
         assertThat(answer.getBody().getProvider().status()).isEqualTo(501);
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void aRelayedLinkIsNotWrittenToTheLog(CapturedOutput log) {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/be/azure/blob/sealed-ticket");
+        request.setContextPath("/be");
+
+        new StorageExceptionAdvice().handle(StorageException.service("AccessDenied", 403, "no", null), request);
+
+        assertThat(log.getAll()).contains("GET /be/azure/blob/[link]").doesNotContain("sealed-ticket");
     }
 }

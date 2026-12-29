@@ -25,7 +25,7 @@ public class S3ConnectionEntity {
     @Column
     private String accessKey;
 
-    @Column
+    @Column(length = 4096)
     private String secretKey;
 
     @Column()

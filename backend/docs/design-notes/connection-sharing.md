@@ -99,7 +99,7 @@ binding step. Whether that invitation has been accepted is a separate question â
 ## What an Upload only person sent
 
 An Upload only person sees nothing in the folder, so the owner is the one who needs to know what
-arrived. `share_uploads` (`V065`, `service/share/upload/`) holds one row per share and key: share
+arrived. `share_uploads` (`V066`, `service/share/upload/`) holds one row per share and key: share
 id, bucket, key, size and when it arrived. One row per key is enough, because the person cannot
 replace a file; a key signed again after the owner removed the file resets its row.
 

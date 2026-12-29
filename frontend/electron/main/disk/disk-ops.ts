@@ -159,16 +159,18 @@ export class DiskOps {
         // Security: a dirent's name is one entry of the folder opendir read, never a path with a separator.
         // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
         const full = path.join(held.folder, dirent.name);
-        const link = dirent.isSymbolicLink();
-        if (held.foldersOnly && !link) {
+        // What the listing calls a link, which on Windows is any reparse point: `stat`ed for its kind.
+        const listedLink = dirent.isSymbolicLink();
+        const link = listedLink && await isLink(full);
+        if (held.foldersOnly && !listedLink) {
             return dirent.isDirectory() ? { name: dirent.name, kind: 'folder' } : undefined;
         }
-        if (!link && !dirent.isFile() && !dirent.isDirectory()) return undefined;
+        if (!listedLink && !dirent.isFile() && !dirent.isDirectory()) return undefined;
         try {
             const entry = entryOf(dirent.name, await fs.stat(full), link);
             return held.foldersOnly && entry?.kind !== 'folder' ? undefined : entry;
         } catch {
-            if (link) return undefined;
+            if (listedLink) return undefined;
             // Not a link, and not folders alone (both returned above): its kind is the dirent's.
             return { name: dirent.name, kind: dirent.isDirectory() ? 'folder' : 'file' };
         }
@@ -178,6 +180,21 @@ export class DiskOps {
         const timer = setTimeout(() => void this.close(id), this.idleMs);
         timer.unref?.();
         return timer;
+    }
+}
+
+/**
+ * Whether an entry the listing reported as a link is one. On Windows libuv reports every reparse
+ * point as a link from the listing alone, a OneDrive placeholder (Files On-Demand) among them, which
+ * the walk would then never enter. `lstat` reads the reparse point itself and calls only a
+ * symbolic link, a junction or a mount point a link; it reads none of the file's bytes, so it
+ * downloads nothing. An entry that cannot be read is kept as a link, which the walk passes by.
+ */
+async function isLink(full: string): Promise<boolean> {
+    try {
+        return (await fs.lstat(full)).isSymbolicLink();
+    } catch {
+        return true;
     }
 }
 

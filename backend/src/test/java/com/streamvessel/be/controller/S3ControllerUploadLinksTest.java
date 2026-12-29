@@ -2,6 +2,7 @@ package com.streamvessel.be.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -134,7 +135,7 @@ class S3ControllerUploadLinksTest {
         keys.set(1, null);
         mockMvc.perform(request("b", body(keys))).andExpect(status().isBadRequest());
 
-        verify(gateway, never()).presignPut(anyString(), anyString(), anyInt());
+        verify(gateway, never()).presignPut(anyString(), anyString(), anyInt(), anyBoolean(), any());
     }
 
     @Test

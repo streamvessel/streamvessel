@@ -27,7 +27,7 @@ public class ConnectionSecrets {
         // The chokepoint: every usable credential is built from here, so refusing a connector that
         // has none covers listing buckets, CORS, every REST and MCP object operation and the
         // transfer worker in one place.
-        ConnectorGuard.requireS3(connection);
+        ConnectorGuard.requireObjectStorage(connection);
         if (connection.isFederated()) {
             // It stores no secret: S3ClientProvider signs it with keys traded for its user
             // (FederatedKeys). A path that asks for its secret anyway stops here with a mapped error.

@@ -1,0 +1,128 @@
+<div class="azure-frame">
+    <div class="azure-fields" #scroller (scroll)="markScroll()">
+
+        <div class="azure-pair">
+            <div class="field">
+                <label for="azure-account">Storage account</label>
+                <input id="azure-account" type="text" pInputText class="w-full" autocomplete="off"
+                       [ngModel]="accountName" (ngModelChange)="accountName = $event; changed()"
+                       placeholder="mystorageaccount">
+            </div>
+            <div class="field">
+                <label for="azure-container">Container
+                    <span class="azure-optional" *ngIf="!containerRequired">optional</span></label>
+                <input id="azure-container" type="text" pInputText class="w-full" autocomplete="off"
+                       [ngModel]="container" (ngModelChange)="container = $event; changed()"
+                       [invalid]="containerRequired && !container.trim()"
+                       [placeholder]="containerRequired ? 'The token\'s container' : 'All containers'">
+                <small class="azure-note azure-tone-warn" data-testid="azure-container-required"
+                       *ngIf="containerRequired && !container.trim()">
+                    This token is for one container. Name it.
+                </small>
+            </div>
+        </div>
+
+        <div class="field">
+            <div class="flex flex-wrap align-items-center justify-content-between column-gap-3 row-gap-1">
+                <span id="azure-auth-label" class="azure-label">Sign in with</span>
+                <p-selectButton data-testid="azure-auth" ariaLabelledBy="azure-auth-label" size="small"
+                                [options]="authOptions" optionLabel="label" optionValue="value" [allowEmpty]="false"
+                                [ngModel]="auth" (ngModelChange)="authChanged($event)"></p-selectButton>
+            </div>
+            <label for="azure-secret" class="p-sr-only">{{ auth === 'sas' ? 'SAS token' : 'Account key' }}</label>
+            <p-password inputId="azure-secret" styleClass="w-full" inputStyleClass="w-full"
+                        [ngModel]="secret" (ngModelChange)="secretChanged($event)"
+                        [placeholder]="secretPlaceholder"
+                        [feedback]="false" [toggleMask]="true"></p-password>
+
+            <small class="azure-note" data-testid="azure-secret-kept" *ngIf="keepsStoredSecret && !secret">
+                <i class="pi pi-lock" aria-hidden="true"></i>
+                <span>Leave blank to keep the {{ onAccount ? 'SAS token or account key' : auth === 'sas' ? 'SAS token' : 'account key' }} already saved.</span>
+            </small>
+
+            <small class="azure-note" data-testid="azure-sas-hint"
+                   *ngIf="auth === 'sas' && !sasView && !(keepsStoredSecret && !secret)">
+                A token needs Read and List to browse, and Write, Create and Delete to change files.
+            </small>
+
+            <div class="azure-sas" data-testid="azure-sas-note" *ngIf="sasView as sas"
+                 [ngClass]="'azure-sas-' + sas.tone">
+                <div class="azure-sas-head">
+                    <i class="pi" aria-hidden="true"
+                       [ngClass]="sas.tone === 'ok' ? 'pi-shield' : 'pi-exclamation-triangle'"></i>
+                    <span>{{ sas.headline }}</span>
+                </div>
+                <ul class="azure-abilities" *ngIf="sas.abilities.length" aria-label="What this token allows">
+                    <li *ngFor="let ability of sas.abilities" [class.azure-denied]="!ability.allowed">
+                        <i class="pi" aria-hidden="true" [ngClass]="ability.allowed ? 'pi-check' : 'pi-times'"></i>
+                        <span class="p-sr-only">{{ ability.allowed ? 'Can' : 'Cannot' }}</span>
+                        {{ ability.label }}
+                    </li>
+                </ul>
+                <div class="azure-sas-problem" data-testid="azure-sas-problem" *ngIf="sas.problem">{{ sas.problem }}</div>
+            </div>
+
+            <p-message severity="warn" size="small" icon="pi pi-exclamation-triangle"
+                       data-testid="azure-key-warning" *ngIf="auth === 'key'"
+                       [text]="'A key opens every container in the account. It is stored '
+                               + (onAccount ? 'encrypted on our server' : 'on this device')
+                               + '. A SAS token is safer.'"></p-message>
+        </div>
+
+        <div class="azure-check" *ngIf="onAccount && auth === 'key'">
+            <p-checkbox inputId="azure-cors" [binary]="true" [(ngModel)]="corsAllowed"></p-checkbox>
+            <label for="azure-cors">Add the CORS rule your browser needs to read and write files
+                <span class="azure-optional">recommended</span></label>
+        </div>
+
+        <div class="field">
+            <label for="azure-name">Display name</label>
+            <input id="azure-name" type="text" pInputText class="w-full" [(ngModel)]="connectionName"
+                   placeholder="How this connection is listed">
+        </div>
+
+        <div class="field">
+            <button type="button" pButton class="p-button-link p-button-sm align-self-start px-0"
+                    data-testid="azure-advanced" [attr.aria-expanded]="showAdvanced"
+                    [icon]="showAdvanced ? 'pi pi-chevron-down' : 'pi pi-chevron-right'"
+                    [label]="showAdvanced ? 'Hide endpoint' : 'Custom endpoint (Azurite, sovereign clouds)'"
+                    (click)="showAdvanced = !showAdvanced"></button>
+            <ng-container *ngIf="showAdvanced">
+                <label for="azure-endpoint">Blob endpoint</label>
+                <input id="azure-endpoint" type="text" pInputText class="w-full" autocomplete="off"
+                       [ngModel]="endpoint" (ngModelChange)="endpoint = $event; changed()"
+                       [placeholder]="accountName ? 'https://' + accountName + '.blob.core.windows.net' : 'https://<account>.blob.core.windows.net'">
+                <small class="azure-note">For Azurite: http://127.0.0.1:10000/devstoreaccount1</small>
+            </ng-container>
+        </div>
+    </div>
+</div>
+
+<div class="azure-foot">
+    <div class="azure-status" role="status">
+        <p-message severity="error" size="small" icon="pi pi-times-circle"
+                   data-testid="azure-error" *ngIf="error" [text]="error"></p-message>
+        <p-message severity="success" size="small" icon="pi pi-check-circle"
+                   data-testid="azure-tested" *ngIf="tested && !error" [text]="testedNote"></p-message>
+        <span class="azure-note" data-testid="azure-status" *ngIf="!tested && !error">
+            <i class="pi" aria-hidden="true" [ngClass]="busy ? 'pi-spin pi-spinner' : 'pi-info-circle'"></i>
+            <span>{{ busy ? 'Testing the connection…' : 'Test the connection to turn Save on.' }}</span>
+        </span>
+    </div>
+
+    <div class="flex flex-wrap align-items-center justify-content-between column-gap-3 row-gap-2">
+        <span class="azure-place" data-testid="azure-place">
+            <i class="pi" aria-hidden="true" [ngClass]="onAccount ? 'pi-cloud' : 'pi-desktop'"></i>
+            {{ onAccount ? 'Kept in your account' : 'Kept on this device' }}
+        </span>
+        <div class="flex justify-content-end gap-2 ml-auto">
+            <button type="button" pButton label="Cancel" class="p-button-text"
+                    data-testid="azure-cancel" (click)="cancel()"></button>
+            <button type="button" pButton label="Test" class="p-button-outlined"
+                    data-testid="azure-test"
+                    [disabled]="busy || !complete()" (click)="test()"></button>
+            <button type="button" pButton [label]="saving ? 'Saving…' : 'Save'" data-testid="azure-save"
+                    [disabled]="busy || !tested || !complete()" (click)="save()"></button>
+        </div>
+    </div>
+</div>

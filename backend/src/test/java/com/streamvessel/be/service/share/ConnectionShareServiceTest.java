@@ -327,7 +327,7 @@ class ConnectionShareServiceTest {
      * to grant. Refused before any recipient row or invitation is written.
      */
     @Test
-    void sharingAConnectionThatIsNotS3_is400() {
+    void sharingAConnectionThatIsNotAnObjectStorage_is400() {
         S3ConnectionEntity github = connection(owner.getId());
         github.setConnector(Connector.GITHUB);
         when(connectionRepository.findByIdAndUserId(CONNECTION_ID, owner.getId()))
@@ -1396,6 +1396,33 @@ class ConnectionShareServiceTest {
         assertStatus(
                 HttpStatus.BAD_REQUEST,
                 () -> service.updatePermission(owner, existing.getId(), SharePermission.WRITE, HistoryAccess.PURGE));
+        verify(shareRepository, never()).save(any());
+    }
+
+    @Test
+    void anAzureShareIsGivenNoHistory() {
+        S3ConnectionEntity azure = connection(owner.getId());
+        azure.setConnector(Connector.AZURE);
+        when(connectionRepository.findByIdAndUserId(CONNECTION_ID, owner.getId()))
+                .thenReturn(Optional.of(azure));
+        when(connectionRepository.findById(CONNECTION_ID)).thenReturn(Optional.of(azure));
+        ConnectionShareEntity existing = share(BUCKET, "", SharePermission.READ);
+        when(shareRepository.findByIdAndOwnerUserId(existing.getId(), owner.getId()))
+                .thenReturn(Optional.of(existing));
+
+        assertStatus(
+                HttpStatus.BAD_REQUEST,
+                () -> service.share(
+                        owner,
+                        CONNECTION_ID,
+                        "recipient@test.com",
+                        BUCKET,
+                        "",
+                        SharePermission.READ,
+                        HistoryAccess.SEE));
+        assertStatus(
+                HttpStatus.BAD_REQUEST,
+                () -> service.updatePermission(owner, existing.getId(), SharePermission.READ, HistoryAccess.SEE));
         verify(shareRepository, never()).save(any());
     }
 

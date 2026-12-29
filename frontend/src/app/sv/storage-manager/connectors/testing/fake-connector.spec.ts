@@ -13,8 +13,10 @@ describe('fakeConnector', () => {
 
         const missing = CONNECTOR_METHODS.filter(name => typeof fake[name] !== 'function');
 
-        // Left out on purpose: with both, a relay moves in parts, which a spec asks for.
-        expect(missing).toEqual(['readRange', 'uploadParts']);
+        // Left out on purpose: with both, a relay moves in parts; with saveFromUrl, by link; with
+        // holds, a copy between two roots is checked; with removeEmptiedFolders, a moved folder is
+        // removed. A spec asks for any of them.
+        expect(missing).toEqual(['removeEmptiedFolders', 'readRange', 'uploadParts', 'saveFromUrl', 'holds', 'trashTakes', 'showInFolder', 'openWithDefault']);
     });
 
     it('answers capabilities() and itemCapabilities() without extra stubbing', () => {

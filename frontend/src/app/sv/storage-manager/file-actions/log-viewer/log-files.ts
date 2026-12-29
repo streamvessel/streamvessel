@@ -20,6 +20,15 @@ const LOGPUSH_NAME = /^(\d{8}T\d{6})Z_(\d{8}T\d{6})Z_[0-9a-f]+\.log(\.gz)?$/i;
  */
 const DATADOG_ARCHIVE_NAME = /^archive_\d{6}(?:\.\d+)?\.[\w-]+\.json\.(?:gz|zst)$/i;
 
+/** Azure Monitor's archive files: an hour of a resource's logs, or five minutes of a Log Analytics table. */
+const AZURE_ARCHIVE_NAME = /^PT\d+[HM](?:_\d+)?\.json$/;
+
+/** The folder an Azure Monitor archive starts at, above the resource's own path. */
+const AZURE_ARCHIVE_ROOT = /(?:^|\/)(?:workspace)?resourceId=(?:\/|$)/i;
+
+/** The dated end of an Azure Monitor path: `y=2026/m=12/d=24/h=08/m=00/`, or as far as it goes. */
+const AZURE_DATED = /(?:^|\/)(y=\d{4}(?:\/.*)?)$/;
+
 /**
  * A date in a name or a folder, read as UTC: `2026-10-20`, `2026_10_20`, `20261020`, and any of
  * them followed by an hour, minutes and seconds (`2026-10-20T14`, `2026-10-20_14-30-00`,
@@ -28,8 +37,11 @@ const DATADOG_ARCHIVE_NAME = /^archive_\d{6}(?:\.\d+)?\.[\w-]+\.json\.(?:gz|zst)
  */
 const DATE_STAMP = /(?<!\d)(20\d{2})([-_]?)(\d{2})\2(\d{2})(?:([T _-]?)(\d{2})(?:[:._-]?(\d{2})(?:[:._-]?(\d{2}))?)?)?(?!\d)/g;
 
-/** Folders by date: `2026/10/20/`, `2026/10/20/14/`, and Hive's `year=2026/month=10/day=20/hour=14/`. */
-const DATE_FOLDERS = /(?:^|\/)(?:year=)?(20\d{2})\/(?:month=)?(\d{1,2})\/(?:day=)?(\d{1,2})(?:\/(?:hour=)?(\d{1,2}))?(?=\/|$)/g;
+/**
+ * Folders by date: `2026/10/20/`, `2026/10/20/14/`, Hive's `year=2026/month=10/day=20/hour=14/`, and
+ * Azure Monitor's `y=2026/m=10/d=20/h=14/`.
+ */
+const DATE_FOLDERS = /(?:^|\/)(?:y(?:ear)?=)?(20\d{2})\/(?:m(?:onth)?=)?(\d{1,2})\/(?:d(?:ay)?=)?(\d{1,2})(?:\/(?:h(?:our)?=)?(\d{1,2}))?(?=\/|$)/g;
 
 /** A Hive partition by date, `dt=2026-10-20/`, with an optional `hour=14/` below it. */
 const DATE_PARTITION = /(?:^|\/)(?:dt|date|ds|day)=([^/]+)(?:\/(?:hour|hr|h)=(\d{1,2}))?(?=\/|$)/g;
@@ -65,7 +77,37 @@ export interface LogFile {
 }
 
 export function looksLikeLog(name: string): boolean {
-    return LOG_NAME.test(name) || LOGPUSH_NAME.test(name) || DATADOG_ARCHIVE_NAME.test(name);
+    return LOG_NAME.test(name) || LOGPUSH_NAME.test(name) || DATADOG_ARCHIVE_NAME.test(name) || AZURE_ARCHIVE_NAME.test(name);
+}
+
+/** Whether a folder is in an Azure Monitor archive, whose files sit a dozen folders down and more. */
+export function inAzureArchive(path: string): boolean {
+    return AZURE_ARCHIVE_ROOT.test(path);
+}
+
+/**
+ * Where a folder comes in the walk, highest first: in an Azure Monitor archive the newest of any resource. A date
+ * cut short counts as its latest hour. Other folders tie above them all.
+ */
+export function walkRank(path: string): string {
+    const dated = inAzureArchive(path) ? AZURE_DATED.exec(path.replace(/\/$/, ''))?.[1] : undefined;
+    return dated ? `${dated}/~` : '~';
+}
+
+/**
+ * An Azure Monitor file as JSON lines. Most are already; a flow log's is one document,
+ * `{"records": [...]}`, whose records are the rows.
+ */
+export function azureRecordLines(name: string, bytes: Uint8Array): Uint8Array {
+    if (!AZURE_ARCHIVE_NAME.test(name) || !/^\s*\{\s*"records"\s*:\s*\[/.test(new TextDecoder().decode(bytes.subarray(0, 200)))) {
+        return bytes;
+    }
+    try {
+        const { records } = JSON.parse(new TextDecoder().decode(bytes)) as { records: unknown[] };
+        return new TextEncoder().encode(records.map(record => JSON.stringify(record)).join('\n'));
+    } catch {
+        return bytes;
+    }
 }
 
 function parseCompactUtc(stamp: string): number {

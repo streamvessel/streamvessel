@@ -138,10 +138,18 @@ export class PresignedLinksPanelComponent implements OnInit {
             .subscribe({
                 next: result => {
                     (result.presignedLink ? this.signed : this.failed).push(result);
+                    this.endSooner(result);
                 },
                 error: () => this.finish(),
                 complete: () => this.finish(),
             });
+    }
+
+    /** The date shown is the first any link ends on: a share or a SAS token can end one sooner than asked. */
+    private endSooner({ expirationMinutes }: BatchPresignResult): void {
+        if (!expirationMinutes) { return; }
+        const end = expiresAt(expirationMinutes * 60);
+        if (!this.signedUntil || end < this.signedUntil) { this.signedUntil = end; }
     }
 
     private finish(): void {

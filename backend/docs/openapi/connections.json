@@ -977,7 +977,7 @@
           },
           "connector" : {
             "type" : "string",
-            "enum" : [ "s3", "github", "drive", "zoom", "webex" ]
+            "enum" : [ "s3", "github", "drive", "zoom", "webex", "azure" ]
           },
           "corsAllowed" : {
             "type" : "boolean"
