@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.streamvessel.be.activity.ConnectionActivityRecorder;
 import com.streamvessel.be.controller.dto.BucketVersioningChangeDto;
 import com.streamvessel.be.controller.dto.BucketVersioningRequest;
 import com.streamvessel.be.repository.entity.S3ConnectionEntity;
@@ -39,7 +40,8 @@ class BucketVersioningServiceTest {
     private final S3ClientProvider clients = mock(S3ClientProvider.class);
     private final StorageGateway gateway = mock(StorageGateway.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
-    private final BucketVersioningService service = new BucketVersioningService(connections, clients, events);
+    private final ConnectionActivityRecorder activity = mock(ConnectionActivityRecorder.class);
+    private final BucketVersioningService service = new BucketVersioningService(connections, clients, events, activity);
 
     @Test
     void turningVersioningOnAddsTheExpiryRule() {

@@ -51,8 +51,22 @@ public class ConnectionShareEntity {
     @Enumerated(EnumType.STRING)
     private SharePermission permission;
 
+    /**
+     * What the recipient may do with a file's history here, as the owner set it. {@code NONE}
+     * until the owner sets it. Read it through {@link #heldHistory()}, which applies the level
+     * and the public-link rule.
+     */
+    @Column(nullable = false, length = 16)
+    @Enumerated(EnumType.STRING)
+    private HistoryAccess historyAccess = HistoryAccess.NONE;
+
     @Column(nullable = false)
     private LocalDateTime createdAt;
+
+    /** What the recipient may do with a file's history: none on a share added from a public link, else the column within the level. */
+    public HistoryAccess heldHistory() {
+        return publicLinkId != null ? HistoryAccess.NONE : historyAccess.within(permission);
+    }
 
     /**
      * The public link a visitor added to make this share, or null for one an owner granted. Such

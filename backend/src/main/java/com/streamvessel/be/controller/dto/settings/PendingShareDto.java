@@ -23,7 +23,12 @@ public record PendingShareDto(
                 pending.connectionName(),
                 pending.rows().stream()
                         .map(row -> new SharedScopeDto(
-                                row.shareId(), row.bucket(), row.keyPrefix(), row.permission(), false))
+                                row.shareId(),
+                                row.bucket(),
+                                row.keyPrefix(),
+                                row.permission(),
+                                false,
+                                row.historyAccess().within(row.permission())))
                         .toList());
     }
 }

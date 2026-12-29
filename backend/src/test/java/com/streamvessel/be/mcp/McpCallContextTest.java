@@ -19,7 +19,6 @@ import com.streamvessel.be.mcp.token.TokenScopes;
 import com.streamvessel.be.mcp.transport.McpTokenAuthentication;
 import com.streamvessel.be.repository.entity.Connector;
 import com.streamvessel.be.repository.entity.S3ConnectionEntity;
-import com.streamvessel.be.repository.entity.SharePermission;
 import com.streamvessel.be.repository.entity.User;
 import com.streamvessel.be.service.S3ClientProvider;
 import com.streamvessel.be.service.UserService;
@@ -245,7 +244,7 @@ class McpCallContextTest {
 
         ArgumentCaptor<Grant> passed = ArgumentCaptor.forClass(Grant.class);
         verify(s3ClientProvider).getStorageGateway(any(ConnectionAccess.class), passed.capture(), anySet(), eq("b"));
-        assertThat(passed.getValue().scopes()).containsExactly(new ShareScope("b", "logs/", SharePermission.FULL));
+        assertThat(passed.getValue().scopes()).containsExactly(ShareScope.place("b", "logs/"));
     }
 
     /** Composition, not replacement: a token scoped somewhere its connection does not reach ends

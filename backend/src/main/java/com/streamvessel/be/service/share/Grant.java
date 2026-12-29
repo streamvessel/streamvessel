@@ -1,8 +1,10 @@
 package com.streamvessel.be.service.share;
 
+import com.streamvessel.be.repository.entity.HistoryAccess;
 import com.streamvessel.be.repository.entity.SharePermission;
 import com.streamvessel.be.service.storage.FileOperation;
 import com.streamvessel.be.util.BucketPath;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -18,22 +20,20 @@ public record Grant(List<ShareScope> scopes) {
     public static final Grant NONE = new Grant(List.of());
 
     /**
-     * Every bucket, every key, at {@code FULL} — "not restricted", as a grant that can be
+     * Every bucket, every key, at {@code FULL} with all of history — "not restricted", as a grant that can be
      * intersected with another. Distinct from {@link #NONE}, which permits nothing: composing
      * restrictions needs the two to be different values rather than one empty list meaning both.
      */
-    public static final Grant UNRESTRICTED = new Grant(List.of(new ShareScope("", "", SharePermission.FULL)));
+    public static final Grant UNRESTRICTED = new Grant(List.of(ShareScope.place("", "")));
 
     /**
      * An owner's own connection scope, expressed as a grant so a {@code bucketPath}-restricted
      * connection is enforced by the same code that enforces a share rather than by a second set of
-     * per-endpoint checks. {@code FULL} because the restriction is about *where*, not about what;
+     * per-endpoint checks. {@code FULL} with all of history because the restriction is about *where*, not about what;
      * {@link #UNRESTRICTED} when the connection carries no scope, so the result composes.
      */
     public static Grant ofConnectionScope(BucketPath scope) {
-        return scope.isScoped()
-                ? new Grant(List.of(new ShareScope(scope.bucket(), scope.prefix(), SharePermission.FULL)))
-                : UNRESTRICTED;
+        return scope.isScoped() ? new Grant(List.of(ShareScope.place(scope.bucket(), scope.prefix()))) : UNRESTRICTED;
     }
 
     /**
@@ -69,6 +69,18 @@ public record Grant(List<ShareScope> scopes) {
      */
     public SharePermission highestPermission() {
         return scopes.stream().map(ShareScope::permission).reduce(null, SharePermission::higher);
+    }
+
+    /** The most history this grant allows anywhere on the connection; a badge, like {@link #highestPermission}. */
+    public HistoryAccess highestHistory() {
+        return scopes.stream().map(ShareScope::history).reduce(HistoryAccess.NONE, HistoryAccess::higher);
+    }
+
+    /** The listing scopes that also show history: where a version listing may be answered from. */
+    public Grant historyListing() {
+        return new Grant(listing().scopes.stream()
+                .filter(s -> s.history() != HistoryAccess.NONE)
+                .toList());
     }
 
     /** The scopes that allow listing; {@link #pathsTowardScopes} on the whole grant still leads to the rest. */
@@ -152,6 +164,29 @@ public record Grant(List<ShareScope> scopes) {
                 .filter(s -> s.coversBucket(bucket) && s.coversKey(key))
                 .map(ShareScope::permission)
                 .reduce(null, SharePermission::higher);
+    }
+
+    /**
+     * The history held at {@code bucket}/{@code key}: of the scopes covering it, the most any one
+     * allows, each already clamped to its own level. {@code NONE} where no scope covers it.
+     */
+    public HistoryAccess historyAt(String bucket, String key) {
+        return scopes.stream()
+                .filter(s -> s.coversBucket(bucket) && s.coversKey(key))
+                .map(ShareScope::history)
+                .reduce(HistoryAccess.NONE, HistoryAccess::higher);
+    }
+
+    /**
+     * What this grant allows at {@code bucket}/{@code key}: its level's operations, plus history
+     * and purge as its scopes there allow. Read only and Upload only over one place make Read and
+     * write, and the Read only scope's history then lets that place restore.
+     */
+    public Set<FileOperation> operationsAt(String bucket, String key) {
+        Set<FileOperation> operations = EnumSet.noneOf(FileOperation.class);
+        operations.addAll(FileOperation.allowedBy(effectivePermission(bucket, key)));
+        operations.addAll(historyAt(bucket, key).operations());
+        return operations;
     }
 
     /**

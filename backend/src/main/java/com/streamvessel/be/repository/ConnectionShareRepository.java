@@ -82,7 +82,7 @@ public interface ConnectionShareRepository extends JpaRepository<ConnectionShare
      */
     @Query("""
             SELECT new com.streamvessel.be.repository.PendingShareRow(
-                    s.connectionId, s.id, s.bucket, s.keyPrefix, s.permission)
+                    s.connectionId, s.id, s.bucket, s.keyPrefix, s.permission, s.historyAccess)
             FROM ConnectionShareEntity s
             WHERE s.recipientEmail = :recipientEmail
               AND EXISTS (SELECT 1 FROM ShareInvitationEntity i

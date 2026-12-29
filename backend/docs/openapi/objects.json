@@ -25,10 +25,72 @@
     "description" : "The Maintenance page's reads",
     "name" : "Maintenance"
   }, {
-    "description" : "A file's old versions, for the connection's owner",
+    "description" : "A file's old versions, for the owner and for a share with history",
     "name" : "Version history"
+  }, {
+    "description" : "The owner's record of changes to a connection's history",
+    "name" : "Connection activity"
   } ],
   "paths" : {
+    "/api/s3/activity" : {
+      "get" : {
+        "description" : "Restores, undeletes, permanent deletes, versioning turned on or suspended, and a share's History changed, by whoever made them. The connection's owner only; anyone else gets 404. Pass nextBefore back as before until it is null.",
+        "operationId" : "connectionActivity",
+        "parameters" : [ {
+          "description" : "One of the caller's own connections",
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "The previous page's nextBefore; absent for the newest page",
+          "in" : "query",
+          "name" : "before",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "description" : "Most rows one page holds; 50 when absent",
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 50,
+            "minimum" : 1
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConnectionActivityPageDto"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/BadRequest"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/OwnedConnectionNotFound"
+          }
+        },
+        "summary" : "What happened to a connection's history, newest first",
+        "tags" : [ "Connection activity" ]
+      }
+    },
     "/api/s3/list/page" : {
       "get" : {
         "description" : "Pass nextContinuationToken back as continuationToken for the next page; it is null on the last.",
@@ -239,7 +301,7 @@
           "schema" : {
             "type" : "integer",
             "format" : "int32",
-            "maximum" : 10080,
+            "maximum" : 50,
             "minimum" : 1
           }
         }, {
@@ -1826,7 +1888,7 @@
     },
     "/api/s3/object/versions" : {
       "delete" : {
-        "description" : "Cannot be undone. Purging the file's newest entry changes the current file, which the caller's other permissions must also allow.",
+        "description" : "Cannot be undone. Purging the file's newest entry changes the current file, which the caller's other permissions must also allow. Recorded in the connection's activity first: when that cannot be written, 503 and nothing is deleted.",
         "operationId" : "deleteVersion",
         "parameters" : [ {
           "description" : "The caller's own connection, or one shared with them",
@@ -2959,6 +3021,79 @@
         },
         "required" : [ "parts" ]
       },
+      "ConnectionActivityEntryDto" : {
+        "type" : "object",
+        "properties" : {
+          "action" : {
+            "type" : "string",
+            "enum" : [ "RESTORE", "UNDELETE", "PURGE", "VERSIONING_TURNED_ON", "VERSIONING_SUSPENDED", "SHARE_HISTORY_CHANGED" ]
+          },
+          "actorEmail" : {
+            "type" : "string"
+          },
+          "actorKind" : {
+            "type" : "string",
+            "enum" : [ "OWNER", "RECIPIENT" ]
+          },
+          "actorName" : {
+            "type" : "string"
+          },
+          "at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "bucket" : {
+            "type" : "string"
+          },
+          "channel" : {
+            "type" : "string",
+            "enum" : [ "WEB", "MCP" ]
+          },
+          "history" : {
+            "type" : "string",
+            "enum" : [ "NONE", "SEE", "PURGE" ]
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "outcome" : {
+            "type" : "string",
+            "enum" : [ "ATTEMPTED", "COMPLETED", "FAILED" ]
+          },
+          "recipientEmail" : {
+            "type" : "string"
+          },
+          "tokenName" : {
+            "type" : "string"
+          },
+          "versionId" : {
+            "type" : "string"
+          },
+          "versionLastModified" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "ConnectionActivityPageDto" : {
+        "type" : "object",
+        "properties" : {
+          "entries" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ConnectionActivityEntryDto"
+            }
+          },
+          "nextBefore" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
       "CreateMultipartUploadRequest" : {
         "type" : "object",
         "properties" : {
@@ -3192,6 +3327,10 @@
           "etag" : {
             "type" : "string"
           },
+          "history" : {
+            "type" : "string",
+            "enum" : [ "NONE", "SEE", "PURGE" ]
+          },
           "key" : {
             "type" : "string"
           },
@@ -3201,6 +3340,10 @@
           },
           "latest" : {
             "type" : "boolean"
+          },
+          "permission" : {
+            "type" : "string",
+            "enum" : [ "READ", "WRITE", "FULL", "WRITE_ONLY" ]
           },
           "size" : {
             "type" : "integer",
@@ -3213,7 +3356,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "deleteMarker", "etag", "key", "lastModified", "latest", "size", "storageClass", "versionId" ]
+        "required" : [ "deleteMarker", "etag", "history", "key", "lastModified", "latest", "permission", "size", "storageClass", "versionId" ]
       },
       "ObjectVersionPageDto" : {
         "type" : "object",
@@ -3481,6 +3624,10 @@
           "bucket" : {
             "type" : "string"
           },
+          "history" : {
+            "type" : "string",
+            "enum" : [ "NONE", "SEE", "PURGE" ]
+          },
           "key" : {
             "type" : "string"
           },
@@ -3500,7 +3647,7 @@
             "description" : "Bytes; null on a folder row"
           }
         },
-        "required" : [ "bucket", "key", "lastModified", "permission", "size" ]
+        "required" : [ "bucket", "history", "key", "lastModified", "permission", "size" ]
       },
       "UndeleteRequest" : {
         "type" : "object",

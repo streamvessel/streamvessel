@@ -2,6 +2,7 @@ import { ConnectionShare } from '../../service/dto/connection-share';
 import { S3Connection } from '../../service/dto/S3Connection';
 import { shareScopeLabel } from '../../common/share-scope';
 import { ShareRow } from '../manage-access/share-list.component';
+import { historyBadge } from '../../common/access-level';
 
 export interface SharingRow extends ShareRow {
     connectionName: string;
@@ -44,6 +45,7 @@ export function toSharingRows(shares: ConnectionShare[], connections: S3Connecti
         ...share,
         connectionName: connectionNameOf(share.connectionId, byId),
         dimConnection: false,
+        historyBadge: historyBadge(share.history),
     }));
 
     rows.sort((a, b) => (

@@ -34,7 +34,7 @@ const buildDialog = async (over: {
     assistant?: boolean;
 } = {}) => {
     TestBed.resetTestingModule();
-    const shareService = spyObj<ConnectionShareService>('ConnectionShareService', ['list', 'grant', 'updatePermission', 'revoke', 'notify']);
+    const shareService = spyObj<ConnectionShareService>('ConnectionShareService', ['list', 'grant', 'updatePermission', 'revoke', 'notify', 'servesHistory']);
     shareService.list.mockReturnValue(over.list ?? of([]));
     shareService.grant.mockReturnValue(of(share()));
     shareService.updatePermission.mockReturnValue(of(share({ permission: 'FULL' })));
@@ -66,7 +66,7 @@ const buildDialog = async (over: {
             { provide: AccountService, useValue: {
                     getAccountData: () => over.account ?? of({ email: 'me@acme.io' }),
                 } },
-            { provide: ServerFeatures, useValue: { shown: (feature: string) => feature === 'assistant' && !!over.assistant } },
+            { provide: ServerFeatures, useValue: { shown: (feature: string) => feature === 'assistant' && !!over.assistant, servesShareHistory: () => false } },
         ],
         schemas: [NO_ERRORS_SCHEMA],
     })
@@ -136,7 +136,7 @@ describe('ManageAccessComponent', () => {
 
         fixture.debugElement.query(By.css('[data-testid="share-row-permission"]'))
             .triggerEventHandler('onChange', { value: 'FULL' });
-        expect(shares.updatePermission).toHaveBeenCalledWith('s1', 'FULL');
+        expect(shares.updatePermission).toHaveBeenCalledWith('s1', 'FULL', undefined);
 
         component.shares = [share({ notifyStatus: 'FAILED' })];
         fixture.detectChanges();
@@ -1121,5 +1121,125 @@ describe('ManageAccessComponent opened without a connection', () => {
         expect(dialog.connectionService.listConnections).not.toHaveBeenCalled();
         expect(dialog.connectionService.getConnection).toHaveBeenCalledWith('c1');
         expect(dialog.shareService.list).toHaveBeenCalledWith('c1');
+    });
+
+    describe('history', () => {
+        const field = (root: HTMLElement) => root.querySelector('[data-testid="share-history-field"]');
+
+        it('hides the History select and sends no history when the backend sends none', async () => {
+            const { fixture, component, shareService } = await buildDialog({ list: of([share()]) });
+            expect(field(fixture.nativeElement)).toBeNull();
+            component.form.patchValue({ recipientEmail: 'new@acme.io', permission: 'FULL' });
+            component.submit();
+            expect(vi.mocked(shareService.grant).mock.lastCall[0]).not.toHaveProperty('history');
+
+            fixture.debugElement.query(By.css('[data-testid="share-row-permission"]'))
+                .triggerEventHandler('onChange', { value: 'FULL' });
+            expect(vi.mocked(shareService.updatePermission).mock.lastCall).toEqual(['s1', 'FULL', undefined]);
+        });
+
+        it('shows the select once the backend names history, and sends the choice', async () => {
+            const dialog = await buildDialog({ list: of([share({ history: 'NONE' })]) });
+            expect(field(dialog.fixture.nativeElement)).toBeTruthy();
+            dialog.component.form.patchValue({ recipientEmail: 'new@acme.io', permission: 'FULL', history: 'PURGE' });
+            dialog.fixture.detectChanges();
+            expect(dialog.fixture.nativeElement.querySelector('[data-testid="share-history-consequence"]').textContent)
+                .toContain('Activity');
+            dialog.component.submit();
+            expect(vi.mocked(dialog.shareService.grant).mock.lastCall[0]).toMatchObject({ permission: 'FULL', history: 'PURGE' });
+        });
+
+        it('shows the select on an empty list once any share answer named history', async () => {
+            const dialog = await buildDialog({ list: of([]) });
+            expect(field(dialog.fixture.nativeElement)).toBeNull();
+            (dialog.shareService as unknown as { servesHistory: () => boolean }).servesHistory = () => true;
+            dialog.fixture.detectChanges();
+            expect(field(dialog.fixture.nativeElement)).toBeTruthy();
+        });
+
+        it('shows the select on a connection\'s first invite when the server says its shares carry history', async () => {
+            const dialog = await buildDialog({ list: of([]) });
+            expect(field(dialog.fixture.nativeElement)).toBeNull();
+            (TestBed.inject(ServerFeatures) as unknown as { servesShareHistory: () => boolean }).servesShareHistory = () => true;
+            dialog.fixture.detectChanges();
+            expect(field(dialog.fixture.nativeElement)).toBeTruthy();
+        });
+
+        it('follows the chosen level, lowering history with it', async () => {
+            const { component: dialog } = await buildDialog({ list: of([share({ history: 'NONE' })]) });
+            dialog.form.patchValue({ permission: 'FULL', history: 'PURGE' });
+            expect(dialog.historyChoices.map(choice => choice.value)).toEqual(['NONE', 'SEE', 'PURGE']);
+
+            dialog.form.patchValue({ permission: 'WRITE' });
+            expect(dialog.form.controls.history.value).toBe('SEE');
+            expect(dialog.historyChoices.map(choice => choice.label)).toEqual(['No history', 'See and restore old versions']);
+
+            dialog.form.patchValue({ permission: 'READ' });
+            expect(dialog.historyChoices.map(choice => choice.label)).toEqual(['No history', 'See old versions']);
+
+            dialog.form.patchValue({ permission: 'WRITE_ONLY' });
+            expect(dialog.form.controls.history.value).toBe('NONE');
+        });
+
+        it('greys the select for Upload only, with the reason', async () => {
+            const dialog = await buildDialog({ list: of([share({ history: 'NONE' })]) });
+            dialog.component.form.patchValue({ permission: 'WRITE_ONLY' });
+            dialog.fixture.detectChanges();
+            expect(dialog.fixture.nativeElement.querySelector('[data-testid="share-history-reason"]').textContent)
+                .toContain('Upload only shows no files');
+        });
+
+        it('sends a row\'s history lowered to its new level, and a history change with its level', async () => {
+            const dialog = await buildDialog({ list: of([share({ permission: 'FULL', history: 'PURGE' })]) });
+            dialog.component.changePermission(dialog.component.shares[0], 'WRITE');
+            expect(dialog.shareService.updatePermission).toHaveBeenLastCalledWith('s1', 'WRITE', 'SEE');
+            dialog.component.changeHistory(dialog.component.shares[0], 'NONE');
+            expect(dialog.shareService.updatePermission).toHaveBeenLastCalledWith('s1', 'FULL', 'NONE');
+        });
+
+        it('asks before a re-grant changes only the history', async () => {
+            const dialog = await buildDialog({ list: of([share({ permission: 'WRITE', history: 'NONE' })]) });
+            const { component: form } = dialog;
+            form.scopeMode = 'folder';
+            form.bucket = 'media';
+            form.prefix = 'reports/';
+            form.form.patchValue({ recipientEmail: 'bob@acme.io', permission: 'WRITE', history: 'SEE' });
+            form.submit();
+            expect(form.alreadyHasAccess).toBe(false);
+            const confirm = vi.mocked(dialog.confirmation.confirm).mock.lastCall[0];
+            expect(confirm.message).toContain('No history');
+            expect(confirm.message).toContain('See and restore old versions');
+            confirm.accept();
+            expect(vi.mocked(dialog.shareService.grant).mock.lastCall[0]).toMatchObject({ permission: 'WRITE', history: 'SEE' });
+        });
+
+        it('keeps a share\'s history on a re-grant at a new level when History was left alone', async () => {
+            const dialog = await buildDialog({ list: of([share({ permission: 'READ', history: 'SEE' })]) });
+            const { component: form } = dialog;
+            form.scopeMode = 'folder';
+            form.bucket = 'media';
+            form.prefix = 'reports/';
+            form.form.patchValue({ recipientEmail: 'bob@acme.io', permission: 'WRITE' });
+            form.submit();
+            const confirm = vi.mocked(dialog.confirmation.confirm).mock.lastCall[0];
+            expect(confirm.message).not.toContain('history changes');
+            confirm.accept();
+            expect(vi.mocked(dialog.shareService.grant).mock.lastCall[0]).toMatchObject({ permission: 'WRITE', history: 'SEE' });
+        });
+
+        it('names the history change on a re-grant at a new level when History was chosen', async () => {
+            const dialog = await buildDialog({ list: of([share({ permission: 'READ', history: 'SEE' })]) });
+            const { component: form } = dialog;
+            form.scopeMode = 'folder';
+            form.bucket = 'media';
+            form.prefix = 'reports/';
+            form.form.patchValue({ recipientEmail: 'bob@acme.io', permission: 'WRITE', history: 'NONE' });
+            form.form.controls.history.markAsDirty();
+            form.submit();
+            const confirm = vi.mocked(dialog.confirmation.confirm).mock.lastCall[0];
+            expect(confirm.message).toContain('Its history changes to “No history”');
+            confirm.accept();
+            expect(vi.mocked(dialog.shareService.grant).mock.lastCall[0]).toMatchObject({ permission: 'WRITE', history: 'NONE' });
+        });
     });
 });

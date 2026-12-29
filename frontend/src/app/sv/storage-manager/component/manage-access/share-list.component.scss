@@ -2,6 +2,13 @@
 
 .share-select-cell { width: 3rem; }
 
+.share-row-history { margin-top: 0.35rem; }
+
+// One width for every row's level and history, so the column reads as a column.
+:host ::ng-deep .share-access-select { width: 18rem; }
+
+.share-row-history-badge { margin-left: 0.5rem; }
+
 .share-connection-dim { color: var(--text-color-secondary); }
 
 :host ::ng-deep .share-person.p-button { padding: 0; font-weight: inherit; }
@@ -16,6 +23,7 @@
 }
 
 @media (max-width: 640px) {
+    :host ::ng-deep .share-access-select { width: 100%; }
     :host ::ng-deep .sv-card-table .p-datatable-tbody > tr {
         position: relative;
 

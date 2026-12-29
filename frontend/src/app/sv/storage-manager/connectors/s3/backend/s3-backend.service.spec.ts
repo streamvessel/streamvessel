@@ -974,6 +974,17 @@ describe('S3BackendService deleted files', () => {
 
     afterEach(() => http.verify());
 
+    it('reads a deleted file\'s null level as see-only, so its row offers no action', async () => {
+        const listed = firstValueFrom(service.listFolderPage(sd, 'docs/', { includeDeleted: true }));
+        http.expectOne(r => r.url.endsWith('/object/versions')).flush({
+            versions: [{ key: 'docs/gone.txt', versionId: 'm', latest: true, deleteMarker: true, lastModified: 't2',
+                size: null, permission: null, history: 'NONE' }],
+            folders: [], nextKeyMarker: null, nextVersionIdMarker: null,
+        });
+        const page = await listed;
+        expect(page.files[0]).toMatchObject({ key: 'docs/gone.txt', permission: 'NONE', history: 'NONE' });
+    });
+
     it('lists Show deleted through the folder\'s history, a level at a time, and pages on with its cursor', async () => {
         const first = firstValueFrom(service.listFolderPage(sd, 'docs/', { includeDeleted: true }));
         const req = http.expectOne(r => r.url.endsWith('/object/versions'));

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import com.streamvessel.be.mcp.token.FilePermissions;
 import com.streamvessel.be.repository.entity.ConnectionShareEntity;
+import com.streamvessel.be.repository.entity.HistoryAccess;
 import com.streamvessel.be.repository.entity.S3ConnectionEntity;
 import com.streamvessel.be.repository.entity.SharePermission;
 import com.streamvessel.be.security.outbound.StorageEndpointPolicy;
@@ -29,9 +30,10 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
- * A file's history is the connection owner's alone. Each caller's gateway is built the way a
- * request builds it, through {@link S3ClientProvider}, and each version operation is refused to
- * everyone but the owner before it reaches storage.
+ * A file's history is the owner's, and a recipient's only where the share's History says so. Each
+ * caller's gateway is built the way a request builds it, through {@link S3ClientProvider}; a
+ * refused version operation is refused before it reaches storage, and an allowed one is shown by
+ * signing, which touches no storage.
  */
 class S3ClientProviderVersionAccessTest {
 
@@ -58,7 +60,16 @@ class S3ClientProviderVersionAccessTest {
     }
 
     private StorageGateway recipient(SharePermission level, UUID publicLinkId) {
-        Grant grant = new Grant(List.of(new ShareScope(BUCKET, "", level)));
+        return recipient(new ShareScope(BUCKET, "", level), publicLinkId);
+    }
+
+    private StorageGateway recipient(SharePermission level, HistoryAccess history) {
+        return recipient(new ShareScope(BUCKET, "", level, history), null);
+    }
+
+    private StorageGateway recipient(ShareScope scope, UUID publicLinkId) {
+        Grant grant = new Grant(List.of(scope));
+        SharePermission level = scope.permission();
         return provider.getStorageGateway(
                 ConnectionAccess.asRecipient(connection(null), grant, List.of(share(level, publicLinkId))),
                 Grant.UNRESTRICTED,
@@ -81,19 +92,22 @@ class S3ClientProviderVersionAccessTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("versionOperations")
-    void aReadOnlyRecipientIsRefused(String name, Consumer<StorageGateway> operation) {
-        assertThatThrownBy(() -> operation.accept(recipient(SharePermission.READ, null)))
+    void aReadOnlyShareWithNoHistoryIsRefused(String name, Consumer<StorageGateway> operation) {
+        assertThatThrownBy(() -> operation.accept(recipient(SharePermission.READ, HistoryAccess.NONE)))
                 .isInstanceOf(ScopeDeniedException.class);
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("versionOperations")
-    void aFullRecipientIsRefused(String name, Consumer<StorageGateway> operation) {
-        assertThatThrownBy(() -> operation.accept(recipient(SharePermission.FULL, null)))
+    void aFullShareWithNoHistoryIsRefused(String name, Consumer<StorageGateway> operation) {
+        assertThatThrownBy(() -> operation.accept(recipient(SharePermission.FULL, HistoryAccess.NONE)))
                 .isInstanceOf(ScopeDeniedException.class);
     }
 
-    /** A folder link a visitor added to their account is a Read only share, and gets no more history than one. */
+    /**
+     * A folder link a visitor added to their account is a Read only share with no history, as
+     * {@code ConnectionShareService} builds its grant whatever its row says.
+     */
     @ParameterizedTest(name = "{0}")
     @MethodSource("versionOperations")
     void aShareAddedFromAPublicLinkIsRefused(String name, Consumer<StorageGateway> operation) {
@@ -108,6 +122,7 @@ class S3ClientProviderVersionAccessTest {
                 connection(null), new Grant(List.of(new ShareScope(BUCKET, "", SharePermission.READ))));
 
         assertThatThrownBy(() -> operation.accept(visitor)).isInstanceOf(ScopeDeniedException.class);
+        assertThat(visitor.historyAt(BUCKET, KEY)).isEqualTo(HistoryAccess.NONE);
     }
 
     /** No key permission grants history, so even an owner's key holding all four is refused. */
@@ -124,6 +139,80 @@ class S3ClientProviderVersionAccessTest {
                 .isInstanceOfSatisfying(
                         FileOperationDeniedException.class,
                         denied -> assertThat(denied.operation()).isEqualTo(FileOperation.HISTORY));
+    }
+
+    /** An Upload only share cannot list or open, so no history reaches it either. */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("versionOperations")
+    void anUploadOnlyShareIsRefused(String name, Consumer<StorageGateway> operation) {
+        assertThatThrownBy(() -> operation.accept(recipient(SharePermission.WRITE_ONLY, HistoryAccess.SEE)))
+                .isInstanceOf(ScopeDeniedException.class);
+    }
+
+    @Test
+    void aShareWithHistoryListsAndSignsAVersionLink() {
+        StorageGateway reader = recipient(SharePermission.READ, HistoryAccess.SEE);
+
+        assertThat(reader.presignGetVersion(BUCKET, KEY, "v1", 10, null, null)).contains("versionId=v1");
+        assertThat(reader.historyAt(BUCKET, KEY)).isEqualTo(HistoryAccess.SEE);
+    }
+
+    /** Restoring overwrites the current file, so Read only with history may look but not restore. */
+    @Test
+    void aReadOnlyShareWithHistoryCannotRestoreOrUndelete() {
+        StorageGateway reader = recipient(SharePermission.READ, HistoryAccess.SEE);
+
+        assertThatThrownBy(() -> reader.copyObject(BUCKET, KEY, "v1", BUCKET, KEY, null, null, "\"e\""))
+                .isInstanceOf(ScopeDeniedException.class);
+        assertThatThrownBy(() -> reader.removeDeleteMarker(BUCKET, KEY, "m1")).isInstanceOf(ScopeDeniedException.class);
+    }
+
+    /** Read and write with history restores, but a WRITE share cannot delete a version. */
+    @Test
+    void aWriteShareCannotDeleteAVersion() {
+        StorageGateway editor = recipient(SharePermission.WRITE, HistoryAccess.SEE);
+
+        assertThatThrownBy(() -> editor.deleteObjectVersion(BUCKET, KEY, "v1", FileOperation.all()))
+                .isInstanceOf(ScopeDeniedException.class);
+    }
+
+    @Test
+    void aFullShareWithoutThePurgeChoiceCannotPurge() {
+        StorageGateway full = recipient(SharePermission.FULL, HistoryAccess.SEE);
+
+        assertThatThrownBy(() -> full.deleteObjectVersion(BUCKET, KEY, "v1", FileOperation.all()))
+                .isInstanceOf(ScopeDeniedException.class);
+        assertThat(full.historyAt(BUCKET, KEY)).isEqualTo(HistoryAccess.SEE);
+    }
+
+    /** The share's history holds only where its scope does. */
+    @Test
+    void aShareWithHistoryOnAFolderReadsNoHistoryBesideIt() {
+        StorageGateway reader =
+                recipient(new ShareScope(BUCKET, "team/", SharePermission.READ, HistoryAccess.SEE), null);
+
+        assertThat(reader.presignGetVersion(BUCKET, KEY, "v1", 10, null, null)).contains("versionId=v1");
+        assertThatThrownBy(() -> reader.presignGetVersion(BUCKET, "elsewhere/a.txt", "v1", 10, null, null))
+                .isInstanceOf(ScopeDeniedException.class);
+        assertThatThrownBy(() -> reader.listVersionsPage(BUCKET, "elsewhere/", "/", 10, null, null))
+                .isInstanceOf(ScopeDeniedException.class);
+    }
+
+    /** A recipient's key is the share and the key at once; no key permission holds history yet. */
+    @Test
+    void aRecipientsKeyIsRefusedHistoryTheShareHolds() {
+        Grant grant = new Grant(List.of(new ShareScope(BUCKET, "", SharePermission.FULL, HistoryAccess.SEE)));
+        StorageGateway key = provider.getStorageGateway(
+                ConnectionAccess.asRecipient(connection(null), grant, List.of(share(SharePermission.FULL, null))),
+                Grant.UNRESTRICTED,
+                FilePermissions.ALL.operations(),
+                BUCKET);
+
+        assertThatThrownBy(() -> key.presignGetVersion(BUCKET, KEY, "v1", 10, null, null))
+                .isInstanceOfSatisfying(
+                        FileOperationDeniedException.class,
+                        denied -> assertThat(denied.operation()).isEqualTo(FileOperation.HISTORY));
+        assertThat(key.historyAt(BUCKET, KEY)).isEqualTo(HistoryAccess.NONE);
     }
 
     /** Signing touches no storage, so it shows the owner's gateways let a version read through. */

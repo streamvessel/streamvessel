@@ -70,6 +70,13 @@ describe('ServerFeatures', () => {
         expect(serverFeatures(flags, configServing({ zoom: { personal: false, company: false } })).shown('zoom')).toBe(false);
     });
 
+    it('offers a share\'s History only where the server\'s answer says its shares carry it', () => {
+        expect(serverFeatures(build({})).servesShareHistory()).toBe(false);
+        expect(serverFeatures(build({}), { kind: 'older' }).servesShareHistory()).toBe(false);
+        expect(serverFeatures(build({}), configServing({ sharing: true })).servesShareHistory()).toBe(false);
+        expect(serverFeatures(build({}), configServing({ sharing: true, shareHistory: true })).servesShareHistory()).toBe(true);
+    });
+
     it('gives the sign-in methods only from an answer', () => {
         expect(serverFeatures(build({})).signIn()).toBeNull();
         expect(serverFeatures(build({}), configServing({}, { google: false })).signIn())

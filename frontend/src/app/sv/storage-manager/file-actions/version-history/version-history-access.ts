@@ -1,19 +1,67 @@
 import { ConnectionScope } from '../../common/connection-scope';
+import { ExplorerItem } from '../../common/explorer-item';
+import { HistoryAccess } from '../../common/history-access';
+import { levelCovers, permissionAt } from '../../common/access-level';
+import { ACCESS_NAMES, accessPhrase } from '../../../common/access-names';
 import { DEFAULT_CONNECTOR } from '../../connectors/connector-id';
 import { BucketVersioningFacts } from '../../service/dto/object-version';
 import { BucketVersioningStore, historyMayExist } from '../../service/bucket-versioning-store.service';
 import { map, Observable, of, switchMap } from 'rxjs';
 
+/** Why a recipient whose share holds no history here cannot open it: a grant could change that. */
+export const HISTORY_NOT_SHARED = 'The owner has not shared this file\'s history with you';
+
+/** Why a recipient may see a version but not delete it for good. */
+export const PURGE_NOT_SHARED = 'Deleting a version for good needs the owner to allow it on your share';
+
+/** An S3 connection, outside a version's own read-only view: where history can exist at all. */
+function historyConnector(scope: ConnectionScope | null | undefined): boolean {
+    return !!scope && (scope.connector ?? DEFAULT_CONNECTOR) === DEFAULT_CONNECTOR && !scope.version;
+}
+
+/**
+ * What the caller may do with history at `item`, or anywhere on the connection without one. The
+ * owner holds everything. A recipient holds what their share gives, the row's own answer first
+ * (the server stamps it on each listed file); absent everywhere, as from an older backend, is none.
+ */
+export function historyAt(scope: ConnectionScope | null | undefined, item?: Pick<ExplorerItem, 'history'>): HistoryAccess {
+    if (!scope) { return 'NONE'; }
+    if (scope.ownsConnection) { return 'PURGE'; }
+    return item?.history ?? scope.history ?? 'NONE';
+}
+
 /**
  * Whether this connection's files have a Version history here: an S3 connection the user owns,
- * since the server refuses every version operation to anyone else. Not inside a version's own
- * read-only view.
+ * or one shared with them whose share holds history somewhere. Not inside a version's own
+ * read-only view. The server refuses every version operation where the caller holds no history.
  */
 export function historyOffered(scope: ConnectionScope | null | undefined): boolean {
-    return !!scope
-        && (scope.connector ?? DEFAULT_CONNECTOR) === DEFAULT_CONNECTOR
-        && !!scope.ownsConnection
-        && !scope.version;
+    return historyConnector(scope) && historyAt(scope) !== 'NONE';
+}
+
+/**
+ * Why Version history is greyed at `item`, or '' where it is offered or is no one's to grant:
+ * a recipient of an account S3 connection whose share holds no history there.
+ */
+export function historyRefusal(scope: ConnectionScope | null | undefined, item?: Pick<ExplorerItem, 'history'>): string {
+    if (!historyConnector(scope) || scope.ownsConnection || !scope.accountConnection) { return ''; }
+    return historyAt(scope, item) === 'NONE' ? HISTORY_NOT_SHARED : '';
+}
+
+/**
+ * Why restoring a version of `item`, or undoing its deletion, is refused, or '' where it is not:
+ * both write over the file, so they need history and Read and write there.
+ */
+export function restoreRefusal(scope: ConnectionScope | null | undefined,
+                               item: Pick<ExplorerItem, 'history' | 'permission'>): string {
+    if (historyAt(scope, item) === 'NONE') { return HISTORY_NOT_SHARED; }
+    const level = permissionAt(item.permission, scope?.permission);
+    return level === undefined || levelCovers(level, 'WRITE') ? '' : `Restoring needs ${accessPhrase(ACCESS_NAMES.WRITE)}`;
+}
+
+/** Why Delete version is refused at `item`, or '' where the caller may delete a version for good. */
+export function purgeRefusal(scope: ConnectionScope | null | undefined, item: Pick<ExplorerItem, 'history'>): string {
+    return historyAt(scope, item) === 'PURGE' ? '' : PURGE_NOT_SHARED;
 }
 
 /**

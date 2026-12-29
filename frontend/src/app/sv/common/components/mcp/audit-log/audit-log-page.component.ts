@@ -36,7 +36,7 @@ import {
     exportFilename, formatDay, outcomeOption, parseDay, parseStoredFilter, toQuery, withoutChip, withoutNarrowing,
 } from '../../../service/mcp/audit-log-filter';
 import {
-    TimeZoneChoice, absoluteTime, dayHeading, dayKey, durationLabel, relativeTime, timeOfDay,
+    TimeZoneChoice, absoluteTime, dayStarts, durationLabel, relativeTime, timeOfDay,
 } from '../../../service/mcp/audit-log-time';
 import { S3BackendConnectionService } from '../../../../storage-manager/connectors/s3/backend/s3-backend-connection.service';
 import { FolderOpener } from '../../../../storage-manager/service/folder-opener.service';
@@ -118,8 +118,8 @@ export class AuditLogPageComponent implements OnInit {
     chips: FilterChip[] = [];
     private tokenNames: Record<string, string> = {};
     private connectionNames: Record<string, string> = {};
-    /** Row ids that open a new day, with the day's heading. */
-    private dayStarts = new Map<string, string>();
+    /** Rows that open a new day, with the day's heading. */
+    private dayStarts = new Map<AuditLogEntry, string>();
 
     /** The query the rows on screen came from. Load more and the download reuse it, because a
      *  preset's start moves with the clock. */
@@ -374,7 +374,7 @@ export class AuditLogPageComponent implements OnInit {
     }
 
     dayStart(entry: AuditLogEntry): string | undefined {
-        return this.dayStarts.get(entry.id);
+        return this.dayStarts.get(entry);
     }
 
     actionLabel(action: string): string {
@@ -394,7 +394,7 @@ export class AuditLogPageComponent implements OnInit {
     }
 
     ago(entry: AuditLogEntry): string {
-        return relativeTime(entry.createdAt, this.now);
+        return relativeTime(entry.createdAt, this.now, this.timeZone);
     }
 
     duration(entry: AuditLogEntry): string {
@@ -423,13 +423,7 @@ export class AuditLogPageComponent implements OnInit {
     }
 
     private indexDays(): void {
-        this.dayStarts = new Map();
-        let previous = '';
-        for (const row of this.rows) {
-            const key = dayKey(row.createdAt, this.timeZone);
-            if (key !== previous) this.dayStarts.set(row.id, dayHeading(row.createdAt, this.timeZone, this.now));
-            previous = key;
-        }
+        this.dayStarts = dayStarts(this.rows, row => row.createdAt, this.timeZone, this.now);
     }
 
     // --- actions ---

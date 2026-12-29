@@ -38,6 +38,27 @@ test.describe('connection sharing — owner', () => {
         expect(mockBackend.shares[0].keyPrefix).toBe('reports/');
     });
 
+    test('offers History on a connection\'s first invite when the server says its shares carry it', async ({ page, mockBackend }) => {
+        mockBackend.installConfig = {
+            dedicated: false, branding: null,
+            signIn: { mode: 'stream-vessel-login', google: true, github: true, email: true },
+            features: { sharing: true, shareHistory: true },
+        };
+        await openFolderScope(page, mockBackend, 'media');
+        await page.getByTestId('share-email').fill('bob@acme.io');
+        await page.getByRole('button', { name: 'Full', exact: true }).first().click();
+        await page.getByTestId('share-history').click();
+        // While the list is open it covers the line under the select, so the choice says it itself.
+        await expect(page.getByRole('option', { name: /Also delete versions for good/ }))
+            .toContainText('Cannot be undone. Each delete shows in Activity.');
+        await page.getByRole('option', { name: /Also delete versions for good/ }).click();
+        await page.getByTestId('share-prefix').fill('reports/');
+        await page.getByTestId('share-submit').click();
+
+        await expect(page.getByTestId('share-row')).toHaveCount(1);
+        expect(mockBackend.shares[0].history).toBe('PURGE');
+    });
+
     test('omits the bucket for a whole-connection share', async ({ page, mockBackend }) => {
         mockBackend.seedConnection({ connectionId: 'c1', connectionName: 'Acme production' });
         await page.goto('/s3-connections');

@@ -36,13 +36,18 @@ export function deletedListingPage(bucket: string, page: FolderHistoryPage, fold
     const files: S3Object[] = [];
     for (const entry of page.entries) {
         if (!entry.latest) { continue; }
+        // What the caller may do at this file, where the server says, so each row's actions follow it.
+        const access = {
+            ...(entry.permission !== undefined ? { permission: entry.permission } : {}),
+            ...(entry.history !== undefined ? { history: entry.history } : {}),
+        };
         if (!entry.deleteMarker) {
-            files.push({ bucket, key: entry.key, size: entry.size ?? 0, lastModified: entry.lastModified! });
+            files.push({ bucket, key: entry.key, size: entry.size ?? 0, lastModified: entry.lastModified!, ...access });
             continue;
         }
         const before = newestVersion.get(entry.key);
         files.push({
-            bucket, key: entry.key,
+            bucket, key: entry.key, ...access,
             // Its versions on a later page leave the size unknown, shown blank rather than as 0.
             ...(before?.size !== undefined ? { size: before.size } : {}),
             lastModified: (before?.lastModified ?? entry.lastModified)!, deleted: true,
