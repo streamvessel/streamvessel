@@ -60,7 +60,17 @@ removes them deepest first after their files, a listing page per request. Only a
 a directory: `logs` may be a file beside `logs/`.
 
 The two kinds of account list names in different orders. `listPageAfter` must use the right one, or a resumed
-delete skips files. Moving or renaming a folder leaves its emptied directories behind.
+delete skips files.
+
+**A moved or renamed folder's directories are removed once its files have left** (`deleteEmptiedFolders`,
+`POST /api/s3/object/folder/emptied`). The web app moves file by file, so it names the directories afterwards.
+
+- **Azure's refusal keeps a directory that holds anything**, not a listing, which a new file could slip past.
+- **Only what Azure calls a directory is deleted** (`x-ms-resource-type`, sent only by an account with a
+  hierarchical namespace). The mark is not enough: some tools leave it on a flat account, where Azure refuses
+  nothing. `If-Match` keeps a file written under the directory's name since.
+- The caller needs full permission on each directory. The answer names those still there.
+- A directory that was already empty is not copied, so it is not removed either, and keeps the folders above it.
 
 ## The proxy in front
 

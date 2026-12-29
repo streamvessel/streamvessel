@@ -25,6 +25,8 @@ const IMPLEMENTED = ['capabilities', 'itemCapabilities', 'releaseBatch', 'releas
 const OPTIONAL = ['rename', 'openAsFolder', 'viewAs', 'streamingUrl', 'tabUrl', 'saveUrl', 'readHead', 'relativeRoot', 'createRoot', 'listItemsPage', 'restore',
     'diagnoseBrowserRead', 'allowBrowserRead', 'applyCorsRule', 'locationAddresses', 'uploadConcurrency',
     'uploadsQueued', 'copiesQueued', 'item', 'sameBucket', 'signsLinks',
+    // Removing the folders a move emptied: Azure's alone.
+    'removeEmptiedFolders',
     // A copy in parts: This PC reads spans, S3 writes parts; Drive does neither.
     'readRange', 'uploadParts',
     // Writing a link's bytes, and roots that overlap: This PC's alone.

@@ -7,7 +7,7 @@ What Stream Vessel does, and which app does it.
 - **Soon**: shown in the app as Coming soon, and does not work yet.
 - **No**: not in this app.
 
-The web app always needs an account. The desktop app is for Windows and has no sign-in. A
+The web app always needs an account. The desktop app is for Windows and Linux (x86-64) and has no sign-in. A
 self-hosted server can switch some features off; the
 [configuration guide](../backend/docs/configuration.md) lists the switches.
 
@@ -19,7 +19,7 @@ self-hosted server can switch some features off; the
 | Any other S3-compatible endpoint | Yes | Yes | Yes |
 | Azure Blob Storage | Yes | Yes | Yes |
 | WebDAV: Nextcloud, ownCloud, a NAS or another server | Soon | Yes | Yes |
-| This PC: your computer's own files | No | No | Yes |
+| This PC: your computer's own files | No | No | Windows |
 | Zoom and Webex recordings | Yes | Account | Soon |
 | Google Drive: import files from it and send files to it, without browsing it | Official edition | Official edition | No |
 
@@ -51,7 +51,7 @@ On your own server, recordings also need
 | Search by name in a bucket or folder | Yes | Yes | Yes | S3, Azure, WebDAV |
 | Use F5 to F8 to copy, move, create a folder and delete | No | No | Yes | S3, Azure, WebDAV |
 
-In the desktop app you can also copy, move, rename and edit files on This PC. Deleted files go to the
+In the desktop app on Windows you can also copy, move, rename and edit files on This PC. Deleted files go to the
 Recycle Bin.
 
 ## Open and edit files

@@ -17,7 +17,7 @@ nothing to migrate. The workspace has these tools built in:
 - **Recordings archive**: copy Zoom and Webex recordings to your storage on a schedule.
 - **Bucket care**: restore old versions, find public buckets and clean up unfinished uploads.
 
-It runs as a web app, a Chrome extension and a Windows desktop app. The
+It runs as a web app, a Chrome extension and a desktop app for Windows and Linux. The
 [table below](#ways-to-run-it) shows what each one can do. The quickest way to start is
 [Stream Vessel Cloud](#stream-vessel-cloud), the web app we host. You can also run it on your own
 server.
@@ -30,7 +30,7 @@ file contents on.
 
 ## Ways to run it
 
-| | Web app | Chrome extension | Desktop app (Windows) |
+| | Web app | Chrome extension | Desktop app (Windows, Linux) |
 |---|---|---|---|
 | **Where** | [app.streamvessel.com](https://app.streamvessel.com) or your own server | In your browser | On your computer |
 | **Account** | Required | Optional | None |
@@ -38,7 +38,7 @@ file contents on.
 | **S3-compatible storage** (AWS S3, Cloudflare R2, Backblaze B2, Wasabi, DigitalOcean Spaces, MinIO, Ceph and others) | Yes | Yes | Yes |
 | **Azure Blob Storage** | Yes | Yes | Yes |
 | **WebDAV** | No | Yes | Yes |
-| **This PC**, your computer's own files | No | No | Yes |
+| **This PC**, your computer's own files | No | No | Windows |
 | **Invites, public links, AI access** | Yes | With an account | No |
 | **Zoom and Webex recordings** | Yes | With an account | No |
 
@@ -89,7 +89,7 @@ each one works.
 - **WebDAV.** Connect Nextcloud, ownCloud, a NAS or any other WebDAV server. *Extension and desktop
   app only.*
 - **This PC.** Browse your computer's own files beside your storage, and copy between the two.
-  *Desktop app only.*
+  *Desktop app on Windows only.*
 - **Google Drive.** Import files from Drive into your storage, or send files to Drive. You cannot
   browse Drive as a connection. *Web app and extension, official edition only.*
 
@@ -199,7 +199,7 @@ pnpm install
 pnpm start                  # dev server on http://localhost:4200
 pnpm run build              # web app
 pnpm run build-extension-community   # community extension, in dist/extension-community
-pnpm run build:electron     # Windows desktop installer
+pnpm run build:electron     # desktop app, for the system you build on
 
 # Backend
 cd backend
