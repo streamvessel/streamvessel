@@ -284,7 +284,7 @@ class AssistantAgentE2ETest extends AbstractS3E2ETest {
         JsonNode card = card(say("t-delete", BUCKET, "Delete a.txt"));
 
         assertThat(card.path("kind").asString()).isEqualTo("DELETE");
-        assertThat(card.toString()).contains("Delete").contains("cannot be undone");
+        assertThat(card.toString()).contains("Delete").contains("cannot be brought back");
         assertThat(card.path("choices").get(0).path("id").asString()).isEqualTo("ALLOW");
         assertThat(objectExists(BUCKET, "a.txt")).isTrue();
 
@@ -303,7 +303,7 @@ class AssistantAgentE2ETest extends AbstractS3E2ETest {
         JsonNode card = card(say("t-off", OTHER_BUCKET, "What is here?"));
 
         assertThat(card.path("kind").asString()).isEqualTo("READ");
-        assertThat(card.toString()).contains("Let the assistant read ").contains("\"value\":\"localhost\"");
+        assertThat(card.toString()).contains("Let the assistant read ").contains("\"value\":\"fake · localhost\"");
         assertThat(fake.received.stream().map(FakeAiService.Received::body).collect(Collectors.joining()))
                 .doesNotContain("c.txt");
 
