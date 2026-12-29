@@ -206,7 +206,7 @@ export class AzureBlobVersions {
         if (expected?.etag && !sameEtag(expected.etag, currentEtag)) {
             throw new WriteConflict();
         }
-        const written = await this.copyOnTop(scope, ref, version.headers.get('x-ms-access-tier') ?? undefined,
+        const written = await this.copyOnTop(scope, ref, version.headers.get('x-ms-access-tier'),
             currentEtag ? { 'if-match': currentEtag } : current ? {} : { 'if-none-match': '*' });
         const versionId = written.get('x-ms-version-id') ?? undefined;
         const modified = Date.parse(written.get('last-modified') ?? '');
@@ -232,7 +232,10 @@ export class AzureBlobVersions {
 
     async bringBack(scope: ConnectionScope, newest: ObjectVersion): Promise<void> {
         try {
-            await this.copyOnTop(scope, newest, newest.storageClass, { 'if-none-match': '*' });
+            const { headers } = await this.head(scope, newest);
+            // The account's default tier must not become a choice.
+            const inferred = headers.get('x-ms-access-tier-inferred')?.toLowerCase() === 'true';
+            await this.copyOnTop(scope, newest, inferred ? null : headers.get('x-ms-access-tier'), { 'if-none-match': '*' });
         } catch (error) {
             // A file made again since then stays.
             if (!(error instanceof WriteConflict)) {
@@ -241,11 +244,12 @@ export class AzureBlobVersions {
         }
     }
 
-    /** Keeps the version's tier: a copy that names none takes the replaced file's, or the account's. */
-    private async copyOnTop(scope: ConnectionScope, ref: VersionRef, tier: string | undefined,
+    /** Keeps the version's tier: a copy that names none takes the replaced file's, or the account's. A premium
+     *  account names one that no request may set. */
+    private async copyOnTop(scope: ConnectionScope, ref: VersionRef, tier: string | null,
                             condition: Record<string, string>): Promise<Headers> {
         const options: AzureCopyOptions = {
-            versionId: ref.versionId, headers: { ...condition, ...(tier ? { 'x-ms-access-tier': tier } : {}) },
+            versionId: ref.versionId, headers: { ...condition, ...(tier && tier !== 'Premium' ? { 'x-ms-access-tier': tier } : {}) },
         };
         try {
             return await copyBlob(this.client, scope, ref.key, scope, ref.key, options);

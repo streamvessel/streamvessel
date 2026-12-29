@@ -259,6 +259,21 @@ describe('AzureBlobConnector: old versions and deleted files', () => {
             expect(account.body('other.txt')).toBeUndefined();
         });
 
+        it('names the tier only where it was a choice, and never a premium account\'s', async () => {
+            const tierSent = async (tier: string, inferred: boolean) => {
+                account.requests.length = 0;
+                account.inferredTiers = inferred;
+                account.put('a.txt', 'one', tier);
+                account.delete('a.txt');
+                await firstValueFrom(connector.restore(scope, 'a.txt'));
+                return account.requests.find(request => request.method === 'PUT')!.headers!['x-ms-access-tier'];
+            };
+
+            expect(await tierSent('Cool', false)).toBe('Cool');
+            expect(await tierSent('Hot', true)).toBeUndefined();
+            expect(await tierSent('Premium', false)).toBeUndefined();
+        });
+
         it('says when a file has no version left to bring back', async () => {
             await expect(firstValueFrom(connector.restore(scope, 'docs/a.txt'))).rejects.toThrow('no earlier version');
         });

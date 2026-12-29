@@ -32,6 +32,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -59,6 +63,8 @@ public class ObjectVersionService {
      * own removals, and a listing where its history runs on past the page, so the page stays well under S3's ceiling to keep one call short.
      */
     static final int UNDELETE_PAGE_SIZE = 200;
+
+    private static final int UNDELETES_IN_FLIGHT = 8;
 
     private final S3Service s3Service;
     private final ConnectionActivityRecorder activity;
@@ -211,15 +217,41 @@ public class ObjectVersionService {
         // A scope may let the caller read a key's history but not write the file back.
         read.forEach((key, above) ->
                 above.markers().forEach(marker -> gw.requireMayRemoveDeleteMarker(bucket, key, marker)));
-        Undeleted outcome = new Undeleted();
-        read.forEach((key, above) -> {
-            UndeleteOutcome done =
-                    above.settled() != null ? above.settled() : removeMarkers(gw, bucket, key, above.markers());
-            if (done == UndeleteOutcome.RESTORED) {
-                activity.recordDone(actor, ConnectionActivityAction.UNDELETE, bucket, key, null, null);
+        List<String> keys = List.copyOf(read.keySet());
+        UndeleteOutcome[] done = new UndeleteOutcome[keys.size()];
+        AtomicInteger next = new AtomicInteger();
+        AtomicReference<RuntimeException> failure = new AtomicReference<>();
+        // Side by side: on Azure each file is a copy to wait for. Closing the executor publishes every write.
+        try (ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (int i = 0; i < Math.min(UNDELETES_IN_FLIGHT, done.length); i++) {
+                workers.submit(() -> {
+                    int at;
+                    while (failure.get() == null && (at = next.getAndIncrement()) < done.length) {
+                        String key = keys.get(at);
+                        MarkersAbove above = read.get(key);
+                        try {
+                            done[at] = above.settled() != null
+                                    ? above.settled()
+                                    : removeMarkers(gw, bucket, key, above.markers());
+                        } catch (RuntimeException e) {
+                            failure.compareAndSet(null, e);
+                        }
+                    }
+                });
             }
-            outcome.add(key, done);
-        });
+        }
+        Undeleted outcome = new Undeleted();
+        for (int i = 0; i < done.length; i++) {
+            if (done[i] == UndeleteOutcome.RESTORED) {
+                activity.recordDone(actor, ConnectionActivityAction.UNDELETE, bucket, keys.get(i), null, null);
+            }
+            if (done[i] != null) {
+                outcome.add(keys.get(i), done[i]);
+            }
+        }
+        if (failure.get() != null) {
+            throw failure.get();
+        }
         return outcome;
     }
 
@@ -257,8 +289,8 @@ public class ObjectVersionService {
             keyMarker = page.nextKeyMarker();
             versionIdMarker = page.nextVersionIdMarker();
         } while (keyMarker != null);
-        return new MarkersAbove(
-                markers.isEmpty() ? UndeleteOutcome.NOT_DELETED : UndeleteOutcome.NOTHING_TO_RESTORE, List.of());
+        // Azure keeps no marker, so there a file with no version left has no history at all.
+        return new MarkersAbove(UndeleteOutcome.NOTHING_TO_RESTORE, List.of());
     }
 
     /**
@@ -273,7 +305,12 @@ public class ObjectVersionService {
                 gw.removeDeleteMarker(bucket, key, marker);
                 removedOne = true;
             } catch (DeleteMarkerNotLatestException notLatest) {
-                return removedOne ? UndeleteOutcome.RESTORED : UndeleteOutcome.NOT_DELETED;
+                if (removedOne) {
+                    return UndeleteOutcome.RESTORED;
+                }
+                // Written again, or its last version went in between.
+                UndeleteOutcome now = markersAbove(gw, bucket, key).settled();
+                return now == null ? UndeleteOutcome.NOT_DELETED : now;
             } catch (NewestVersionArchivedException archived) {
                 return UndeleteOutcome.ARCHIVED;
             }

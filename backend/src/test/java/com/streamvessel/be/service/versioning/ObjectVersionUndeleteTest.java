@@ -141,6 +141,23 @@ class ObjectVersionUndeleteTest {
     }
 
     @Test
+    void aFileWithNoHistoryLeftHasNothingToRestore() {
+        history("a.txt");
+
+        assertThat(undeleteKeys("a.txt").nothingToRestore()).containsExactly("a.txt");
+    }
+
+    @Test
+    void aFailureIsReportedAfterRecordingWhatCameBack() {
+        history("a.txt", marker("a.txt", "m1", true), version("a.txt", "v1", false));
+        history("b.txt", marker("b.txt", "m2", true), version("b.txt", "v2", false));
+        doThrow(new IllegalStateException("broken")).when(gw).removeDeleteMarker(BUCKET, "b.txt", "m2");
+
+        assertThatThrownBy(() -> undeleteKeys("a.txt", "b.txt")).hasMessage("broken");
+        verify(activity).recordDone(ACTOR, ConnectionActivityAction.UNDELETE, BUCKET, "a.txt", null, null);
+    }
+
+    @Test
     void aLowerMarkerThatIsNoLongerNewestLeavesTheFileRestored() {
         history("a.txt", marker("a.txt", "m2", true), marker("a.txt", "m1", false), version("a.txt", "v2", false));
         doThrow(new DeleteMarkerNotLatestException("a.txt")).when(gw).removeDeleteMarker(BUCKET, "a.txt", "m1");

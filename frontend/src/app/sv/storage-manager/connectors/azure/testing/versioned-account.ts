@@ -17,6 +17,8 @@ export class VersionedAccount {
     readonly blobs = new Map<string, { current?: StoredVersion; old: StoredVersion[] }>();
     versioning = true;
     hierarchical = false;
+    /** Every tier is the account's default, not a choice. */
+    inferredTiers = false;
     /** A server that does not know versions: it ignores `versionid` and names none. */
     ignoresVersions = false;
     pageSize = 1000;
@@ -73,6 +75,7 @@ export class VersionedAccount {
         return {
             etag: version.etag, 'content-length': String(version.body.length), 'content-type': 'text/plain',
             'x-ms-access-tier': version.tier, 'last-modified': 'Tue, 01 Dec 2026 10:00:00 GMT',
+            ...(this.inferredTiers ? { 'x-ms-access-tier-inferred': 'true' } : {}),
             ...(version.id && !this.ignoresVersions ? { 'x-ms-version-id': version.id } : {}),
         };
     }

@@ -281,14 +281,14 @@ describe('S3ConnectionsComponent', () => {
 
         const button = () => fixture.nativeElement.querySelectorAll('[data-testid="connection-row-activity"]') as NodeListOf<HTMLElement>;
 
-        it('is offered on an account S3 connection the user owns only', () => {
+        it('is offered on an account S3 or Azure connection the user owns only', () => {
             expect(component.offersActivity(cloud)).toBe(true);
             expect(component.offersActivity(device)).toBe(false);
             expect(component.offersActivity(legacy)).toBe(false);
             expect(component.offersActivity({ ...cloud, owned: false })).toBe(false);
             expect(component.offersActivity(shared)).toBe(false);
             expect(component.offersActivity(webdavRow())).toBe(false);
-            expect(component.offersActivity({ ...cloud, connector: 'azure' } as unknown as S3Connection)).toBe(false);
+            expect(component.offersActivity({ ...cloud, connector: 'azure' } as unknown as S3Connection)).toBe(true);
             expect(component.offersActivity({ ...cloud, connector: 'zoom' } as unknown as S3Connection)).toBe(false);
         });
 

@@ -47,14 +47,16 @@ final class AzureBlobVersions {
 
     /**
      * Where a folder's listing goes on. A page of Azure's can end between two versions of one file, so the
-     * file is carried over with the newest version seen, or as told already.
+     * file is carried over with the newest version seen, or as told already. That version leaves its name out: the
+     * position travels in a URL.
      */
     private record Position(String marker, String key, boolean told, ObjectVersion newest) {
 
         private static final Position START = new Position(null, null, true, null);
 
         String encoded() {
-            return Base64Url.encode(JSON.writeValueAsBytes(this));
+            Position shorter = new Position(marker, key, told, newest == null ? null : named(newest, null));
+            return Base64Url.encode(JSON.writeValueAsBytes(shorter));
         }
 
         static Position decoded(String keyMarker) {
@@ -63,8 +65,12 @@ final class AzureBlobVersions {
             }
             try {
                 Position position = JSON.readValue(Base64Url.decode(keyMarker), Position.class);
-                if (position != null && (position.told() || isListed(position.newest()))) {
+                if (position != null && position.told()) {
                     return position;
+                }
+                if (position != null && position.key() != null && isListed(position.newest())) {
+                    ObjectVersion newest = named(position.newest(), position.key());
+                    return new Position(position.marker(), position.key(), false, newest);
                 }
             } catch (JacksonException | IllegalArgumentException notOurs) {
                 // refused below
@@ -73,7 +79,19 @@ final class AzureBlobVersions {
         }
 
         private static boolean isListed(ObjectVersion newest) {
-            return newest != null && newest.key() != null && newest.versionId() != null;
+            return newest != null && newest.versionId() != null;
+        }
+
+        private static ObjectVersion named(ObjectVersion version, String key) {
+            return new ObjectVersion(
+                    key,
+                    version.versionId(),
+                    version.latest(),
+                    version.deleteMarker(),
+                    version.size(),
+                    version.lastModified(),
+                    version.eTag(),
+                    version.storageClass());
         }
     }
 

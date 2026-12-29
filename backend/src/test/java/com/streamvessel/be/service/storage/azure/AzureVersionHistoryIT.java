@@ -269,7 +269,7 @@ class AzureVersionHistoryIT {
                 gateway, null, container, new UndeleteRequest(List.of("a.txt", "never.txt"), null, null));
 
         assertThat(undeleted.restored()).containsExactly("a.txt");
-        assertThat(undeleted.notDeleted()).containsExactly("never.txt");
+        assertThat(undeleted.nothingToRestore()).containsExactly("never.txt");
         assertThat(text(gateway.getObject(container, "a.txt"))).isEqualTo("two");
         assertThat(service.undelete(gateway, null, container, new UndeleteRequest(List.of("a.txt"), null, null))
                         .notDeleted())

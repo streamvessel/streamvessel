@@ -81,6 +81,8 @@ public class AzureStorageGateway implements StorageGateway {
 
     static final String VERSION_ID_HEADER = "x-ms-version-id";
 
+    private static final String TIER_HEADER = "x-ms-access-tier";
+
     private static final String ARCHIVE_TIER = "Archive";
 
     /** Marks the blob that stands for a directory on an account with a hierarchical namespace. */
@@ -436,7 +438,7 @@ public class AzureStorageGateway implements StorageGateway {
                 .slow()
                 .query("comp", "blocklist")
                 .headers(blobHeaders(upload.attributes()))
-                .header("x-ms-access-tier", upload.attributes().storageClass())
+                .header(TIER_HEADER, settable(upload.attributes().storageClass()))
                 .header("if-match", quoted(ifMatch))
                 .header("content-type", "application/xml")
                 .body(new ByteArrayInputStream(blocks), blocks.length));
@@ -522,10 +524,21 @@ public class AzureStorageGateway implements StorageGateway {
 
     @Override
     public ObjectMeta getObjectMetadata(String bucket, String key) {
-        return metadataOf(key, head(bucket, key));
+        AzureResponse head = head(bucket, key);
+        return metadataOf(key, head, chosenTier(head));
     }
 
-    private static ObjectMeta metadataOf(String key, AzureResponse head) {
+    /** Null where the tier is the account's default, which a copy must not turn into a choice. */
+    private static String chosenTier(AzureResponse head) {
+        return "true".equalsIgnoreCase(head.header("x-ms-access-tier-inferred")) ? null : head.header(TIER_HEADER);
+    }
+
+    /** A premium account names a tier that no request may set. */
+    private static String settable(String tier) {
+        return "Premium".equalsIgnoreCase(tier) ? null : tier;
+    }
+
+    private static ObjectMeta metadataOf(String key, AzureResponse head, String tier) {
         Map<String, String> userMetadata = new LinkedHashMap<>();
         head.http().forEachHeader((name, values) -> {
             if (name.regionMatches(true, 0, META, 0, META.length()) && !values.isEmpty()) {
@@ -552,10 +565,7 @@ public class AzureStorageGateway implements StorageGateway {
         if (head.header(VERSION_ID_HEADER) != null) {
             raw.put(ObjectMeta.VERSION_ID, head.header(VERSION_ID_HEADER));
         }
-        // Inferred means the account's default, which a copy must not turn into a choice.
-        boolean inferred = "true".equalsIgnoreCase(head.header("x-ms-access-tier-inferred"));
-        return new ObjectMeta(
-                raw, UserMetadataCodec.decode(userMetadata), inferred ? null : head.header("x-ms-access-tier"));
+        return new ObjectMeta(raw, UserMetadataCodec.decode(userMetadata), tier);
     }
 
     @Override
@@ -846,7 +856,7 @@ public class AzureStorageGateway implements StorageGateway {
         AzureResponse started = client.run(AzureRequest.blob("PUT", destinationBucket, destinationKey)
                 .slow()
                 .header("x-ms-copy-source", copySource(sourceBucket, sourceKey, sourceVersionId))
-                .header("x-ms-access-tier", storageClass)
+                .header(TIER_HEADER, settable(storageClass))
                 .header("x-ms-source-if-match", quoted(expectedSourceETag))
                 .header("if-match", quoted(expectedDestinationETag)));
         return awaitCopy(destinationBucket, destinationKey, started);
@@ -1061,12 +1071,13 @@ public class AzureStorageGateway implements StorageGateway {
         if (ARCHIVE_TIER.equals(newest.storageClass())) {
             throw new NewestVersionArchivedException(key);
         }
+        String tier = chosenTier(headVersion(bucket, key, newest.versionId()));
         AzureResponse started;
         try {
             started = client.run(AzureRequest.blob("PUT", bucket, key)
                     .slow()
                     .header("x-ms-copy-source", copySource(bucket, key, newest.versionId()))
-                    .header("x-ms-access-tier", newest.storageClass())
+                    .header(TIER_HEADER, settable(tier))
                     .header("if-none-match", "*"));
         } catch (StorageException e) {
             if (e.isPreconditionFailed()) {
@@ -1161,7 +1172,9 @@ public class AzureStorageGateway implements StorageGateway {
 
     @Override
     public ObjectMeta getObjectVersionMetadata(String bucket, String key, String versionId) {
-        return metadataOf(key, headVersion(bucket, key, versionId));
+        AzureResponse head = headVersion(bucket, key, versionId);
+        // Its tier even where inferred: a copy that names none takes the tier of the file it replaces.
+        return metadataOf(key, head, head.header(TIER_HEADER));
     }
 
     private AzureResponse headVersion(String bucket, String key, String versionId) {
