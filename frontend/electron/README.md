@@ -61,7 +61,7 @@ build; an unpackaged app also serves the disk for `SV_DISK_FOR_TESTS=1`, which i
 pnpm run build:electron
 ```
 
-Outputs `release/Stream-Vessel-Community-Setup-0.1.0.exe`.
+Outputs `release/Stream-Vessel-Community-Setup-1.0.0.exe`.
 
 The packaged app is `electron/`, not the project root. electron-builder packs the production
 dependencies of the app directory's `package.json` whatever `files` says, so `electron/` is a pnpm

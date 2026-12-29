@@ -37,7 +37,7 @@ Pick a version from the [releases](https://github.com/streamvessel/streamvessel/
 download the `compose.yaml` that belongs to it:
 
 ```bash
-VERSION=0.1.0   # the release to run, without the "v"
+VERSION=1.0.0   # the release to run, without the "v"
 curl -fsSLO "https://raw.githubusercontent.com/streamvessel/streamvessel/v$VERSION/compose.yaml"
 ```
 
