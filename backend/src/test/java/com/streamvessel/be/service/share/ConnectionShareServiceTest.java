@@ -10,12 +10,15 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.streamvessel.be.activity.ConnectionActivityRecorder;
+import com.streamvessel.be.activity.ConnectionActor;
 import com.streamvessel.be.feature.FeatureSwitches;
 import com.streamvessel.be.repository.ConnectionShareRepository;
 import com.streamvessel.be.repository.S3ConnectionRepository;
 import com.streamvessel.be.repository.UserRepository;
 import com.streamvessel.be.repository.entity.ConnectionShareEntity;
 import com.streamvessel.be.repository.entity.Connector;
+import com.streamvessel.be.repository.entity.HistoryAccess;
 import com.streamvessel.be.repository.entity.InvitationStatus;
 import com.streamvessel.be.repository.entity.S3ConnectionEntity;
 import com.streamvessel.be.repository.entity.ShareInvitationEntity;
@@ -45,6 +48,7 @@ class ConnectionShareServiceTest {
     private final ShareRecipientService shareRecipientService = mock(ShareRecipientService.class);
     private final ShareInvitationService shareInvitationService = mock(ShareInvitationService.class);
     private final ShareUploadRepository shareUploadRepository = mock(ShareUploadRepository.class);
+    private final ConnectionActivityRecorder activity = mock(ConnectionActivityRecorder.class);
     private final ConnectionShareService service = service(true, true);
 
     private ConnectionShareService service(boolean sharing, boolean publicLinks) {
@@ -55,7 +59,8 @@ class ConnectionShareServiceTest {
                 shareRecipientService,
                 shareInvitationService,
                 new FeatureSwitches(sharing, publicLinks, true, false, false, true, true, true),
-                shareUploadRepository);
+                shareUploadRepository,
+                activity);
     }
 
     private final User owner = user(1L, "owner@test.com");
@@ -1269,5 +1274,224 @@ class ConnectionShareServiceTest {
 
         assertThat(service.invitationResendAvailableAt(accepted)).isEmpty();
         verify(shareRecipientService, never()).resendLimitReached(any());
+    }
+    // --- the share's History setting ---------------------------------------------------------------
+
+    private ConnectionShareEntity regrant(
+            ConnectionShareEntity existing, SharePermission level, HistoryAccess history) {
+        givenOwnedConnection();
+        givenScope(existing.getKeyPrefix(), existing);
+        when(shareRepository.save(any())).thenAnswer(call -> call.getArgument(0));
+        return service.share(
+                        owner, CONNECTION_ID, "recipient@test.com", BUCKET, existing.getKeyPrefix(), level, history)
+                .share();
+    }
+
+    @Test
+    void aNewGrantWithoutAHistoryHasNone() {
+        givenOwnedConnection();
+        givenScope("projects/alpha/");
+        when(shareRepository.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
+
+        ConnectionShareEntity saved = service.share(
+                        owner, CONNECTION_ID, "recipient@test.com", BUCKET, "projects/alpha", SharePermission.FULL)
+                .share();
+
+        assertThat(saved.getHistoryAccess()).isEqualTo(HistoryAccess.NONE);
+    }
+
+    @Test
+    void aNewGrantStoresTheHistoryAsked() {
+        givenOwnedConnection();
+        givenScope("projects/alpha/");
+        when(shareRepository.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
+
+        ConnectionShareEntity saved = service.share(
+                        owner,
+                        CONNECTION_ID,
+                        "recipient@test.com",
+                        BUCKET,
+                        "projects/alpha",
+                        SharePermission.READ,
+                        HistoryAccess.SEE)
+                .share();
+
+        assertThat(saved.getHistoryAccess()).isEqualTo(HistoryAccess.SEE);
+    }
+
+    @Test
+    void aRegrantWithoutTheFieldKeepsNoHistory() {
+        ConnectionShareEntity existing = share(BUCKET, "projects/alpha/", SharePermission.READ);
+
+        assertThat(regrant(existing, SharePermission.FULL, null).getHistoryAccess())
+                .isEqualTo(HistoryAccess.NONE);
+    }
+
+    @Test
+    void aRegrantWithoutTheFieldKeepsTheHistorySet() {
+        ConnectionShareEntity existing = share(BUCKET, "projects/alpha/", SharePermission.READ);
+        existing.setHistoryAccess(HistoryAccess.SEE);
+
+        assertThat(regrant(existing, SharePermission.WRITE, null).getHistoryAccess())
+                .isEqualTo(HistoryAccess.SEE);
+    }
+
+    @Test
+    void aRegrantToUploadOnlyDropsTheHistory() {
+        ConnectionShareEntity existing = share(BUCKET, "projects/alpha/", SharePermission.READ);
+        existing.setHistoryAccess(HistoryAccess.SEE);
+
+        assertThat(regrant(existing, SharePermission.WRITE_ONLY, null).getHistoryAccess())
+                .isEqualTo(HistoryAccess.NONE);
+    }
+
+    /** Converting a share the recipient added from a public link is an ordinary grant: it starts with no history. */
+    @Test
+    void aRegrantOverALinkAddedShareStartsWithNoHistory() {
+        ConnectionShareEntity existing = share(BUCKET, "projects/alpha/", SharePermission.READ);
+        existing.setPublicLinkId(UUID.randomUUID());
+        existing.setHistoryAccess(HistoryAccess.SEE);
+
+        ConnectionShareEntity saved = regrant(existing, SharePermission.READ, null);
+
+        assertThat(saved.getHistoryAccess()).isEqualTo(HistoryAccess.NONE);
+        assertThat(saved.getPublicLinkId()).isNull();
+    }
+
+    @Test
+    void anUploadOnlyShareCannotBeGivenHistory() {
+        givenOwnedConnection();
+
+        assertStatus(
+                HttpStatus.BAD_REQUEST,
+                () -> service.share(
+                        owner,
+                        CONNECTION_ID,
+                        "recipient@test.com",
+                        BUCKET,
+                        "drop/",
+                        SharePermission.WRITE_ONLY,
+                        HistoryAccess.SEE));
+        verify(shareRepository, never()).saveAndFlush(any());
+    }
+
+    /** Purge is not offered until each one is recorded in the connection's activity log. */
+    @Test
+    void purgeIsRefusedBelowFullOnEveryWritePath() {
+        givenOwnedConnection();
+        ConnectionShareEntity existing = share(BUCKET, "", SharePermission.WRITE);
+        when(shareRepository.findByIdAndOwnerUserId(existing.getId(), owner.getId()))
+                .thenReturn(Optional.of(existing));
+
+        assertStatus(
+                HttpStatus.BAD_REQUEST,
+                () -> service.share(
+                        owner,
+                        CONNECTION_ID,
+                        "recipient@test.com",
+                        BUCKET,
+                        "",
+                        SharePermission.WRITE,
+                        HistoryAccess.PURGE));
+        assertStatus(
+                HttpStatus.BAD_REQUEST,
+                () -> service.updatePermission(owner, existing.getId(), SharePermission.WRITE, HistoryAccess.PURGE));
+        verify(shareRepository, never()).save(any());
+    }
+
+    @Test
+    void aFullShareTakesThePurgeChoiceAndTheOwnersActivityRecordsIt() {
+        ConnectionShareEntity existing = share(BUCKET, "team/", SharePermission.FULL);
+        when(shareRepository.findByIdAndOwnerUserId(existing.getId(), owner.getId()))
+                .thenReturn(Optional.of(existing));
+        when(shareRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        service.updatePermission(owner, existing.getId(), SharePermission.FULL, HistoryAccess.PURGE);
+
+        assertThat(existing.getHistoryAccess()).isEqualTo(HistoryAccess.PURGE);
+        verify(activity)
+                .recordShareHistoryChanged(
+                        ConnectionActor.owner(CONNECTION_ID, owner.getId()),
+                        existing.getRecipientEmail(),
+                        BUCKET,
+                        "team/",
+                        HistoryAccess.PURGE);
+    }
+
+    @Test
+    void anUpdateThatLeavesTheHistoryAloneRecordsNothing() {
+        ConnectionShareEntity existing = share(BUCKET, "", SharePermission.READ);
+        existing.setHistoryAccess(HistoryAccess.SEE);
+        when(shareRepository.findByIdAndOwnerUserId(existing.getId(), owner.getId()))
+                .thenReturn(Optional.of(existing));
+        when(shareRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        service.updatePermission(owner, existing.getId(), SharePermission.WRITE);
+
+        verify(activity, never()).recordShareHistoryChanged(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void anUpdateWithoutTheHistoryKeepsItClampedToTheNewLevel() {
+        ConnectionShareEntity existing = share(BUCKET, "", SharePermission.FULL);
+        existing.setHistoryAccess(HistoryAccess.PURGE);
+        when(shareRepository.findByIdAndOwnerUserId(existing.getId(), owner.getId()))
+                .thenReturn(Optional.of(existing));
+        when(shareRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(connectionRepository.findById(CONNECTION_ID)).thenReturn(Optional.of(connection(owner.getId())));
+
+        service.updatePermission(owner, existing.getId(), SharePermission.WRITE);
+
+        assertThat(existing.getHistoryAccess()).isEqualTo(HistoryAccess.SEE);
+    }
+
+    @Test
+    void anUpdateSetsTheHistoryAsked() {
+        ConnectionShareEntity existing = share(BUCKET, "", SharePermission.READ);
+        when(shareRepository.findByIdAndOwnerUserId(existing.getId(), owner.getId()))
+                .thenReturn(Optional.of(existing));
+        when(shareRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        service.updatePermission(owner, existing.getId(), SharePermission.READ, HistoryAccess.SEE);
+
+        assertThat(existing.getHistoryAccess()).isEqualTo(HistoryAccess.SEE);
+    }
+
+    @Test
+    void aRecipientsGrantCarriesTheSharesHistory() {
+        ConnectionShareEntity seen = share(BUCKET, "team/", SharePermission.READ);
+        seen.setHistoryAccess(HistoryAccess.SEE);
+        givenSharesFor("recipient@test.com", seen);
+        when(connectionRepository.findById(CONNECTION_ID)).thenReturn(Optional.of(connection(owner.getId())));
+
+        Grant grant = service.resolveAccess(recipient, CONNECTION_ID).grant();
+
+        assertThat(grant.historyAt(BUCKET, "team/a.txt")).isEqualTo(HistoryAccess.SEE);
+    }
+
+    /** A share added from a public link reads as no history whatever its row says. */
+    @Test
+    void aLinkAddedShareGrantsNoHistory() {
+        ConnectionShareEntity added = share(BUCKET, "team/", SharePermission.READ);
+        added.setPublicLinkId(UUID.randomUUID());
+        added.setHistoryAccess(HistoryAccess.SEE);
+        givenSharesFor("recipient@test.com", added);
+        when(connectionRepository.findById(CONNECTION_ID)).thenReturn(Optional.of(connection(owner.getId())));
+
+        Grant grant = service.resolveAccess(recipient, CONNECTION_ID).grant();
+
+        assertThat(grant.historyAt(BUCKET, "team/a.txt")).isEqualTo(HistoryAccess.NONE);
+    }
+
+    @Test
+    void aStoredPurgeGrantsPurge() {
+        ConnectionShareEntity full = share(BUCKET, "", SharePermission.FULL);
+        full.setHistoryAccess(HistoryAccess.PURGE);
+        givenSharesFor("recipient@test.com", full);
+        when(connectionRepository.findById(CONNECTION_ID)).thenReturn(Optional.of(connection(owner.getId())));
+
+        Grant grant = service.resolveAccess(recipient, CONNECTION_ID).grant();
+
+        assertThat(grant.historyAt(BUCKET, "a.txt")).isEqualTo(HistoryAccess.PURGE);
     }
 }

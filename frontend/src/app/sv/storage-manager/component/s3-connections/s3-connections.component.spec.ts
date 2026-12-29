@@ -20,6 +20,7 @@ import { ShareDialogService } from '../../share/share-dialog.service';
 import { GitHubConnectDialogService } from '../github-connect/github-connect-dialog.service';
 import { RecordingsConnectDialogService } from '../recordings-connect/recordings-connect-dialog.service';
 import { RecordingsArchiveDialogService } from '../recordings-archive/recordings-archive-dialog.service';
+import { ConnectionActivityDialogService } from '../connection-activity/connection-activity-dialog.service';
 import { ConnectionTypeEnum, S3Connection } from '../../service/dto/S3Connection';
 import { S3ConnectionComponent } from '../s3-connection/s3-connection.component';
 import { S3LocalConnectionComponent } from '../s3-local-connection/s3-local-connection.component';
@@ -60,6 +61,7 @@ describe('S3ConnectionsComponent', () => {
     let recordingsConnectDialog: MockedObject<RecordingsConnectDialogService>;
     let recordingsCloses: Subject<unknown>[];
     let recordingsArchiveDialog: MockedObject<RecordingsArchiveDialogService>;
+    let activityDialog: MockedObject<ConnectionActivityDialogService>;
     let router: MockedObject<Router>;
     let shares: MockedObject<ConnectionShareService>;
     let auth: MockedObject<AuthService>;
@@ -122,6 +124,7 @@ describe('S3ConnectionsComponent', () => {
             return { onClose: answer } as any;
         });
         recordingsArchiveDialog = spyObj<RecordingsArchiveDialogService>('RecordingsArchiveDialogService', ['open']);
+        activityDialog = spyObj<ConnectionActivityDialogService>('ConnectionActivityDialogService', ['open']);
         router = spyObj<Router>('Router', ['navigate'], { url: '/s3-connections' });
         shares = spyObj<ConnectionShareService>('ConnectionShareService', ['list', 'pending', 'accept', 'decline']);
         shares.list.mockReturnValue(of([]));
@@ -166,6 +169,7 @@ describe('S3ConnectionsComponent', () => {
                 { provide: GitHubConnectDialogService, useValue: githubDialog },
                 { provide: RecordingsConnectDialogService, useValue: recordingsConnectDialog },
                 { provide: RecordingsArchiveDialogService, useValue: recordingsArchiveDialog },
+                { provide: ConnectionActivityDialogService, useValue: activityDialog },
                 { provide: ConnectionShareService, useValue: shares },
                 { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: { get: () => null } } } },
                 { provide: MessageService, useValue: toasts },
@@ -270,6 +274,38 @@ describe('S3ConnectionsComponent', () => {
 
                 expect(component.activeTabIndex).toBe(0);
             });
+        });
+    });
+
+    describe('the Activity button', () => {
+
+        const button = () => fixture.nativeElement.querySelectorAll('[data-testid="connection-row-activity"]') as NodeListOf<HTMLElement>;
+
+        it('is offered on an account S3 connection the user owns only', () => {
+            expect(component.offersActivity(cloud)).toBe(true);
+            expect(component.offersActivity(device)).toBe(false);
+            expect(component.offersActivity(legacy)).toBe(false);
+            expect(component.offersActivity({ ...cloud, owned: false })).toBe(false);
+            expect(component.offersActivity(shared)).toBe(false);
+            expect(component.offersActivity(webdavRow())).toBe(false);
+            expect(component.offersActivity({ ...cloud, connector: 'zoom' } as unknown as S3Connection)).toBe(false);
+        });
+
+        it('shows on the owned account row and opens that connection\'s activity', () => {
+            listing([cloud, device]);
+            fixture.detectChanges();
+
+            expect(button().length).toBe(1);
+            expect(button()[0].getAttribute('aria-label')).toBe('Activity on In the account');
+
+            button()[0].click();
+            expect(activityDialog.open).toHaveBeenCalledWith({ connectionId: 'k1', connectionName: 'In the account' });
+        });
+
+        it('opens nothing for a connection it is not offered on', () => {
+            component.onActivity(device);
+            component.onActivity(shared);
+            expect(activityDialog.open).not.toHaveBeenCalled();
         });
     });
 
@@ -3183,6 +3219,7 @@ describe('S3ConnectionsComponent', () => {
                     { provide: GitHubConnectDialogService, useValue: githubDialog },
                     { provide: RecordingsConnectDialogService, useValue: recordingsConnectDialog },
                     { provide: RecordingsArchiveDialogService, useValue: recordingsArchiveDialog },
+                    { provide: ConnectionActivityDialogService, useValue: activityDialog },
                     { provide: ConnectionShareService, useValue: shares },
                     { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: { get: () => null } } } },
                     { provide: MessageService, useValue: toasts },

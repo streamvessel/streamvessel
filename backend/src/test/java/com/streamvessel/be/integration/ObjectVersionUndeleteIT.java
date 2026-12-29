@@ -2,7 +2,10 @@ package com.streamvessel.be.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
+import com.streamvessel.be.activity.ConnectionActivityRecorder;
+import com.streamvessel.be.activity.ConnectionActor;
 import com.streamvessel.be.controller.dto.UndeleteRequest;
 import com.streamvessel.be.controller.dto.UndeleteResultDto;
 import com.streamvessel.be.service.storage.DeleteMarkerNotLatestException;
@@ -17,14 +20,18 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
 
 /** Undelete and purge against a real versioned bucket: stacked and null markers, suspended buckets, paging. */
 class ObjectVersionUndeleteIT extends AbstractMiniStackGatewayIT {
+    private static final ConnectionActor ACTOR =
+            ConnectionActor.owner(UUID.fromString("00000000-0000-0000-0000-000000000001"), 1L);
+    private final ConnectionActivityRecorder activity = mock(ConnectionActivityRecorder.class);
 
-    private final ObjectVersionService service = new ObjectVersionService(null);
+    private final ObjectVersionService service = new ObjectVersionService(null, activity);
 
     private String bucket;
 
@@ -54,7 +61,7 @@ class ObjectVersionUndeleteIT extends AbstractMiniStackGatewayIT {
     }
 
     private UndeleteResultDto undelete(String... keys) {
-        return service.undelete(gateway(), bucket, new UndeleteRequest(List.of(keys), null, null));
+        return service.undelete(gateway(), ACTOR, bucket, new UndeleteRequest(List.of(keys), null, null));
     }
 
     @Test
@@ -128,7 +135,8 @@ class ObjectVersionUndeleteIT extends AbstractMiniStackGatewayIT {
         String cursor = null;
         int calls = 0;
         do {
-            UndeleteResultDto page = service.undelete(gateway(), bucket, new UndeleteRequest(null, "docs/", cursor));
+            UndeleteResultDto page =
+                    service.undelete(gateway(), ACTOR, bucket, new UndeleteRequest(null, "docs/", cursor));
             restored.addAll(page.restored());
             cursor = page.nextKeyMarker();
             calls++;
@@ -146,7 +154,7 @@ class ObjectVersionUndeleteIT extends AbstractMiniStackGatewayIT {
         save("notes.txt", "two");
         String older = history("notes.txt").getLast().versionId();
 
-        service.purge(gateway(), bucket, "notes.txt", older);
+        service.purge(gateway(), ACTOR, bucket, "notes.txt", older);
 
         assertThat(history("notes.txt")).hasSize(1);
         assertThat(exists("notes.txt")).isTrue();
@@ -178,7 +186,11 @@ class ObjectVersionUndeleteIT extends AbstractMiniStackGatewayIT {
         gateway().deleteObject(bucket, "notes.txt");
 
         service.purge(
-                gateway(), bucket, "notes.txt", history("notes.txt").getFirst().versionId());
+                gateway(),
+                ACTOR,
+                bucket,
+                "notes.txt",
+                history("notes.txt").getFirst().versionId());
 
         assertThat(exists("notes.txt")).isTrue();
     }

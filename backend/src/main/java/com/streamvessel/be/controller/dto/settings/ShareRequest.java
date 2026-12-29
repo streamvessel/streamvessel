@@ -1,5 +1,6 @@
 package com.streamvessel.be.controller.dto.settings;
 
+import com.streamvessel.be.repository.entity.HistoryAccess;
 import com.streamvessel.be.repository.entity.SharePermission;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -33,4 +34,7 @@ public class ShareRequest {
 
     @NotNull
     private SharePermission permission;
+
+    /** What the recipient may do with history; left out, none on a new grant and unchanged on a re-grant. */
+    private HistoryAccess history;
 }

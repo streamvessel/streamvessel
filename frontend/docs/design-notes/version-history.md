@@ -2,7 +2,8 @@
 
 Listing, reading and restoring a file's old versions.
 
-An owner's S3 file in a bucket that keeps versions has a Version history (`file-actions/version-history/`,
+An S3 file in a bucket that keeps versions has a Version history, for its owner and for a share's
+recipient given history (`file-actions/version-history/`,
 `backend/docs/design-notes/versioning.md`): the item menu's
 entry, Properties' link beside the version id, and the dialog, which lists a page at a time
 (`VersionPager`), shows one version, opens it in the viewer, downloads it, compares it with the current
@@ -20,8 +21,14 @@ it. Rules that are load-bearing:
   `readOnlyPlace` is the Read-only chip. Where the page cannot load a version's link (a device's plain
   http endpoint), `versionLink` answers none and the version is read here, as for the current file. A connector without a version method refuses that read rather than show today's bytes.
   `storageRef` and `scopeParams` drop the field, so it never reaches an event or a request.
-- **Owners only.** `historyOffered` needs `ConnectionScope.ownsConnection`, set where the connection is
-  picked (absent is not owned), and the server refuses recipients, visitors and keys every version operation.
+- **The owner, and a recipient whose share has history.** `historyAt` gives the owner everything
+  (`ownsConnection`, absent is not owned) and a recipient what the server says: the file's own `history`
+  first, then the connection's (`ConnectionScope.history`), else none, as from an older backend.
+  Without it, Version history is greyed with the reason (`historyRefusal`) on an account connection,
+  where the owner could give it. Restore and Undo deletion also need Read and write at the file
+  (`restoreRefusal`), and Delete version the purge choice (`purgeRefusal`); both stay shown, greyed
+  with their reason. The Maintenance card stays the owner's. The server still decides every operation, and
+  refuses visitors and keys all of them.
 - **Listing is one page per call, never drained** (`listObjectVersions`); the device merges the SDK's
   two lists and stops at the next key exactly as the server does (`common/version-timeline.ts`).
 - **A restore is pinned to what the dialog showed** (the current version id and ETag): a file saved
@@ -71,6 +78,6 @@ it. Rules that are load-bearing:
   delete marker is a versioned delete, which then needs the code too. Show deleted, Undo deletion
   and the restorable wording all go; restoring an older version by copy still works. A folder's
   Restore fails when no file in it came back, as a file's does.
-- **A delete says it can be brought back only while versioning is on** (`restorableNote`), to an owner
+- **A delete says it can be brought back only while versioning is on** (`restorableNote`), to a caller
   who can see Show deleted, with the bucket's rule named where one expires old versions; elsewhere the
   wording is as it was, suspended buckets included.

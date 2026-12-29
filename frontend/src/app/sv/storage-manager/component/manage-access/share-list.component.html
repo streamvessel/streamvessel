@@ -33,7 +33,9 @@
                 } @else {
                     {{ row.recipientEmail }}
                 }
-                <div><small class="muted">{{ scopeLabel(row) }}</small></div>
+                <div><small class="muted">{{ scopeLabel(row) }}</small><p-tag *ngIf="row.historyBadge as badge"
+                    class="share-row-history-badge" [value]="badge.label" [severity]="badge.severity"
+                    data-testid="share-row-history-badge"></p-tag></div>
                 <div>
                     <small *ngIf="row.publicLinkId" class="muted" data-testid="share-row-public-link">
                         Added from a public link {{ row.createdAt | date:'mediumDate' }}
@@ -58,10 +60,33 @@
                 </div>
             </td>
             <td>
-                <p-select [options]="levelOptions" [ngModel]="row.permission" [ngModelOptions]="{standalone: true}"
+                <p-select styleClass="share-access-select" [options]="levelOptions" [ngModel]="row.permission" [ngModelOptions]="{standalone: true}"
                             optionLabel="label" optionValue="value" appendTo="body"
                             [disabled]="isBusy(row)" data-testid="share-row-permission"
                             (onChange)="onLevelChange(row, $event.value)"></p-select>
+                <div *ngIf="showsHistory(row)" class="share-row-history">
+                    <p-select styleClass="share-access-select" *ngIf="!historyLockedReason(row)" [options]="historyChoices(row)"
+                              [ngModel]="row.history" [ngModelOptions]="{standalone: true}"
+                              optionLabel="label" optionValue="value" appendTo="body"
+                              [attr.aria-label]="'History for ' + row.recipientEmail"
+                              [disabled]="isBusy(row)" data-testid="share-row-history"
+                              (onChange)="onHistoryChange(row, $event.value)">
+                        <ng-template let-option pTemplate="item">
+                            <div class="history-option">
+                                <span>{{ option.label }}</span>
+                                <small *ngIf="option.detail" class="history-option-detail">{{ option.detail }}</small>
+                            </div>
+                        </ng-template>
+                    </p-select>
+                    <!-- Greyed, not hidden: another level would offer history. The span carries the
+                         reason, since a disabled control takes no pointer events. -->
+                    <span *ngIf="historyLockedReason(row) as reason" [pTooltip]="reason">
+                        <p-select styleClass="share-access-select" [options]="historyChoices(row)" ngModel="NONE" [ngModelOptions]="{standalone: true}"
+                                  optionLabel="label" optionValue="value" [disabled]="true"
+                                  [attr.aria-label]="'History for ' + row.recipientEmail + ': ' + reason"
+                                  data-testid="share-row-history"></p-select>
+                    </span>
+                </div>
             </td>
             <td *ngIf="showGranted"><small class="muted"><span class="cell-label">Granted </span>{{ row.createdAt | date:'mediumDate' }}</small></td>
             <td class="cell-end" style="width: 3rem">

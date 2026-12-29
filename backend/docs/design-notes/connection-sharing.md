@@ -59,6 +59,13 @@ Rules first â€” what a change must not break. The sections after them carry the 
 - The levels are not a line: `WRITE_ONLY` sits beside `READ`. Compare levels with `covers`,
   `SharePermission.lower`, `higher` or `holds`, which go through `FileOperation.allowedBy`; never by
   declaration order.
+- A share's `history_access` (`NONE`, `SEE`, `PURGE`) is clamped to its level by
+  `HistoryAccess#within`, so lowering a level narrows history and Upload only holds none. Asking
+  for history the level cannot hold is a 400; a re-grant or update that leaves the field out keeps
+  the current value. A link-added share always holds `NONE`. A change to a share's History is recorded in the
+  connection's activity once it commits. Every share DTO echoes `history`, and
+  `GET /api/install/config` reports `features.shareHistory`, so a client offers the control on a
+  connection's first invite and hides it for an older backend. See `docs/design-notes/versioning.md`.
 - A listing is answered only from scopes that allow listing (`Grant#listing`), so a `WRITE_ONLY`
   folder shows on the way down but never its contents; opened, it lists as empty, not refused.
   A new listing operation uses it too. Unfinished multipart uploads follow the same rule: an
@@ -92,7 +99,7 @@ binding step. Whether that invitation has been accepted is a separate question â
 ## What an Upload only person sent
 
 An Upload only person sees nothing in the folder, so the owner is the one who needs to know what
-arrived. `share_uploads` (`V063`, `service/share/upload/`) holds one row per share and key: share
+arrived. `share_uploads` (`V065`, `service/share/upload/`) holds one row per share and key: share
 id, bucket, key, size and when it arrived. One row per key is enough, because the person cannot
 replace a file; a key signed again after the owner removed the file resets its row.
 

@@ -1,5 +1,6 @@
 package com.streamvessel.be.service.storage;
 
+import com.streamvessel.be.repository.entity.HistoryAccess;
 import com.streamvessel.be.repository.entity.SharePermission;
 import java.io.InputStream;
 import java.util.Date;
@@ -399,6 +400,20 @@ public interface StorageGateway {
     void removeDeleteMarker(String bucket, String key, String markerVersionId);
 
     /**
+     * Refuses as {@link #removeDeleteMarker} would if the caller may not remove the marker, without
+     * removing it, so an undelete of several files checks them all first. Not a default method, for
+     * the reason {@link #permissionAt} is not.
+     */
+    void requireMayRemoveDeleteMarker(String bucket, String key, String markerVersionId);
+
+    /**
+     * Refuses unless the caller may delete old versions at {@code key} for good, without deleting
+     * any, so a purge that will be refused is never recorded. Not a default method, for the reason
+     * {@link #permissionAt} is not.
+     */
+    void requireMayPurge(String bucket, String key);
+
+    /**
      * Current CORS rules, or {@code null} when the bucket has none configured — the "no CORS"
      * signal is an answer, not a failure, so it never reaches the caller as an exception.
      */
@@ -437,6 +452,13 @@ public interface StorageGateway {
      * unrestricted access.
      */
     SharePermission permissionAt(String bucket, String key);
+
+    /**
+     * What the caller may do with the history at {@code key}: {@code PURGE} on an unrestricted
+     * gateway, {@code NONE} where they see no old versions. Not a default method, for the reason
+     * {@link #permissionAt} is not.
+     */
+    HistoryAccess historyAt(String bucket, String key);
 
     /**
      * How long a presigned URL from this gateway will actually last, which may be less than asked

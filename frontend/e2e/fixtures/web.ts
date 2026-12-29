@@ -37,7 +37,7 @@ import { installAssistantRoutes, MockAssistant } from './assistant-mock';
  *   /be/api/assistant/** and /be/api/s3/connections/{id}/versioning → assistant-mock.ts (mock.assistant)
  *   GET  /be/api/s3/shares[?connectionId={id}]           → ConnectionShare[]
  *   POST /be/api/s3/shares                               → ConnectionShare (created, appended to mock.shares)
- *   PUT  /be/api/s3/shares/{shareId}                     → ConnectionShare (permission change)
+ *   PUT  /be/api/s3/shares/{shareId}                     → ConnectionShare (permission and history change)
  *   DELETE /be/api/s3/shares/{shareId}                   → 204 | 404
  *   GET  /be/api/s3/shares/received/pending              → PendingInvitation[] (mock.pendingInvitations)
  *   POST /be/api/s3/shares/received/{connectionId}/accept → 204 | 404 (moves the invitation into sharedConnections)
@@ -48,12 +48,15 @@ import { installAssistantRoutes, MockAssistant } from './assistant-mock';
  *   GET  /be/api/s3/object/versions?key=                 → one page of a file's history (seedVersions), all of it
  *   GET  /be/api/s3/object/versions/content|metadata     → one version's bytes | its metadata (seedVersions) | 404
  *   GET  /be/api/s3/object/versions/link                 → 404: the read-only views read through the backend
+ *   POST /be/api/s3/object/versions/restore              → copies the version on top as the current one (versionRestores)
  *   GET  /be/api/s3/object/multipart/uploads             → UnfinishedUpload[] (404 if !mock.maintenanceEndpoints)
  *   GET  /be/api/s3/object/multipart/uploads/parts       → UnfinishedUploadParts (404 if !mock.maintenanceEndpoints)
  *   DELETE /be/api/s3/object/multipart                   → 204 (abort; appended to mock.abortedUploads)
  *   GET  /be/api/s3/object/bucket/exposure                → BucketExposure (404 if !mock.maintenanceEndpoints)
  *   GET  /be/api/s3/object/bucket/size                   → BucketSizeChunk (404 if !mock.maintenanceEndpoints)
  *   GET  /be/api/s3/object/bucket/metrics                → BucketMetrics   (404 if !mock.maintenanceEndpoints)
+ *   GET  /be/api/s3/activity?connectionId=&before=&limit= → {entries, nextBefore} from seedActivity, newest first;
+ *                                                          404 for a connection the caller does not own, or if !mock.activityEndpoints
  *   GET  /be/api/mcp/tokens                              → McpToken[]
  *   POST /be/api/mcp/tokens                              → CreatedMcpToken (fixed plaintext)
  *   GET  /be/api/mcp/tokens/on-my-connections            → mock.mcpTokensOnMyConnections
@@ -108,6 +111,8 @@ export type MockS3Object = {
     lastModified: string;
     /** What the caller may do at this key. Omit for an unrestricted row. */
     permission?: 'READ' | 'WRITE_ONLY' | 'WRITE' | 'FULL' | null;
+    /** What a share's recipient may do with this key's history. Omit for an owner's row. */
+    history?: MockShareHistory;
 };
 
 // Bucket shape in the connection-test response. Mirrors the app's S3Bucket
@@ -136,7 +141,28 @@ export type MockConnectionShare = {
     notifyStatus: 'PENDING' | 'SENDING' | 'SENT' | 'FAILED' | 'SKIPPED';
     /** When this person first accepted; never cleared. Mirrors the app's ConnectionShare. */
     acceptedAt: string | null;
+    /** Old versions and deleted files the recipient reaches. Served as NONE when a spec leaves it out. */
+    history?: MockShareHistory;
 };
+
+export type MockShareHistory = 'NONE' | 'SEE' | 'PURGE';
+
+/** the server's clamp: Upload only holds none, Read only and Read and write at most SEE, Full anything. */
+function clampMockHistory(permission: MockConnectionShare['permission'], history: MockShareHistory | undefined): MockShareHistory {
+    const wanted = history ?? 'NONE';
+    if (permission === 'WRITE_ONLY') return 'NONE';
+    if (permission !== 'FULL' && wanted === 'PURGE') return 'SEE';
+    return wanted;
+}
+
+/** Asking for history the level cannot hold is the server's 400. */
+function holdsMockHistory(permission: MockConnectionShare['permission'], history: MockShareHistory | undefined): boolean {
+    return history === undefined || clampMockHistory(permission, history) === history;
+}
+
+function withHistory(share: MockConnectionShare): MockConnectionShare {
+    return { ...share, history: share.history ?? 'NONE' };
+}
 
 export type MockInvitationScope = { shareId: string; bucket: string; keyPrefix: string; permission: 'READ' | 'WRITE_ONLY' | 'WRITE' | 'FULL' };
 
@@ -268,6 +294,25 @@ export type MockAuditLogEntry = {
     target: string | null;
 };
 
+/** One entry of a connection's activity, as the server's `GET /api/s3/activity` answers it. */
+export type MockActivityEntry = {
+    id: number;
+    at: string;
+    action: 'RESTORE' | 'UNDELETE' | 'PURGE' | 'VERSIONING_TURNED_ON' | 'VERSIONING_SUSPENDED' | 'SHARE_HISTORY_CHANGED';
+    outcome: 'ATTEMPTED' | 'COMPLETED' | 'FAILED';
+    actorKind: 'OWNER' | 'RECIPIENT';
+    actorName?: string;
+    actorEmail?: string;
+    channel: 'WEB' | 'MCP';
+    tokenName?: string;
+    bucket?: string;
+    key?: string;
+    versionId?: string;
+    versionLastModified?: string;
+    recipientEmail?: string;
+    history?: MockShareHistory;
+};
+
 export class WebMockBackend {
     /** The assistant's routes and what they answer (`assistant-mock.ts`). */
     readonly assistant = new MockAssistant();
@@ -337,6 +382,12 @@ export class WebMockBackend {
     /** Query strings of GET /be/api/mcp/audit-log and /export, in order. */
     readonly auditLogRequests: string[] = [];
     readonly auditLogExports: string[] = [];
+    /** Each connection's activity, newest first; seed with seedActivity. */
+    readonly activity = new Map<string, MockActivityEntry[]>();
+    /** False stands in for a backend that predates GET /api/s3/activity: it answers 404. */
+    activityEndpoints = true;
+    /** Query strings of GET /be/api/s3/activity, in order. */
+    readonly activityRequests: string[] = [];
     private readonly bucketsByConnection = new Map<string, string[]>();
     /** Bodies of POST /be/api/s3/connections/{id}/buckets, in order, with the connection id. */
     readonly bucketCreateRequests: { connectionId: string; body: { name: string; region?: string } }[] = [];
@@ -361,6 +412,8 @@ export class WebMockBackend {
     seededKeys: SeedEntry[] = [];
     /** A file's history, newest first, by `connectionId|bucket|key`, each version with its bytes. */
     private readonly objectVersions = new Map<string, MockObjectVersion[]>();
+    /** Every POST /object/versions/restore, in order. */
+    readonly versionRestores: { connectionId: string; bucket: string; key: string; versionId: string }[] = [];
     /** What GET /object/content answers, by `connectionId|bucket|key`: the text viewer's read. */
     private readonly objectContents = new Map<string, string | Buffer>();
     /** What GET /be/api/zoom/availability answers. */
@@ -436,6 +489,19 @@ export class WebMockBackend {
 
     getVersions(connectionId: string, bucket: string, key: string): MockObjectVersion[] {
         return this.objectVersions.get(listingKey(connectionId, bucket, key)) ?? [];
+    }
+
+    /** A restore as the server does it: the version's bytes become a new current version on top. */
+    restoreVersion(connectionId: string, bucket: string, key: string, versionId: string): MockObjectVersion | undefined {
+        const versions = this.getVersions(connectionId, bucket, key);
+        const source = versions.find(version => version.versionId === versionId);
+        if (!source) { return undefined; }
+        this.versionRestores.push({ connectionId, bucket, key, versionId });
+        const restored: MockObjectVersion = { versionId: `restored-${this.versionRestores.length}`, latest: true,
+            lastModified: new Date().toISOString(), body: source.body };
+        this.objectVersions.set(listingKey(connectionId, bucket, key),
+            [restored, ...versions.map(version => ({ ...version, latest: false }))]);
+        return restored;
     }
 
     getObjectContent(connectionId: string, bucket: string, key: string): string | Buffer | undefined {
@@ -542,6 +608,47 @@ export class WebMockBackend {
             });
         }
         return this.auditLog;
+    }
+
+    /**
+     * Seeds `count` entries of one connection's activity, newest first, one every `stepMinutes` back
+     * from `newest`: every action, outcome, actor and channel, deterministic so specs can assert on them.
+     */
+    seedActivity(connectionId: string, count: number, newest = new Date(), stepMinutes = 53): MockActivityEntry[] {
+        const files = ['reports/2026/q4-summary.pdf', 'notes/meeting.md', 'photos/team offsite/IMG_2041.jpg', 'invoices/acme/INV-0042.pdf'];
+        const versions = ['3HL4kqtJlcpXroDTDmJ.rmSpXd3dIbrHY', 'Q2yVnIW0tUyUFqbJdQ3o2yxkN6wQhG4c', 'null'];
+        const kinds: Omit<MockActivityEntry, 'id' | 'at' | 'outcome' | 'actorKind' | 'channel'>[] = [
+            { action: 'RESTORE', bucket: 'acme-data', key: files[0], versionId: versions[0], versionLastModified: '2026-12-20T08:00:00Z' },
+            { action: 'SHARE_HISTORY_CHANGED', bucket: 'acme-data', key: 'team/', recipientEmail: 'rita@example.com', history: 'SEE' },
+            { action: 'UNDELETE', bucket: 'acme-data', key: files[1] },
+            { action: 'PURGE', bucket: 'acme-data', key: files[2], versionId: versions[1], versionLastModified: '2026-11-30T16:45:12Z' },
+            { action: 'VERSIONING_TURNED_ON', bucket: 'acme-data' },
+            { action: 'RESTORE', bucket: 'acme-archive', key: files[3], versionId: versions[2], versionLastModified: '2026-10-02T09:15:00Z' },
+            { action: 'VERSIONING_SUSPENDED', bucket: 'acme-archive' },
+        ];
+        const list = this.activity.get(connectionId) ?? [];
+        const firstId = 1000 + count;
+        for (let i = 0; i < count; i++) {
+            const kind = kinds[i % kinds.length];
+            // As the backend writes them: only restores, undeletes and purges can be a recipient's
+            // (versioning and sharing are the owner's), only a purge can fail or be left unknown,
+            // and no AI app reaches any of these changes, so every row came through the web app.
+            const fileChange = kind.action === 'RESTORE' || kind.action === 'UNDELETE' || kind.action === 'PURGE';
+            const recipient = fileChange && i % 5 === 2;
+            const gone = fileChange && i % 23 === 17;
+            const purge = kind.action === 'PURGE';
+            list.push({
+                id: firstId - i,
+                at: new Date(newest.getTime() - i * stepMinutes * 60_000).toISOString(),
+                ...kind,
+                outcome: purge && i % 3 === 0 ? 'FAILED' : purge && i % 5 === 1 ? 'ATTEMPTED' : 'COMPLETED',
+                actorKind: recipient || gone ? 'RECIPIENT' : 'OWNER',
+                ...(recipient && !gone ? { actorName: 'Rita Moreno', actorEmail: 'rita@example.com' } : {}),
+                channel: 'WEB',
+            });
+        }
+        this.activity.set(connectionId, list);
+        return list;
     }
 }
 
@@ -784,6 +891,10 @@ export async function installRoutes(target: Pick<Page, 'route'>, holder: MockHol
     await target.route(/\/be\/api\/s3\/shares(\?|$)/, async (route, request) => {
         if (request.method() === 'POST') {
             const body = JSON.parse(request.postData() || '{}');
+            if (!holdsMockHistory(body.permission, body.history)) {
+                await route.fulfill({ status: 400, contentType: 'application/json', body: '{}' });
+                return;
+            }
             const created: MockConnectionShare = {
                 shareId: randomUUID(),
                 connectionId: body.connectionId,
@@ -791,6 +902,7 @@ export async function installRoutes(target: Pick<Page, 'route'>, holder: MockHol
                 bucket: body.bucket,
                 keyPrefix: body.keyPrefix,
                 permission: body.permission,
+                history: clampMockHistory(body.permission, body.history),
                 createdAt: new Date().toISOString(),
                 // The real backend sends the mail after responding, so a fresh grant is
                 // never SENT yet.
@@ -804,9 +916,9 @@ export async function installRoutes(target: Pick<Page, 'route'>, holder: MockHol
             return;
         }
         const connectionId = new URL(request.url()).searchParams.get('connectionId');
-        await route.fulfill(json(connectionId
+        await route.fulfill(json((connectionId
             ? holder.mock.shares.filter(s => s.connectionId === connectionId)
-            : holder.mock.shares));
+            : holder.mock.shares).map(withHistory)));
     });
 
     // One share — permission change / revoke.
@@ -823,7 +935,17 @@ export async function installRoutes(target: Pick<Page, 'route'>, holder: MockHol
             return;
         }
         const body = JSON.parse(request.postData() || '{}');
-        holder.mock.shares[index] = { ...holder.mock.shares[index], permission: body.permission };
+        if (!holdsMockHistory(body.permission, body.history)) {
+            await route.fulfill({ status: 400, contentType: 'application/json', body: '{}' });
+            return;
+        }
+        // Left out, history keeps what the share had, lowered to what the new level holds.
+        const current = holder.mock.shares[index];
+        holder.mock.shares[index] = {
+            ...current,
+            permission: body.permission,
+            history: clampMockHistory(body.permission, body.history ?? current.history),
+        };
         await route.fulfill(json(holder.mock.shares[index]));
     });
 
@@ -925,8 +1047,23 @@ export async function installRoutes(target: Pick<Page, 'route'>, holder: MockHol
             : { status: 200, contentType: 'application/octet-stream', body });
     });
 
-    // Version history's reads (backend/docs/design-notes/versioning.md). The mock verifies no
-    // mutation, so there is no restore here: the extension suite and the server's restore E2E cover it.
+    // A restore, recorded so a spec can check what was asked; the server's restore E2E covers the copy itself.
+    await target.route(/\/be\/api\/s3\/object\/versions\/restore(\?|$)/, async (route, request) => {
+        if (request.method() !== 'POST') { await route.fallback(); return; }
+        const url = new URL(request.url());
+        const body = request.postDataJSON() as { key: string; versionId: string };
+        const replaced = holder.mock.getVersions(url.searchParams.get('connectionId') ?? '',
+            url.searchParams.get('bucket') ?? '', body.key).find(version => version.latest)?.versionId;
+        const restored = holder.mock.restoreVersion(url.searchParams.get('connectionId') ?? '',
+            url.searchParams.get('bucket') ?? '', body.key, body.versionId);
+        await route.fulfill(restored
+            ? json({ key: body.key, versionId: restored.versionId, etag: `"${restored.versionId}"`, size: restored.body.length,
+                lastModified: restored.lastModified, restoredFromVersionId: body.versionId,
+                ...(replaced ? { replacedVersionId: replaced } : {}) })
+            : { status: 404, contentType: 'application/json', body: '{}' });
+    });
+
+    // Version history's reads (backend/docs/design-notes/versioning.md).
     await target.route(/\/be\/api\/s3\/object\/versions(\/content|\/metadata|\/link)?(\?|$)/, async (route, request) => {
         const url = new URL(request.url());
         const versions = holder.mock.getVersions(url.searchParams.get('connectionId') ?? '',
@@ -1078,6 +1215,22 @@ export async function installRoutes(target: Pick<Page, 'route'>, holder: MockHol
         const items = rows.slice(start, start + size);
         const next = start + size < rows.length ? String(start + size) : null;
         await route.fulfill(json({ items, nextCursor: next }));
+    });
+
+    // A connection's activity (the server's /api/s3/activity): the owner's only.
+    await target.route(/\/be\/api\/s3\/activity(\?|$)/, async (route, request) => {
+        const url = new URL(request.url());
+        holder.mock.activityRequests.push(url.search);
+        const connectionId = url.searchParams.get('connectionId') ?? '';
+        const owned = holder.mock.connections.some(c => c.connectionId === connectionId && c['owned'] !== false);
+        if (!holder.mock.activityEndpoints || !owned) return route.fulfill({ status: 404 });
+        const before = url.searchParams.get('before');
+        const limit = Number(url.searchParams.get('limit') ?? '50');
+        const older = (holder.mock.activity.get(connectionId) ?? [])
+            .filter(entry => before === null || entry.id < Number(before));
+        const entries = older.slice(0, limit);
+        const nextBefore = older.length > limit ? entries[entries.length - 1].id : null;
+        await route.fulfill(json({ entries, nextBefore }));
     });
 
     // MCP token list / create — POST always mints the same fixed plaintext, since

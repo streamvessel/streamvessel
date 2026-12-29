@@ -1,11 +1,14 @@
 package com.streamvessel.be.service.share;
 
+import com.streamvessel.be.activity.ConnectionActivityRecorder;
+import com.streamvessel.be.activity.ConnectionActor;
 import com.streamvessel.be.feature.FeatureSwitches;
 import com.streamvessel.be.repository.ConnectionShareRepository;
 import com.streamvessel.be.repository.PendingShareRow;
 import com.streamvessel.be.repository.S3ConnectionRepository;
 import com.streamvessel.be.repository.UserRepository;
 import com.streamvessel.be.repository.entity.ConnectionShareEntity;
+import com.streamvessel.be.repository.entity.HistoryAccess;
 import com.streamvessel.be.repository.entity.InvitationStatus;
 import com.streamvessel.be.repository.entity.S3ConnectionEntity;
 import com.streamvessel.be.repository.entity.ShareInvitationEntity;
@@ -51,6 +54,7 @@ public class ConnectionShareService {
     private final ShareInvitationService shareInvitationService;
     private final FeatureSwitches features;
     private final ShareUploadRepository shareUploadRepository;
+    private final ConnectionActivityRecorder activity;
 
     /**
      * How {@code user} may reach {@code connectionId} — as owner, or through the scopes shared
@@ -168,7 +172,8 @@ public class ConnectionShareService {
     private static PendingShare toPendingShare(
             S3ConnectionEntity connection, Map<Long, String> ownerEmails, List<PendingShareRow> rows) {
         Grant grant = new Grant(rows.stream()
-                        .map(row -> new ShareScope(row.bucket(), row.keyPrefix(), row.permission()))
+                        .map(row ->
+                                new ShareScope(row.bucket(), row.keyPrefix(), row.permission(), row.historyAccess()))
                         .toList())
                 .within(BucketPath.parse(connection.getBucketPath()));
         return new PendingShare(
@@ -285,12 +290,7 @@ public class ConnectionShareService {
         return new PairKey(invitation.getConnectionId(), Emails.normalize(invitation.getRecipientEmail()));
     }
 
-    /**
-     * Grants one scope. Re-sharing a scope the recipient already holds updates its level instead
-     * of failing, so the caller never has to look up the existing share id first — and that holds
-     * under concurrency too: {@code uq_connection_shares_scope} settles which of two identical
-     * grants inserts, and the loser adopts the winner's row.
-     */
+    /** {@link #share(User, UUID, String, String, String, SharePermission, HistoryAccess)} without a history. */
     @Transactional
     public GrantedShare share(
             User owner,
@@ -299,6 +299,28 @@ public class ConnectionShareService {
             String bucket,
             String keyPrefix,
             SharePermission permission) {
+        return share(owner, connectionId, recipientEmail, bucket, keyPrefix, permission, null);
+    }
+
+    /**
+     * Grants one scope. Re-sharing a scope the recipient already holds updates its level instead
+     * of failing, so the caller never has to look up the existing share id first — and that holds
+     * under concurrency too: {@code uq_connection_shares_scope} settles which of two identical
+     * grants inserts, and the loser adopts the winner's row.
+     *
+     * @param history what the recipient may do with history, or null: no history on a new grant,
+     *     and on a re-grant what the share already had, clamped to the new level
+     */
+    @Transactional
+    public GrantedShare share(
+            User owner,
+            UUID connectionId,
+            String recipientEmail,
+            String bucket,
+            String keyPrefix,
+            SharePermission permission,
+            HistoryAccess history) {
+        requireHistoryFits(history, permission);
         S3ConnectionEntity connection = requireOwnedConnection(owner, connectionId);
         // A share is a grant over a bucket and a prefix; a connector with no buckets has none.
         ConnectorGuard.requireS3(connection);
@@ -351,9 +373,11 @@ public class ConnectionShareService {
         if (share == null) {
             ConnectionShareEntity fresh = newShare(connectionId, owner.getId(), recipient, scopedBucket, scopedPrefix);
             fresh.setPermission(permission);
+            fresh.setHistoryAccess(history == null ? HistoryAccess.NONE : history);
             try {
-                return new GrantedShare(
-                        connectionShareRepository.saveAndFlush(fresh), recipientRow, invitationMail, acceptedAt);
+                ConnectionShareEntity saved = connectionShareRepository.saveAndFlush(fresh);
+                recordHistoryChange(saved, HistoryAccess.NONE);
+                return new GrantedShare(saved, recipientRow, invitationMail, acceptedAt);
             } catch (DataIntegrityViolationException e) {
                 // An identical grant won the unique-scope race. Only the insert's own transaction
                 // (REQUIRES_NEW, see the repository) was aborted; this one ran no failed statement,
@@ -366,6 +390,10 @@ public class ConnectionShareService {
             }
         }
         forgetUploadsLeavingUploadOnly(share, permission);
+        // A share added from a public link had no history; converting it is an ordinary grant.
+        HistoryAccess kept = share.getPublicLinkId() != null ? HistoryAccess.NONE : share.getHistoryAccess();
+        share.setHistoryAccess((history == null ? kept : history).within(permission));
+        recordHistoryChange(share, kept);
         share.setPermission(permission);
         // A grant over a scope the recipient had added from a public link makes it the owner's own
         // grant: it no longer ends with the link, and like any grant it waits on the invitation.
@@ -418,14 +446,32 @@ public class ConnectionShareService {
      */
     @Transactional
     public PermissionChange updatePermission(User owner, UUID shareId, SharePermission permission) {
+        return updatePermission(owner, shareId, permission, null);
+    }
+
+    /**
+     * As above, and sets the share's history when {@code history} is given. Left out, the history
+     * stays as it was, clamped to the new level: lowering Full turns purge into see.
+     */
+    @Transactional
+    public PermissionChange updatePermission(
+            User owner, UUID shareId, SharePermission permission, HistoryAccess history) {
+        requireHistoryFits(history, permission);
         ConnectionShareEntity share = connectionShareRepository
                 .findByIdAndOwnerUserId(shareId, owner.getId())
                 .orElseThrow(ConnectionShareService::shareNotFound);
+        if (history != null && history != HistoryAccess.NONE && share.getPublicLinkId() != null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "A share added from a public link cannot be given history");
+        }
         SharePermission previous = share.getPermission();
         // An upgrade or a no-op on this row cannot lower the effective permission at its own path,
         // so there is nothing a downgrade mail would need this read for.
         Grant before = permission.covers(previous) ? Grant.NONE : beforeGrant(share);
         forgetUploadsLeavingUploadOnly(share, permission);
+        HistoryAccess historyBefore = share.getHistoryAccess();
+        share.setHistoryAccess((history == null ? historyBefore : history).within(permission));
+        recordHistoryChange(share, historyBefore);
         share.setPermission(permission);
         GrantedShare granted = new GrantedShare(
                 connectionShareRepository.save(share), recipientOf(share), InvitationMail.NOT_DUE, acceptedAtOf(share));
@@ -734,13 +780,41 @@ public class ConnectionShareService {
         }
     }
 
+    /**
+     * Refuses history a level cannot hold: an Upload only share sees nothing to have a history of,
+     * and deleting versions for good needs Full.
+     */
+    private static void requireHistoryFits(HistoryAccess history, SharePermission permission) {
+        if (history == null || permission == null || history.within(permission) == history) {
+            return;
+        }
+        throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                history == HistoryAccess.PURGE && HistoryAccess.most(permission) == HistoryAccess.SEE
+                        ? "Only a Full share can delete versions for good"
+                        : "This level cannot be given history: Upload only shows no files");
+    }
+
+    /** Records a change to a share's History in the connection's activity, once it commits. */
+    private void recordHistoryChange(ConnectionShareEntity share, HistoryAccess before) {
+        if (share.getHistoryAccess() == before) {
+            return;
+        }
+        activity.recordShareHistoryChanged(
+                ConnectionActor.owner(share.getConnectionId(), share.getOwnerUserId()),
+                share.getRecipientEmail(),
+                share.getBucket(),
+                share.getKeyPrefix(),
+                share.getHistoryAccess());
+    }
+
     private static Grant toGrant(S3ConnectionEntity connection, List<ConnectionShareEntity> shares) {
         return new Grant(shares.stream().map(ConnectionShareService::toScope).toList())
                 .within(BucketPath.parse(connection.getBucketPath()));
     }
 
     private static ShareScope toScope(ConnectionShareEntity share) {
-        return new ShareScope(share.getBucket(), share.getKeyPrefix(), share.getPermission());
+        return new ShareScope(share.getBucket(), share.getKeyPrefix(), share.getPermission(), share.heldHistory());
     }
 
     private static ResponseStatusException shareNotFound() {

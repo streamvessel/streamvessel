@@ -68,7 +68,7 @@ class ConnectionShareControllerTest {
         // A mail due, or the controller skips the notification call entirely and
         // both tests below would pass without exercising notifyQuietly at all.
         GrantedShare granted = new GrantedShare(share, null, InvitationMail.FIRST_INVITATION, null);
-        when(connectionShareService.share(any(), any(), any(), any(), any(), any()))
+        when(connectionShareService.share(any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(granted);
         return granted;
     }
@@ -121,7 +121,7 @@ class ConnectionShareControllerTest {
         share.setPermission(SharePermission.READ);
         share.setCreatedAt(LocalDateTime.now());
         java.time.Instant availableAt = java.time.Instant.parse("2026-12-16T10:00:00Z");
-        when(connectionShareService.share(any(), any(), any(), any(), any(), any()))
+        when(connectionShareService.share(any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(new GrantedShare(share, null, InvitationMail.REPEAT_INVITATION, null));
         when(connectionShareService.invitationEmailWithheld(any())).thenReturn(true);
         when(connectionShareService.invitationResendAvailableAt(any())).thenReturn(java.util.Optional.of(availableAt));
@@ -150,7 +150,7 @@ class ConnectionShareControllerTest {
         // A re-grant to an already-invited pair: nothing to mail, so nothing should be described
         // either — describing costs a read, and this path must stay as cheap as possible.
         GrantedShare granted = new GrantedShare(share, null, InvitationMail.NOT_DUE, null);
-        when(connectionShareService.share(any(), any(), any(), any(), any(), any()))
+        when(connectionShareService.share(any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(granted);
 
         controller.share(request());
@@ -215,7 +215,7 @@ class ConnectionShareControllerTest {
         UUID shareId = UUID.randomUUID();
         GrantedShare granted = new GrantedShare(shareAt(SharePermission.READ), null, InvitationMail.NOT_DUE, null);
         PermissionChange change = new PermissionChange(granted, SharePermission.FULL, Grant.NONE);
-        when(connectionShareService.updatePermission(owner, shareId, SharePermission.READ))
+        when(connectionShareService.updatePermission(owner, shareId, SharePermission.READ, null))
                 .thenReturn(change);
         ShareChangeNotification notification = notification();
         when(connectionShareService.describeChangeNotification(owner, granted, Grant.NONE))
@@ -233,7 +233,7 @@ class ConnectionShareControllerTest {
         UUID shareId = UUID.randomUUID();
         GrantedShare granted = new GrantedShare(shareAt(SharePermission.FULL), null, InvitationMail.NOT_DUE, null);
         PermissionChange change = new PermissionChange(granted, SharePermission.READ, Grant.NONE);
-        when(connectionShareService.updatePermission(owner, shareId, SharePermission.FULL))
+        when(connectionShareService.updatePermission(owner, shareId, SharePermission.FULL, null))
                 .thenReturn(change);
 
         controller.updatePermission(shareId, updateTo(SharePermission.FULL));
@@ -251,7 +251,7 @@ class ConnectionShareControllerTest {
         UUID shareId = UUID.randomUUID();
         GrantedShare granted = new GrantedShare(shareAt(SharePermission.READ), null, InvitationMail.NOT_DUE, null);
         PermissionChange change = new PermissionChange(granted, SharePermission.FULL, Grant.NONE);
-        when(connectionShareService.updatePermission(owner, shareId, SharePermission.READ))
+        when(connectionShareService.updatePermission(owner, shareId, SharePermission.READ, null))
                 .thenReturn(change);
         when(connectionShareService.describeChangeNotification(owner, granted, Grant.NONE))
                 .thenReturn(Optional.empty());
@@ -267,7 +267,7 @@ class ConnectionShareControllerTest {
         UUID shareId = UUID.randomUUID();
         GrantedShare granted = new GrantedShare(shareAt(SharePermission.READ), null, InvitationMail.NOT_DUE, null);
         PermissionChange change = new PermissionChange(granted, SharePermission.FULL, Grant.NONE);
-        when(connectionShareService.updatePermission(owner, shareId, SharePermission.READ))
+        when(connectionShareService.updatePermission(owner, shareId, SharePermission.READ, null))
                 .thenReturn(change);
         when(connectionShareService.describeChangeNotification(owner, granted, Grant.NONE))
                 .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "S3 connection not found"));
@@ -286,7 +286,7 @@ class ConnectionShareControllerTest {
         UUID shareId = UUID.randomUUID();
         GrantedShare granted = new GrantedShare(shareAt(SharePermission.READ), null, InvitationMail.NOT_DUE, null);
         PermissionChange change = new PermissionChange(granted, SharePermission.FULL, Grant.NONE);
-        when(connectionShareService.updatePermission(owner, shareId, SharePermission.READ))
+        when(connectionShareService.updatePermission(owner, shareId, SharePermission.READ, null))
                 .thenReturn(change);
         when(connectionShareService.describeChangeNotification(owner, granted, Grant.NONE))
                 .thenThrow(new QueryTimeoutException("db blip"));

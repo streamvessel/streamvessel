@@ -1,5 +1,9 @@
 package com.streamvessel.be.service;
 
+import com.streamvessel.be.activity.ActingGateway;
+import com.streamvessel.be.activity.ActivityChannel;
+import com.streamvessel.be.activity.ActorKind;
+import com.streamvessel.be.activity.ConnectionActor;
 import com.streamvessel.be.mcp.transport.McpTokenAuthentication;
 import com.streamvessel.be.repository.entity.S3ConnectionEntity;
 import com.streamvessel.be.repository.entity.User;
@@ -61,17 +65,47 @@ public class AuthService {
     /** The owner's own gateway, or — for a connection shared with the caller — one narrowed to the
      *  scopes they were granted. 404 when they have no access at all. */
     public StorageGateway getS3Client(UUID connectionId, String bucket) {
-        return getS3Access(connectionId, bucket).gateway();
+        return getActingS3Client(connectionId, bucket).gateway();
     }
 
     /** As {@link #getS3Client}, with the access it was built from, for a caller that records who acted. */
     public StorageAccess getS3Access(UUID connectionId, String bucket) {
+        requireBucket(bucket);
+        var access = connectionShareService.resolveAccess(getUser(), connectionId);
+        return new StorageAccess(access, gatewayFor(access, bucket));
+    }
+
+    /** As {@link #getS3Client}, with who is calling, for the changes the connection's activity records. */
+    public ActingGateway getActingS3Client(UUID connectionId, String bucket) {
+        requireBucket(bucket);
+        User user = getUser();
+        var access = connectionShareService.resolveAccess(user, connectionId);
+        StorageGateway gateway = gatewayFor(access, bucket);
+        McpTokenAuthentication key =
+                SecurityContextHolder.getContext().getAuthentication() instanceof McpTokenAuthentication mcp
+                        ? mcp
+                        : null;
+        ConnectionActor actor = new ConnectionActor(
+                connectionId,
+                access.connection().getUserId(),
+                user.getId(),
+                access.owner() ? ActorKind.OWNER : ActorKind.RECIPIENT,
+                key == null ? ActivityChannel.WEB : ActivityChannel.MCP,
+                key == null ? null : key.getTokenId(),
+                key == null ? null : key.getTokenName());
+        return new ActingGateway(gateway, actor);
+    }
+
+    // Before the user is looked up: a blank bucket is a 400 whoever asks.
+    private static void requireBucket(String bucket) {
         if (bucket == null || bucket.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A bucket is required");
         }
-        var access = connectionShareService.resolveAccess(getUser(), connectionId);
-        // UNRESTRICTED: a session caller carries no second restriction, where an MCP token does.
-        return new StorageAccess(access, s3ClientProvider.getStorageGateway(access, Grant.UNRESTRICTED, bucket));
+    }
+
+    // UNRESTRICTED: a session caller carries no second restriction, where an MCP token does.
+    private StorageGateway gatewayFor(ConnectionAccess access, String bucket) {
+        return s3ClientProvider.getStorageGateway(access, Grant.UNRESTRICTED, bucket);
     }
 
     /** A caller's gateway to one connection and the access that shaped it. */

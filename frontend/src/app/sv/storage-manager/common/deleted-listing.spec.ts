@@ -25,6 +25,21 @@ describe('deletedListingPage', () => {
         expect(page.nextContinuationToken).toBeUndefined();
     });
 
+    it('carries what the caller may do at each file, so a read-only folder\'s rows stay read-only', () => {
+        const page = deletedListingPage('b', {
+            entries: [
+                { ...entry('read/gone.txt', 'm1', true, true), permission: 'READ', history: 'SEE' },
+                { ...entry('full/a.txt', 'a1', true), permission: 'FULL', history: 'PURGE' },
+            ],
+            folders: [],
+        });
+
+        expect(page.files.map(file => [file.key, file.permission, file.history])).toEqual([
+            ['read/gone.txt', 'READ', 'SEE'],
+            ['full/a.txt', 'FULL', 'PURGE'],
+        ]);
+    });
+
     it('keeps only folders, deleted folder markers included, when asked for folders only', () => {
         const page = deletedListingPage('b', {
             entries: [entry('docs/a.txt', 'a1', true), entry('docs/gone/', 'm1', true, true)],

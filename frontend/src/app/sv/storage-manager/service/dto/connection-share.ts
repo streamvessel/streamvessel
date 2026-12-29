@@ -1,5 +1,6 @@
 import { normalizeBucketPath, parseBucketPath } from '@stream-vessel/s3-endpoint-kit';
 import { toDate } from '../../common/compact-date';
+import { HistoryAccess } from '../../common/history-access';
 
 /**
  * Mirrors the server's SharePermission. Not a line: Upload only adds files but cannot list or open them,
@@ -19,6 +20,8 @@ export interface SharedScope {
     bucket: string;
     keyPrefix: string;
     permission: AccessLevel;
+    /** Old versions and deleted files this scope reaches. Absent on older servers. */
+    history?: HistoryAccess;
     /** Added by the recipient from a public link; it ends with that link. Absent on older servers. */
     viaPublicLink?: boolean;
 }
@@ -31,6 +34,8 @@ export interface ConnectionShare {
     bucket: string;
     keyPrefix: string;
     permission: AccessLevel;
+    /** Old versions and deleted files the recipient reaches. Absent on older servers. */
+    history?: HistoryAccess;
     createdAt: string;
     /** When we first emailed this person about this connection; never re-stamped on a resend. */
     notifiedAt: string | null;
@@ -102,6 +107,8 @@ export interface ShareRequest {
     bucket?: string;
     keyPrefix?: string;
     permission: AccessLevel;
+    /** Left out for an older server, and then a new share gets none and a re-grant keeps its own. */
+    history?: HistoryAccess;
 }
 
 /**
@@ -109,8 +116,11 @@ export interface ShareRequest {
  * 400 on purpose, because treating it as "share everything" would be a silent over-grant.
  */
 export function buildShareRequest(connectionId: string, recipientEmail: string,
-                                  path: string, permission: AccessLevel): ShareRequest {
+                                  path: string, permission: AccessLevel, history?: HistoryAccess): ShareRequest {
     const request: ShareRequest = { connectionId, recipientEmail: recipientEmail.trim(), permission };
+    if (history !== undefined) {
+        request.history = history;
+    }
     const { bucket, prefix } = parseBucketPath(path);
     if (bucket) {
         request.bucket = bucket;

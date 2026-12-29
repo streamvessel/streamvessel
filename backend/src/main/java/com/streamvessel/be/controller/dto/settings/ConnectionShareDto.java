@@ -1,6 +1,7 @@
 package com.streamvessel.be.controller.dto.settings;
 
 import com.streamvessel.be.repository.entity.ConnectionShareEntity;
+import com.streamvessel.be.repository.entity.HistoryAccess;
 import com.streamvessel.be.repository.entity.SharePermission;
 import com.streamvessel.be.repository.entity.ShareRecipientEntity;
 import com.streamvessel.be.service.share.GrantedShare;
@@ -35,6 +36,9 @@ import java.util.UUID;
  * <p>{@code publicLinkId} is set on a share the recipient made by adding one of the owner's public
  * links: the owner sees who added it and can remove them like any other share.
  *
+ * <p>{@code history} is what the recipient may do with a file's history in this scope, clamped to
+ * the level; a client that reads it knows the backend can store it.
+ *
  * <p>{@code lastUploadAt} is set on an Upload only share once the person has sent a file: when the
  * newest one arrived. What they sent is the owner's own storage, so it says nothing the owner could
  * not see by opening the folder.
@@ -46,6 +50,7 @@ public record ConnectionShareDto(
         String bucket,
         String keyPrefix,
         SharePermission permission,
+        HistoryAccess history,
         LocalDateTime createdAt,
         Instant notifiedAt,
         ShareNotifyStatus notifyStatus,
@@ -74,6 +79,7 @@ public record ConnectionShareDto(
                 share.getBucket(),
                 share.getKeyPrefix(),
                 share.getPermission(),
+                share.heldHistory(),
                 share.getCreatedAt(),
                 recipient == null ? null : recipient.getNotifiedAt(),
                 notifyStatusOf(recipient),

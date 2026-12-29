@@ -3,6 +3,7 @@ package com.streamvessel.be.integration;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.endsWith;
+import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.startsWith;
 
 import com.streamvessel.be.controller.dto.settings.S3ConnectionDto;
@@ -16,6 +17,7 @@ import com.streamvessel.be.repository.entity.User;
 import com.streamvessel.be.service.account.S3ConnectionService;
 import io.restassured.RestAssured;
 import io.restassured.filter.cookie.CookieFilter;
+import io.restassured.http.ContentType;
 import io.restassured.response.Response;
 import io.restassured.specification.RequestSpecification;
 import java.util.UUID;
@@ -143,6 +145,36 @@ public abstract class AbstractS3E2ETest extends AbstractPostgresIT {
     }
 
     /** Request spec carrying the session cookies + CSRF header (harmless on GETs). */
+    /**
+     * Grants {@code recipientEmail} the bucket at {@code permission}, with {@code history} when it
+     * is not null, and has {@code recipient} accept it.
+     */
+    protected void shareAndAccept(
+            Session owner,
+            UUID connectionId,
+            String bucket,
+            String recipientEmail,
+            Session recipient,
+            String permission,
+            String history) {
+        String historyField = history == null ? "" : ",\"history\":\"" + history + "\"";
+        as(owner)
+                .contentType(ContentType.JSON)
+                .body("""
+                      {"connectionId":"%s","recipientEmail":"%s","bucket":"%s","keyPrefix":"","permission":"%s"%s}
+                      """.formatted(connectionId, recipientEmail, bucket, permission, historyField))
+                .when()
+                .post("/api/s3/shares")
+                .then()
+                .statusCode(200)
+                .body("history", equalTo(history == null ? "NONE" : history));
+        as(recipient)
+                .when()
+                .post("/api/s3/shares/received/" + connectionId + "/accept")
+                .then()
+                .statusCode(204);
+    }
+
     protected RequestSpecification as(Session session) {
         return given().filter(session.cookies()).header("X-XSRF-TOKEN", session.csrf());
     }

@@ -1,5 +1,6 @@
 import { AccessLevel } from '../service/dto/connection-share';
 import {
+    carriesHistory, clampHistory, historyBadge, historyLabel, historyOptions, HISTORY_PURGE_CONSEQUENCE,
     canDelete, canWrite, accessSeverity, denialReason, LEVEL_OPTIONS, levelCovers, levelLabel, permissionAt, readRefusal,
     strongerLevel, weakestPermission, weakestPermissionAt, writeOnly,
 } from './access-level';
@@ -249,5 +250,56 @@ describe('Upload only', () => {
     it('explains an upload refusal nowhere, since it may add files', () => {
         expect(denialReason('WRITE_ONLY', { name: 'drop', needs: ['write'] })).toBe('');
         expect(denialReason('WRITE_ONLY', { name: 'drop', needs: ['delete'] })).toBe('You have upload only access to drop');
+    });
+});
+
+describe('share history choices', () => {
+    const values = (level: AccessLevel) => historyOptions(level).map(option => option.value);
+
+    it('offers each level only the history it can hold', () => {
+        expect(values('WRITE_ONLY')).toEqual(['NONE']);
+        expect(values('READ')).toEqual(['NONE', 'SEE']);
+        expect(values('WRITE')).toEqual(['NONE', 'SEE']);
+        expect(values('FULL')).toEqual(['NONE', 'SEE', 'PURGE']);
+    });
+
+    it('says restore only where the level can write it back', () => {
+        expect(historyOptions('READ').map(option => option.label)).toEqual(['No history', 'See old versions']);
+        expect(historyOptions('FULL').map(option => option.label))
+            .toEqual(['No history', 'See and restore old versions', 'Also delete versions for good']);
+        expect(historyLabel('WRITE', 'SEE')).toBe('See and restore old versions');
+    });
+
+    it('says in the open list that deleting for good cannot be undone', () => {
+        expect(historyOptions('FULL').map(option => option.detail))
+            .toEqual([undefined, undefined, 'Cannot be undone. Each delete shows in Activity.']);
+    });
+
+    it('lowers history with the level, as the backend does', () => {
+        expect(clampHistory('WRITE', 'PURGE')).toBe('SEE');
+        expect(clampHistory('READ', 'PURGE')).toBe('SEE');
+        expect(clampHistory('WRITE_ONLY', 'SEE')).toBe('NONE');
+        expect(clampHistory('WRITE_ONLY', 'PURGE')).toBe('NONE');
+        expect(clampHistory('FULL', 'PURGE')).toBe('PURGE');
+        expect(clampHistory('READ', 'SEE')).toBe('SEE');
+        expect(clampHistory('FULL', undefined)).toBe('NONE');
+    });
+
+    it('names the Activity log in the purge consequence', () => {
+        expect(HISTORY_PURGE_CONSEQUENCE).toContain('for good');
+        expect(HISTORY_PURGE_CONSEQUENCE).toContain('Activity');
+    });
+
+    it('badges only a share that holds history', () => {
+        expect(historyBadge('NONE')).toBeNull();
+        expect(historyBadge(undefined)).toBeNull();
+        expect(historyBadge('SEE')).toEqual({ label: 'History', severity: 'info' });
+        expect(historyBadge('PURGE')).toEqual({ label: 'History, delete for good', severity: 'danger' });
+    });
+
+    it('tells an older backend, which leaves history out, from one that sends it', () => {
+        expect(carriesHistory([])).toBe(false);
+        expect(carriesHistory([{}])).toBe(false);
+        expect(carriesHistory([{}, { history: 'NONE' }])).toBe(true);
     });
 });

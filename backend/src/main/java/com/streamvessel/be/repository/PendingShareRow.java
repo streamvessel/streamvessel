@@ -1,5 +1,6 @@
 package com.streamvessel.be.repository;
 
+import com.streamvessel.be.repository.entity.HistoryAccess;
 import com.streamvessel.be.repository.entity.SharePermission;
 import java.util.UUID;
 
@@ -10,4 +11,9 @@ import java.util.UUID;
  * {@code ConnectionAccess} the way an accepted share's rows are.
  */
 public record PendingShareRow(
-        UUID connectionId, UUID shareId, String bucket, String keyPrefix, SharePermission permission) {}
+        UUID connectionId,
+        UUID shareId,
+        String bucket,
+        String keyPrefix,
+        SharePermission permission,
+        HistoryAccess historyAccess) {}

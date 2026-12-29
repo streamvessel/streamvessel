@@ -50,9 +50,10 @@ their own buckets. The app configures bucket CORS so the browser can talk to S3 
 - **Dedicated install** (Enterprise; `provider.dedicated`, `GET /api/install/config`) — a storage provider runs
   Stream Vessel as its own bucket console: no Google/GitHub/email login (`docs/configuration.md`).
 - **Version history** (`/api/s3/object/versions`) — the connection's
-  owner lists a file's old versions, reads one, restores one by copying it on top, undeletes
+  owner, and a recipient whose share has history, lists a file's old versions, reads one, restores one by copying it on top, undeletes
   files and deletes a version for good; turns versioning on or suspends it at
-  `/api/s3/connections/{id}/versioning`.
+  `/api/s3/connections/{id}/versioning`. Each of these changes is recorded in the connection's
+  activity, which its owner reads at `/api/s3/activity`.
 - **Feature switches** (`app.share.enabled`, `app.public-links.enabled`, `app.mcp.enabled`, ...) — each
   optional feature answers 404 when off, and `GET /api/install/config` reports which are on.
 
@@ -125,6 +126,7 @@ subsystem**; every rule there is expensive to rediscover and cheap to break.
 | Console sign-in — bridge mode, `provider/pickup/`, `provider/rustfs/pickup/`, `/auth/console/*`, the console session | `ee/docs/design-notes/console-session-pickup.md` |
 | The assistant's list of models — `POST /api/assistant/ai-services/models`, `ModelSource`, a deployment that chooses the models | `docs/design-notes/assistant-model-list.md` |
 | Version history — `/api/s3/object/versions/**`, `FileOperation.HISTORY` and `PURGE`, restore, undelete, the toggle | `docs/design-notes/versioning.md` |
+| A connection's activity — `/api/s3/activity`, `connection_activity`, `ConnectionActivityRecorder` | `docs/design-notes/connection-activity.md` |
 | Secrets, encryption, object/user metadata, storage endpoints (the SSRF guard) | `docs/design-notes/secrets-and-storage.md` |
 | Profiles, the two-domain split, env vars, actuator, health probes, a provider's dedicated install | `docs/configuration.md` |
 | Branding a provider's dedicated install — the deployer's guide to `provider.branding.*` and what the web app shows | `ee/docs/provider-branding.md` |

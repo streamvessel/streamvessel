@@ -94,6 +94,11 @@ one row per user, the place to offer first on the consent screen until `expires_
 `docs/design-notes/mcp-server.md` § Changing a key's places and § Suggested place. `V056` adds
 `audit_log.caller_kind` (`MCP_TOKEN`, `ASSISTANT`, by name), not backfilled so no statement rewrites
 the table: an older row with a `token_id` was an MCP token's, one without was the signed-in user's. `V063` adds
+`connection_shares.history_access` (`NONE`, `SEE`, `PURGE`, by name, default `NONE`,
+`CHECK`-constrained), a share's History setting; see `docs/design-notes/versioning.md`. `V064`
+adds `ConnectionActivity` (`activity/`, `connection_activity`), the owner's record of changes to a
+connection's history, with an identity id that orders the page; see
+`docs/design-notes/connection-activity.md`. `V065` adds
 `share_uploads` (`service/share/upload/`), what an Upload only recipient sent: one row per share and
 key, waiting while `uploaded_at` is null; see `docs/design-notes/connection-sharing.md` § What an
 Upload only person sent.

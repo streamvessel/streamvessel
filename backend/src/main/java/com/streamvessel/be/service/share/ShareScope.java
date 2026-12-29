@@ -1,5 +1,6 @@
 package com.streamvessel.be.service.share;
 
+import com.streamvessel.be.repository.entity.HistoryAccess;
 import com.streamvessel.be.repository.entity.SharePermission;
 import com.streamvessel.be.util.BucketPath;
 import com.streamvessel.be.util.KeyPrefixes;
@@ -7,12 +8,13 @@ import java.util.Optional;
 
 /**
  * One scope of a share: a bucket (empty = every bucket on the connection) and a key prefix
- * (empty = the whole bucket), at one permission level.
+ * (empty = the whole bucket), at one permission level, with what it allows of a file's history.
  *
  * <p>A non-empty prefix is normalised to end with {@code /}. That trailing slash is what keeps a
- * grant on {@code projects/alpha} out of {@code projects/alpha-secret/}.
+ * grant on {@code projects/alpha} out of {@code projects/alpha-secret/}. The history is clamped to
+ * the level ({@link HistoryAccess#within}), so no scope holds more history than its level can use.
  */
-public record ShareScope(String bucket, String keyPrefix, SharePermission permission) {
+public record ShareScope(String bucket, String keyPrefix, SharePermission permission, HistoryAccess history) {
 
     /** The {@code key_prefix} column's width, checked against the NORMALISED value: a 1024-char
      *  prefix passes a {@code @Size(max = 1024)} and then grows a slash, and the insert 500s. */
@@ -21,6 +23,20 @@ public record ShareScope(String bucket, String keyPrefix, SharePermission permis
     public ShareScope {
         bucket = bucket == null ? "" : bucket;
         keyPrefix = normalize(keyPrefix);
+        history = (history == null ? HistoryAccess.NONE : history).within(permission);
+    }
+
+    /** A scope with no history, as every share has until its owner gives it some. */
+    public ShareScope(String bucket, String keyPrefix, SharePermission permission) {
+        this(bucket, keyPrefix, permission, HistoryAccess.NONE);
+    }
+
+    /**
+     * A scope that says only where: everything there, history and purge included. An owner's own
+     * connection scope and a key's places are this; what the caller may do is decided beside it.
+     */
+    public static ShareScope place(String bucket, String keyPrefix) {
+        return new ShareScope(bucket, keyPrefix, SharePermission.FULL, HistoryAccess.PURGE);
     }
 
     static String normalize(String prefix) {
@@ -71,12 +87,12 @@ public record ShareScope(String bucket, String keyPrefix, SharePermission permis
         // in the package that do not go through the normalising constructor, and an unslashed
         // scope would let projects/alpha admit projects/alpha-secret/.
         BucketPath scope = raw.canonical();
-        return intersect(new ShareScope(scope.bucket(), scope.prefix(), SharePermission.FULL));
+        return intersect(place(scope.bucket(), scope.prefix()));
     }
 
     /**
-     * The part of this scope that {@code other} also covers, at the lower of the two permissions;
-     * empty when they do not overlap. An unnamed bucket takes the other side's, and of two nested
+     * The part of this scope that {@code other} also covers, at the lower of the two permissions
+     * and the lower of the two histories; empty when they do not overlap. An unnamed bucket takes the other side's, and of two nested
      * prefixes the deeper one wins — so narrowing can only ever restrict.
      */
     Optional<ShareScope> intersect(ShareScope other) {
@@ -88,11 +104,12 @@ public record ShareScope(String bucket, String keyPrefix, SharePermission permis
         if (lower == null) {
             return Optional.empty();
         }
+        HistoryAccess lowerHistory = HistoryAccess.lower(history, other.history);
         if (keyPrefix.startsWith(other.keyPrefix)) {
-            return Optional.of(new ShareScope(narrowest, keyPrefix, lower));
+            return Optional.of(new ShareScope(narrowest, keyPrefix, lower, lowerHistory));
         }
         return other.keyPrefix.startsWith(keyPrefix)
-                ? Optional.of(new ShareScope(narrowest, other.keyPrefix, lower))
+                ? Optional.of(new ShareScope(narrowest, other.keyPrefix, lower, lowerHistory))
                 : Optional.empty();
     }
 

@@ -56,7 +56,8 @@ public class ConnectionShareController {
                 request.getRecipientEmail(),
                 request.getBucket(),
                 request.getKeyPrefix(),
-                request.getPermission());
+                request.getPermission(),
+                request.getHistory());
         boolean withheld = connectionShareService.invitationEmailWithheld(granted);
         // See ConnectionShareService#invitationMail: a pending invitation that is news to the
         // recipient. A further scope on an invitation already mailed, or an accepted pair, is silent.
@@ -145,7 +146,8 @@ public class ConnectionShareController {
     public ConnectionShareDto updatePermission(
             @PathVariable UUID shareId, @RequestBody @Valid PermissionUpdate update) {
         var owner = authService.getUser();
-        PermissionChange change = connectionShareService.updatePermission(owner, shareId, update.permission());
+        PermissionChange change =
+                connectionShareService.updatePermission(owner, shareId, update.permission(), update.history());
         if (change.isDowngrade()) {
             notifyQuietly(() -> connectionShareService
                     .describeChangeNotification(owner, change.granted(), change.before())
