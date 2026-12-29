@@ -85,13 +85,14 @@ archives.
 
 People you invite need an account. Anyone can open a public link without one.
 
-## AI apps
+## AI apps and assistant
 
 | | Web app | Extension | Desktop | Storage |
 |---|---|---|---|---|
 | Connect an AI app through the MCP server | Yes | Account | No | S3 |
 | Give each app its own permissions, and limit it to a connection, bucket or folder | Yes | Account | No | S3 |
 | Activity log of what each app did, with a CSV download | Yes | Account | No | S3 |
+| Chat with the built-in assistant, on your own AI service (Anthropic or OpenAI-compatible) | Off by default | No | No | S3 |
 
 There are setup steps for ChatGPT, Claude, Claude Code, Codex, Cursor, VS Code, Gemini CLI and
 others. An access key always expires, after a year at most.

@@ -2,10 +2,21 @@
 
 **Work with your files where they already are.**
 
-Stream Vessel is a workspace for the files in your own storage. Connect S3-compatible storage, or a
-WebDAV server such as Nextcloud or a NAS. Browse, open, edit and move what is there. Share it with
-people, give AI clients controlled access, query your logs, and archive your Zoom and Webex
-recordings. It runs as a web app, a Chrome extension and a Windows desktop app; the
+Stream Vessel is a workspace for the files in your own storage. Connect S3-compatible storage, a
+WebDAV server such as Nextcloud or a NAS, or your Zoom and Webex recordings. There is nothing to
+migrate. The workspace has these tools built in:
+
+- **File manager**: work in several panes side by side, and copy between providers.
+- **Viewers and editor**: open documents, images, video, code and archives, and edit text.
+- **Log viewer**: filter and search logs, or query them with SQL.
+- **Sharing**: invite people with the access you choose, or send a public link.
+- **MCP server**: let Claude, ChatGPT and other AI apps work with the files you choose.
+- **AI assistant**: ask for work on your files in a chat, using your own AI service. *Web app only,
+  off by default.*
+- **Recordings archive**: copy Zoom and Webex recordings to your storage on a schedule.
+- **Bucket care**: restore old versions, find public buckets and clean up unfinished uploads.
+
+It runs as a web app, a Chrome extension and a Windows desktop app. The
 [table below](#ways-to-run-it) shows what each one can do.
 
 Stream Vessel does not store your files. Uploads and downloads go directly between your device and
@@ -71,6 +82,9 @@ in the desktop app.*
 - **AI access.** Stream Vessel has an MCP server, so AI clients such as Claude can work with your
   files without seeing your keys. Each access token has its own permissions, can be limited to the
   folders you choose, and expires. An activity log shows what each client did.
+
+- **AI assistant.** Chat with an assistant that can list, open and change your files. It runs on your
+  own AI service: Anthropic, or one that is compatible with OpenAI. *Web app only, off by default.*
 
 | Invite people | Connect AI apps |
 |---|---|
