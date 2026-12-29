@@ -39,6 +39,7 @@ import { UndoService } from '../undo/undo.service';
 import { ExplorerItem } from '../../common/explorer-item';
 import { toRelativeKey } from '../../common/connection-scope';
 import { FolderDeletions } from '../delete-object/folder-deletions.service';
+import { DynamicS3ConnectionService } from '../../service/dynamic-s3-connection.service';
 
 /** A name may hold a separator — a GitHub branch called `release/2.1` — and then only its
  *  first segment becomes a child of the destination. */
@@ -206,6 +207,7 @@ export class FileCopyMoveService {
         private undo: UndoService,
         private deletions: FolderDeletions,
         private page: PageFlush,
+        private connections: DynamicS3ConnectionService,
     ) {
         const lane = (jobs: Observable<TransferJob>, concurrency: number) => jobs.pipe(
             mergeMap(job => this.runTransferSafely(job), concurrency),
@@ -308,7 +310,15 @@ export class FileCopyMoveService {
             this.appMessagesService.showInfo(refusal);
             return null;
         }
-        const first = this.withSourceConnector(descriptors[0]);
+        // One connection per batch (the gathering key), so one look-up names the connector for all.
+        const connector = (await this.savedSourceConnector(descriptors[0])).sourceStorageDescriptor.connector;
+        const resolved = connector
+            ? descriptors.map(descriptor => ({
+                ...descriptor,
+                sourceStorageDescriptor: { ...descriptor.sourceStorageDescriptor, connector: descriptor.sourceStorageDescriptor.connector ?? connector },
+            }))
+            : descriptors;
+        const first = resolved[0];
         const source = first.sourceStorageDescriptor;
         const destination = first.destinationStorageDescriptor;
         const inSameStorage = sameStorage(source, destination);
@@ -317,7 +327,7 @@ export class FileCopyMoveService {
         // an item that gets past it there must not get past unchecked.
         const chain = await firstValueFrom(this.destinationChain(first, inSameStorage), { defaultValue: [] })
             .catch(() => null);
-        const items = descriptors.map(descriptor => descriptor.copyMoveItemsHandle.sourceItem);
+        const items = resolved.map(descriptor => descriptor.copyMoveItemsHandle.sourceItem);
         const elsewhere = await Promise.all(items.map(item => firstValueFrom(this.intoItselfElsewhere(first, item))));
         const plannable = items.filter((item, i) => elsewhere[i] === null
             && (chain === null || refuseTransfer(item, chain, inSameStorage) === null));
@@ -327,7 +337,7 @@ export class FileCopyMoveService {
         if (plan === null) {
             return null;
         }
-        const dispatched = descriptors.map(descriptor => withPlan(descriptor, plan));
+        const dispatched = resolved.map(descriptor => withPlan(descriptor, plan));
         const outcomes = await Promise.all(dispatched.map(descriptor => this.copyMove(descriptor)));
         if (offerUndo) {
             this.offerMoveUndo(dispatched, outcomes);
@@ -402,6 +412,24 @@ export class FileCopyMoveService {
             return descriptor;
         }
         return { ...descriptor, sourceStorageDescriptor: { ...source, connector } };
+    }
+
+    /**
+     * `withSourceConnector`, and where no pane here shows the source (a drop from another tab or
+     * window, whose panes are its own), the connector of the connection as this device saved it:
+     * the drag is never asked. A connection not saved here is an account's, which is S3.
+     */
+    private async savedSourceConnector(descriptor: CopyMoveFileDescriptor): Promise<CopyMoveFileDescriptor> {
+        const fromPane = this.withSourceConnector(descriptor);
+        const source = fromPane.sourceStorageDescriptor;
+        if (source.connector) {
+            return fromPane;
+        }
+        const saved = await firstValueFrom(this.connections.getDeviceConnection(source.connectionId), { defaultValue: undefined })
+            .catch((): undefined => undefined);
+        return saved?.connector
+            ? { ...fromPane, sourceStorageDescriptor: { ...source, connector: saved.connector } }
+            : fromPane;
     }
 
     private destinationChain(
