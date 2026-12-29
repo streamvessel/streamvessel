@@ -1,5 +1,5 @@
 import { inject, Injectable, Injector, NgZone } from '@angular/core';
-import { EMPTY, forkJoin, Observable, of, throwError } from 'rxjs';
+import { EMPTY, forkJoin, Observable, of } from 'rxjs';
 import { DeletedObjects, StopSignal } from '../../service/dto/delete-summary';
 import { catchError, expand, map, reduce, switchMap } from 'rxjs/operators';
 import { localOnlyClient } from '../../../../service/target';

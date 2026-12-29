@@ -2,11 +2,12 @@
 
 How a zip, a tar or a lone compressed file opens in the explorer.
 
-On the S3 connector (web, extension and desktop alike) a `.zip`/`.jar`/… or `.tar`/`.tar.gz`/`.tar.zst`
-opens as a folder: `S3Connector.openAsFolder` gives `FileExplorerComponent.onOpenFile` the
+On the S3 and Azure connectors (web, extension and desktop alike) a `.zip`/`.jar`/… or `.tar`/`.tar.gz`/`.tar.zst`
+opens as a folder: `openAsFolder` gives `FileExplorerComponent.onOpenFile` the
 archive's root id, `<key>!/` (see `common/archive/archive-path.ts`), and every connector call on
-an id that splits there is answered from `ArchiveReaderService` instead of S3. A zip is read in
-place with ranged GETs (`S3Service.getObjectRange`): one suffix read for its end records and
+an id that splits there is answered by `ArchiveFolders`
+(`connectors/archive/archive-folders.ts`), which both connectors share, from `ArchiveReaderService`. A zip is read in
+place with ranged GETs (`S3Service.getObjectRange`; "On Azure" below): one suffix read for its end records and
 central directory, then a local header and the data per entry, inflated with the browser's
 `DecompressionStream`. A tar has no index, so listing one streams it (capped at 1 GiB). A lone
 `.gz` or `.zst` holds one file named after the archive (`loneFileName`, as `gunzip` and `unzstd`
@@ -33,7 +34,7 @@ public link): `ConnectorRegistry.for` wraps a connector with no `viewAs` of its 
 and `decodeIfCompressed`, outside the zone, and leaves an optional read the connector lacks
 (`readHead`, the links) absent; it reads no head of the file inside either, which would cost the
 whole archive. A view of a row whose id does not name its file (a one-file public link reads it at
-`''`) is remembered as it is handed out, since `!/app.log` cannot be split back. Browsing a zip or tar stays S3's. On web every archive read goes from the page straight to the bucket, so it needs the bucket's
+`''`) is remembered as it is handed out, since `!/app.log` cannot be split back. Browsing a zip or tar stays S3's and Azure's. On web every archive read goes from the page straight to the bucket, so it needs the bucket's
 CORS rules; a refused read is a `userFacing` error that says to press Apply CORS. Rows
 inside carry `permission: 'READ'` and `itemCapabilities` withdraws every change, so the existing
 gates grey out writes; the connector also refuses them, and `share: false` withdraws both kinds of
@@ -58,3 +59,22 @@ remembered open under, extends into its children's ids (`childFileId`, and `toEx
 the listing's read-only level goes to `contentsPermission`, read through `insidePermission`. A
 reload restores before it lists the root, so the restore grafts the archive as the folder of its
 contents, and `mergeRow` turns that node into the archive's row when the listing brings it.
+
+## On Azure
+
+`AzureBlobConnector` reads a device's archives and `S3Connector` an account's or a shared one, both through
+`readRevision`.
+
+- **Azure documents no suffix range** (`bytes=-N`), so the end of a zip is asked for by position, after a
+  request for the size.
+- **Every read of one archive names one `ETag`** (`If-Match`), the first read's, which the cached index keeps.
+  A blob replaced midway answers 412 (`ObjectChanged`): the index is dropped and the read starts over, once.
+  S3's reads carry no condition.
+- **`ETag` and `Content-Range` must be readable by the page**, or a changed blob goes unnoticed. The CORS rule
+  this app applies and the relay both expose them.
+
+## Limits on both
+
+- Files are not copied out of an archive, only downloaded (`copy: false`).
+- `!/` after an archive's name always means "inside it", so a real folder named `a.zip!` cannot be opened. A
+  real folder `a.zip/` is an ordinary folder.

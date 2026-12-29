@@ -57,12 +57,12 @@ test.beforeAll(async () => {
     containerUrl = `http://127.0.0.1:${(container.address() as AddressInfo).port}`;
 });
 
-test.afterAll(() => new Promise<void>(resolve => container.close(() => resolve())));
-
 test.beforeEach(async ({ page, mockBackend }) => {
     ranges = [];
     await openContainer(page, mockBackend);
 });
+
+test.afterAll(() => new Promise<void>(resolve => container.close(() => resolve())));
 
 async function openContainer(page: Page, mockBackend: WebMockBackend): Promise<void> {
     const connectionId = mockBackend.seedConnection({
