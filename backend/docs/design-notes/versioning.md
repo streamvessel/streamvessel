@@ -133,10 +133,11 @@ History is off on a share by default because an owner who replaced or deleted a 
 folder expects the recipient no longer to have it, including what was there before the share
 existed. The owner turns it on per share.
 
-A recipient's restore on a provider that does not honour `If-Match` (everyone but AWS) is pinned
-by a HEAD just before the copy, so a write that lands between the two is overwritten. The choice
-to allow it lives in one place, `ObjectVersionService.RECIPIENT_RESTORE_WITHOUT_IF_MATCH`:
-`REFUSED` answers such a restore 422 and leaves the owner's restore alone. A public link shows
+A restore on a provider that does not honour `If-Match` (everyone but AWS) is pinned by a HEAD
+just before the copy, for a recipient as for the owner, so a write that lands between the two is
+overwritten. That is accepted, as it is for save: the overwritten write is kept as an old version,
+so it can be restored in turn. Refusing a recipient's restore there was weighed and rejected,
+since it would take restore away on most providers to close a very small gap. A public link shows
 the file as it is now: an old version the owner replaced must not leak through it.
 
 The guards that protect data belong in `V2StorageGateway` or the service, never only in the
