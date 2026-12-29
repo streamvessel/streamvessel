@@ -42,7 +42,7 @@ import { NewBucketOffers } from '../../service/new-bucket-offers';
 import { regionOffer } from '../../common/new-bucket';
 import { describeLoadError, editingFixes, isFederatedCause, LoadProblem } from '../../common/load-problem';
 import { providerOfConnection } from '../../common/connection-provider';
-import { canEditConnection } from '../../connectors/connection-types';
+import { canEditConnection, rootLabelOf } from '../../connectors/connection-types';
 import { ConnectionEditor } from '../s3-connections/connection-editor';
 
 /** Numbers each selector's toast key: two panes show two selectors. */
@@ -86,7 +86,7 @@ export class BucketSelectorComponent implements OnInit {
     private connectionList: Connection[];
     private marksKinds = false;
     /** `exposure` is the last stored exposure reading, when Maintenance has one for the bucket. */
-    buckets: { name: string; exposure?: ExposureVerdict }[];
+    buckets: { name: string; label?: string; exposure?: ExposureVerdict }[];
     readonly exposureBadge = EXPOSURE_BADGE;
 
     connection: any;
@@ -423,7 +423,7 @@ export class BucketSelectorComponent implements OnInit {
     }
 
     /** The bucket the dropdown currently shows, with its badge. */
-    get selectedBucketOption(): { name: string; exposure?: ExposureVerdict } | undefined {
+    get selectedBucketOption(): { name: string; label?: string; exposure?: ExposureVerdict } | undefined {
         return this.buckets?.find(option => option.name === this.bucket);
     }
 
@@ -846,7 +846,11 @@ export class BucketSelectorComponent implements OnInit {
                     }
                     this.settleRootListing(generation);
                     this.rootsListed = true;
-                    this.buckets = buckets.map(name => ({ name }));
+                    // A root's name on screen (This PC's `home` is Home); the value stays the id.
+                    this.buckets = buckets.map(name => {
+                        const label = rootLabelOf(connector, name);
+                        return label === name ? { name } : { name, label };
+                    });
                     for (const waiting of this.namesAwaitingListing.splice(0)) {
                         if (waiting.connectionId === connectionId) {
                             this.addBucketOption(waiting.name);

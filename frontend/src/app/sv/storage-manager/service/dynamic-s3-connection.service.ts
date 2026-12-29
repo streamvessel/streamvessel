@@ -24,6 +24,7 @@ import { localOnlyClient } from '../../../service/target';
 import { CreateBucketRequest, CreatedBucket } from './dto/CreatedBucket';
 import { FeaturesService } from '../../../service/features.service';
 import { diskEnabled, thisPcConnection } from '../connectors/disk/disk-enabled';
+import { LocalDisk } from '../../../service/runtime/local-disk';
 import { THIS_PC_ID } from '../connectors/disk/disk-ids';
 
 /** A listing, and whether the account half of it is missing rather than empty. */
@@ -48,7 +49,8 @@ export class DynamicS3ConnectionService implements S3ConnectionService {
         private stateService: S3StateService,
         private bucketRegionCache: BucketRegionCacheService,
         private types: ConnectionTypeResolver,
-        private features: FeaturesService) {
+        private features: FeaturesService,
+        private disk: LocalDisk) {
     }
 
     getConnections(includeShared = false): Observable<Connection[]> {
@@ -73,7 +75,7 @@ export class DynamicS3ConnectionService implements S3ConnectionService {
             }),
         );
         // This PC last: it is no connection the user made, and the list is theirs first.
-        const builtIn = diskEnabled(this.features) ? [thisPcConnection()] : [];
+        const builtIn = diskEnabled(this.features, this.disk) ? [thisPcConnection()] : [];
         return forkJoin([this.localConnectionService.getConnections(), account$]).pipe(
             map(([device, account]) => ({
                 ...account, connections: [...device, ...account.connections, ...builtIn],

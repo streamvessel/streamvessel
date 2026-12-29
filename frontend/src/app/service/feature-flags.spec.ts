@@ -204,10 +204,10 @@ describe('feature flags across environments', () => {
         });
     });
 
-    // Off until the disk's writes land; desktop alone ever reads it (`diskEnabled`).
+    // On everywhere; desktop alone reads it, and only where main serves the disk (`diskEnabled`).
     ENVIRONMENTS.forEach(([name, env]) => {
-        it(`${name} keeps LOCAL_DISK off`, () => {
-            expect(env.features.LOCAL_DISK).toBe('off');
+        it(`${name} turns LOCAL_DISK on`, () => {
+            expect(env.features.LOCAL_DISK).toBe('on');
         });
     });
 

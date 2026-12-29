@@ -1,11 +1,14 @@
-import { catchError, Observable, of } from 'rxjs';
+import { catchError, forkJoin, Observable, of } from 'rxjs';
 import { map } from 'rxjs/operators';
 import type { ConnectorRegistry } from '../connectors/connector-registry.service';
 import { DEFAULT_CONNECTOR } from '../connectors/connector-id';
 import { ConnectionScope, sameStorage as isSameStorage } from './connection-scope';
 import { ExplorerItem } from './explorer-item';
+import { baseName } from './file-types';
 
 const INTO_ITSELF = 'a folder cannot be copied into itself';
+const ALREADY_THERE = 'it is already there';
+const UNCHECKED = 'where it would land could not be checked; try again';
 
 /**
  * `destinationPath` is the destination folder's chain, scope root first, the
@@ -43,9 +46,25 @@ export function refuseIntoItselfElsewhere(
     item: ExplorerItem,
     destinationPrefix: string,
 ): Observable<string | null> {
-    if (!item.isFolder || isSameStorage(source, destination) || source.rootId !== destination.rootId
-        || (source.connector ?? DEFAULT_CONNECTOR) !== (destination.connector ?? DEFAULT_CONNECTOR)
-        || !destinationPrefix.startsWith(item.id)) {
+    if (!item.isFolder || isSameStorage(source, destination)
+        || (source.connector ?? DEFAULT_CONNECTOR) !== (destination.connector ?? DEFAULT_CONNECTOR)) {
+        return of(null);
+    }
+    // Two roots of one connection that name one place (This PC's Home and Documents): asked of the
+    // connector, by path, since the ids are relative to different roots.
+    const connector = connectors.for(source);
+    if (source.connectionId === destination.connectionId && connector.holds) {
+        // Where the folder would land, not only the folder it lands in: landing on itself through
+        // the other root (Documents/x onto Home/Documents/x) is refused too.
+        const landed = `${destinationPrefix}${baseName(item.id)}/`;
+        const inside$: Observable<boolean> = connector.holds(source, item.id, destination, landed);
+        const around$: Observable<boolean> = connector.holds(destination, landed, source, item.id);
+        return forkJoin([inside$, around$]).pipe(
+            map(([inside, around]) => inside && around ? ALREADY_THERE : inside ? INTO_ITSELF : null),
+            // Where it cannot be told, the copy might land inside itself: refused.
+            catchError(() => of(UNCHECKED)));
+    }
+    if (source.rootId !== destination.rootId || !destinationPrefix.startsWith(item.id)) {
         return of(null);
     }
     return (connectors.for(source).sameBucket?.(source, destination) ?? of(false)).pipe(

@@ -37,7 +37,7 @@ export const environment = {
         WEBEX: 'on',
         WEBDAV: 'coming-soon',
         AZURE_BLOB: 'on',
-        LOCAL_DISK: 'off',
+        LOCAL_DISK: 'on',
         CONNECTION_ISSUE_REPORT: 'off',
         CONNECTION_SHARING: 'on',
         PUBLIC_LINKS: 'on',

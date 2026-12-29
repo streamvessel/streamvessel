@@ -3,7 +3,7 @@ import { defer, filter, map, Observable, switchMap, take, tap } from 'rxjs';
 import { FileHandle } from '../../common/directives/file-drop-area/dropped-files';
 import { outsideZoneToSubscriber } from '../../../utils/zone';
 import { ConnectionScope } from '../common/connection-scope';
-import { getFileNameFromPath } from '../common/key-path';
+import { baseName } from '../common/file-types';
 import { readToBlob } from '../common/read-to-blob';
 import { FileCopiedMoved } from '../file-actions/file-copy-move/FileCopiedMoved';
 import { S3Object } from '../service/dto/s3-object';
@@ -44,7 +44,8 @@ export function relayCopy({ from, source, object, to, destination, destinationKe
                 storageDescriptor: destination,
                 key: destinationKey,
                 parentId: destination.rootId,
-                fileHandle: new FileHandle('', new File([blob], getFileNameFromPath(destinationKey))),
+                // A folder's `<name>/` marker names its folder: the file name is only the Blob's label.
+                fileHandle: new FileHandle('', new File([blob], baseName(destinationKey))),
             }, loaded => {
                 if (loaded > 0) {
                     report(loaded);

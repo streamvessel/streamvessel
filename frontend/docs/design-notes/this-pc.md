@@ -2,7 +2,8 @@
 
 The desktop app's own disk, browsed as a connection.
 
-This PC (`connectors/disk/`, flag `LOCAL_DISK`, off everywhere; desktop only, `diskEnabled`) is a
+This PC (`connectors/disk/`, flag `LOCAL_DISK`, on everywhere; desktop only, where main serves the
+disk, `diskEnabled`) is a
 built-in connection, never stored: `DynamicS3ConnectionService.listConnections` appends it
 (`thisPcConnection`, id `this-pc`), typed local by `ConnectionTypeResolver`, never editable or
 deletable (`isBuiltIn`), and left out of the empty state, the welcome guard and the landing route
@@ -13,6 +14,8 @@ path under it (`disk-ids.ts`), so `rootPrefix` is never set. Rules that are load
   peers; desktop over `electronAPI.disk`, the others refusing), which reaches the main process's
   disk process (`electron/README.md` § This PC: the disk process). Bytes come from `svfile:` tokens: `readFile`,
   `readHead` and `downloadStream` a one-fetch token each, the viewers a token that answers Range.
+  Main only checks a token; the disk process opens the file and streams it back over a port per
+  response, so **no file of the user's is read in main**.
 - **Nothing S3-related crosses to main**: S3 keys and STS credentials never leave the page; only
   `svfile:` tokens cross from the page to the disk side. A copy from This PC to S3 moves in parts
   (`FileCopyMoveService.relayInParts`): S3's `uploadParts` asks for each part as its upload reaches
@@ -26,10 +29,72 @@ path under it (`disk-ids.ts`), so `rootPrefix` is never set. Rules that are load
   bucket that hides the ETag, and any other copy out of This PC take the whole-file relay over
   `downloadStream`. A failed `svfile:` read is a `DiskFailure`, never a `TypeError` the S3 write
   would take for its own host.
-- **Read only in this build.** Every write refuses (`UnsupportedByConnector`), `write: false`, rows
-  stamped `READ` as GitHub's are.
-- **The walk (`listPaged`) never descends into a link, a junction or a mount point** (main marks each
-  from its `Dirent`, which Node reports as a link for all three on Windows, never by `stat`) and
+- **S3 to This PC fetches the source's own link in the disk process** (`Connector.saveFromUrl`,
+  `FileCopyMoveService.relayByLink`): the page asks the source for `streamingUrl`, signed where the
+  source signs links (in the page with a device connection's keys or STS credentials, or by the
+  server for an account connection), and only that http(s) URL crosses to main. A source with no
+  plain link for the object (inside an archive, a `blob:`), or one whose link the disk process is
+  refused (`SourceLinkRefused`: a server's link that needs the page's own session), takes the
+  whole-file relay. Its bytes reach the disk in chunks of 8 MB (`writeStream` fed by `writeChunk`,
+  each sent once the last is on disk), so neither the page nor the disk process holds the file
+  whole as a byte array; the editor's Save alone sends its text whole (`writeBytes`).
+- **Writes go through main to the disk process**, on the user's own permissions: rows stamped
+  `FULL`, and what Windows refuses fails per file with its words. Every name a write creates is
+  held to Windows' rules in main (`electron/main/disk/windows-names.ts`: device names, a trailing dot
+  or space, `<>:"|?*`, control characters), on every platform. A file is written to a
+  `<name>.svpart-<random>` beside it and renamed over it, which is what the preflight's Replace
+  means; Skip and Keep both are settled before the call. What came from another connector carries
+  Windows' downloaded-file mark (`Zone.Identifier`, ZoneId 3); an upload by path and the editor's
+  Save keep whatever mark the file had.
+- **A picked or dropped file is copied by its path**, which the preload reads itself
+  (`webUtils.getPathForFile`, `copyFromFile`): the page hands over the `File`, never a path, and
+  `copyFromPath` is not on the page's generic channel. Main still refuses a path that is not a plain
+  drive path (on Windows: no UNC, `\\?\` or `\\.\`) or that holds `..`. So its bytes never pass the page.
+  The preload answers `isOnDisk` by the same rule, so a file dropped from a share goes as bytes
+  instead of failing.
+- **Rename tells two entries apart by device and inode**, not by their names: a change of case
+  finds the same file on NTFS, but a folder that keeps case (WSL's, a case-sensitive APFS volume)
+  can hold `report.txt` and `Report.txt`, and the other one is never replaced.
+- **Root ids are words on screen**: `home` is Home, `drive-c` is Drive C: (the connection type's
+  `rootLabel`, `diskRootLabel`), in the picker, the tree and the breadcrumb, and a root shows a
+  folder's icon, not a bucket's (`rootsAreFolders`). Show in folder and Open with default app are
+  optional `Connector` methods, so the item menu offers them wherever a connector has them.
+- **A move within This PC is the disk process's** (a rename on one drive). The folders it empties
+  are removed on `releaseBatch`, deepest first, and only if empty (`removeEmptied`), so a file
+  skipped or failed keeps its folder. `FileCopyMoveService` releases a batch before it publishes the
+  source side, and This PC's listings wait for that removal, so the re-list never draws a moved
+  folder again (`emptyFoldersVanish` false).
+- **Roots overlap**: Documents lies under Home, Home under drive C. A folder copied from one root
+  into a place under another that it holds would list its own output, so the copy guard asks the
+  connector (`Connector.holds`, answered in main by absolute path, case folded on Windows) both
+  ways: the source holding where it lands is a copy into itself, and each holding the other is the
+  same place (refused, or a move would delete what it moved). A check that fails refuses: the guard
+  fails closed. A file copied onto itself through two roots is refused in the disk process too
+  (same device and inode).
+- **Delete is to the Recycle Bin on Windows, the Trash elsewhere** (`trash`; main names it by
+  platform and the preload hands it to the page, `Connector.trashName`). Before Undo is offered the page asks main which items the bin will take
+  (`Connector.trashTakes`, `disk:trashable`, which refuses what `disk:trash` refuses: a root, a name the shell would misread): only those are held for Undo and shown as moved; the
+  rest are sent at once, so nothing is called moved that may not be. The deletes of one turn go to
+  main as one `disk:trash`, which checks each against its volume's bin (`recycle-bin.ts`:
+  `MaxCapacity` and `NukeOnDelete` read with `mountvol` and `reg query`, once per volume per batch).
+  `NukeOnDelete` is read even where Group Policy sets the size. A size set by Group Policy, or an
+  unread `MaxCapacity`, leaves the limit unknown, and then only files under 16 MB go: it fails
+  closed. A Group Policy key that cannot be read may turn the bin off, so it is taken as off:
+  every item goes to the dialog. A path through a link or a mount point is refused, and so is any volume whose bin is off,
+  unread or has no drive letter. Off Windows nothing is held back by size: `shell.trashItem` there
+  moves or refuses, never deletes. The check exists because on Windows it deletes a file too big
+  for the bin for good and calls it trashed. What the check or the bin refuses is named in one
+  native dialog, Delete permanently or Keep (the default); only its yes deletes anything for good,
+  each item answered on its own, and no channel lets the page do so without it. Keep is a choice,
+  not a failure: the page says "Kept …" in an info toast. A name Windows' shell would read as
+  another file (a trailing dot or space) is refused before the shell sees it, here and by Show in
+  folder and Open.
+- **Show in folder and Open with default app** are item-menu entries for This PC alone. Open asks in
+  a native dialog first for anything not a plain document or medium (`disk-shell.ts`), since a
+  program would run as the user.
+- **The walk (`listPaged`) never descends into a link, a junction or a mount point** (the disk
+  process marks each from its `Dirent`, which on Windows calls every reparse point a link, and then
+  `lstat`, which calls only those three one: a OneDrive placeholder folder is walked like any folder) and
   emits a zero-size `<name>/` entry per folder, so a copy makes empty folders too; a folder's
   `downloadStream` is an empty stream. With no second route to a folder it has **no cap and no
   `visited` set**: a depth-first stack, so memory follows depth, and Stop is the brake. It keeps its
@@ -38,6 +103,8 @@ path under it (`disk-ids.ts`), so `rootPrefix` is never set. Rules that are load
 - **`caseInsensitiveNames`** (`ConnectorCapabilities`, read through `common/name-fold.ts`): the write
   preflight and the rename check compare names as the connector does, so `Report.txt` onto
   `report.txt` is a conflict and a rename that changes only case is not.
-- **Main serves the disk only behind its own switch** (`electron/main/disk/disk-switch.ts`), which
-  the page cannot reach; the flag only shows the row.
+- **Main serves the disk only behind its own switch** (`electron/main/disk/disk-switch.ts`): on for
+  Windows alone, which the page cannot reach. Main tells the preload by a launch argument, and the
+  preload offers `electronAPI.disk` only then (`LocalDisk.available`), so macOS and Linux list no
+  This PC; the flag only shows the row where the disk is served.
 

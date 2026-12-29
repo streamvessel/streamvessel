@@ -6,6 +6,7 @@ import { fileEntry, folderEntry } from '../../common/explorer-entry';
 import { PlacePermission } from '../../common/access-level';
 import { FolderListing } from '../../connectors/connector';
 import { archiveSegmentLabel, isArchiveRootSegment } from '../../common/archive/archive-path';
+import { rootLabelOf } from '../../connectors/connection-types';
 
 /** Prefix used for S3 calls is slash-free; this returns the listing prefix with a trailing slash. */
 function withSlash(prefix: string): string {
@@ -49,7 +50,12 @@ export function mapListing(prefix: string, objects: S3Object[], sd?: ConnectionS
 /** What the view calls its top level: the scope folder when scoped, else the root's name, else its id. */
 export function scopeRootLabel(sd: ConnectionScope): string {
     const root = sd?.rootPrefix ?? '';
-    return root ? (root.replace(/\/$/, '').split('/').pop() || sd.rootId) : sd.rootName || sd.rootId;
+    return root ? (root.replace(/\/$/, '').split('/').pop() || sd.rootId) : sd.rootName || rootIdLabel(sd);
+}
+
+/** A root's id as it is shown: This PC's are words (`home` is Home), the rest are their own names. */
+export function rootIdLabel(sd: ConnectionScope): string {
+    return rootLabelOf(sd.connector, sd.rootId);
 }
 
 /**
@@ -91,7 +97,7 @@ export function buildBreadcrumb(sd: ConnectionScope, prefix: string): Breadcrumb
     const segments: BreadcrumbSegment[] = [
         // With no fixed path under it the bucket root *is* the scope root, so a
         // bucket-only scope behaves exactly like an unscoped connection.
-        { label: sd.rootId, prefix: '', id: '', navigable: rootParts.length === 0 },
+        { label: rootIdLabel(sd), prefix: '', id: '', navigable: rootParts.length === 0 },
         ...rootParts.map((part, i) => ({
             label: part,
             prefix: '',
