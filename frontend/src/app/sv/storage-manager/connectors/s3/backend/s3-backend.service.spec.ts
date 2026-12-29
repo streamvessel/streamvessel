@@ -537,6 +537,37 @@ describe('S3BackendService paged listing', () => {
         }));
     });
 
+    describe('measureHistoryChunk', () => {
+        const ANSWER = { bucket: 'b', noncurrentBytes: 50, noncurrentVersions: 2, deleteMarkers: 1, entries: 6 };
+
+        it('asks the history size route from the start, and reads the end of the walk', () => new Promise<void>(resolve => {
+            service.measureHistoryChunk(sd).subscribe(chunk => {
+                expect(chunk).toEqual({ noncurrentBytes: 50, noncurrentVersions: 2, deleteMarkers: 1, entries: 6 });
+                resolve();
+            });
+
+            const req = http.expectOne(r => r.url.endsWith('/object/bucket/versions/size') && r.method === 'GET');
+            expect(req.request.params.get('bucket')).toBe('b');
+            expect(req.request.params.has('keyMarker')).toBe(false);
+            expect(req.request.params.has('prefix')).toBe(false);
+            req.flush({ ...ANSWER, nextKeyMarker: null, nextVersionIdMarker: null });
+        }));
+
+        it('sends the position and the scope prefix, and hands back the next position', () => new Promise<void>(resolve => {
+            const scoped = { connectionId: 'c', rootId: 'b', rootPrefix: 'team/' } as any;
+            service.measureHistoryChunk(scoped, { keyMarker: 'k', versionIdMarker: 'v' }).subscribe(chunk => {
+                expect(chunk.next).toEqual({ keyMarker: 'k2', versionIdMarker: 'v2' });
+                resolve();
+            });
+
+            const req = http.expectOne(r => r.url.endsWith('/object/bucket/versions/size'));
+            expect(req.request.params.get('prefix')).toBe('team/');
+            expect(req.request.params.get('keyMarker')).toBe('k');
+            expect(req.request.params.get('versionIdMarker')).toBe('v');
+            req.flush({ ...ANSWER, nextKeyMarker: 'k2', nextVersionIdMarker: 'v2' });
+        }));
+    });
+
     describe('readBucketMetrics', () => {
         const METRICS: BucketMetrics = { bucket: 'b', bytes: 999, objects: 7, reportedAt: '2026-09-21T00:00:00Z' };
 

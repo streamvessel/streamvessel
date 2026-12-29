@@ -20,6 +20,17 @@ import { UnfinishedUpload, UnfinishedUploadParts } from '../../../service/dto/un
 import { PackagedOriginAccessService, transferHostLabel, whenGranted } from '../../../../../service/packaged-origin-access.service';
 import { BucketExposure } from '../../../service/dto/bucket-exposure';
 import { BucketSizeChunk, BucketMetrics } from '../../../service/dto/bucket-size';
+import { HistorySizeChunk } from '../../../service/dto/history-size';
+
+/** The server's history-size chunk, as it is sent. */
+interface HistorySizeChunkAnswer {
+    noncurrentBytes: number;
+    noncurrentVersions: number;
+    deleteMarkers: number;
+    entries: number;
+    nextKeyMarker?: string | null;
+    nextVersionIdMarker?: string | null;
+}
 import { MAX_SINGLE_COPY_BYTES } from '../../../service/multipart-plan';
 import { noRetry } from '../../../../../interceptors/http-context-tokens';
 import { userFacing } from '../../../../../service/user-facing-error';
@@ -755,6 +766,35 @@ export class S3BackendService extends AbstractApiService implements S3Service{
             params['continuationToken'] = resumeFrom;
         }
         return this.http.get<BucketSizeChunk>(this.getApiRoute() + '/object/bucket/size', { params });
+    }
+
+    measureHistoryChunk(storageDescriptor: ConnectionScope, start?: VersionCursor): Observable<HistorySizeChunk> {
+        const params: Record<string, string> = {
+            connectionId: storageDescriptor.connectionId,
+            bucket: storageDescriptor.rootId,
+        };
+        const prefix = scopeRoot(storageDescriptor);
+        if (prefix) {
+            params['prefix'] = prefix;
+        }
+        if (start) {
+            params['keyMarker'] = start.keyMarker;
+            if (start.versionIdMarker) {
+                params['versionIdMarker'] = start.versionIdMarker;
+            }
+        }
+        return this.http.get<HistorySizeChunkAnswer>(this.getApiRoute() + '/object/bucket/versions/size', { params }).pipe(
+            map(answer => ({
+                noncurrentBytes: answer.noncurrentBytes,
+                noncurrentVersions: answer.noncurrentVersions,
+                deleteMarkers: answer.deleteMarkers,
+                entries: answer.entries,
+                ...(answer.nextKeyMarker ? { next: {
+                    keyMarker: answer.nextKeyMarker,
+                    ...(answer.nextVersionIdMarker ? { versionIdMarker: answer.nextVersionIdMarker } : {}),
+                } } : {}),
+            })),
+        );
     }
 
     readBucketMetrics(storageDescriptor: ConnectionScope): Observable<BucketMetrics> {

@@ -14,6 +14,9 @@ import { UnfinishedUpload, UnfinishedUploadParts } from './dto/unfinished-upload
 import { BucketExposure, ExposureVerdict, isPublic, unsupportedReading } from './dto/bucket-exposure';
 import { addChunk, BucketMetrics, BucketSize, MAX_CHUNKS_PER_PRESS, MEASURE_CEILING_OBJECTS, seedFrom } from './dto/bucket-size';
 import { answered, errorFacts } from '../common/storage-error-facts';
+import { UnsupportedByConnector } from './dto/unsupported-by-connector';
+import { addHistoryChunk, HistorySize, HistorySizeChunk, seedHistory } from './dto/history-size';
+import { VersionCursor } from './dto/object-version';
 
 /** Buckets checked at once. Two keeps a many-bucket connection from opening a burst of clients. */
 const CHECK_CONCURRENCY = 2;
@@ -451,6 +454,57 @@ export class MaintenanceService {
                 }),
             );
         });
+    }
+
+    /**
+     * Walks the bucket's history chunk by chunk, as `measureBucket` counts its files: until the walk
+     * ends, a press has listed `MEASURE_CEILING_OBJECTS` entries, or `stop` fires between chunks.
+     * Emits the running reading after every chunk and stores it, so Continue picks up where a stop,
+     * a closed tab or the ceiling left it. `expiryRule` is stored with it for the "needs attention"
+     * rule, which reads no lifecycle of its own.
+     */
+    measureHistory(connection: S3Connection, bucket: string, expiryRule: boolean,
+                   stored?: HistorySize, stop?: Observable<void>): Observable<HistorySize> {
+        const scope = scopeFor(connection, bucket);
+        const prefix = scopeRoot(scope) || undefined;
+        const connector = this.storage.for(scope);
+        return defer(() => {
+            if (!connector.measureHistoryChunk) {
+                return throwError(() => new UnsupportedByConnector('measureHistoryChunk', scope.connector ?? 's3'));
+            }
+            const measure = (at: ConnectionScope, from?: VersionCursor): Observable<HistorySizeChunk> =>
+                connector.measureHistoryChunk(at, from);
+            let stopRequested = false;
+            const watching = new Subscription();
+            if (stop) {
+                watching.add(stop.subscribe(() => stopRequested = true));
+            }
+            const step = (acc: HistorySize | undefined, listedThisPress: number, chunks: number): Observable<HistorySize> =>
+                measure(scope, acc?.resumeFrom).pipe(
+                    mergeMap(chunk => {
+                        const next = addHistoryChunk(acc, bucket, chunk, new Date().toISOString(), expiryRule, prefix);
+                        const listed = listedThisPress + chunk.entries;
+                        const done = !next.resumeFrom || stopRequested
+                            || listed >= MEASURE_CEILING_OBJECTS || chunks + 1 >= MAX_CHUNKS_PER_PRESS;
+                        const written = from(this.store.setHistory(connection.connectionId, bucket, next)).pipe(
+                            catchError(error => {
+                                console.warn('Maintenance: could not store the history reading', error);
+                                return of(undefined);
+                            }),
+                            map(() => next),
+                        );
+                        return done ? written : concat(written, defer(() => step(next, listed, chunks + 1)));
+                    }),
+                );
+            return step(seedHistory(stored), 0, 0).pipe(finalize(() => watching.unsubscribe()));
+        });
+    }
+
+    /** Records that the bucket's old versions now expire, so the stored history stops needing attention. */
+    async noteExpiryRule(connectionId: string, bucket: string, history: HistorySize | undefined): Promise<void> {
+        if (history && !history.expiryRule) {
+            await this.store.setHistory(connectionId, bucket, { ...history, expiryRule: true });
+        }
     }
 
     /**

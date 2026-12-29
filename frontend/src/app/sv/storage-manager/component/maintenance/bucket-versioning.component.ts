@@ -1,8 +1,10 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, Input, OnChanges, OnDestroy, inject } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Subscription, combineLatest } from 'rxjs';
+import { Subject, Subscription, combineLatest } from 'rxjs';
 import { ConnectionTypeEnum, S3Connection } from '../../service/dto/S3Connection';
-import { scopeFor } from '../../service/maintenance.service';
+import { MaintenanceService, scopeFor } from '../../service/maintenance.service';
+import { MaintenanceResultStore } from '../../service/maintenance-result.store';
+import { HistorySize, historyNeedsAttention } from '../../service/dto/history-size';
 import { BucketVersioningStore, KnownVersioning } from '../../service/bucket-versioning-store.service';
 import { BucketVersioningFacts } from '../../service/dto/object-version';
 import { historyOffered } from '../../file-actions/version-history/version-history-access';
@@ -12,6 +14,7 @@ import {
 } from '../../../assistant/versioning-requests/versioning-requests.service';
 import { summarizeError } from '../../../../service/app-messages.service';
 import {
+    EXPIRY_WARNING, HISTORY_ATTENTION_NOTE, HISTORY_GAP_NOTE, historyActionLabel, historyFailureMessage, historyLabel,
     lifecycleFact, SUSPEND_WARNING, unchangeableReason, versioningReading, VersioningReading,
 } from './bucket-versioning-wording';
 
@@ -44,7 +47,30 @@ import {
                     <div *ngIf="lifecycle" class="m-reading" data-testid="maintenance-versioning-lifecycle">
                         <span class="m-reading-label">Old versions</span>
                         <span class="m-small">{{ lifecycle }}</span>
+                        <button *ngIf="expiryOffered && !asking" pButton type="button" class="p-button-text p-button-sm"
+                                label="Expire old versions" data-testid="maintenance-versioning-expire" (click)="ask('expire')"></button>
                     </div>
+                    <div *ngIf="historyShown" class="m-reading history-reading" data-testid="maintenance-versioning-history">
+                        <span class="m-reading-label">History size</span>
+                        <span class="history-figures">
+                            <span *ngIf="history" class="m-figure" data-testid="maintenance-versioning-history-size"
+                                  [class.history-attention]="needsAttention">{{ historyLabel(history) }}</span>
+                            <span *ngIf="!history" class="m-small">{{ measuring ? 'Counting…' : 'Not measured' }}</span>
+                            <span *ngIf="history" class="m-small" data-testid="maintenance-versioning-history-when">
+                                {{ history.passes > 1 ? 'counted in ' + history.passes + ' passes' : 'counted' }} &#183; {{ history.measuredAt | date:'medium' }}</span>
+                        </span>
+                        <span class="history-actions">
+                            <button *ngIf="!measuring" pButton type="button" class="p-button-outlined p-button-sm"
+                                    [label]="historyActionLabel(history)" data-testid="maintenance-versioning-history-measure"
+                                    (click)="measureHistory()"></button>
+                            <button *ngIf="measuring" pButton type="button" class="p-button-outlined p-button-sm p-button-danger"
+                                    label="Stop" data-testid="maintenance-versioning-history-stop" (click)="stopHistory()"></button>
+                            <i class="pi pi-spin pi-spinner" *ngIf="measuring" aria-label="Counting"></i>
+                        </span>
+                    </div>
+                    <small *ngIf="needsAttention" class="history-attention" data-testid="maintenance-versioning-history-attention">{{ attentionNote }}</small>
+                    <small *ngIf="history" class="text-color-secondary" data-testid="maintenance-versioning-history-note">{{ historyGapNote }}</small>
+                    <small *ngIf="historyProblem" class="versioning-problem" role="alert" data-testid="maintenance-versioning-history-problem">{{ historyProblem }}</small>
 
                     <div *ngIf="facts?.canChange && !asking" class="versioning-actions">
                         <button *ngIf="status !== 'ON'" pButton type="button" class="p-button-outlined p-button-sm"
@@ -57,14 +83,14 @@ import {
                     <div *ngIf="asking" class="sv-note sv-note-warn versioning-confirm" role="alertdialog"
                          data-testid="maintenance-versioning-confirm">
                         <div class="versioning-confirm-text">
-                            <strong>{{ asking === 'on' ? 'Turn on versioning?' : 'Suspend versioning?' }}</strong>
-                            <span>{{ asking === 'on' ? versioningWarning : suspendWarning }}</span>
-                            <app-old-version-days *ngIf="asking === 'on'" [(days)]="days"></app-old-version-days>
+                            <strong>{{ confirmTitle }}</strong>
+                            <span>{{ confirmText }}</span>
+                            <app-old-version-days *ngIf="asking !== 'suspend'" [(days)]="days"></app-old-version-days>
                             <div class="versioning-confirm-actions">
                                 <button pButton type="button" class="p-button-text p-button-sm" label="Cancel"
                                         data-testid="maintenance-versioning-cancel" (click)="asking = null"></button>
                                 <button pButton type="button" class="p-button-sm" [class.p-button-warning]="asking === 'suspend'"
-                                        [label]="asking === 'on' ? 'Turn on' : 'Suspend'" [loading]="changing"
+                                        [label]="confirmLabel" [loading]="changing"
                                         data-testid="maintenance-versioning-apply" (click)="apply()"></button>
                             </div>
                         </div>
@@ -85,27 +111,81 @@ export class BucketVersioningComponent implements OnChanges, OnDestroy {
     private readonly store = inject(BucketVersioningStore);
     private readonly requests = inject(VersioningRequestsService);
     private readonly changeDetector = inject(ChangeDetectorRef);
+    private readonly maintenance = inject(MaintenanceService);
+    private readonly results = inject(MaintenanceResultStore);
     private subscription: Subscription | null = null;
     private scope: ConnectionScope | null = null;
 
-    readonly versioningWarning = VERSIONING_WARNING;
-    readonly suspendWarning = SUSPEND_WARNING;
+    readonly historyLabel = historyLabel;
+    readonly historyActionLabel = historyActionLabel;
+    readonly historyGapNote = HISTORY_GAP_NOTE;
+    readonly attentionNote = HISTORY_ATTENTION_NOTE;
 
     shown = false;
     loading = false;
     status: KnownVersioning | undefined;
     facts: BucketVersioningFacts | null = null;
     /** The change waiting on its confirmation. */
-    asking: 'on' | 'suspend' | null = null;
+    asking: 'on' | 'suspend' | 'expire' | null = null;
     changing = false;
     problem: string | null = null;
     days = DEFAULT_OLD_VERSION_DAYS;
+    /** The stored or running history size of this bucket. */
+    history: HistorySize | undefined;
+    measuring = false;
+    historyProblem: string | null = null;
+    private walk: { stop: Subject<void>; sub: Subscription } | null = null;
+    /** Bumped by a change of bucket and by every walk, so a stored reading that answers late never replaces a newer one. */
+    private historyGeneration = 0;
 
     get reading(): VersioningReading { return versioningReading(this.status, this.facts); }
     get lifecycle(): string | null { return lifecycleFact(this.facts); }
     get cannotChange(): string | null { return unchangeableReason(this.facts); }
 
+    /** Where old versions are kept until deleted and the owner may change the bucket: one rule, added beside the others. */
+    get expiryOffered(): boolean {
+        return !!this.facts?.canChange && this.status === 'ON' && this.facts.oldVersionExpiry === 'KEPT_UNTIL_DELETED';
+    }
+
+    /** A bucket that keeps, or once kept, versions has a history to measure. */
+    get historyShown(): boolean {
+        return this.status === 'ON' || this.status === 'SUSPENDED';
+    }
+
+    get needsAttention(): boolean {
+        return historyNeedsAttention(this.history);
+    }
+
+    get confirmTitle(): string {
+        switch (this.asking) {
+            case 'on': return 'Turn on versioning?';
+            case 'suspend': return 'Suspend versioning?';
+            default: return 'Expire old versions?';
+        }
+    }
+
+    get confirmText(): string {
+        switch (this.asking) {
+            case 'on': return VERSIONING_WARNING;
+            case 'suspend': return SUSPEND_WARNING;
+            default: return EXPIRY_WARNING;
+        }
+    }
+
+    get confirmLabel(): string {
+        switch (this.asking) {
+            case 'on': return 'Turn on';
+            case 'suspend': return 'Suspend';
+            default: return 'Add the rule';
+        }
+    }
+
     ngOnChanges(): void {
+        this.walk?.stop.next();
+        this.walk = null;
+        this.measuring = false;
+        this.history = undefined;
+        this.historyProblem = null;
         const connection = this.connection;
         this.scope = connection && this.bucket
             // The bucket picker's rule: an account connection is owned only when it says so.
@@ -115,13 +195,64 @@ export class BucketVersioningComponent implements OnChanges, OnDestroy {
         this.asking = null;
         this.problem = null;
         this.read();
+        this.readStoredHistory();
+    }
+
+    private readStoredHistory(): void {
+        const connection = this.connection;
+        const bucket = this.bucket;
+        if (!connection || !bucket) { return; }
+        const generation = ++this.historyGeneration;
+        void this.results.allHistories(connection.connectionId).then(histories => {
+            if (generation !== this.historyGeneration) { return; }
+            this.history = histories[bucket];
+            this.changeDetector.markForCheck();
+        });
     }
 
     ngOnDestroy(): void {
         this.subscription?.unsubscribe();
+        // Stopped, not dropped: the chunk in flight is stored, as the size card's is.
+        this.walk?.stop.next();
     }
 
-    ask(change: 'on' | 'suspend'): void {
+    /** Walks the history from where the stored reading stopped, or from the start once it is complete. */
+    measureHistory(): void {
+        const connection = this.connection;
+        const bucket = this.bucket;
+        if (!connection || !bucket || this.walk) { return; }
+        this.historyGeneration++;
+        this.measuring = true;
+        this.historyProblem = null;
+        const stop = new Subject<void>();
+        const walk = { stop, sub: new Subscription() };
+        this.walk = walk;
+        const expiryRule = this.facts?.oldVersionExpiry === 'EXPIRES';
+        const ended = () => {
+            if (this.walk === walk) { this.walk = null; }
+            this.measuring = false;
+            this.changeDetector.markForCheck();
+        };
+        walk.sub = this.maintenance.measureHistory(connection, bucket, expiryRule, this.history, stop).subscribe({
+            next: history => {
+                if (this.bucket === bucket && this.connection?.connectionId === connection.connectionId) {
+                    this.history = history;
+                    this.changeDetector.markForCheck();
+                }
+            },
+            error: (error: unknown) => {
+                if (this.bucket === bucket) { this.historyProblem = historyFailureMessage(error); }
+                ended();
+            },
+            complete: ended,
+        });
+    }
+
+    stopHistory(): void {
+        this.walk?.stop.next();
+    }
+
+    ask(change: 'on' | 'suspend' | 'expire'): void {
         this.problem = null;
         this.days = DEFAULT_OLD_VERSION_DAYS;
         this.asking = change;
@@ -132,13 +263,20 @@ export class BucketVersioningComponent implements OnChanges, OnDestroy {
         const scope = this.scope;
         if (!scope || !this.asking || this.changing) { return; }
         this.changing = true;
-        const change$ = this.asking === 'on'
-            ? this.requests.turnOn(scope.connectionId, scope.rootId, this.days)
-            : this.requests.suspend(scope.connectionId, scope.rootId);
+        const asked = this.asking;
+        // On a bucket already on, the server only adds the rule: nothing is turned on twice.
+        const change$ = asked === 'suspend'
+            ? this.requests.suspend(scope.connectionId, scope.rootId)
+            : this.requests.turnOn(scope.connectionId, scope.rootId, this.days);
         change$.subscribe({
             next: () => {
                 this.changing = false;
                 this.asking = null;
+                if (asked === 'expire' && this.history) {
+                    const measured = this.history;
+                    this.history = { ...measured, expiryRule: true };
+                    void this.maintenance.noteExpiryRule(scope.connectionId, scope.rootId, measured);
+                }
                 this.read();
             },
             error: (error: unknown) => {

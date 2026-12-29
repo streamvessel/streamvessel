@@ -80,6 +80,7 @@ import { BucketRegionCacheService } from './bucket-region-cache.service';
 import { isAwsConnection, isPlainRegion, listingProbeUrl, objectProbeUrl, probeBaseUrl } from './exposure-probe-url';
 import { BucketSizeChunk, BucketMetrics, CHUNK_OBJECTS, CHUNK_PAGES, isInvalidTokenRefusal } from '../../../service/dto/bucket-size';
 import { UnsupportedOnTarget } from '../../../service/dto/unsupported-on-target';
+import { HistorySizeChunk } from '../../../service/dto/history-size';
 import { desktopApp, targetName } from '../../../../../service/target';
 import { buildMetricQueries, METRICS_WINDOW_DAYS, readMetricResults } from './cloudwatch-metrics';
 import { answersSpan, ByteSpan, RangeNotHonoured, rangeHeader } from '../../../service/dto/byte-span';
@@ -1140,6 +1141,48 @@ export class S3LocalService implements S3Service {
             switchMap(client => this.countChunk(client, storageDescriptor, resumeFrom)),
             this.perObject(),
         );
+    }
+
+    /**
+     * One chunk of the bucket's history: ListObjectVersions pages until `CHUNK_OBJECTS` entries,
+     * `CHUNK_PAGES` pages or the end, each summed and dropped. The server's walk counts the same way.
+     * A provider whose markers do not move ends the walk rather than repeating a page.
+     */
+    measureHistoryChunk(storageDescriptor: ConnectionScope, start?: VersionCursor): Observable<HistorySizeChunk> {
+        return this.clientFor$(storageDescriptor).pipe(
+            switchMap(client => from(this.countHistoryChunk(client, storageDescriptor, start))),
+            this.perObject(),
+        );
+    }
+
+    private async countHistoryChunk(client: S3Client, scope: ConnectionScope, start?: VersionCursor): Promise<HistorySizeChunk> {
+        const chunk: HistorySizeChunk = { noncurrentBytes: 0, noncurrentVersions: 0, deleteMarkers: 0, entries: 0 };
+        let cursor = start;
+        for (let pages = 0; chunk.entries < CHUNK_OBJECTS && pages < CHUNK_PAGES; pages++) {
+            const output = await client.send(new ListObjectVersionsCommand({
+                Bucket: scope.rootId,
+                Prefix: scopeRoot(scope) || undefined,
+                MaxKeys: Math.min(1000, CHUNK_OBJECTS - chunk.entries),
+                ...(cursor ? { KeyMarker: cursor.keyMarker, VersionIdMarker: cursor.versionIdMarker } : {}),
+            }));
+            for (const version of output.Versions ?? []) {
+                chunk.entries++;
+                if (!version.IsLatest) {
+                    chunk.noncurrentVersions++;
+                    chunk.noncurrentBytes += version.Size ?? 0;
+                }
+            }
+            chunk.deleteMarkers += (output.DeleteMarkers ?? []).length;
+            chunk.entries += (output.DeleteMarkers ?? []).length;
+            const next = output.IsTruncated && output.NextKeyMarker
+                ? { keyMarker: output.NextKeyMarker, ...(output.NextVersionIdMarker ? { versionIdMarker: output.NextVersionIdMarker } : {}) }
+                : undefined;
+            if (!next || (next.keyMarker === cursor?.keyMarker && next.versionIdMarker === cursor?.versionIdMarker)) {
+                return chunk;
+            }
+            cursor = next;
+        }
+        return { ...chunk, next: cursor };
     }
 
     /**

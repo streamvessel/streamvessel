@@ -1,4 +1,8 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { BucketVersioningFacts, BucketVersioningStatus } from '../../service/dto/object-version';
+import { HistorySize } from '../../service/dto/history-size';
+import { formatBytes } from '../../common/format-bytes';
+import { summarizeError } from '../../../../service/app-messages.service';
 
 type Severity = 'success' | 'warn' | 'secondary' | 'info';
 
@@ -62,3 +66,45 @@ export function unchangeableReason(facts: BucketVersioningFacts | null | undefin
 export const SUSPEND_WARNING = 'Suspending makes every later save and delete permanent: the file is replaced and no copy of the old one is kept, '
     + 'with no version kept. Versions kept so far stay, and still take space. Versioning can be turned on '
     + 'again, but never fully turned off.';
+
+/** The history size as the card reads it: old versions' bytes, how many, and the delete markers. */
+export function historyLabel(history: HistorySize): string {
+    const bytes = formatBytes(history.noncurrentBytes);
+    const versions = history.noncurrentVersions === 1 ? '1 old version' : `${history.noncurrentVersions.toLocaleString('en-US')} old versions`;
+    const markers = history.deleteMarkers === 1 ? '1 delete marker' : `${history.deleteMarkers.toLocaleString('en-US')} delete markers`;
+    return `${bytes}${history.partial ? ' counted so far' : ''} in ${versions} · ${markers}`;
+}
+
+/** Measure with nothing stored, Continue while a walk is partial, Re-measure once it is complete. */
+export function historyActionLabel(history: HistorySize | undefined): string {
+    if (!history) { return 'Measure'; }
+    return history.partial ? 'Continue' : 'Re-measure';
+}
+
+/** Why the walk and the provider's own figure can differ, as the size card says it for files. */
+export const HISTORY_GAP_NOTE = 'The Size card counts the files as they are now. Old versions and delete markers are billed too, and '
+    + 'CloudWatch\'s figure for the bucket includes them, so it reads higher than the Size card by about this much. '
+    + 'A walk counts what it lists while it runs: versions written or expired meanwhile may be missed or counted.';
+
+/** Said beside the reading when the history needs attention. */
+export const HISTORY_ATTENTION_NOTE = 'No lifecycle rule removes these old versions, so they are kept, and billed, until someone deletes them.';
+
+/** The walk's failure, worded: a refusal, a provider without version listings, or a server too old for the walk. */
+export function historyFailureMessage(error: unknown): string {
+    const status = error instanceof HttpErrorResponse ? error.status : undefined;
+    const name = (error as { name?: string } | null)?.name;
+    if (status === 403 || name === 'AccessDenied') {
+        return 'These keys cannot list the bucket\'s versions (s3:ListBucketVersions).';
+    }
+    if (status === 501 || name === 'NotImplemented' || name === 'UnsupportedByConnector') {
+        return 'This provider cannot list old versions, so their size cannot be counted.';
+    }
+    if (status === 404) {
+        return 'This server cannot measure history yet.';
+    }
+    return summarizeError(error, 'The history could not be measured');
+}
+
+/** The confirmation of adding the expiry rule to a bucket that keeps old versions for ever. */
+export const EXPIRY_WARNING = 'A lifecycle rule will remove each old version this many days after it is replaced, for good: '
+    + 'it can no longer be restored after that. The files as they are now are never touched, and the bucket\'s other rules are kept.';

@@ -81,6 +81,18 @@ it. Rules that are load-bearing:
 - **A delete says it can be brought back only while versioning is on** (`restorableNote`), to a caller
   who can see Show deleted, with the bucket's rule named where one expires old versions; elsewhere the
   wording is as it was, suspended buckets included.
+- **The history's size is walked one bounded chunk per call** (`MaintenanceService.measureHistory`,
+  the server's `GET /object/bucket/versions/size`, the device's `ListObjectVersions`), as the Size
+  card counts files: each chunk is stored (`maintenance_versioning/<connection>/<bucket>`), so Stop,
+  the press ceiling or a closed tab leave a reading that Continue picks up. It counts old versions'
+  bytes and number and delete markers; the current files are the Size card's. A store read that
+  answers after a walk never replaces it.
+- **A history needs attention at 5 GiB of old versions with no rule expiring them**
+  (`HISTORY_ATTENTION_BYTES`): where it starts to show on a bill, and with nothing removing it, it only
+  grows. The rule reads the stored reading, which records whether a rule expired old versions when it
+  was measured; adding the rule from the card clears it at once.
+- **Expire old versions on a bucket already on sends the same turn-on request**; the server then
+  only writes the expiry rule beside the bucket's others and records no "turned on".
 
 ## An AI app's history
 

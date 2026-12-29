@@ -9,6 +9,17 @@ import { BucketVersioningStore } from '../../service/bucket-versioning-store.ser
 import { BucketVersioningFacts } from '../../service/dto/object-version';
 import { ConnectionTypeEnum, S3Connection } from '../../service/dto/S3Connection';
 import { VersioningRequestsService } from '../../../assistant/versioning-requests/versioning-requests.service';
+import { MaintenanceService } from '../../service/maintenance.service';
+import { MaintenanceResultStore } from '../../service/maintenance-result.store';
+import { HISTORY_ATTENTION_BYTES, HistorySize } from '../../service/dto/history-size';
+import { historyFailureMessage, historyLabel } from './bucket-versioning-wording';
+import { HttpErrorResponse } from '@angular/common/http';
+import { UnsupportedByConnector } from '../../service/dto/unsupported-by-connector';
+
+const measured = (overrides: Partial<HistorySize> = {}): HistorySize => ({
+    bucket: 'photos', noncurrentBytes: 2048, noncurrentVersions: 3, deleteMarkers: 1, partial: false, passes: 1,
+    startedAt: '2026-09-20T10:00:00Z', measuredAt: '2026-09-20T10:00:00Z', expiryRule: false, ...overrides,
+});
 
 const owned: S3Connection = {
     connectionId: 'c1', connectionName: 'Prod', accessKey: '', secretKey: '',
@@ -47,6 +58,8 @@ describe('BucketVersioningComponent', () => {
     let component: BucketVersioningComponent;
     let facts: BehaviorSubject<BucketVersioningFacts | null>;
     let requests: { turnOn: ReturnType<typeof vi.fn>; suspend: ReturnType<typeof vi.fn> };
+    let maintenance: { measureHistory: ReturnType<typeof vi.fn>; noteExpiryRule: ReturnType<typeof vi.fn> };
+    let stored: Record<string, HistorySize>;
 
     const byId = (id: string) => fixture.nativeElement.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
     const text = (id: string) => byId(id)?.textContent?.replace(/\s+/g, ' ').trim();
@@ -62,6 +75,8 @@ describe('BucketVersioningComponent', () => {
     beforeEach(async () => {
         facts = new BehaviorSubject<BucketVersioningFacts | null>(null);
         requests = { turnOn: vi.fn(() => of({})), suspend: vi.fn(() => of({})) };
+        maintenance = { measureHistory: vi.fn(() => of(measured())), noteExpiryRule: vi.fn(() => Promise.resolve()) };
+        stored = {};
         await TestBed.configureTestingModule({
             declarations: [BucketVersioningComponent],
             imports: [TagModule, ButtonModule],
@@ -71,6 +86,8 @@ describe('BucketVersioningComponent', () => {
                     status: () => of('UNKNOWN'), facts: () => facts,
                 } },
                 { provide: VersioningRequestsService, useValue: requests },
+                { provide: MaintenanceService, useValue: maintenance },
+                { provide: MaintenanceResultStore, useValue: { allHistories: () => Promise.resolve(stored) } },
             ],
         }).compileComponents();
         fixture = TestBed.createComponent(BucketVersioningComponent);
@@ -139,5 +156,66 @@ describe('BucketVersioningComponent', () => {
         expect(byId('maintenance-versioning')).not.toBeNull();
         expect(byId('maintenance-versioning-on')).toBeNull();
         expect(byId('maintenance-versioning-suspend')).toBeNull();
+    });
+
+    it('measures the history on a versioned bucket and says what CloudWatch leaves out', () => {
+        show(owned, { status: 'ON', canChange: true, deletedFiles: true, oldVersionExpiry: 'KEPT_UNTIL_DELETED' });
+        expect(text('maintenance-versioning-history')).toContain('Not measured');
+
+        byId('maintenance-versioning-history-measure')!.click();
+        fixture.detectChanges();
+
+        expect(maintenance.measureHistory).toHaveBeenCalledWith(owned, 'photos', false, undefined, expect.anything());
+        expect(text('maintenance-versioning-history-size')).toBe(historyLabel(measured()));
+        expect(byId('maintenance-versioning-history-note')).not.toBeNull();
+        expect(byId('maintenance-versioning-history-attention')).toBeNull();
+    });
+
+    it('offers no history size on a bucket that never kept versions', () => {
+        show(owned, { status: 'NEVER_ON', canChange: true, deletedFiles: true });
+        expect(byId('maintenance-versioning-history')).toBeNull();
+    });
+
+    it('shows the stored reading and flags a large history nothing expires', async () => {
+        stored = { photos: measured({ noncurrentBytes: HISTORY_ATTENTION_BYTES }) };
+        show(owned, { status: 'ON', canChange: true, deletedFiles: true, oldVersionExpiry: 'KEPT_UNTIL_DELETED' });
+        await fixture.whenStable();
+        fixture.detectChanges();
+
+        expect(byId('maintenance-versioning-history-attention')).not.toBeNull();
+        expect(text('maintenance-versioning-history-measure')).toContain('Re-measure');
+    });
+
+    it('adds the expiry rule to a bucket already on, and the history stops needing attention', async () => {
+        stored = { photos: measured({ noncurrentBytes: HISTORY_ATTENTION_BYTES }) };
+        show(owned, { status: 'ON', canChange: true, deletedFiles: true, oldVersionExpiry: 'KEPT_UNTIL_DELETED' });
+        await fixture.whenStable();
+        fixture.detectChanges();
+
+        byId('maintenance-versioning-expire')!.click();
+        fixture.detectChanges();
+        expect(text('maintenance-versioning-confirm')).toContain('Expire old versions?');
+        byId('maintenance-versioning-apply')!.click();
+        fixture.detectChanges();
+
+        expect(requests.turnOn).toHaveBeenCalledWith('c1', 'photos', component.days);
+        expect(maintenance.noteExpiryRule).toHaveBeenCalledWith('c1', 'photos', expect.objectContaining({ expiryRule: false }));
+        expect(byId('maintenance-versioning-history-attention')).toBeNull();
+    });
+
+    it('offers no expiry rule where one already removes old versions', () => {
+        show(owned, { status: 'ON', canChange: true, deletedFiles: true, oldVersionExpiry: 'EXPIRES', expireOldVersionsAfterDays: 30 });
+        expect(byId('maintenance-versioning-expire')).toBeNull();
+    });
+
+    it('says which permission a refused walk lacks', () => {
+        maintenance.measureHistory.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403 })));
+        show(owned, { status: 'ON', canChange: true, deletedFiles: true });
+
+        byId('maintenance-versioning-history-measure')!.click();
+        fixture.detectChanges();
+
+        expect(text('maintenance-versioning-history-problem')).toContain('s3:ListBucketVersions');
+        expect(historyFailureMessage(new UnsupportedByConnector('measureHistoryChunk', 's3'))).toContain('cannot list old versions');
     });
 });

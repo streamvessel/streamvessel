@@ -13,7 +13,7 @@ export const CONNECTOR_METHODS = [
     'diagnoseBrowserRead', 'allowBrowserRead', 'applyCorsRule',
     'getProperties', 'setProperties', 'share', 'shareBatch',
     'listUnfinishedUploads', 'measureUnfinishedUpload', 'abortMultipartUpload',
-    'checkExposure', 'measureBucketChunk', 'readBucketMetrics',
+    'checkExposure', 'measureBucketChunk', 'measureHistoryChunk', 'readBucketMetrics',
     'readVersioning', 'listVersions', 'restoreVersion', 'readVersion', 'versionStream', 'versionLink',
     'versionHead', 'versionProperties', 'readVersioningFacts', 'deleteVersion',
 ] as const;
