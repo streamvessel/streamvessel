@@ -127,3 +127,65 @@
         white-space: normal;
     }
 }
+
+// The first screen with This PC (`#thisPcStart`): its card leads, wider, and the two ways to add
+// storage sit beside it, under it on a narrow window.
+.this-pc-start {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+    gap: 1rem;
+    align-items: stretch;
+}
+
+@media (max-width: 991.98px) {
+    .this-pc-start {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.this-pc-start-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 1.5rem;
+    border: 1px solid var(--p-content-border-color);
+    border-radius: 8px;
+    background: var(--p-content-background);
+
+    h2, h3 {
+        margin: 0;
+        font-weight: 600;
+        color: var(--p-heading-color);
+    }
+
+    p {
+        margin: 0 0 0.5rem;
+        color: var(--p-text-muted-color);
+        line-height: 1.5;
+        flex-grow: 1;
+    }
+}
+
+.this-pc-start-lead {
+    border-color: var(--p-highlight-focus-background);
+    background: var(--p-highlight-background);
+
+    h2 {
+        font-size: 1.5rem;
+    }
+
+    p {
+        font-size: 1.05rem;
+    }
+}
+
+.this-pc-start-icon {
+    font-size: 2rem;
+    color: var(--p-accent-color);
+}
+
+// A label standing in for a button, so the file picker opens from it.
+.this-pc-start-import {
+    cursor: pointer;
+}

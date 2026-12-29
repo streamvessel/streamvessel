@@ -290,6 +290,9 @@ describe('ExplorerPaneComponent', () => {
         button()!.click();
 
         expect(button()!.hasAttribute('listEnd'), 'the slot FileExplorer projects beside its list').toBe(true);
+        // An icon alone: its name and its hover text say what it does.
+        expect(button()!.getAttribute('aria-label')).toBe('Open another pane beside this one');
+        expect(button()!.getAttribute('ptooltip') ?? button()!.getAttribute('pTooltip')).toBe('Open another pane beside this one');
         expect(asked).toBe(1);
         expect(paneAt(fixture, 0).nativeElement.querySelector('[data-testid="add-pane"]')).toBeNull();
     });

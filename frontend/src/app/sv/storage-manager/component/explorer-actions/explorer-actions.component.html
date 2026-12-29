@@ -1,6 +1,7 @@
-<!-- One row that never wraps. Every control the view wires is in `actions`; what the row has
-     no width for folds into the More menu at the end, in FOLD_ORDER, and comes back as the row
-     widens. A control the user cannot use right now is greyed, never removed, and says why: the
+<!-- One row that never wraps. Every control the view wires is in `actions`; the most used show
+     their word while the row has room for all of them so (`labelled`), and what the row has no
+     width for folds into the More menu at the end, in FOLD_ORDER, and comes back as the row
+     widens. Every control keeps its accessible name and its tooltip either way. A control the user cannot use right now is greyed, never removed, and says why: the
      reason hangs off app-deny-tooltip because .p-disabled kills pointer events on the control
      itself, which is also why a control's own tooltip and its reason can never open together. -->
 <ng-container *ngFor="let entry of row; trackBy: trackEntry">
@@ -11,12 +12,13 @@
         <app-upload-button *ngIf="entry.action.id === 'upload'; else iconButton"
                            data-testid="action-upload"
                            [outlined]="uploadOnly"
-                           label="Upload"
+                           [label]="entry.action.label" [name]="entry.action.label"
                            [disabled]="entry.action.disabled"
                            (filesSelected)="upload.emit($event)"></app-upload-button>
         <ng-template #iconButton>
             <p-button [attr.data-testid]="'action-' + entry.action.id"
                       [icon]="entry.action.icon"
+                      [label]="labelled ? entry.action.short : undefined"
                       [text]="true" [severity]="entry.action.danger ? 'danger' : 'secondary'"
                       [ariaLabel]="entry.action.label"
                       [pt]="entry.action.pressed === undefined ? undefined : { root: { 'aria-pressed': entry.action.pressed } }"

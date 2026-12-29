@@ -17,8 +17,10 @@
 </head>
 
 <body>
-    <!-- Angular takes the content away when it draws the app, once its startup reads are done. -->
-    <app-root><div class="sv-app-loading" role="status" aria-label="Loading Stream Vessel"></div></app-root>
+    <!-- Angular takes the content away when it draws the app, once its startup reads are done.
+         Until then the bar's outline paints at once, from styles.scss alone, so the window is never
+         blank. No logo: a provider's install learns its own only from its server. -->
+    <app-root><div class="sv-app-shell" aria-hidden="true"></div><div class="sv-app-loading" role="status" aria-label="Loading Stream Vessel"></div></app-root>
 </body>
 
 </html>

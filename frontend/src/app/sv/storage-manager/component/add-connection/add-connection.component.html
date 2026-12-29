@@ -1,22 +1,19 @@
 <!-- p-1 keeps the focused first option's ring from being clipped. -->
 <div class="flex flex-column gap-3 p-1">
     <ng-container *ngIf="!picked">
-        <button *ngFor="let tile of tiles" pButton type="button" class="p-button-outlined text-left"
+        <button *ngFor="let tile of ready" pButton type="button" class="p-button-outlined text-left"
                 [attr.data-testid]="'add-type-' + tile.id"
-                [disabled]="!tile.available"
                 (click)="pick(tile)">
             <span class="flex align-items-center gap-3 w-full">
                 <span class="flex flex-column gap-1 flex-grow-1">
                     <span class="font-medium text-lg">{{ tile.label }}</span>
                     <span class="text-color-secondary">{{ tile.blurb }}</span>
                 </span>
-                <span *ngIf="!tile.available" class="text-xs text-color-secondary border-1 border-round px-2 py-1"
-                      [attr.data-testid]="'add-type-reason-' + tile.id"
-                      style="border-color: var(--surface-border); white-space: nowrap;">Coming soon</span>
-                <i *ngIf="tile.available" class="pi" [class.pi-sign-in]="tile.signIn"
-                   [class.pi-arrow-right]="!tile.signIn"></i>
+                <i class="pi" [class.pi-sign-in]="tile.signIn" [class.pi-arrow-right]="!tile.signIn"></i>
             </span>
         </button>
+        <!-- The kinds this build will offer but does not yet: one quiet line, not a greyed tile each. -->
+        <p *ngIf="comingLine as coming" class="m-0 text-sm text-color-secondary" data-testid="add-types-coming">{{ coming }}</p>
     </ng-container>
 
     <ng-container *ngIf="picked">

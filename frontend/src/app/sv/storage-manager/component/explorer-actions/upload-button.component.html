@@ -1,4 +1,4 @@
-<p-button data-testid="explorer-upload-btn" (click)="panel.toggle($event)" icon="sv-icon sv-icon-upload" ariaLabel="Upload"
+<p-button data-testid="explorer-upload-btn" (click)="panel.toggle($event)" icon="sv-icon sv-icon-upload" [ariaLabel]="name"
           [label]="label" class="mr-2" [disabled]="disabled" [outlined]="outlined"
           pTooltip="Add files to this folder" tooltipPosition="top"></p-button>
 <p-popover #panel>

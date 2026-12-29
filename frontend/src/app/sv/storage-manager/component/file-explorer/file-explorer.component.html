@@ -35,6 +35,9 @@
         [showDeletedOffered]="showDeletedOffered" [showDeleted]="showDeleted"
         [versioningUnknown]="breadcrumbScope?.connector === 'azure'"
         (showDeletedChange)="setShowDeleted($event)"
+        [showHiddenOffered]="showHiddenOffered" [showHidden]="showHidden"
+        (showHiddenChange)="setShowHidden($event)"
+        [uploadLabel]="uploadLabel"
         (refresh)="refresh()"></app-explorer-actions>
 </ng-template>
 

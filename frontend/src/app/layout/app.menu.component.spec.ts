@@ -134,7 +134,7 @@ describe('AppMenuComponent — S3 section', () => {
     let originalTarget: string;
 
     function s3Labels(component: AppMenuComponent): string[] {
-        const s3 = (component.model as MenuItem[]).find(m => m.label === 'S3');
+        const s3 = (component.model as MenuItem[]).find(m => m.label === 'Storage');
         return (s3?.items ?? []).map(i => i.label);
     }
 
@@ -233,7 +233,7 @@ describe('AppMenuComponent — Account section', () => {
     });
 
     it('lists the AI apps page right after Explorer, where it is found', () => {
-        const s3 = (component.model as MenuItem[]).find(m => m.label === 'S3');
+        const s3 = (component.model as MenuItem[]).find(m => m.label === 'Storage');
 
         expect((s3!.items ?? []).slice(0, 3).map(i => [i.label, i.routerLink]))
             .toEqual([['Connections', ['s3-connections']], ['Explorer', ['s3-explorer']], ['AI apps', ['mcp']]]);
@@ -258,7 +258,7 @@ describe('AppMenuComponent — Account section', () => {
 
     it('sits between the storage and the help sections', () => {
         expect((component.model as MenuItem[]).map(m => m.label))
-            .toEqual(['S3', 'Account', 'Help & feedback']);
+            .toEqual(['Storage', 'Account', 'Help & feedback']);
     });
 
     it('reports the menu prompt shown when the menu opens while signed out', () => {
@@ -348,7 +348,7 @@ describe('AppMenuComponent — Account section', () => {
         component = build('extension', false, new Subject<boolean>());
 
         expect((component.model as MenuItem[]).map(m => m.label))
-            .toEqual(['S3', 'Account', 'Help & feedback']);
+            .toEqual(['Storage', 'Account', 'Help & feedback']);
     });
 });
 
@@ -386,7 +386,7 @@ describe('AppMenuComponent — what the server serves', () => {
         environment.target = originalTarget;
     });
 
-    const s3 = () => (component.model as MenuItem[]).find(m => m.label === 'S3')!.items!;
+    const s3 = () => (component.model as MenuItem[]).find(m => m.label === 'Storage')!.items!;
     const labels = () => s3().filter(i => !(i as any).comingSoon).map(i => i.label);
 
     it('shows what the build offers while the server has not answered, Log agents on a page of their own', () => {

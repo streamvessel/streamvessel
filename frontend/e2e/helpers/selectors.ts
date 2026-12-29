@@ -10,7 +10,8 @@ export const sel = {
     // Connections page
     addConnectionButton: '[data-testid="add-connection-button"]',
     addType: (id: AddableType) => `[data-testid="add-type-${id}"]`,
-    addTypeReason: (id: AddableType) => `[data-testid="add-type-reason-${id}"]`,
+    /** The one muted line naming the kinds still to come. */
+    addTypesComing: '[data-testid="add-types-coming"]',
     chooseDeviceConnection: '[data-testid="choose-device-connection"]',
     connectionRow: '[data-testid="connection-row"]',
     webdavTest: '[data-testid="webdav-test"]',
@@ -40,6 +41,10 @@ export const sel = {
     connectionRowGithubSignIn: '[data-testid="connection-row-github-signin"]',
     bucketGithubSignIn: '[data-testid="bucket-github-signin"]',
     connectionRowOpen: '[data-testid="connection-row-open"]',
+    /** The first screen where This PC is the only connection: its card and its three ways on. */
+    thisPcStart: '[data-testid="this-pc-start"]',
+    thisPcStartOpen: '[data-testid="this-pc-start-open"]',
+    thisPcStartAdd: '[data-testid="this-pc-start-add"]',
     connectionRowEdit: '[data-testid="connection-row-edit"]',
     connectionRowDelete: '[data-testid="connection-row-delete"]',
     connectionRowMaintenance: '[data-testid="connection-row-maintenance"]',
@@ -208,6 +213,8 @@ export const sel = {
     // every control is a button, but on a narrower one the row folds what does not fit into
     // the More menu (feActionMore), whose entries carry the same testids -- open it first.
     feActionMore: '[data-testid="action-more"]',
+    /** This PC's Show hidden items: a pressed toggle on the row, or an entry of More once folded. */
+    feActionShowHidden: '[data-testid="action-show-hidden"]',
     feActionUpload: '[data-testid="action-upload"]',
     feActionCreateFolder: '[data-testid="action-create-folder"]',
     feActionPaste: '[data-testid="action-paste"]',

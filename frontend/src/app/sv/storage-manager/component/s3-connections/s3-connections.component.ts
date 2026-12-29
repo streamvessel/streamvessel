@@ -8,7 +8,7 @@ import { ConfirmationService, ConfirmEventType } from "primeng/api";
 import { DialogService, DynamicDialogRef } from "primeng/dynamicdialog";
 import { provideDialogService } from "../../../../service/app-dialog.service";
 import { Connection, isAzureBlobConnection, isObjectStorage, isRecordingsConnection, isS3Connection, isShareableConnection, isWebDavConnection,
-    RecordingsConnection, recordingsRevoked, userConnections } from '../../service/dto/connection';
+    RecordingsConnection, isBuiltIn, recordingsRevoked, userConnections } from '../../service/dto/connection';
 import { DynamicS3ConnectionService } from "../../service/dynamic-s3-connection.service";
 import { openConnectionDialog } from './connection-editor';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -506,9 +506,23 @@ export class S3ConnectionsComponent implements OnInit {
         void this.router.navigate(['maintenance'], { queryParams: { connection: connection.connectionId } });
     }
 
-    /** How many of `rows` the user added or was given: This PC alone still shows the empty state. */
+    /** How many of `rows` the user added or was given, leaving out This PC. */
     userCount(rows: readonly Connection[]): number {
         return userConnections(rows).length;
+    }
+
+    /**
+     * Whether `rows` is This PC and nothing the user added: the list then opens on the This PC
+     * card in place of the empty state and the table. Where the disk is not served there is no
+     * built-in row, and the empty state stays.
+     */
+    startsWithThisPc(rows: readonly Connection[]): boolean {
+        return !this.showLoadingSpinner && rows.length > 0 && this.userCount(rows) === 0;
+    }
+
+    /** The built-in connection among `rows`, which the first screen opens. */
+    builtInOf(rows: readonly Connection[]): S3Connection {
+        return rows.find(isBuiltIn) as S3Connection;
     }
 
     // `afterLoad` runs from inside `next:`, after every field below has been assigned — a

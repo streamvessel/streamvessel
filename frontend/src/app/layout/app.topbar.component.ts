@@ -66,6 +66,12 @@ export class AppTopBarComponent {
         return isPublicLinkUrl(path) || path === '/login' ? null : url;
     }
 
+    /** The bar's own links to Connections and Explorer: not on the sign-in page or a public link's. */
+    get navShown(): boolean {
+        const path = this.router.url.split(/[?#]/)[0];
+        return !isPublicLinkUrl(path) && path !== '/login';
+    }
+
     logoFailed(url: string): void {
         this.brandingService.logoFailed(url);
     }

@@ -14,7 +14,7 @@ import { BehaviorSubject, EMPTY, Observable, Subject, asyncScheduler, combineLat
 import { catchError, distinctUntilChanged, filter, first, map, mergeMap, switchMap, take, tap, throttleTime } from 'rxjs/operators';
 import { ConnectionScope, sameScopedStorage, sameStorage, StorageRef, storageRef } from '../../common/connection-scope';
 import { ExplorerNavStateService } from '../../service/explorer-nav-state.service';
-import { trashNameFor } from '../../connectors/connection-types';
+import { addFilesLabelOf, trashNameFor } from '../../connectors/connection-types';
 import { ConnectorRegistry } from '../../connectors/connector-registry.service';
 import { DEFAULT_CONNECTOR } from '../../connectors/connector-id';
 import { EffectiveCapabilities, NO_CAPABILITIES, effectiveCapabilities } from '../../connectors/capabilities';
@@ -60,6 +60,7 @@ import { NewBucketOffers } from '../../service/new-bucket-offers';
 import { FolderDeletions } from '../../file-actions/delete-object/folder-deletions.service';
 import { BucketVersioningStore } from '../../service/bucket-versioning-store.service';
 import { watchShowDeletedOffered } from '../../file-actions/version-history/version-history-access';
+import { HiddenItemsSetting } from '../../connectors/disk/hidden-items.service';
 
 const RELOAD_THROTTLE_MS = 300;
 
@@ -155,6 +156,7 @@ export class FileExplorerComponent implements OnInit, AfterViewInit, OnDestroy {
     private readonly destroyRef = inject(DestroyRef);
     private readonly paneId = inject(PANE_ID, { optional: true });
     private readonly versioning = inject(BucketVersioningStore);
+    private readonly hiddenItems = inject(HiddenItemsSetting);
     /** Whether the toolbar offers Show deleted here (`showDeletedOffered`). */
     showDeletedOffered = false;
     private readonly connections = inject(DynamicS3ConnectionService);
@@ -366,6 +368,12 @@ export class FileExplorerComponent implements OnInit, AfterViewInit, OnDestroy {
                 .pipe(catchError(() => EMPTY))) || EMPTY),
             takeUntilDestroyed(this.destroyRef),
         ).subscribe(() => this.reloadRequest$.next());
+
+        // Show hidden items is one setting for every view of This PC: each pane on it lists again.
+        this.hiddenItems.changes$.pipe(
+            filter(() => this.showHiddenOffered),
+            takeUntilDestroyed(this.destroyRef),
+        ).subscribe(() => this.refresh());
 
         // Breadcrumb updates synchronously, then a cancellable folder load: switchMap
         // aborts an in-flight listing when the prefix/bucket changes, so a slow
@@ -1086,6 +1094,21 @@ export class FileExplorerComponent implements OnInit, AfterViewInit, OnDestroy {
     get trashName(): string {
         return this.sd ? trashNameFor(this.storage.for(this.sd), this.sd.connector) : 'the trash';
     }
+
+    /** Upload, or Add files where the files are already on this computer (This PC). */
+    get uploadLabel(): string {
+        return addFilesLabelOf(this.sd?.connector);
+    }
+
+    /** Whether the toolbar offers Show hidden items: a connector that hides some (This PC). */
+    get showHiddenOffered(): boolean {
+        return !!this.sd?.rootId && !!this.storage.for(this.sd).capabilities().hiddenItems;
+    }
+
+    get showHidden(): boolean { return this.hiddenItems.showing; }
+
+    /** The toolbar's Show hidden items: kept, and every view of This PC lists again. */
+    setShowHidden(on: boolean): void { void this.hiddenItems.set(on); }
 
     /** False inside an archive: the write controls are left out, not greyed. */
     private get writeConnector(): Connector | undefined {

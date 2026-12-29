@@ -54,7 +54,8 @@ import { renameRefusal } from '../../common/rename-refusal';
 import { canWrite as writeAllowed, canDelete as deleteAllowed, denialReason, permissionAt,
     weakestPermissionAt, PlacePermission, writeOnly, readRefusal } from '../../common/access-level';
 import { EffectiveCapabilities, NO_CAPABILITIES, effectiveCapabilities } from '../../connectors/capabilities';
-import { trashNameFor } from '../../connectors/connection-types';
+import { addFilesLabelOf, trashNameFor } from '../../connectors/connection-types';
+import { HiddenItemsSetting } from '../../connectors/disk/hidden-items.service';
 import { ConnectorRegistry } from '../../connectors/connector-registry.service';
 import { FeaturesService } from '../../../../service/features.service';
 import { driveEnabled } from '../../../../service/drive-enabled';
@@ -192,7 +193,9 @@ export class S3ExplorerComponent implements OnInit, AfterViewChecked, AfterViewI
                 // Optional so a spec that builds the view by hand needs none: Show deleted is then never offered.
                 @Optional() private versioning?: BucketVersioningStore,
                 @Optional() private panes?: ExplorerPanesService,
-                @Optional() private newBucketOffers?: NewBucketOffers) {
+                @Optional() private newBucketOffers?: NewBucketOffers,
+                // Optional so a spec that builds the view by hand needs none: Show hidden items is then never offered.
+                @Optional() private hiddenItems?: HiddenItemsSetting) {
     }
 
     readonly driveAvailable = driveEnabled(this.features);
@@ -336,6 +339,12 @@ export class S3ExplorerComponent implements OnInit, AfterViewChecked, AfterViewI
                     requestAnimationFrame(() => this.scrollRowIntoView(node)),
                 );
             });
+
+        // Show hidden items is one setting for every view of This PC: the tree lists again.
+        if (this.hiddenItems) {
+            this.untilDestroyed(this.hiddenItems.changes$.pipe(filter(() => this.showHiddenOffered)))
+                .subscribe(() => this.loadFiles());
+        }
 
         // Show deleted is offered once the bucket's facts say so; it goes off, and the tree is
         // listed again, where they do not.
@@ -756,6 +765,22 @@ export class S3ExplorerComponent implements OnInit, AfterViewChecked, AfterViewI
     }
 
     get toolbarCaps(): EffectiveCapabilities { return this.placeHere.caps; }
+
+    /** Upload, or Add files where the files are already on this computer (This PC). */
+    get uploadLabel(): string {
+        return addFilesLabelOf(this.storageDescriptor?.connector);
+    }
+
+    /** Whether the toolbar offers Show hidden items: a connector that hides some (This PC). */
+    get showHiddenOffered(): boolean {
+        return !!this.hiddenItems && !!this.storageDescriptor?.rootId
+            && !!this.storage.for(this.storageDescriptor).capabilities().hiddenItems;
+    }
+
+    get showHidden(): boolean { return !!this.hiddenItems?.showing; }
+
+    /** The toolbar's Show hidden items: kept, and every view of This PC lists again. */
+    setShowHidden(on: boolean): void { void this.hiddenItems?.set(on); }
 
     get trashName(): string {
         return this.storageDescriptor ? trashNameFor(this.storage.for(this.storageDescriptor), this.storageDescriptor.connector) : 'the trash';

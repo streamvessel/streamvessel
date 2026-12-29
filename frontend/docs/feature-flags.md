@@ -66,14 +66,14 @@ Notes worth having before you flip one:
   still hides the account, a cloud connection needs a host grant for the backend origin, and on a
   packaged client the invitations are asked for only once the account is ready.
 - **`GITHUB`** and **`WEBDAV`** are the only switch for their connectors: no code checks which
-  app it is. A tile whose flag is `coming-soon` stays in the Add connection picker, greyed out,
-  saying *Coming soon*; `off` leaves it out. A tile that is on but has nowhere to be saved in this
-  app (WebDAV on web) says Coming soon too. Where a target cannot serve a connector yet, its environment files keep the flag
+  app it is. A kind whose flag is `coming-soon` is named on the Add connection picker's one muted
+  line, *More coming: GitHub, Zoom, …*, rather than as a tile; `off` leaves it out. A kind that is
+  on but has nowhere to be saved in this app (WebDAV on web) is named on that line too. Where a target cannot serve a connector yet, its environment files keep the flag
   off, which is why `WEBDAV` is off on web (a browser cannot speak WebDAV cross-origin without a
   per-connection host grant). `GITHUB` stays off on desktop because its auth service refuses
-  every target but the extension in its own code; with a `?features=GITHUB` override its tile still
-  says Coming soon, as the desktop build has no client id. Both connectors save on the device only, so on the web, which saves only
-  to the account, their tiles stay disabled whatever the flag says.
+  every target but the extension in its own code; with a `?features=GITHUB` override it is still
+  named on that line, as the desktop build has no client id. Both connectors save on the device only, so on the web, which saves only
+  to the account, they stay on that line whatever the flag says.
 - **`CONNECTION_ISSUE_REPORT`** is off on the web (that path uses `S3ConnectionComponent`, and the
   backend already logs the test it ran) and on desktop, which waits until something
   gives its `file://` renderer a transport.

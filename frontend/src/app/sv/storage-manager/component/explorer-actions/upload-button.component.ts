@@ -10,6 +10,8 @@ import { FileHandle } from '../../../common/directives/file-drop-area/dropped-fi
 })
 export class UploadButtonComponent {
     @Input() label = '';
+    /** Its name for a screen reader, shown or not: Upload, or Add files on This PC. */
+    @Input() name = 'Upload';
     @Input() disabled = false;
     /** Outlined where the page already shows a filled Upload, as an Upload only folder does. */
     @Input() outlined = false;

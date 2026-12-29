@@ -42,6 +42,10 @@ export class AddConnectionComponent {
 
     readonly kinds = ConnectionTypeEnum;
     readonly tiles: Tile[];
+    /** The tiles to pick from: the kinds this build and server offer now. */
+    readonly ready: Tile[];
+    /** The kinds still to come, named on one muted line; '' when there are none. */
+    readonly comingLine: string;
     picked: ConnectionConnectorId | null = null;
     accountAccess: AccountAccess = 'signed-out';
     private readonly appPlaces: ConnectionTypeEnum[];
@@ -61,6 +65,9 @@ export class AddConnectionComponent {
             };
         });
         this.picked = this.tiles.find(tile => tile.id === data.type && tile.available)?.id ?? null;
+        this.ready = this.tiles.filter(tile => tile.available);
+        const coming = this.tiles.filter(tile => !tile.available).map(tile => tile.label);
+        this.comingLine = coming.length ? `More coming: ${coming.join(', ')}` : '';
     }
 
     get places(): ConnectionTypeEnum[] {

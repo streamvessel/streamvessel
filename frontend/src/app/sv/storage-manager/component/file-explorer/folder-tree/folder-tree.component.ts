@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, ElementRef, EventEmitter, Input, NgZone, OnChanges, OnDestroy, Output, SimpleChanges, ViewChild, ChangeDetectionStrategy } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, EventEmitter, Input, NgZone, OnChanges, OnDestroy, Optional, Output, SimpleChanges, ViewChild, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MessageService, TreeNode } from 'primeng/api';
 import { catchError, filter, firstValueFrom, of, Subject, Subscription } from 'rxjs';
@@ -20,6 +20,7 @@ import { pagedFolder } from '../../../common/paged-folder';
 import { folderPage } from '../../../connectors/folder-page';
 import { revealDelta } from '../../../common/keyboard/current-row/reveal';
 import { rootsAreFolders } from '../../../connectors/connection-types';
+import { HiddenItemsSetting } from '../../../connectors/disk/hidden-items.service';
 
 const NEVER_SUPERSEDED = (): boolean => false;
 
@@ -136,7 +137,14 @@ export class FolderTreeComponent implements OnChanges, AfterViewInit, OnDestroy 
     private rootReady: Promise<void> | null = null;
 
     constructor(private storage: ConnectorRegistry, private messageService: MessageService,
-                private host: ElementRef<HTMLElement>, private zone: NgZone, actions: ActionsService) {
+                private host: ElementRef<HTMLElement>, private zone: NgZone, actions: ActionsService,
+                @Optional() hiddenItems?: HiddenItemsSetting) {
+        // Show hidden items changes which folders there are: the tree lists again, and opens the
+        // way to the pane's folder as it would on arriving.
+        hiddenItems?.changes$.pipe(
+            filter(() => !!this.storageDescriptor?.rootId && !!this.storage.for(this.storageDescriptor).capabilities().hiddenItems),
+            takeUntilDestroyed(),
+        ).subscribe(() => this.relist());
         // Every change on this storage, wherever it lies: the tree holds folders on any branch,
         // not only on the way to the one the pane shows.
         actions.changes$.pipe(
@@ -202,6 +210,17 @@ export class FolderTreeComponent implements OnChanges, AfterViewInit, OnDestroy 
         if ((changes['storageDescriptor'] || changes['folderId']) && this.storageDescriptor?.rootId) {
             void this.reveal(this.folderId);
         }
+    }
+
+    /** The whole tree listed again from its root, the pane's folder revealed. */
+    private relist(): void {
+        const sd = this.storageDescriptor;
+        if (!sd?.rootId) { return; }
+        this.releasePagers();
+        this.openPath = new Set();
+        this.emptiedOnPath.clear();
+        this.rootReady = this.initRoot(sd);
+        void this.reveal(this.folderId);
     }
 
     private async initRoot(sd: ConnectionScope): Promise<void> {

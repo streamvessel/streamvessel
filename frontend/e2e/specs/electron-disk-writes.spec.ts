@@ -3,7 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { test, expect, resetUserData } from '../fixtures/electron-app';
-import { sel, rowByName } from '../helpers/selectors';
+import { sel } from '../helpers/selectors';
+import { openThisPcFromConnections } from '../helpers/this-pc';
 import { menuItem, openExplorerView, openFileRowKebab, openFolderNodeKebab, sendHeldDelete } from '../helpers/explorer';
 
 /**
@@ -41,8 +42,7 @@ function put(relPath: string, content: string | Buffer = 'x'): void {
 async function openThisPc(electronApp: ElectronApplication, page: Page): Promise<void> {
     await electronApp.evaluate(({ app }, dir) => app.setPath('home', dir), home);
     await page.reload();
-    await expect(page.locator(rowByName('This PC'))).toBeVisible({ timeout: 20_000 });
-    await page.locator(`${rowByName('This PC')} ${sel.connectionRowOpen}`).click();
+    await openThisPcFromConnections(page);
     await openExplorerView(page);
 }
 

@@ -4,12 +4,16 @@ import { promises as fs } from 'fs';
 import path from 'path';
 import { DISK_PAGE_SIZE, DiskEntry, DiskPage } from '../../shared/disk';
 import { driveRootId, Place } from './disk-paths';
+import { dotName, HiddenNames } from './disk-hidden';
 
 /** A cursor nobody asked for in this long is closed, so an abandoned listing does not hold its folder open. */
 export const CURSOR_IDLE_MS = 60_000;
 
 /** Runs a program and answers what it printed. */
 export type RunProgram = (file: string, args: string[]) => Promise<string>;
+
+const noNames: ReadonlySet<string> = new Set();
+const noHiddenNames: HiddenNames = () => Promise.resolve(noNames);
 
 /** What a failed operation answers the page: Node's code where it has one, and the message. */
 export interface DiskFailure {
@@ -30,6 +34,8 @@ interface Cursor {
     dir: Dir;
     folder: string;
     foldersOnly: boolean;
+    /** What Windows marks hidden or system in the folder, asked once as it opens. */
+    hidden: Promise<ReadonlySet<string>>;
     idle: ReturnType<typeof setTimeout>;
 }
 
@@ -47,6 +53,7 @@ export class DiskOps {
         private readonly platform: string,
         private readonly run: RunProgram,
         private readonly idleMs = CURSOR_IDLE_MS,
+        private readonly hiddenNames: HiddenNames = noHiddenNames,
     ) {
     }
 
@@ -84,9 +91,11 @@ export class DiskOps {
 
     /** The first page of `folder`, held open by a cursor for the next one. */
     async open(folder: string, foldersOnly = false): Promise<DiskPage> {
+        // Beside the listing, not before it: the first page waits only for the longer of the two.
+        const hidden = this.hiddenNames(folder).catch(() => noNames);
         const dir = await fs.opendir(folder, { bufferSize: 128 });
         const id = randomUUID();
-        this.cursors.set(id, { dir, folder, foldersOnly, idle: this.idleTimer(id) });
+        this.cursors.set(id, { dir, folder, foldersOnly, hidden, idle: this.idleTimer(id) });
         return this.read(id);
     }
 
@@ -116,7 +125,9 @@ export class DiskOps {
             const own = await fs.lstat(target);
             const link = own.isSymbolicLink();
             const stats = link ? await fs.stat(target) : own;
-            return entryOf(path.basename(target), stats, link);
+            // A dot-name only: one item is not worth a call to `cmd` for its attributes.
+            const entry = entryOf(path.basename(target), stats, link);
+            return entry && dotName(entry.name) ? { ...entry, hidden: true } : entry;
         } catch (error) {
             if (['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code)) return null;
             throw error;
@@ -141,7 +152,9 @@ export class DiskOps {
             await this.close(id);
             throw error;
         }
-        const entries = (await Promise.all(dirents.map(dirent => this.describe(held, dirent)))).filter(Boolean);
+        const marked = await held.hidden;
+        const entries = (await Promise.all(dirents.map(dirent => this.describe(held, dirent)))).filter(Boolean)
+            .map(entry => dotName(entry.name) || marked.has(entry.name.toLowerCase()) ? { ...entry, hidden: true } : entry);
         if (done) {
             await this.close(id);
             return { entries };

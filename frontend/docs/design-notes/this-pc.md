@@ -6,8 +6,12 @@ This PC (`connectors/disk/`, flag `LOCAL_DISK`, on everywhere; desktop only, whe
 disk, `diskEnabled`) is a
 built-in connection, never stored: `DynamicS3ConnectionService.listConnections` appends it
 (`thisPcConnection`, id `this-pc`), typed local by `ConnectionTypeResolver`, never editable or
-deletable (`isBuiltIn`), and left out of the empty state, the welcome guard and the landing route
-(`userConnections`). A root is a place (`home`, `documents`, `drive-c`); an id is a forward-slash
+deletable (`isBuiltIn`), and left out of the welcome guard, the landing route and the
+`first-bucket-listed` event (`userConnections`, `notifyFirstBucketListed`). Where it is the only
+connection, the Connections page opens on it (`startsWithThisPc`, `#thisPcStart`): a Browse this PC
+card with Open This PC, beside Connect cloud storage (Add connection) and, on a device-only client,
+Already use it elsewhere? (Import), in place of the empty state and of a lone table row. This PC is
+never called "no connections"; where it is not served, the empty state is today's. A root is a place (`home`, `documents`, `drive-c`); an id is a forward-slash
 path under it (`disk-ids.ts`), so `rootPrefix` is never set. Rules that are load-bearing:
 
 - **The connector reads through `LocalDisk`** (`service/runtime/local-disk.ts`, bound in all three
@@ -138,6 +142,17 @@ path under it (`disk-ids.ts`), so `rootPrefix` is never set. Rules that are load
   `visited` set**: a depth-first stack, so memory follows depth, and Stop is the brake. It keeps its
   place in `WalkResumePoints` (`common/walk-resume-points.ts`); WebDAV's `MAX_COLLECTIONS` stays WebDAV's.
 - **`desktop.ini` and `Thumbs.db` are hidden in the views only**, never in the walk.
+- **Hidden items are hidden in the views only, until Show hidden items** (`HiddenItemsSetting`,
+  `KeyValueStorage` key `show_hidden_items`, a pressed toggle in the toolbar where the connector says
+  `hiddenItems`). The disk process marks an entry `hidden`: a dot-name everywhere, and on Windows
+  what is marked hidden or system, which Node's `readdir` cannot see. That is read once per folder
+  listed, beside `opendir` (`disk-hidden.ts`: `dir /a:h` and `dir /a:s` in one `cmd /u`, UTF-16 so
+  any script reads back; a path with `%` or `"` is not asked about, and any failure lists the folder
+  in full). A walk never leaves them out, so a copy or move of a folder takes them along;
+  `desktop.ini` and `Thumbs.db` stay out of view with the toggle on. A change re-lists every pane and
+  the tree of This PC. `electron-disk-windows.spec.ts` sets the attribute with `attrib` and records
+  the call's cost.
+- **The primary control is Add files** on This PC (`addFilesLabel`), not Upload: nothing goes up.
 - **`caseInsensitiveNames`** (`ConnectorCapabilities`, read through `common/name-fold.ts`): the write
   preflight and the rename check compare names as the connector does, so `Report.txt` onto
   `report.txt` is a conflict and a rename that changes only case is not.

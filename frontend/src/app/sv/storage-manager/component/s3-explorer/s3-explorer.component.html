@@ -3,7 +3,7 @@
 <ng-template #toolbarActions>
     <ng-container *ngIf="storageDescriptor && storageDescriptor.rootId">
         <app-deny-tooltip *ngIf="writableHere" [reason]="canWriteHere ? '' : locationDenyReason">
-            <app-upload-button [disabled]="!canWriteHere" [outlined]="writeOnlyHere"
+            <app-upload-button [disabled]="!canWriteHere" [outlined]="writeOnlyHere" [name]="uploadLabel"
                                (filesSelected)="uploadFiles($event, selectedNodes[0])"></app-upload-button>
         </app-deny-tooltip>
         <app-explorer-actions
@@ -37,6 +37,8 @@
             [showDeletedOffered]="showDeletedOffered" [showDeleted]="showDeleted"
             [versioningUnknown]="storageDescriptor?.connector === 'azure'"
             (showDeletedChange)="setShowDeleted($event)"
+            [showHiddenOffered]="showHiddenOffered" [showHidden]="showHidden"
+            (showHiddenChange)="setShowHidden($event)"
             (deleteSelected)="deleteItems(selectedItems)"></app-explorer-actions>
     </ng-container>
 </ng-template>

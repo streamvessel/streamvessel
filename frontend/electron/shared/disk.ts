@@ -13,6 +13,11 @@ export interface DiskEntry {
     size?: number;
     /** Last modified, in milliseconds since the epoch. */
     modified?: number;
+    /**
+     * A dot-name, or one Windows marks hidden or system (read once per folder listed,
+     * `windowsHiddenNames`). The page leaves it out of its views unless asked; a walk keeps it.
+     */
+    hidden?: boolean;
 }
 
 /** One page of a folder. `cursor` names the next page; absent on the last. */

@@ -22,8 +22,8 @@ test.describe('connecting to GitHub', () => {
         const page = await openExtensionPage(context, extensionId);
 
         await page.locator(sel.addConnectionButton).click();
-        await expect(page.locator(sel.addType('github'))).toBeDisabled();
-        await expect(page.locator(sel.addTypeReason('github'))).toHaveText('Coming soon');
+        await expect(page.locator(sel.addType('github'))).toHaveCount(0);
+        await expect(page.locator(sel.addTypesComing)).toContainText('GitHub');
     });
 
     test('signs in, waits for GitHub, and saves a connection', async ({ context, extensionId, github }) => {
