@@ -17,6 +17,8 @@ import { ServerFeatures } from '../../../../service/server-config/server-feature
 import { McpPlacesComponent } from './mcp-places.component';
 import { McpAutomationsChoiceComponent } from './mcp-automations-choice.component';
 import { McpFilePermissionsComponent } from './mcp-file-permissions.component';
+import { McpHistoryChoiceComponent } from './mcp-history-choice.component';
+import { historyPermissions, KeyHistory } from '../../service/mcp/mcp-file-permissions';
 
 // Mirrors the server's @NotBlank, which Validators.required does not: '   ' passes it.
 function notBlank(control: AbstractControl): ValidationErrors | null {
@@ -26,7 +28,7 @@ function notBlank(control: AbstractControl): ValidationErrors | null {
 @Component({
     selector: 'app-create-mcp-token',
     imports: [ReactiveFormsModule, ButtonModule, InputTextModule, SelectModule, DatePickerModule, DatePipe,
-        McpPlacesComponent, McpAutomationsChoiceComponent, McpFilePermissionsComponent],
+        McpPlacesComponent, McpAutomationsChoiceComponent, McpFilePermissionsComponent, McpHistoryChoiceComponent],
     changeDetection: ChangeDetectionStrategy.Eager,
     templateUrl: './create-mcp-token.component.html'
 })
@@ -35,6 +37,9 @@ export class CreateMcpTokenComponent {
     readonly expiryPresets = EXPIRY_PRESET_OPTIONS;
 
     readonly automationsOn: boolean;
+
+    /** Off against a server that would refuse a key holding the history permissions. */
+    readonly historyOn: boolean;
 
     readonly minDate = minExpiryDate();
     readonly maxDate = maxExpiryDate();
@@ -52,7 +57,9 @@ export class CreateMcpTokenComponent {
         filePermissions: [['LIST', 'OPEN'] as FilePermission[], Validators.required],
         expiryPreset: ['90d' as ExpiryPreset, Validators.required],
         customExpiry: [null as Date | null],
-        automations: ['NONE' as McpAutomationPermission]
+        automations: ['NONE' as McpAutomationPermission],
+        // No history unless the user picks it: it reaches what a delete left behind.
+        history: ['NONE' as KeyHistory]
     });
 
     constructor(private formBuilder: FormBuilder,
@@ -60,6 +67,7 @@ export class CreateMcpTokenComponent {
                 private mcpTokenService: McpTokenService,
                 server: ServerFeatures) {
         this.automationsOn = server.shown('automations');
+        this.historyOn = server.servesKeyHistory();
         // An empty date field read as a form with nothing to pick: Custom opens on a date
         // already chosen (a month ahead), which the user changes or keeps.
         this.form.controls.expiryPreset.valueChanges
@@ -91,7 +99,11 @@ export class CreateMcpTokenComponent {
             : expiryFromPreset(value.expiryPreset);
 
         const request: CreateMcpTokenRequest = {
-            name: value.name.trim(), filePermissions: value.filePermissions, expiresAt,
+            name: value.name.trim(),
+            filePermissions: this.historyOn
+                ? [...value.filePermissions, ...historyPermissions(value.history)]
+                : value.filePermissions,
+            expiresAt,
             // Omitted rather than empty: a whole-account token is the request an older client sends.
             ...(scopes.length ? { scopes } : {}),
             // Sent only when automations are on.

@@ -126,6 +126,15 @@ export class ServerFeatures {
         return state.kind === 'config' && state.config.features['shareHistory'] === true;
     }
 
+    /**
+     * An AI app key's History control: the server's answer says its keys take See history and Purge
+     * history. False with no answer, since an older server would refuse a key holding them.
+     */
+    servesKeyHistory(): boolean {
+        const state = this.store.state;
+        return state.kind === 'config' && state.config.features['keyHistory'] === true;
+    }
+
     /** Not on a provider's install, whose terms cover its users. */
     profilePage(): boolean {
         return !this.dedicatedInstall();

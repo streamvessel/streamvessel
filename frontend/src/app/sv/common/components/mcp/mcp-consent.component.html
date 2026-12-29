@@ -139,12 +139,17 @@
                 }
                 <app-mcp-places credential="app" [filePermissions]="form.controls.filePermissions.value"
                                 [initialPlace]="suggestedPlace"></app-mcp-places>
-                <app-mcp-file-permissions [control]="form.controls.filePermissions" [offered]="offeredPermissions"
+                <app-mcp-file-permissions [control]="form.controls.filePermissions" [offered]="offeredOnCurrentFile"
                                           credential="app" idPrefix="mcp-consent-permission">
                     <small class="block text-500 mt-2" data-testid="mcp-consent-ceiling">
                         This is what the app asked for. You can give it less, not more.
                     </small>
                 </app-mcp-file-permissions>
+
+                @if (historyShown) {
+                    <app-mcp-history-choice [control]="form.controls.history" [options]="historyOptions"
+                                            idPrefix="mcp-consent-history"></app-mcp-history-choice>
+                }
 
                 <div class="field">
                     <label for="mcp-consent-expiry">Expires</label>

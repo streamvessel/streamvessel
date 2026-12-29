@@ -1,6 +1,7 @@
 import {
     filePermissionsOf, offeredFilePermissions, presetOf, shareLevelNeeded, sortedPermissions,
-    unusualSetNote, writesWithoutReplacing, anyPermissionWorksAt, mayWatchFolders
+    unusualSetNote, writesWithoutReplacing, anyPermissionWorksAt, mayWatchFolders, historyOf, historyPermissions,
+    historyChoicesWithin, heldFilePermissionOptions, onCurrentFile
 } from './mcp-file-permissions';
 
 describe('mcp-file-permissions', () => {
@@ -84,5 +85,47 @@ describe('mcp-file-permissions', () => {
     it('lets an automation watch folders only with List files and Open files', () => {
         expect(mayWatchFolders(['LIST', 'OPEN'])).toBe(true);
         expect(mayWatchFolders(['LIST', 'WRITE'])).toBe(false);
+    });
+
+    describe('history', () => {
+        it('offers the history scopes a request names, after the four', () => {
+            expect(offeredFilePermissions('files:purge files:list files:history'))
+                .toEqual(['LIST', 'HISTORY', 'PURGE_HISTORY']);
+            // An mcp: shorthand never holds history.
+            expect(offeredFilePermissions('mcp:full')).toEqual(['LIST', 'OPEN', 'WRITE', 'REPLACE_AND_DELETE']);
+        });
+
+        it('keeps history in a sorted set, and leaves the preset to the four', () => {
+            expect(sortedPermissions(['PURGE_HISTORY', 'LIST', 'HISTORY'])).toEqual(['LIST', 'HISTORY', 'PURGE_HISTORY']);
+            expect(presetOf(['LIST', 'OPEN', 'HISTORY'])).toBe('read-only');
+            expect(onCurrentFile(['HISTORY', 'WRITE'])).toEqual(['WRITE']);
+        });
+
+        it('turns each History choice into its permissions and back', () => {
+            expect(historyPermissions('NONE')).toEqual([]);
+            expect(historyPermissions('SEE')).toEqual(['HISTORY']);
+            expect(historyPermissions('PURGE')).toEqual(['HISTORY', 'PURGE_HISTORY']);
+            expect(historyOf(['LIST'])).toBe('NONE');
+            expect(historyOf(['HISTORY'])).toBe('SEE');
+            expect(historyOf(['HISTORY', 'PURGE_HISTORY'])).toBe('PURGE');
+            // Purge history alone deletes nothing: the server asks for both.
+            expect(historyOf(['PURGE_HISTORY'])).toBe('NONE');
+        });
+
+        it('offers only the History choices a consent ceiling covers', () => {
+            expect(historyChoicesWithin(['LIST']).map(o => o.value)).toEqual(['NONE']);
+            expect(historyChoicesWithin(['LIST', 'HISTORY']).map(o => o.value)).toEqual(['NONE', 'SEE']);
+            expect(historyChoicesWithin(['HISTORY', 'PURGE_HISTORY']).map(o => o.value)).toEqual(['NONE', 'SEE', 'PURGE']);
+        });
+
+        it('lists a key\'s history permissions last, by the names the AI apps page shows', () => {
+            expect(heldFilePermissionOptions({ filePermissions: ['PURGE_HISTORY', 'HISTORY', 'LIST'], scope: null })
+                .map(option => option.label)).toEqual(['List files', 'See history', 'Purge history']);
+        });
+
+        it('needs a Full share to purge', () => {
+            expect(shareLevelNeeded(['LIST', 'HISTORY'])).toBe('READ');
+            expect(shareLevelNeeded(['LIST', 'HISTORY', 'PURGE_HISTORY'])).toBe('FULL');
+        });
     });
 });

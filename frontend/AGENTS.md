@@ -37,7 +37,7 @@ note before changing its area**; every rule there is expensive to rediscover and
 | The Share dialog, public links | `docs/design-notes/sharing.md` |
 | File types, the viewer window, PDF, Office, images, video, Monaco, sandboxed frames | `docs/design-notes/file-viewers.md` |
 | Comparing two files | `docs/design-notes/file-compare.md` |
-| Version history | `docs/design-notes/version-history.md` |
+| Version history, an AI app's History control | `docs/design-notes/version-history.md` |
 | The log viewer, DuckDB-wasm | `docs/design-notes/log-viewer.md` |
 | The assistant's chat | `docs/design-notes/assistant.md`, `docs/assistant-model-picker.md` |
 | Web, extension or desktop differences, `chrome.*`, Electron | `docs/design-notes/targets-and-runtime.md`, `electron/README.md` |

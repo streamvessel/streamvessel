@@ -13,7 +13,9 @@ import { McpOAuthClientService } from '../../service/mcp/mcp-oauth-client.servic
 import { ConsentNavigator } from '../../service/mcp/consent-navigator.service';
 import { McpTrustedRedirectService } from '../../service/mcp/mcp-trusted-redirect.service';
 import { consentFields, safeContinue, trustableHost } from '../../service/mcp/mcp-oauth-consent';
-import { offeredFilePermissions } from '../../service/mcp/mcp-file-permissions';
+import {
+    historyChoicesWithin, historyPermissions, KeyHistory, KeyHistoryOption, offeredFilePermissions, onCurrentFile
+} from '../../service/mcp/mcp-file-permissions';
 import { ServerFeatures } from '../../../../service/server-config/server-features.service';
 import { EXPIRY_PRESET_OPTIONS, ExpiryPreset, MAX_LIFETIME_DAYS, PRESET_DAYS } from '../../service/mcp/mcp-token-status';
 import { McpPlacesComponent } from './mcp-places.component';
@@ -21,6 +23,7 @@ import { SuggestedPlaceService } from '../../service/mcp/suggested-place.service
 import { forkJoin, of, timeout } from 'rxjs';
 import { McpAutomationsChoiceComponent } from './mcp-automations-choice.component';
 import { McpFilePermissionsComponent } from './mcp-file-permissions.component';
+import { McpHistoryChoiceComponent } from './mcp-history-choice.component';
 
 export type ConsentView =
     /** `continue` passed the check; the page is leaving for the authorize endpoint. */
@@ -50,7 +53,7 @@ export type ConsentView =
     selector: 'app-mcp-consent',
     imports: [
         DatePipe, FormsModule, ReactiveFormsModule, RouterLink, ButtonModule, SelectModule, InputTextModule,
-        McpPlacesComponent, McpAutomationsChoiceComponent, McpFilePermissionsComponent
+        McpPlacesComponent, McpAutomationsChoiceComponent, McpFilePermissionsComponent, McpHistoryChoiceComponent
     ],
     changeDetection: ChangeDetectionStrategy.Eager,
     templateUrl: './mcp-consent.component.html',
@@ -112,6 +115,10 @@ export class McpConsentComponent implements OnInit {
     email: string | null = null;
     /** The permissions the app asked for, which is the most the user can grant it. */
     offeredPermissions: FilePermission[] = [];
+    /** The four on the current file among them, which the permission picker shows. */
+    offeredOnCurrentFile: FilePermission[] = [];
+    /** The History choices the app's request allows; the control shows only when it asked for history. */
+    historyOptions: KeyHistoryOption[] = [];
     /** The place the explorer suggested in the last 15 minutes (the share dialog's AI apps panel).
      *  The form opens on "Only these" with it, and it is forgotten once the form is sent. */
     suggestedPlace: McpTokenScope | null = null;
@@ -130,6 +137,8 @@ export class McpConsentComponent implements OnInit {
     form = this.formBuilder.nonNullable.group({
         // Starts at what the app asked for: the user can only narrow it.
         filePermissions: [[] as FilePermission[]],
+        // Unticked even when the app asked for it: history reaches what a delete left behind.
+        history: ['NONE' as KeyHistory],
         expiryPreset: ['90d' as ExpiryPreset],
         automations: ['NONE' as McpAutomationPermission],
         // the server clamps expires_in_days to 1..365; refusing here sends what the user will get.
@@ -169,7 +178,9 @@ export class McpConsentComponent implements OnInit {
         }
         this.clientId = clientId;
         this.state = state;
-        this.form.controls.filePermissions.setValue([...this.offeredPermissions]);
+        this.offeredOnCurrentFile = onCurrentFile(this.offeredPermissions);
+        this.historyOptions = historyChoicesWithin(this.offeredPermissions);
+        this.form.controls.filePermissions.setValue([...this.offeredOnCurrentFile]);
 
         this.watchEmail();
         this.loadClient();
@@ -200,7 +211,9 @@ export class McpConsentComponent implements OnInit {
             customDays.markAsTouched();
             return;
         }
-        const kept = this.form.controls.filePermissions.value;
+        const kept = [
+            ...this.form.controls.filePermissions.value, ...historyPermissions(this.form.controls.history.value)
+        ];
         // The picker shows the empty set's refusal; nothing outside the offer is ever sent.
         if (!kept.length || kept.some(permission => !this.offeredPermissions.includes(permission))) return;
         // Null while a row would be refused, which the field then shows.
@@ -219,6 +232,11 @@ export class McpConsentComponent implements OnInit {
         this.suggestedPlace = null;
         this.placesField?.reset();
         this.suggested.clear().pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
+    }
+
+    /** Shown only when the app asked for history, so there is more than No history to choose. */
+    get historyShown(): boolean {
+        return this.historyOptions.length > 1;
     }
 
     get suggestionShown(): boolean {

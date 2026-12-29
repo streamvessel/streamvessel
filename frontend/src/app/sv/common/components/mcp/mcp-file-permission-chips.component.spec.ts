@@ -17,6 +17,13 @@ describe('McpFilePermissionChipsComponent', () => {
             .toEqual(['List files', 'Open files', 'Write files']);
     });
 
+    it('adds a chip for each history permission, and keeps the access name of the four', () => {
+        const host = render({ filePermissions: ['LIST', 'OPEN', 'HISTORY', 'PURGE_HISTORY'] });
+        expect(host.querySelector('[data-testid="mcp-access-name"]')!.textContent!.trim()).toBe('Read only');
+        expect([...host.querySelectorAll('[data-testid^="mcp-file-permission-"]')].map(e => e.textContent!.trim()))
+            .toEqual(['List files', 'Open files', 'See history', 'Purge history']);
+    });
+
     it('names nothing for a key with no file access', () => {
         const host = render({ filePermissions: [] });
         expect(host.querySelector('[data-testid="mcp-access-name"]')).toBeNull();

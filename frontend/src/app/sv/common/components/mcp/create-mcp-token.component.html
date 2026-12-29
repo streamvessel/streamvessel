@@ -13,6 +13,10 @@
 
     <app-mcp-file-permissions [control]="form.controls.filePermissions" credential="token"></app-mcp-file-permissions>
 
+    @if (historyOn) {
+        <app-mcp-history-choice [control]="form.controls.history"></app-mcp-history-choice>
+    }
+
     <div class="field">
         <label for="mcp-token-expiry">Expires</label>
         <!-- Taller than the 200px default so every preset fits without the panel

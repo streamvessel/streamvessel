@@ -81,3 +81,22 @@ it. Rules that are load-bearing:
 - **A delete says it can be brought back only while versioning is on** (`restorableNote`), to a caller
   who can see Show deleted, with the bucket's rule named where one expires old versions; elsewhere the
   wording is as it was, suspended buckets included.
+
+## An AI app's history
+
+A key or an OAuth app reaches history only through two permissions of its own, See history
+(`HISTORY`) and Purge history (`PURGE_HISTORY`), set apart from the four on the current file
+(`backend/docs/design-notes/versioning.md`). Rules that are load-bearing:
+
+- **One control, three choices.** `McpHistoryChoiceComponent` offers No history, See history, and See
+  and permanently delete, with a line saying what the choice lets the key do. `historyPermissions`
+  turns the choice into permissions; the presets and the four switches never touch them
+  (`onCurrentFile`, `presetOf`).
+- **No history unless picked.** The token dialog and the consent page start on No history, even when
+  the app asked for more. The consent page shows the control only when the app asked for history, and
+  offers only the choices its request covers (`historyChoicesWithin`).
+- **An older server hides it.** The token dialog shows the control only when `/api/install/config`
+  reports `keyHistory` (`ServerFeatures.servesKeyHistory`), since an older server refuses a key
+  holding these permissions. A consent page from such a server never asks for `files:history`.
+- **Chips name them last.** `heldFilePermissionOptions` lists See history and Purge history after the
+  four; the access name ("Read only") stays the name of the four.
