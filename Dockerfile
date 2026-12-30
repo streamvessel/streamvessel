@@ -19,7 +19,7 @@ RUN pnpm install --frozen-lockfile
 COPY frontend/ ./
 RUN pnpm run build
 
-FROM docker.io/gradle:9.8.1-jdk25 AS server
+FROM docker.io/gradle:9.9.4-jdk25 AS server
 WORKDIR /home/gradle/src
 # Builds an empty program first: the same task downloads every dependency, into a layer that only a
 # change to the build files replaces.
