@@ -19,6 +19,7 @@ import { ArchiveRule } from '../../connectors/recordings/recordings-api';
 import { ConnectorRegistry } from '../../connectors/connector-registry.service';
 import { AppMessagesService } from '../../../../service/app-messages.service';
 import { Connection, ZoomConnection } from '../../service/dto/connection';
+import { ConnectionScope } from '../../common/connection-scope';
 import { fakeConnector } from '../../connectors/testing/fake-connector';
 import { WebexApiService } from '../../connectors/webex/webex-api.service';
 import { spyObj } from '../../../../../testing/spy-obj';
@@ -27,6 +28,7 @@ const ZOOM = { connectionId: 'z1', connectionName: 'Team Zoom', connector: 'zoom
     account: 'a@acme.io', grantKind: 'personal', grantStatus: 'active' } as ZoomConnection;
 const BUCKETS = { connectionId: 'k1', connectionName: 'Archive', type: 'cloud', owned: true } as Connection;
 const MORE = { connectionId: 'k3', connectionName: 'More', type: 'cloud', owned: true } as Connection;
+const AZURE = { connectionId: 'a1', connectionName: 'Blobs', connector: 'azure', type: 'cloud', owned: true } as Connection;
 const SHARED = { connectionId: 'k2', connectionName: 'Shared', type: 'cloud', owned: false } as Connection;
 const DEVICE = { connectionId: 'd1', connectionName: 'Laptop', type: 'local' } as Connection;
 
@@ -52,6 +54,7 @@ describe('RecordingsArchiveComponent', () => {
     let api: MockedObject<ZoomApiService>;
     let messages: MockedObject<AppMessagesService>;
     let s3: ReturnType<typeof fakeConnector>;
+    let asked: ConnectionScope[];
 
     function render(rule: ArchiveRule | null, connections: Connection[] = [ZOOM, BUCKETS, SHARED, DEVICE], connection: Connection = ZOOM,
             companyRecordings: Partial<CompanyRecordings> | null = { loadArchiveScope: async () => ScopePickerStub }) {
@@ -59,6 +62,7 @@ describe('RecordingsArchiveComponent', () => {
         api.archive.mockReturnValue(of(rule));
         api.allUsers.mockReturnValue(of([]));
         messages = spyObj<AppMessagesService>('AppMessagesService', ['showSuccess']);
+        asked = [];
         s3 = fakeConnector();
         s3.listRoots.mockReturnValue(of(['meetings', 'other']));
         const data = { connection, connections } as RecordingsArchiveData;
@@ -70,7 +74,7 @@ describe('RecordingsArchiveComponent', () => {
             providers: [
                 { provide: ZoomApiService, useValue: api },
                 { provide: WebexApiService, useValue: api },
-                { provide: ConnectorRegistry, useValue: { for: () => s3 } },
+                { provide: ConnectorRegistry, useValue: { for: (scope: ConnectionScope) => { asked.push(scope); return s3; } } },
                 { provide: AppMessagesService, useValue: messages },
                 { provide: DynamicDialogRef, useValue: spyObj<DynamicDialogRef>('DynamicDialogRef', ['close']) },
                 { provide: DynamicDialogConfig, useValue: { data, header: 'Automatic archive' } },
@@ -84,8 +88,31 @@ describe('RecordingsArchiveComponent', () => {
 
     const el = (testId: string): HTMLElement | null => fixture.nativeElement.querySelector(`[data-testid="${testId}"]`);
 
-    it('writes only to S3 connections on the account that the user owns', () => {
-        expect(archiveDestinations([ZOOM, BUCKETS, SHARED, DEVICE]).map(c => c.connectionId)).toEqual(['k1']);
+    it('writes only to S3 and Azure connections on the account that the user owns', () => {
+        const others = [{ ...AZURE, connectionId: 'a2', owned: false }, { ...AZURE, connectionId: 'a3', type: 'local' }] as Connection[];
+        expect(archiveDestinations([ZOOM, BUCKETS, AZURE, SHARED, DEVICE, ...others]).map(c => c.connectionId)).toEqual(['k1', 'a1']);
+    });
+
+    it('lists an Azure connection\'s containers through Azure, and calls them containers', () => {
+        render(null, [ZOOM, AZURE]);
+
+        expect(component.destinationConnectionId).toBe('a1');
+        expect(asked.at(-1)).toEqual({ connectionId: 'a1', rootId: '', connector: 'azure' });
+        const form = fixture.nativeElement.textContent;
+        expect(form).toContain('Folder in the container');
+        expect(form).not.toMatch(/bucket/i);
+
+        component.setAfterCopy('DELETE');
+        fixture.detectChanges();
+        const confirm = el('recordings-archive-confirm-delete').textContent;
+        expect(confirm).toContain('Your container');
+        expect(confirm).not.toMatch(/bucket/i);
+    });
+
+    it('keeps saying bucket for S3', () => {
+        render(null);
+        expect(asked.at(-1).connector).toBe('s3');
+        expect(fixture.nativeElement.textContent).toContain('Folder in the bucket');
     });
 
     it('starts a new rule on the one destination, its buckets listed, every kind but timelines and other', () => {

@@ -142,7 +142,7 @@ public class ArchiveRunner {
         } catch (ReauthorizeRequiredException e) {
             return new Result(
                     run.copied, run.trashed, run.failed, false, source.displayName() + " needs you to sign in again");
-        } catch (CompanyConnectionsOffException e) {
+        } catch (CompanyConnectionsOffException | ArchiveDestinations.TokenExpiredException e) {
             return new Result(run.copied, run.trashed, run.failed, false, e.getMessage());
         } catch (LostClaimException e) {
             throw e;

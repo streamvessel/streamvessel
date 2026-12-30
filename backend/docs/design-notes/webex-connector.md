@@ -1,7 +1,7 @@
 # Webex connector — design notes
 
 Webex meeting recordings as an account connection: browse, move to Webex's recycle bin and back,
-and archive to the user's S3 on a schedule (docs/design-notes/recording-archive.md). Code:
+and archive to the user's S3 or Azure storage on a schedule (docs/design-notes/recording-archive.md). Code:
 `com.streamvessel.be.webex`; API: `WebexController`, over the same
 `RecordingController` as `/api/zoom`, so one client serves both.
 

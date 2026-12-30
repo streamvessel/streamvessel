@@ -334,7 +334,7 @@ class AssistantAgentE2ETest extends AbstractS3E2ETest {
         assertThat(fake.last().body()).contains("Azure Blob Storage").contains("a.txt");
         JsonNode card = card(asked);
         assertThat(card.path("kind").asString()).isEqualTo("DELETE");
-        assertThat(card.toString()).contains("This storage cannot keep old versions of files.");
+        assertThat(card.toString()).contains("This storage does not say whether it keeps old versions of files.");
         assertThat(card.has("offers")).isFalse();
         assertThat(storage.listKeys(container, "")).containsExactly("a.txt");
 

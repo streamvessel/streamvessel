@@ -12,6 +12,8 @@ public enum ConfirmCardVersioning {
     SUSPENDED,
     NEVER_ON,
     NOT_SUPPORTED,
+    /** The storage may keep versions but does not say whether it does, as Azure, which sets it on the account. */
+    NOT_REPORTED,
     /** The read failed, for example refused by keys that may change objects but not read bucket settings. */
     UNKNOWN;
 
@@ -21,6 +23,7 @@ public enum ConfirmCardVersioning {
             case SUSPENDED -> SUSPENDED;
             case NEVER_ON -> NEVER_ON;
             case NOT_SUPPORTED -> NOT_SUPPORTED;
+            case NOT_REPORTED -> NOT_REPORTED;
         };
     }
 

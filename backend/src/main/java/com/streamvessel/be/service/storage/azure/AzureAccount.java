@@ -4,8 +4,10 @@ import com.streamvessel.be.security.outbound.PublicAddresses;
 import com.streamvessel.be.service.storage.Endpoints;
 import java.net.InetAddress;
 import java.net.URI;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.regex.Pattern;
 import software.amazon.awssdk.utils.http.SdkHttpUtils;
 
@@ -74,8 +76,13 @@ public record AzureAccount(String name, URI endpoint, AzureCredential credential
         return path.toString();
     }
 
+    /** Empty for an account key, or a token that names no expiry. */
+    public Optional<Instant> tokenExpiry() {
+        return credential instanceof AzureCredential.SasToken sas ? sas.expiresAt() : Optional.empty();
+    }
+
     /** A backslash counts as a slash: some proxies read it as one. */
-    static boolean hasDotSegment(String name) {
+    public static boolean hasDotSegment(String name) {
         return name != null
                 && Arrays.stream(name.split("[/\\\\]", -1))
                         .anyMatch(segment -> ".".equals(segment) || "..".equals(segment));

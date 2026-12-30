@@ -16,6 +16,7 @@ import com.streamvessel.be.service.WriteConflictException;
 import com.streamvessel.be.service.storage.CopiedObject;
 import com.streamvessel.be.service.storage.DeleteMarkerNotLatestException;
 import com.streamvessel.be.service.storage.FileOperation;
+import com.streamvessel.be.service.storage.NewestVersionArchivedException;
 import com.streamvessel.be.service.storage.ObjectMeta;
 import com.streamvessel.be.service.storage.ObjectVersion;
 import com.streamvessel.be.service.storage.ObjectVersionPage;
@@ -31,6 +32,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -55,9 +60,11 @@ public class ObjectVersionService {
 
     /**
      * Entries of a prefix's history read per undelete call. Each deleted file on the page costs its
-     * own listing and removals, so the page stays well under S3's ceiling to keep one call short.
+     * own removals, and a listing where its history runs on past the page, so the page stays well under S3's ceiling to keep one call short.
      */
     static final int UNDELETE_PAGE_SIZE = 200;
+
+    private static final int UNDELETES_IN_FLIGHT = 8;
 
     private final S3Service s3Service;
     private final ConnectionActivityRecorder activity;
@@ -148,7 +155,7 @@ public class ObjectVersionService {
         }
         activity.recordDone(actor, ConnectionActivityAction.RESTORE, bucket, key, versionId, version.lastModified());
         return new RestoredVersionDto(
-                key, made.versionId(), made.eTag(), size, made.lastModified(), versionId, undoTo(replaced, made));
+                key, made.versionId(), made.eTag(), size, made.lastModified(), versionId, undoTo(gw, replaced, made));
     }
 
     /**
@@ -168,35 +175,83 @@ public class ObjectVersionService {
             if (request.keys().stream().anyMatch(key -> isBlank(key))) {
                 throw badRequest("A key is required");
             }
-            return undeleteAll(gw, actor, bucket, request.keys()).answer(null);
+            Map<String, MarkersAbove> read = new LinkedHashMap<>();
+            for (String key : request.keys()) {
+                read.put(key, markersAbove(gw, bucket, key));
+            }
+            return undeleteAll(gw, actor, bucket, read).answer(null);
         }
         ObjectVersionPage page = gw.listVersionsPage(
                 bucket, request.prefix(), null, UNDELETE_PAGE_SIZE, blankToNull(request.keyMarker()), null);
         // A key whose newest entry fell on an earlier page was handled there, whole.
-        List<String> deleted = page.versions().stream()
-                .filter(entry -> entry.latest() && entry.deleteMarker())
-                .map(ObjectVersion::key)
-                .toList();
-        return undeleteAll(gw, actor, bucket, deleted).answer(nextKeyAfter(page));
+        Map<String, MarkersAbove> read = new LinkedHashMap<>();
+        for (int i = 0; i < page.versions().size(); i++) {
+            ObjectVersion entry = page.versions().get(i);
+            if (entry.latest() && entry.deleteMarker()) {
+                List<String> markers = markersOnPage(page.versions(), i);
+                read.put(
+                        entry.key(),
+                        markers == null ? markersAbove(gw, bucket, entry.key()) : new MarkersAbove(null, markers));
+            }
+        }
+        return undeleteAll(gw, actor, bucket, read).answer(nextKeyAfter(page));
     }
 
-    private Undeleted undeleteAll(StorageGateway gw, ConnectionActor actor, String bucket, List<String> keys) {
-        Map<String, MarkersAbove> read = new LinkedHashMap<>();
-        for (String key : keys) {
-            read.put(key, markersAbove(gw, bucket, key));
+    /** The markers from {@code first} to the version they hide, or null where the page does not reach that version. */
+    private static List<String> markersOnPage(List<ObjectVersion> page, int first) {
+        List<String> markers = new ArrayList<>();
+        for (ObjectVersion entry : page.subList(first, page.size())) {
+            if (!entry.key().equals(page.get(first).key())) {
+                return null;
+            }
+            if (!entry.deleteMarker()) {
+                return markers;
+            }
+            markers.add(entry.versionId());
         }
+        return null;
+    }
+
+    private Undeleted undeleteAll(
+            StorageGateway gw, ConnectionActor actor, String bucket, Map<String, MarkersAbove> read) {
         // A scope may let the caller read a key's history but not write the file back.
         read.forEach((key, above) ->
                 above.markers().forEach(marker -> gw.requireMayRemoveDeleteMarker(bucket, key, marker)));
-        Undeleted outcome = new Undeleted();
-        read.forEach((key, above) -> {
-            UndeleteOutcome done =
-                    above.settled() != null ? above.settled() : removeMarkers(gw, bucket, key, above.markers());
-            if (done == UndeleteOutcome.RESTORED) {
-                activity.recordDone(actor, ConnectionActivityAction.UNDELETE, bucket, key, null, null);
+        List<String> keys = List.copyOf(read.keySet());
+        UndeleteOutcome[] done = new UndeleteOutcome[keys.size()];
+        AtomicInteger next = new AtomicInteger();
+        AtomicReference<RuntimeException> failure = new AtomicReference<>();
+        // Side by side: on Azure each file is a copy to wait for. Closing the executor publishes every write.
+        try (ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (int i = 0; i < Math.min(UNDELETES_IN_FLIGHT, done.length); i++) {
+                workers.submit(() -> {
+                    int at;
+                    while (failure.get() == null && (at = next.getAndIncrement()) < done.length) {
+                        String key = keys.get(at);
+                        MarkersAbove above = read.get(key);
+                        try {
+                            done[at] = above.settled() != null
+                                    ? above.settled()
+                                    : removeMarkers(gw, bucket, key, above.markers());
+                        } catch (RuntimeException e) {
+                            failure.compareAndSet(null, e);
+                        }
+                    }
+                });
             }
-            outcome.add(key, done);
-        });
+        }
+        Undeleted outcome = new Undeleted();
+        for (int i = 0; i < done.length; i++) {
+            if (done[i] == UndeleteOutcome.RESTORED) {
+                activity.recordDone(actor, ConnectionActivityAction.UNDELETE, bucket, keys.get(i), null, null);
+            }
+            if (done[i] != null) {
+                outcome.add(keys.get(i), done[i]);
+            }
+        }
+        if (failure.get() != null) {
+            throw failure.get();
+        }
         return outcome;
     }
 
@@ -205,13 +260,14 @@ public class ObjectVersionService {
 
     /**
      * The next call starts after the last key of this page. Every key on it was handled whole, and
-     * a version marker could name a delete marker this call removed.
+     * a version marker could name a delete marker this call removed. Without a version marker the
+     * storage says itself where the next file starts.
      */
     private static String nextKeyAfter(ObjectVersionPage page) {
         if (page.nextKeyMarker() == null) {
             return null;
         }
-        return page.versions().isEmpty()
+        return page.versions().isEmpty() || page.nextVersionIdMarker() == null
                 ? page.nextKeyMarker()
                 : page.versions().getLast().key();
     }
@@ -233,8 +289,8 @@ public class ObjectVersionService {
             keyMarker = page.nextKeyMarker();
             versionIdMarker = page.nextVersionIdMarker();
         } while (keyMarker != null);
-        return new MarkersAbove(
-                markers.isEmpty() ? UndeleteOutcome.NOT_DELETED : UndeleteOutcome.NOTHING_TO_RESTORE, List.of());
+        // Azure keeps no marker, so there a file with no version left has no history at all.
+        return new MarkersAbove(UndeleteOutcome.NOTHING_TO_RESTORE, List.of());
     }
 
     /**
@@ -249,7 +305,14 @@ public class ObjectVersionService {
                 gw.removeDeleteMarker(bucket, key, marker);
                 removedOne = true;
             } catch (DeleteMarkerNotLatestException notLatest) {
-                return removedOne ? UndeleteOutcome.RESTORED : UndeleteOutcome.NOT_DELETED;
+                if (removedOne) {
+                    return UndeleteOutcome.RESTORED;
+                }
+                // Written again, or its last version went in between.
+                UndeleteOutcome now = markersAbove(gw, bucket, key).settled();
+                return now == null ? UndeleteOutcome.NOT_DELETED : now;
+            } catch (NewestVersionArchivedException archived) {
+                return UndeleteOutcome.ARCHIVED;
             }
         }
         return UndeleteOutcome.RESTORED;
@@ -258,24 +321,27 @@ public class ObjectVersionService {
     private enum UndeleteOutcome {
         RESTORED,
         NOTHING_TO_RESTORE,
-        NOT_DELETED
+        NOT_DELETED,
+        ARCHIVED
     }
 
     private static final class Undeleted {
         private final List<String> restored = new ArrayList<>();
         private final List<String> nothingToRestore = new ArrayList<>();
         private final List<String> notDeleted = new ArrayList<>();
+        private final List<String> archived = new ArrayList<>();
 
         void add(String key, UndeleteOutcome outcome) {
             switch (outcome) {
                 case RESTORED -> restored.add(key);
                 case NOTHING_TO_RESTORE -> nothingToRestore.add(key);
                 case NOT_DELETED -> notDeleted.add(key);
+                case ARCHIVED -> archived.add(key);
             }
         }
 
         UndeleteResultDto answer(String nextKeyMarker) {
-            return new UndeleteResultDto(restored, nothingToRestore, notDeleted, nextKeyMarker);
+            return new UndeleteResultDto(restored, nothingToRestore, notDeleted, archived, nextKeyMarker);
         }
     }
 
@@ -319,12 +385,15 @@ public class ObjectVersionService {
     /**
      * The version a restore replaced, or null when the copy itself was written as the "null"
      * version over it (versioning suspended or never on), so nothing is left to undo to. On a bucket
-     * versioning again, a "null" current survives the copy and can be restored.
+     * versioning again, a "null" current survives the copy and can be restored, unless the storage
+     * gave it another id on the way.
      */
-    private static String undoTo(String replaced, CopiedObject made) {
-        boolean overwroteTheNullVersion = NULL_VERSION_ID.equals(replaced)
-                && (made.versionId() == null || NULL_VERSION_ID.equals(made.versionId()));
-        return overwroteTheNullVersion ? null : replaced;
+    private static String undoTo(StorageGateway gw, String replaced, CopiedObject made) {
+        boolean cannotBeAskedFor = NULL_VERSION_ID.equals(replaced)
+                && (made.versionId() == null
+                        || NULL_VERSION_ID.equals(made.versionId())
+                        || gw.capabilities().givesNullVersionsAnId());
+        return cannotBeAskedFor ? null : replaced;
     }
 
     /**

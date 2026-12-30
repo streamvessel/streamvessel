@@ -16,7 +16,6 @@ import com.streamvessel.be.assistant.versioning.VersioningRequestService;
 import com.streamvessel.be.feature.ConditionalOnSwitch;
 import com.streamvessel.be.feature.FeatureSwitch;
 import com.streamvessel.be.repository.entity.User;
-import com.streamvessel.be.service.ConnectorGuard;
 import com.streamvessel.be.service.share.ConnectionAccess;
 import com.streamvessel.be.service.share.ConnectionShareService;
 import com.streamvessel.be.service.storage.StorageException;
@@ -253,6 +252,7 @@ public class ConfirmationCards {
         return List.of(CardText.text(
                 switch (state) {
                     case NOT_SUPPORTED -> "This storage cannot keep old versions of files.";
+                    case NOT_REPORTED -> "This storage does not say whether it keeps old versions of files.";
                     case UNKNOWN -> "Stream Vessel could not check whether this bucket keeps old versions.";
                     default -> "This bucket keeps no old versions of files.";
                 }));
@@ -270,7 +270,8 @@ public class ConfirmationCards {
         ConfirmCardVersioning state =
                 action == ChangeAction.ABORT_UPLOADS ? null : versioningOf(user, access, affected);
         // "may be gone for good" where the versioning could not be read.
-        String lost = state == ConfirmCardVersioning.UNKNOWN ? "may be gone for good" : "cannot be brought back";
+        boolean unsure = state == ConfirmCardVersioning.UNKNOWN || state == ConfirmCardVersioning.NOT_REPORTED;
+        String lost = unsure ? "may be gone for good" : "cannot be brought back";
         // The keys and folders named are the source's, a copy's or move's included.
         String listed = args.sourceBucket();
         CardList list = list(connectionId, listed, loss.items());
@@ -561,9 +562,6 @@ public class ConfirmationCards {
      * from the owner's card. Bounded, since the bucket name comes from the model.
      */
     private ConfirmCardVersioning versioningOf(User user, ConnectionAccess access, String bucket) {
-        if (ConnectorGuard.isAzure(access.connection())) {
-            return ConfirmCardVersioning.NOT_SUPPORTED;
-        }
         String key = user.getId() + "/" + access.connection().getId() + "/" + bucket;
         if (versioning.size() >= MAX_CACHED_VERSIONING) {
             Instant stale = Instant.now().minus(VERSIONING_CACHED);

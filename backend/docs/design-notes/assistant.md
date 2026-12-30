@@ -30,7 +30,10 @@ yet the full note on the assistant.
   and `UNKNOWN` says to treat the change as permanent. Reading a refusal as off told an R2 user to
   turn on versioning that R2 does not have. A turn-on the storage answers with 501 is
   `422 VersioningNotSupported`. The backend names no provider; the web app may know one has no
-  versioning (`packages/s3-endpoint-kit`). An Azure connection is `NOT_SUPPORTED` without a read.
+  versioning (`packages/s3-endpoint-kit`). Azure sets versioning on the account and does not say
+  whether it is on: its `NOT_REPORTED` reads as "may be gone for good" and offers neither, since
+  only Azure's own tools turn it on. An account with a hierarchical namespace answers 501:
+  `NOT_SUPPORTED`.
 - **On an Azure connection the prompt says so**, with the same limits `list_connections` reports.
 - **The AI service call is not streamed, so a long step can time out.** No data comes back until
   the whole answer is ready, and `AiServiceHttp` gives up after 3 minutes with none

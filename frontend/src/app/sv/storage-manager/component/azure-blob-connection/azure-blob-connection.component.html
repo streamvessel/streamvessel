@@ -43,6 +43,7 @@
             <small class="azure-note" data-testid="azure-sas-hint"
                    *ngIf="auth === 'sas' && !sasView && !(keepsStoredSecret && !secret)">
                 A token needs Read and List to browse, and Write, Create and Delete to change files.
+                Add Delete version to delete old versions forever.
             </small>
 
             <div class="azure-sas" data-testid="azure-sas-note" *ngIf="sasView as sas"

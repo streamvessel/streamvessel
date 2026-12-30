@@ -18,40 +18,48 @@ import software.amazon.awssdk.utils.http.SdkHttpUtils;
 
 /**
  * One Azurite for every test in the JVM. {@code AZURITE_ENDPOINT} names one already running instead, started
- * with {@code AZURITE_ACCOUNTS=devaccount:<KEY>}.
+ * with {@code AZURITE_ACCOUNTS=devaccount:<KEY>;versioned:<KEY>} and {@link #VERSIONING}.
  */
 public final class AzuriteSupport {
 
     public static final String ACCOUNT = "devaccount";
+    /** The same key, in an account that keeps versions. */
+    public static final String VERSIONED_ACCOUNT = "versioned";
+
+    private static final String VERSIONING = VERSIONED_ACCOUNT + ":{\"isBlobVersioningEnabled\":true}";
     /** Made up here, so no key of anyone's is in the tree. */
     public static final String KEY =
             Base64.getEncoder().encodeToString("a key only this test's Azurite knows".getBytes(StandardCharsets.UTF_8));
 
-    public static final String ENDPOINT = endpoint();
+    private static final String SERVER = server();
+    public static final String ENDPOINT = SERVER + "/" + ACCOUNT;
+    public static final String VERSIONED_ENDPOINT = SERVER + "/" + VERSIONED_ACCOUNT;
 
     private AzuriteSupport() {}
 
-    private static String endpoint() {
+    private static String server() {
         String running = System.getenv("AZURITE_ENDPOINT");
         if (running != null) {
-            return running + "/" + ACCOUNT;
+            return running;
         }
         // The same port inside and out: Azurite copies a blob by reading it from the address it was given.
         int port = freePort();
         GenericContainer<?> azurite = new GenericContainer<>(DockerImageName.parse(pinnedImage()))
-                .withEnv("AZURITE_ACCOUNTS", ACCOUNT + ":" + KEY)
+                .withEnv("AZURITE_ACCOUNTS", ACCOUNT + ":" + KEY + ";" + VERSIONED_ACCOUNT + ":" + KEY)
                 .withCommand(
                         "azurite-blob",
                         "--blobHost",
                         "0.0.0.0",
                         "--blobPort",
                         String.valueOf(port),
-                        "--skipApiVersionCheck")
+                        "--skipApiVersionCheck",
+                        "--accountConfigAsJson",
+                        VERSIONING)
                 .withExposedPorts(port);
         azurite.setPortBindings(List.of("127.0.0.1:" + port + ":" + port));
         azurite.start();
         // The address, not "localhost": Azurite takes the account from a host name and from the path of an IP.
-        return "http://127.0.0.1:" + port + "/" + ACCOUNT;
+        return "http://127.0.0.1:" + port;
     }
 
     private static int freePort() {
@@ -76,10 +84,13 @@ public final class AzuriteSupport {
     }
 
     public static String accountSas() {
+        return accountSas(ACCOUNT, "rwdlacup");
+    }
+
+    public static String accountSas(String account, String permissions) {
         String expiry = inTwoHours();
-        String permissions = "rwdlacup";
         String toSign = String.join(
-                "\n", ACCOUNT, permissions, "b", "sco", "", expiry, "", "https,http", AzureSignatures.VERSION, "", "");
+                "\n", account, permissions, "b", "sco", "", expiry, "", "https,http", AzureSignatures.VERSION, "", "");
         return "sv=" + AzureSignatures.VERSION + "&ss=b&srt=sco&sp=" + permissions + "&spr=https,http&se="
                 + SdkHttpUtils.urlEncode(expiry) + "&sig=" + SdkHttpUtils.urlEncode(sign(toSign));
     }

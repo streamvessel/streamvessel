@@ -137,8 +137,7 @@ public class McpVersionTools {
         return McpStorageErrors.mapped(userId, connectionId, () -> {
             StorageGateway gw = callContext.authorize(caller, READING_VERSIONING, connectionId, bucket);
             BucketVersioning status = statusOf(gw, bucket);
-            HistoryAccess history =
-                    status == BucketVersioning.NOT_SUPPORTED ? HistoryAccess.NONE : gw.highestHistoryIn(bucket);
+            HistoryAccess history = hasHistoryHere(status) ? gw.highestHistoryIn(bucket) : HistoryAccess.NONE;
             return new McpBucketVersioning(bucket, status.name(), history.name(), versioningNote(status, history));
         });
     }
@@ -154,6 +153,11 @@ public class McpVersionTools {
         }
     }
 
+    /** Only Azure answers NOT_REPORTED, and its history is refused here. */
+    private static boolean hasHistoryHere(BucketVersioning status) {
+        return status != BucketVersioning.NOT_SUPPORTED && status != BucketVersioning.NOT_REPORTED;
+    }
+
     static String versioningNote(BucketVersioning status, HistoryAccess history) {
         String state =
                 switch (status) {
@@ -165,8 +169,11 @@ public class McpVersionTools {
                                 + "delete replaces the file and keeps no copy of the old one.";
                     case NEVER_ON -> "Overwrites and deletes cannot be undone here.";
                     case NOT_SUPPORTED -> "This storage keeps no versions; overwrites and deletes cannot be undone.";
+                    case NOT_REPORTED ->
+                        "This storage does not say whether it keeps versions, and no tool here reaches them; "
+                                + "treat overwrites and deletes as final.";
                 };
-        if (status == BucketVersioning.NOT_SUPPORTED || status == BucketVersioning.NEVER_ON) {
+        if (!hasHistoryHere(status) || status == BucketVersioning.NEVER_ON) {
             return state;
         }
         String held =

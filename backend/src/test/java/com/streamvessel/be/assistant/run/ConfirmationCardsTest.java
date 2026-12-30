@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.streamvessel.be.assistant.aiservice.ToolCall;
@@ -233,16 +232,36 @@ class ConfirmationCardsTest {
                 .containsExactly(OfferType.TURN_ON_VERSIONING);
     }
 
-    /** Azure keeps no old versions: the card says so, offers no turn-on, and reads no versioning. */
+    /**
+     * Azure keeps versions on the account and does not say whether it does: the card asks without
+     * claiming either way, and offers no turn-on, which only Azure's own tools can do.
+     */
     @Test
-    void anAzureDeleteOffersNoVersioning() {
+    void anAzureDeleteSaysTheStorageDoesNotTellAndOffersNoTurnOn() {
         connection.setConnector(Connector.AZURE);
+        when(versioning.read(any(), eq("photos"))).thenReturn(new BucketVersioningDto(BucketVersioning.NOT_REPORTED));
 
         ConfirmChangeArgs card = loss("delete_object", "\"bucket\":\"photos\",\"key\":\"a\"", new Count(1, 10L));
 
-        assertThat(lines(card)).contains("This storage cannot keep old versions of files.");
+        assertThat(lines(card))
+                .containsExactly(
+                        "Deleted files may be gone for good.",
+                        "This storage does not say whether it keeps old versions of files.");
         assertThat(card.offers()).isNull();
-        verifyNoInteractions(versioning);
+    }
+
+    /** An account with a hierarchical namespace keeps no versions: the storage answers so. */
+    @Test
+    void anAzureDeleteWhereTheAccountCannotKeepVersionsSaysSo() {
+        connection.setConnector(Connector.AZURE);
+        when(versioning.read(any(), eq("photos"))).thenReturn(new BucketVersioningDto(BucketVersioning.NOT_SUPPORTED));
+
+        ConfirmChangeArgs card = loss("delete_object", "\"bucket\":\"photos\",\"key\":\"a\"", new Count(1, 10L));
+
+        assertThat(lines(card))
+                .containsExactly(
+                        "Deleted files cannot be brought back.", "This storage cannot keep old versions of files.");
+        assertThat(card.offers()).isNull();
     }
 
     /** The answered line names the bucket as a value, the same as the title does. */

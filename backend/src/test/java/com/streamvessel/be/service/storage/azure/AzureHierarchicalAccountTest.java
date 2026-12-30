@@ -11,8 +11,12 @@ import com.streamvessel.be.service.S3Service;
 import com.streamvessel.be.service.model.DeleteResult;
 import com.streamvessel.be.service.model.PrefixCopy;
 import com.streamvessel.be.service.model.PrefixCopyResult;
+import com.streamvessel.be.service.storage.FileOperation;
+import com.streamvessel.be.service.storage.NewestVersionArchivedException;
 import com.streamvessel.be.service.storage.ObjectPage;
+import com.streamvessel.be.service.storage.ObjectVersion;
 import com.streamvessel.be.service.storage.StorageException;
+import com.streamvessel.be.util.Base64Url;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -290,6 +294,96 @@ class AzureHierarchicalAccountTest {
         gateway.deleteEmptyFolders("c", "d/", "more\nother/folder");
 
         assertThat(sent).containsExactly("GET /c", "HEAD /c/d");
+    }
+
+    @Test
+    void anAccountWithDirectoriesSaysItKeepsNoVersions() {
+        answerHierarchical(true);
+
+        assertThatThrownBy(() -> gateway.getBucketVersioning("logs"))
+                .isInstanceOfSatisfying(StorageException.class, refusal -> {
+                    assertThat(refusal.isNotImplemented()).isTrue();
+                    assertThat(refusal.getMessage()).contains("hierarchical namespace");
+                });
+    }
+
+    @Test
+    void aRefusedVersionListingSaysWhyWhereTheAccountHasDirectories() {
+        answer(400, "", "x-ms-error-code", "InvalidQueryParameterValue");
+        answerHierarchical(true);
+
+        assertThatThrownBy(() -> gateway.listKeyVersionsPage("logs", "a.txt", 10, null, null))
+                .isInstanceOfSatisfying(
+                        StorageException.class,
+                        refusal -> assertThat(refusal.getMessage()).contains("hierarchical namespace"));
+    }
+
+    /** One old version is asked for, and the server answers as one that knows no versions would. */
+    @Test
+    void theCurrentFileIsNeverPassedOffAsAnOldVersion() {
+        String version = "2026-01-01T00:00:00.1234567Z";
+        answer(200, "current", "x-ms-version-id", "2026-02-02T00:00:00.1234567Z");
+        answer(200, "", "ETag", "\"1\"");
+        answer(200, "", "x-ms-version-id", "2026-02-02T00:00:00.1234567Z");
+        answer(200, "", "x-ms-version-id", "2026-02-02T00:00:00.1234567Z");
+
+        assertThatThrownBy(() -> gateway.getObjectVersion("logs", "a.txt", version))
+                .isInstanceOfSatisfying(
+                        StorageException.class,
+                        refusal -> assertThat(refusal.getStatusCode()).isEqualTo(404));
+        assertThatThrownBy(() -> gateway.getObjectVersionMetadata("logs", "a.txt", version))
+                .isInstanceOf(StorageException.class);
+        sent.clear();
+        assertThatThrownBy(() -> gateway.deleteObjectVersion("logs", "a.txt", version, FileOperation.all()))
+                .isInstanceOf(StorageException.class);
+        assertThat(sent).containsExactly("HEAD /logs/a.txt", "HEAD /logs/a.txt");
+    }
+
+    @Test
+    void anArchivedVersionIsNotCopiedBack() {
+        String listed = "<Blob><Name>a.txt</Name><VersionId>2026-01-01T00:00:00.1234567Z</VersionId>"
+                + "<Properties><Content-Length>1</Content-Length><AccessTier>Archive</AccessTier></Properties></Blob>";
+        answer(200, list("", listed));
+        answer(200, list("", listed));
+        String deletion = gateway.listKeyVersionsPage("logs", "a.txt", 1, null, null)
+                .versions()
+                .getFirst()
+                .versionId();
+        sent.clear();
+
+        assertThatThrownBy(() -> gateway.removeDeleteMarker("logs", "a.txt", deletion))
+                .isInstanceOf(NewestVersionArchivedException.class);
+        assertThat(sent).containsExactly("GET /logs");
+    }
+
+    /** One such file must not keep the rest of its deleted folder from coming back. */
+    @Test
+    void aFileWithAnyNumberOfVersionsStillShowsItsTop() {
+        String version = "<Blob><Name>a.txt</Name><VersionId>2026-01-01T00:00:00.%07dZ</VersionId>"
+                + "<Properties><Content-Length>1</Content-Length></Properties></Blob>";
+        for (int page = 0; page <= 50; page++) {
+            StringBuilder listed = new StringBuilder();
+            for (int i = 0; i < 1000; i++) {
+                listed.append(version.formatted(page * 1000 + i));
+            }
+            answer(200, list(page < 50 ? "more" : "", listed.toString()));
+        }
+
+        assertThat(gateway.listKeyVersionsPage("logs", "a.txt", 2, null, null).versions())
+                .extracting(ObjectVersion::versionId)
+                .containsExactly("deleted", "2026-01-01T00:00:00.0050999Z");
+    }
+
+    @Test
+    void aFolderPositionWithoutItsVersionIsRefused() {
+        String forged = Base64Url.encode(
+                "{\"key\":\"a\",\"told\":false,\"newest\":{\"key\":\"a\"}}".getBytes(StandardCharsets.UTF_8));
+        answer(200, "", "x-ms-is-hns-enabled", "false");
+
+        assertThatThrownBy(() -> gateway.listVersionsPage("logs", "", "/", 10, forged, null))
+                .isInstanceOfSatisfying(
+                        StorageException.class,
+                        refusal -> assertThat(refusal.getStatusCode()).isEqualTo(400));
     }
 
     @Test

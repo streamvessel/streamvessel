@@ -19,6 +19,20 @@ and endpoint are unchanged, and on the device the kind of secret too (`keepsStor
 
 Every archive format S3 opens as a folder opens here too (`archiveKindOf`); how they are read is in `archives.md`.
 
+## Version history
+
+As for S3 (`version-history.md`), on both kinds of connection. Azure's differences are the backend's
+(`backend/docs/design-notes/azure-connections.md`); `AzureBlobVersions` holds the same rules for the device.
+
+- **The app says what an account cannot do.** With a hierarchical namespace, Version history is greyed with the
+  reason. For the rest Azure does not tell (`NOT_REPORTED`), so the dialog reads it from the file: a current file
+  with no version id was saved with versioning off (`unversionedNotice`), and a delete says files can come back
+  *if* the account keeps versions.
+- **The storage account's CORS rule must expose `x-ms-version-id`**: a version is read only if Azure's answer
+  names it.
+- A device connection has no link to a version, as it has none to a file: the version is read here.
+- Versioning is turned on in the Azure portal only, so Maintenance has no card for it.
+
 ## On the account (web's only place)
 
 `S3Connector` serves it; the backend speaks Azure (`backend/docs/design-notes/azure-connections.md`).

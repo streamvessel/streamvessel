@@ -61,8 +61,8 @@ storage, and you can:
   see your keys.
 - **Connect your AI agents.** Add `https://mcp.streamvessel.com` to Claude, ChatGPT or any other AI
   agent that supports MCP. You choose what each one can reach.
-- **Archive meeting recordings.** Copy new Zoom and Webex recordings to your own S3 storage. The copy
-  runs on our server, so your computer can be off.
+- **Archive meeting recordings.** Copy new Zoom and Webex recordings to your own S3 or Azure
+  storage. The copy runs on our server, so your computer can be off.
 - **Use Google Drive.** Import files from Drive, or send files to it.
 
 Your files stay in your storage. We store your connection details, with secret keys encrypted. If
@@ -129,10 +129,10 @@ are not in the desktop app.*
 
 ### Look after your buckets
 
-*S3 connections only.*
+*S3 connections only, except version history, which Azure has too.*
 
 - **Version history.** List, open, compare and restore old versions of a file, and bring deleted
-  files back. The bucket must have versioning turned on.
+  files back. The bucket, or the Azure storage account, must have versioning turned on.
 - **Maintenance.** See which buckets strangers can read, how much each one holds, and which unfinished
   uploads you are still paying for.
 
@@ -140,7 +140,7 @@ are not in the desktop app.*
 
 ### Archive Zoom and Webex recordings
 
-Browse your Zoom and Webex meeting recordings and copy them to your S3 storage automatically. *Web
+Browse your Zoom and Webex meeting recordings and copy them to your S3 or Azure storage automatically. *Web
 app and extension, with an account. On your own server, you first
 [register a Zoom app or a Webex integration](backend/docs/configuration.md).*
 
