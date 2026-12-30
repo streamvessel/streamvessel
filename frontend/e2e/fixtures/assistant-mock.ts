@@ -37,7 +37,7 @@ export type MockRunAnswer = { events: object[] } | { status: number; body: objec
 
 export class MockAssistant {
     aiServices: MockAiService[] = [];
-    consents: { id: string; connectionId: string; bucket: string; createdAt: string }[] = [];
+    bucketPermissions: { id: string; aiServiceId: string; connectionId: string; bucket: string; createdAt: string }[] = [];
     /** By `connectionId|bucket`; absent reads as NEVER_ON. */
     readonly versioning = new Map<string, 'ON' | 'SUSPENDED' | 'NEVER_ON' | 'NOT_SUPPORTED'>();
     /**
@@ -52,7 +52,6 @@ export class MockAssistant {
     accountModels: { id: string; displayName?: string; createdAt?: string }[] = [];
     /** Each list asked for, without its key. */
     readonly modelListRequests: unknown[] = [];
-    readonly consentRequests: unknown[] = [];
     readonly versioningChanges: { connectionId: string; bucket: string | null; body: unknown }[] = [];
     /** The owner's open requests (GET /versioning-requests); turning versioning on answers a bucket's. */
     openRequests: { id: string; connectionId: string; bucket: string; requesterEmail: string | null; sentAt: string }[] = [];
@@ -166,21 +165,14 @@ export async function installAssistantRoutes(target: Pick<Page, 'route'>, mock: 
     await target.route(/\/be\/api\/assistant\/threads\/[^/?]+\/(messages|stop)(\?|$)/, route =>
         route.fulfill(route.request().url().includes('/stop') ? { status: 202 } : json({ queued: true }, 202)));
 
-    await target.route(/\/be\/api\/assistant\/consents(\/[^/?]+)?(\?|$)/, async (route, request) => {
+    await target.route(/\/be\/api\/assistant\/bucket-permissions(\/[^/?]+)?(\?|$)/, async (route, request) => {
         const assistant = mock();
-        const method = request.method();
-        if (method === 'GET') return route.fulfill(json(assistant.consents));
-        if (method === 'DELETE') {
+        if (request.method() === 'DELETE') {
             const id = new URL(request.url()).pathname.split('/').pop();
-            assistant.consents = assistant.consents.filter(consent => consent.id !== id);
+            assistant.bucketPermissions = assistant.bucketPermissions.filter(permission => permission.id !== id);
             return route.fulfill({ status: 204 });
         }
-        const body = request.postDataJSON();
-        assistant.consentRequests.push(body);
-        const existing = assistant.consents.find(c => c.connectionId === body.connectionId && c.bucket === body.bucket);
-        const consent = existing ?? { id: randomUUID(), connectionId: body.connectionId, bucket: body.bucket, createdAt: new Date().toISOString() };
-        if (!existing) assistant.consents.push(consent);
-        return route.fulfill(json(consent));
+        return route.fulfill(json(assistant.bucketPermissions));
     });
 
     await target.route(/\/be\/api\/assistant\/versioning-requests(\/[^/?]+\/dismiss)?(\?|$)/, async (route, request) => {

@@ -73,7 +73,7 @@ describe('AssistantAgent', () => {
         await ask(made);
         const asked = props;
         props = null;
-        made.addMessage({ id: 'tool-1', role: 'tool', toolCallId: 'call-1', content: '{"decision":"ALLOW"}' });
+        made.addMessage({ id: 'tool-1', role: 'tool', toolCallId: 'call-1', content: '{"choice":"ALLOW"}' });
         await zone.run(() => made.runAgent());
         expect(runInput(requests[1]).forwardedProps).toEqual(asked);
         await expect(ask(made)).rejects.toBeInstanceOf(NoBucketOnScreen);

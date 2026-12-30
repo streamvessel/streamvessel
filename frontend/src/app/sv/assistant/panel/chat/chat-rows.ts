@@ -1,4 +1,5 @@
 import { Message } from '@ag-ui/core';
+import { ALLOW, NO_ANSWER } from '../confirm-change/confirm-change';
 
 /** `in-progress` while the arguments stream, `executing` until the result, then `complete`. */
 export type ToolCallStatus = 'in-progress' | 'executing' | 'complete';
@@ -6,8 +7,11 @@ export type ToolCallStatus = 'in-progress' | 'executing' | 'complete';
 /** The one tool the panel answers: a card asking the user before a change. */
 export const CONFIRM_CHANGE = 'confirm_change';
 
-/** A card's answer: the tool message the panel sent, or the server's NO_ANSWER for a card the user moved on from. */
-export type CardDecision = 'ALLOW' | 'DENY' | 'NO_ANSWER';
+/**
+ * A card's answer: the id of the choice the user made, or the server's `NO_ANSWER` for a card the user
+ * moved on from.
+ */
+export type CardChoiceId = string;
 
 /**
  * A write that did not run, and why in the user's words: they declined its card or moved on from it,
@@ -27,7 +31,7 @@ export interface ChatToolCall {
     /** The tool message's content, once it has one. */
     result?: string;
     /** On a card, once answered. */
-    decision?: CardDecision;
+    choice?: CardChoiceId;
     /** On a write that did not run. */
     notRun?: NotRun;
     /** On a card the user allowed: its write then did not run all the same. */
@@ -75,10 +79,12 @@ export function notRunResult(result: unknown): NotRun | null {
     return { kind: marker === REFUSED ? 'REFUSED' : 'NOTHING', why };
 }
 
-function decisionOf(result: string | undefined): CardDecision | undefined {
+/** The answer's choice; an answer from before `choice` names the old `decision`. */
+export function choiceOf(result: string | undefined): CardChoiceId | undefined {
     try {
-        const decision = (JSON.parse(result ?? '') as { decision?: string }).decision;
-        return decision === 'ALLOW' || decision === 'DENY' || decision === 'NO_ANSWER' ? decision : undefined;
+        const answer = JSON.parse(result ?? '') as { choice?: unknown; decision?: unknown };
+        const choice = answer.choice ?? answer.decision;
+        return typeof choice === 'string' ? choice : undefined;
     } catch {
         return undefined;
     }
@@ -92,7 +98,7 @@ function decisionOf(result: string | undefined): CardDecision | undefined {
 export type ToolCallCache = Map<string, { argsText: string; call: ChatToolCall }>;
 
 function sameCall(a: ChatToolCall, b: ChatToolCall): boolean {
-    return a.status === b.status && a.result === b.result && a.decision === b.decision
+    return a.status === b.status && a.result === b.result && a.choice === b.choice
         && a.notRun?.kind === b.notRun?.kind && a.notRun?.why === b.notRun?.why
         && a.writeNotRun?.kind === b.writeNotRun?.kind && a.writeNotRun?.why === b.writeNotRun?.why;
 }
@@ -115,20 +121,20 @@ export function chatRows(messages: Message[], pending: { id: string; text: strin
         const kept = cache.get(id);
         return kept && kept.argsText === text ? kept.call.args : parsedArgs(text);
     };
-    // Each card's write, and the decision on it.
-    const cardOf = new Map<string, { id: string; decision?: CardDecision }>();
+    // Each card's write, and the choice made on it.
+    const cardOf = new Map<string, { id: string; choice?: CardChoiceId }>();
     for (const message of messages) {
         if (message.role !== 'assistant') continue;
         for (const call of message.toolCalls ?? []) {
             if (call.function.name !== CONFIRM_CHANGE) continue;
             const write = argsFor(call.id, call.function.arguments ?? '')['toolCallId'];
-            if (typeof write === 'string') cardOf.set(write, { id: call.id, decision: decisionOf(results.get(call.id)) });
+            if (typeof write === 'string') cardOf.set(write, { id: call.id, choice: choiceOf(results.get(call.id)) });
         }
     }
     const writeOutcome = new Map<string, NotRun>();
     for (const [write, card] of cardOf) {
         const notRun = notRunResult(results.get(write));
-        if (notRun && card.decision === 'ALLOW') writeOutcome.set(card.id, notRun);
+        if (notRun && card.choice === ALLOW) writeOutcome.set(card.id, notRun);
     }
 
     const last = messages[messages.length - 1];
@@ -146,10 +152,10 @@ export function chatRows(messages: Message[], pending: { id: string; text: strin
                 const status: ToolCallStatus = result !== undefined ? 'complete'
                     : ended.has(call.id) || !running ? 'executing' : 'in-progress';
                 const isCard = call.function.name === CONFIRM_CHANGE;
-                const decision = cardOf.get(call.id)?.decision;
+                const cardChoice = cardOf.get(call.id)?.choice;
                 const built: ChatToolCall = {
                     id: call.id, name: call.function.name, args: {}, status, result,
-                    ...(isCard ? { decision: decisionOf(result), writeNotRun: writeOutcome.get(call.id) } : { notRun: notRunOf(result, decision) }),
+                    ...(isCard ? { choice: choiceOf(result), writeNotRun: writeOutcome.get(call.id) } : { notRun: notRunOf(result, cardChoice) }),
                 };
                 const argsText = call.function.arguments ?? '';
                 const kept = cache.get(call.id);
@@ -178,10 +184,10 @@ export function chatRows(messages: Message[], pending: { id: string; text: strin
 }
 
 /** A write that did not run: its card's answer when the user declined or moved on, else the server's own words. */
-function notRunOf(result: string | undefined, cardDecision: CardDecision | undefined): NotRun | undefined {
+function notRunOf(result: string | undefined, cardChoice: CardChoiceId | undefined): NotRun | undefined {
     const notRun = notRunResult(result);
     if (!notRun) return undefined;
-    if (cardDecision === 'DENY') return { kind: 'DENY', why: 'You declined.' };
-    if (cardDecision === 'NO_ANSWER') return { kind: 'NO_ANSWER', why: 'You sent another message instead.' };
+    if (cardChoice === NO_ANSWER) return { kind: 'NO_ANSWER', why: 'You sent another message instead.' };
+    if (cardChoice !== undefined && cardChoice !== ALLOW) return { kind: 'DENY', why: 'You declined.' };
     return notRun;
 }

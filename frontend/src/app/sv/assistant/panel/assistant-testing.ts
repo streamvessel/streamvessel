@@ -11,7 +11,7 @@ import { FolderOpener } from '../../storage-manager/service/folder-opener.servic
 import { ExplorerToolbarSlotRegistry } from '../../storage-manager/service/explorer-toolbar-slot-registry.service';
 import { KeyValueStorage } from '../../../service/runtime/key-value-storage';
 import { FakeKeyValueStorage } from '../../../service/runtime/testing/fake-key-value-storage';
-import { AiService, Consent } from './api/assistant-api.types';
+import { AiService, BucketPermission } from './api/assistant-api.types';
 
 /** Waits, 20 ms at a time and at most 2 s, until `done` holds. */
 /** Waits up to 2 s for `done`, and fails the spec if it never comes: a wait that times out is no pass. */
@@ -160,12 +160,16 @@ export function assistantHostProviders(explorer: FakeExplorer): (Provider | Envi
 }
 
 /** Answers the reads a panel makes as it opens. */
-export function answerPanelReads(http: HttpTestingController, aiServices: AiService[] = [AI_SERVICE], consents: Consent[] = []): void {
+export function answerPanelReads(http: HttpTestingController, aiServices: AiService[] = [AI_SERVICE]): void {
     http.match(request => request.url.endsWith('/api/assistant/ai-services') && request.method === 'GET')
         .forEach(request => request.flush(aiServices));
-    http.match(request => request.url.endsWith('/api/assistant/consents') && request.method === 'GET')
-        .forEach(request => request.flush(consents));
     answerThread(http);
+}
+
+/** Answers the settings' read of the buckets the assistant may read. */
+export function answerBucketPermissions(http: HTTPTestingControllerLike, permissions: BucketPermission[] = []): void {
+    http.match(request => request.url.endsWith('/api/assistant/bucket-permissions') && request.method === 'GET')
+        .forEach(request => request.flush(permissions));
 }
 
 /** Answers the read of the tab's conversation a chat makes as it starts: by default, the server knows none. */
@@ -181,4 +185,65 @@ type HTTPTestingControllerLike = Pick<HttpTestingController, 'match'>;
 export const AI_SERVICE: AiService = {
     id: 'ai-1', kind: 'ANTHROPIC', name: 'Work', baseUrl: null, model: 'a-model', isDefault: true,
     createdAt: '2026-12-01T00:00:00Z',
+};
+
+/** Cards as the server sends them (`backend/docs/openapi/assistant.json`, `ConfirmChangeArgs`). */
+export const READ_CARD = {
+    confirmationId: 'c1', toolCallId: 't1', kind: 'READ', tone: 'INFO',
+    title: [{ text: 'Let the assistant read ' }, { value: 'photos', place: { connectionId: 'c-1', bucket: 'photos', path: '' } }, { text: '?' }],
+    lines: [[{ text: 'File names and contents it reads there are sent to ' }, { value: 'Work (Claude) · Anthropic' }, { text: '.' }],
+        [{ text: 'Asked once for this bucket. You can stop it in settings, but what was sent stays sent.' }]],
+    choices: [{ id: 'ALLOW', label: 'Allow reading', style: 'PRIMARY', answered: 'Allowed: the assistant may read photos.' },
+        { id: 'DENY', label: 'Don\'t allow', style: 'PLAIN', answered: 'Not allowed. Nothing was read.' }],
+};
+
+export const COPY_CARD = {
+    confirmationId: 'c2', toolCallId: 't2', kind: 'COPY', tone: 'DANGER',
+    title: [{ text: 'Copy 1 file from ' }, { value: 'private' }, { text: ' to ' }, { value: 'public-site' }, { text: '?' }],
+    lines: [[{ text: 'Anyone on the internet can open files in ' }, { value: 'public-site' }, { text: '.' }],
+        [{ text: 'The assistant may not read ' }, { value: 'private' }, { text: '. Once these files are in ' }, { value: 'public-site' },
+            { text: ', it can read them and send them to ' }, { value: 'Work (Claude) · Anthropic' }, { text: '.' }]],
+    list: { items: [{ value: 'passport.pdf', place: { connectionId: 'c-1', bucket: 'private', path: 'passport.pdf' } }], more: 0 },
+    choices: [{ id: 'ALLOW', label: 'Copy', style: 'DANGER', answered: 'Allowed: copy to public-site.' },
+        { id: 'DENY', label: 'Don\'t copy', style: 'PLAIN', answered: 'Not copied.' }],
+};
+
+export const DELETE_CARD = {
+    confirmationId: 'c3', toolCallId: 't3', kind: 'DELETE', tone: 'DANGER',
+    title: [{ text: 'Delete 8 folders from ' }, { value: 'app-logs' }, { text: '?' }],
+    lines: [[{ text: 'Deleted files cannot be brought back.', weight: 'STRONG' }],
+        [{ text: 'This bucket keeps no old versions of files.', weight: 'MUTED' }]],
+    facts: [{ label: '', value: '6,400 files · 12.8 GB' }],
+    list: { items: [{ value: 'logs/2026-01/', place: { connectionId: 'c-1', bucket: 'app-logs', path: 'logs/2026-01/' } }], more: 7 },
+    offers: [{
+        type: 'TURN_ON_VERSIONING', connectionId: 'c-1', bucket: 'app-logs', answered: [{ text: 'Allowed: delete 8 folders.' }],
+    }],
+    choices: [{
+        id: 'ALLOW', label: 'Delete', style: 'DANGER', answered: 'Allowed: delete 8 folders from app-logs.',
+        answeredParts: [
+            { text: 'Allowed: delete 8 folders from ' },
+            { value: 'app-logs', place: { connectionId: 'c-1', bucket: 'app-logs', path: '' } },
+            { text: '.' },
+        ],
+    },
+        { id: 'DENY', label: 'Don\'t delete', style: 'PLAIN', answered: 'Not deleted. Nothing was changed.' }],
+    footnote: [{ text: 'Covers the other deletes in ' }, { value: 'app-logs', place: { connectionId: 'c-1', bucket: 'app-logs', path: '' } },
+        { text: ' for this request. Your next message asks again.' }],
+};
+
+/** A storage class card as the server words it. */
+export const STORAGE_CLASS_CARD = {
+    confirmationId: 'c4', toolCallId: 't4', kind: 'STORAGE_CLASS', tone: 'WARN',
+    title: [{ text: 'Change the storage class of 1 file in ' }, { value: 'photos', place: { connectionId: 'c-1', bucket: 'photos', path: '' } },
+        { text: '?' }],
+    lines: [[{ text: 'This can change how fast this file opens and what your storage provider charges.', weight: 'STRONG' }],
+        [{ text: 'In some storage classes a file must be restored before it opens, which can take hours. Your provider may also '
+            + 'charge to read files, or to change or delete them early.', weight: 'MUTED' }]],
+    facts: [{ label: 'Storage class', value: 'STANDARD → GLACIER' }],
+    list: { items: [{ value: 'a.jpg', place: { connectionId: 'c-1', bucket: 'photos', path: 'a.jpg' } }], more: 0 },
+    choices: [{ id: 'ALLOW', label: 'Change storage class', style: 'PRIMARY', answered: 'Allowed: change 1 file to GLACIER.' },
+        { id: 'DENY', label: 'Keep current class', style: 'PLAIN', answered: 'Kept the current class.' }],
+    footnote: [{ text: 'Covers the other storage class changes in ' }, { value: 'photos', place: { connectionId: 'c-1', bucket: 'photos', path: '' } },
+        { text: ' for this request. Your next message asks again.' }],
+    storageClass: { from: 'STANDARD', to: 'GLACIER' },
 };

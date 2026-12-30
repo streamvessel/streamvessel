@@ -1,8 +1,8 @@
 package com.streamvessel.be.assistant.run;
 
-import com.streamvessel.be.assistant.aiservice.AiServiceEndpoint;
 import com.streamvessel.be.assistant.aiservice.AiServiceHttp;
 import com.streamvessel.be.assistant.aiservice.AiServiceService;
+import com.streamvessel.be.assistant.aiservice.RunAiService;
 import com.streamvessel.be.assistant.tool.AssistantCaller;
 import com.streamvessel.be.feature.ConditionalOnSwitch;
 import com.streamvessel.be.feature.FeatureSwitch;
@@ -87,12 +87,12 @@ public class AssistantAgentController implements DisposableBean {
         RunInputLimits.require(input);
         RunAgentInput.ExplorerView view = input.forwardedProps().explorer();
         ConnectionAccess access = requireReachable(user, view);
-        AiServiceEndpoint endpoint =
-                aiServiceService.endpoint(user.getId(), input.forwardedProps().aiServiceId());
+        RunAiService aiService =
+                aiServiceService.forRun(user.getId(), input.forwardedProps().aiServiceId());
         RunRequest request = new RunRequest(
                 user,
                 new AssistantCaller(user.getId(), !Boolean.FALSE.equals(user.getAuditLogEnabled())),
-                endpoint,
+                aiService,
                 input,
                 ConnectorGuard.isAzure(access.connection()));
         SseEmitter emitter = new SseEmitter(RUN_TIMEOUT.toMillis());

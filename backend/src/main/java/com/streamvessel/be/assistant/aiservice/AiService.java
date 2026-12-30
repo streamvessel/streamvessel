@@ -8,6 +8,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.net.URI;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.Getter;
@@ -66,5 +67,17 @@ public class AiService {
         this.apiKey = ciphertext;
         this.apiKeyHint = ApiKeyHint.of(plaintext);
         this.apiKeySavedAt = savedAt;
+    }
+
+    /** Who runs the service, and so receives what the assistant reads: "Anthropic", "OpenAI", or a custom address's host. */
+    public String runBy() {
+        return switch (kind) {
+            case ANTHROPIC -> "Anthropic";
+            case OPENAI -> "OpenAI";
+            case OPENAI_COMPATIBLE -> {
+                String host = baseUrl == null ? null : URI.create(baseUrl).getHost();
+                yield host == null ? name : host;
+            }
+        };
     }
 }

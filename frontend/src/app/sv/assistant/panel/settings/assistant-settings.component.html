@@ -59,21 +59,32 @@
                 <ng-container *ngIf="editingId() === service.id" [ngTemplateOutlet]="serviceForm"></ng-container>
             </li>
         </ul>
+        <p *ngIf="listProblem() as problem" class="assistant-settings-problem" role="alert">{{ problem }}</p>
     </section>
 
-    <section class="assistant-settings-section assistant-consents" aria-labelledby="assistant-consents">
-        <h3 id="assistant-consents">Buckets where changes don't ask</h3>
-        <p class="assistant-settings-hint">In these buckets the assistant changes and deletes files without asking
-            first, except a change to more than 1,000 files.</p>
-        <p *ngIf="!consentRows().length" class="assistant-settings-empty" data-testid="consent-empty">None. Every change asks first.</p>
-        <ul class="assistant-consent-list" data-testid="consent-list">
-            <li *ngFor="let row of consentRows()" class="assistant-consent" data-testid="consent-row">
-                <span>{{ row.connectionName }} › {{ row.consent.bucket }}</span>
-                <p-button label="Always ask first" size="small" [text]="true" data-testid="consent-remove"
-                          (onClick)="removeConsent(row.consent)"></p-button>
-            </li>
-        </ul>
-        <p *ngIf="listProblem() as problem" class="assistant-settings-problem" role="alert">{{ problem }}</p>
+    <section class="assistant-settings-section assistant-bucket-permissions" aria-labelledby="assistant-bucket-permissions"
+             data-testid="bucket-permissions">
+        <h3 id="assistant-bucket-permissions">Buckets the assistant may read</h3>
+        <p class="assistant-settings-hint">The assistant asks once before it reads a bucket. What it reads there, file names
+            and contents, is sent to the AI service.</p>
+        <p *ngIf="permissionsFailed()" class="assistant-settings-problem" role="alert">These could not be read.</p>
+        <p *ngIf="permissions() && !permissionGroups().length" class="assistant-settings-empty" data-testid="bucket-permission-empty">
+            None yet. The assistant asks the first time it needs a bucket.</p>
+        <div *ngFor="let group of permissionGroups()" class="assistant-permission-group" data-testid="bucket-permission-group"
+             [attr.data-service]="group.aiServiceId">
+            <h4>{{ group.label }}</h4>
+            <ul class="assistant-permission-list">
+                <li *ngFor="let row of group.rows" class="assistant-permission" data-testid="bucket-permission-row">
+                    <span>{{ row.connectionName }} › <bdi>{{ row.permission.bucket }}</bdi></span>
+                    <p-button label="Stop reading" size="small" [text]="true" data-testid="bucket-permission-remove"
+                              [ariaLabel]="'Stop reading ' + row.permission.bucket + ' on ' + group.label"
+                              (onClick)="stopReading(row.permission)"></p-button>
+                </li>
+            </ul>
+        </div>
+        <p *ngIf="permissionGroups().length" class="assistant-settings-hint" data-testid="bucket-permission-sent-stays">
+            Stopping does not delete what was already sent.</p>
+        <p *ngIf="permissionProblem() as problem" class="assistant-settings-problem" role="alert">{{ problem }}</p>
     </section>
 </div>
 

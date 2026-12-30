@@ -102,7 +102,10 @@ connection's history, with an identity id that orders the page; see
 adds `azure` to the connector constraint and widens `s3_connections.secret_key` to 4096 characters, for
 an encrypted SAS token. `V066` widens `ck_mcp_access_token_scope` to two more key permissions,
 `HISTORY` and `PURGE_HISTORY`; no stored key changes (`docs/design-notes/mcp-server.md` § File
-permissions).
+permissions). `V067` adds `assistant_bucket_permissions`, one row per bucket the
+assistant may read for one AI service, its `file_permissions` named as `mcp_access_token.scope`
+names them; see `docs/design-notes/assistant.md` § Assistant rules. `V068` drops
+`assistant_consents`, the assistant's old "don't ask again" answers, which nothing reads after `V067`.
 
 A security feature owns its entity **and** its repository inside its own package — `mcp/token/`,
 `security/client/`. `LoginChallengeEntity`/`LoginChallengeRepository` in `repository/entity/` +

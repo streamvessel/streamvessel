@@ -1,5 +1,8 @@
-import { filesCount } from './confirm-change/confirm-change';
 import { commonFolder, link, Place, PlacePart, placeLink } from './places/place';
+
+function filesCount(count: number): string {
+    return count === 1 ? '1 file' : `${count.toLocaleString()} files`;
+}
 
 /**
  * How a tool call reads in the chat, in the user's words: while it runs, once done, and (for a

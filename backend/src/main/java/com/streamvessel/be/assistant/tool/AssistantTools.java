@@ -9,16 +9,17 @@ import com.streamvessel.be.mcp.ToolCaller;
 import com.streamvessel.be.mcp.dto.McpObjectContent;
 import com.streamvessel.be.mcp.sdk.McpToolCallRecorder;
 import com.streamvessel.be.mcp.tool.McpConnectionTools;
+import com.streamvessel.be.mcp.tool.McpExposureTools;
 import com.streamvessel.be.mcp.tool.McpMultipartTools;
 import com.streamvessel.be.mcp.tool.McpMutationTools;
 import com.streamvessel.be.mcp.tool.McpObjectTools;
 import com.streamvessel.be.mcp.tool.McpSearchTools;
-import com.streamvessel.be.mcp.tool.McpSizeTools;
 import com.streamvessel.be.mcp.tool.McpStorageClassTools;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -43,16 +44,17 @@ import tools.jackson.databind.node.ObjectNode;
  * input schema the MCP server sends, closed to undeclared arguments. Every call goes through
  * {@link McpToolCallRecorder}, so it has the same rate limit and audit row as an MCP call.
  *
- * Link tools, multipart uploads, the exposure probe and automations are left out, and a
- * {@code read_object} that would answer a download link answers without it: the model never sees a
- * presigned link.
+ * The automation, upload and bucket-measuring tools are left out (docs/design-notes/assistant.md,
+ * Tools). A {@code read_object} that would answer a download link answers without it; the model asks
+ * {@code create_download_link} for one. MCP text that names a tool left out, or tells the model to ask
+ * in text, is reworded for the assistant ({@link #REWORDED}).
  */
 @Slf4j
 @Component
 @ConditionalOnSwitch(FeatureSwitch.ASSISTANT)
 public class AssistantTools {
 
-    /** The tools of docs/design-notes/assistant.md, Tools. measure_bucket exists only with maintenance on. */
+    /** The tools of docs/design-notes/assistant.md, Tools. check_bucket_exposure exists only with maintenance on. */
     public static final Set<String> NAMES = Set.of(
             "list_connections",
             "list_buckets",
@@ -62,7 +64,9 @@ public class AssistantTools {
             "get_object_metadata",
             "get_storage_class",
             "read_object",
-            "measure_bucket",
+            "create_download_link",
+            "create_download_links",
+            "check_bucket_exposure",
             "list_multipart_uploads",
             "write_object",
             "copy_object",
@@ -80,6 +84,40 @@ public class AssistantTools {
     static final String LINK_LEFT_OUT =
             "Too large, or not text, to read here. The user can open it from the file list.";
 
+    /**
+     * MCP sentences the assistant sees in other words: in descriptions, input schemas and refusals,
+     * and in the results of {@link #RESULTS_REWORDED} only, so a file's own text never changes.
+     */
+    static final Map<String, String> REWORDED = rewordings();
+
+    static final Set<String> RESULTS_REWORDED = Set.of("list_multipart_uploads");
+
+    private static Map<String, String> rewordings() {
+        Map<String, String> reworded = new LinkedHashMap<>();
+        reworded.put(
+                "Use create_upload_link for binary or large content.",
+                "It writes text only: for a binary or large file, ask the user to upload it in the file browser.");
+        reworded.put(McpMutationTools.TOO_LARGE_REMEDY, "Ask the user to upload it in the file browser.");
+        reworded.put(
+                McpMultipartTools.UNFINISHED_REMEDY,
+                "until the app that started it finishes it, or it is discarded with abort_multipart_upload.");
+        reworded.put("uploadId from start_multipart_upload.", "uploadId from list_multipart_uploads.");
+        reworded.put(McpMultipartTools.UPLOAD_ID_REFUSAL, "Give the uploadId list_multipart_uploads returned: ");
+        reworded.put(
+                "Not undoable for free: tell the user what it costs first.",
+                "Not undoable for free: the user is asked before it runs.");
+        return Collections.unmodifiableMap(reworded);
+    }
+
+    /** {@code text} as the assistant sees it. */
+    static String reworded(String text) {
+        String result = text;
+        for (Map.Entry<String, String> sentence : REWORDED.entrySet()) {
+            result = result.replace(sentence.getKey(), sentence.getValue());
+        }
+        return result;
+    }
+
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private record Entry(ToolSpec spec, Object bean, Method method, List<String> names, List<JavaType> types) {}
@@ -94,12 +132,12 @@ public class AssistantTools {
             McpMutationTools mutationTools,
             McpMultipartTools multipartTools,
             McpStorageClassTools storageClassTools,
-            ObjectProvider<McpSizeTools> sizeTools,
+            ObjectProvider<McpExposureTools> exposureTools,
             McpToolCallRecorder recorder) {
         this.recorder = recorder;
         List<Object> beans = new ArrayList<>(
                 List.of(connectionTools, objectTools, searchTools, mutationTools, multipartTools, storageClassTools));
-        sizeTools.ifAvailable(beans::add);
+        exposureTools.ifAvailable(beans::add);
         for (Object bean : beans) {
             Class<?> type = AopUtils.getTargetClass(bean);
             for (Method annotated : type.getMethods()) {
@@ -128,9 +166,10 @@ public class AssistantTools {
             names.add(parameter.getName());
             types.add(JSON.getTypeFactory().constructType(parameter.getParameterizedType()));
         }
-        ObjectNode schema = (ObjectNode) JSON.readTree(McpJsonSchemaGenerator.generateForMethodInput(annotated));
+        ObjectNode schema =
+                (ObjectNode) JSON.readTree(reworded(McpJsonSchemaGenerator.generateForMethodInput(annotated)));
         schema.put("additionalProperties", false);
-        return new Entry(new ToolSpec(tool.name(), tool.description(), schema), bean, method, names, types);
+        return new Entry(new ToolSpec(tool.name(), reworded(tool.description()), schema), bean, method, names, types);
     }
 
     /** The tools to offer the model, in a stable order. */
@@ -167,9 +206,10 @@ public class AssistantTools {
         Map<String, Object> asMap = JSON.convertValue(object, Map.class);
         try {
             Object result = recorder.recordedCall(caller, name, asMap, () -> invoke(entry, caller, values));
-            return new ToolRun(JSON.writeValueAsString(withoutLink(result)), false);
+            String content = JSON.writeValueAsString(withoutLink(result));
+            return new ToolRun(RESULTS_REWORDED.contains(name) ? reworded(content) : content, false);
         } catch (McpToolException e) {
-            return ToolRun.refusal(e.getMessage());
+            return ToolRun.refusal(reworded(e.getMessage()));
         } catch (RuntimeException e) {
             log.warn("Assistant tool call failed (userId={}, tool={})", caller.userId(), name, e);
             return ToolRun.refusal(McpStorageErrors.UNEXPLAINED);

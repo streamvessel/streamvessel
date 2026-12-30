@@ -25,4 +25,15 @@ public record BucketExposureDto(
         String listingReason,
         String objectsReason,
         String probedKey,
-        String checkedAt) {}
+        String checkedAt) {
+
+    /** Public when either reading is public. Not a bean getter, so it is not sent. */
+    public boolean readableByAnyone() {
+        return "public".equals(listing) || "public".equals(objects);
+    }
+
+    /** Private only when both readings are private. */
+    public boolean refusedBothProbes() {
+        return "private".equals(listing) && "private".equals(objects);
+    }
+}

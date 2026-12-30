@@ -9,6 +9,8 @@ export interface AiService {
     id: string;
     kind: AiServiceKind;
     name: string;
+    /** Who runs it, and so receives what the assistant reads: "Anthropic", or a custom address's host. Absent from an older server. */
+    runBy?: string;
     /** Set only for OPENAI_COMPATIBLE. */
     baseUrl: string | null;
     model: string;
@@ -77,7 +79,7 @@ export type AssistantErrorCode =
     | 'AssistantBusy' | 'AiServiceRequired' | 'SecretKeyUnreadable' | 'AiServiceRejectedKey'
     | 'AiServiceRateLimited' | 'AiServiceUnavailable' | 'AiServiceRefused' | 'ContextTooLong'
     | 'ToolsUnsupported' | 'ModelListUnavailable' | 'ThreadExpired' | 'RunLimitReached' | 'AssistantFailed' | 'AssistantSuperseded'
-    | 'RunNotActive' | 'InvalidQueuedMessage' | 'VersioningRequestNotOffered' | 'TooManyVersioningRequests' | 'ConsentNotOffered';
+    | 'RunNotActive' | 'InvalidQueuedMessage' | 'VersioningRequestNotOffered' | 'TooManyVersioningRequests' | 'AiServiceChanged';
 
 /** GET /threads/{threadId}: what the stream showed, with the server's message ids. */
 export interface AssistantThread {
@@ -97,23 +99,16 @@ export interface AssistantErrorBody {
     aiService?: AiServiceAnswer | null;
 }
 
-/** "Don't ask again for this bucket". */
-export interface Consent {
+/** A bucket the assistant on one AI service may read: its file names and contents may go to that service. */
+export interface BucketPermission {
     id: string;
+    aiServiceId: string;
     connectionId: string;
     bucket: string;
     createdAt: string;
 }
 
 export type Versioning = 'ON' | 'SUSPENDED' | 'NEVER_ON' | 'NOT_SUPPORTED';
-
-/** What a confirm card says of the bucket's versioning: `UNKNOWN` when the server could not read it. Only the card has it. */
-export type CardVersioning = Versioning | 'UNKNOWN';
-
-/** SUSPENDED and NEVER_ON both show as off. */
-export function versioningOn(versioning: CardVersioning | null | undefined): boolean {
-    return versioning === 'ON';
-}
 
 export type OldVersionExpiry = 'EXPIRES' | 'KEPT_UNTIL_DELETED' | 'NOT_SUPPORTED' | 'FAILED' | 'UNCHANGED';
 

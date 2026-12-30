@@ -34,8 +34,33 @@ the transcript and input) over `@ag-ui/client`'s `HttpAgent` on the server's `PO
 - **`confirm_change` is the one tool the panel answers.** The server declares it (a run's `tools`,
   `context` and `state` are ignored, so the panel sends none), its card answers through the chat (`AssistantChat.answer`: the tool
   message, then the run that carries it), and the server answers a card the user moved on from itself,
-  with `decision: 'NO_ANSWER'`. The card parses its arguments against `CONFIRM_CHANGE_ARGS` before
-  drawing them, since a call is shown while they stream. A card names the write it asks about
+  with `choice: 'NO_ANSWER'`. **The card is general: the server writes every word and choice**
+  (title, lines, facts, list, choices, `confirm-change/confirm-change.ts`), and the card draws them
+  as they come, so a new kind of question needs no change here. The answer is
+  `{confirmationId, choice}`, the id of the button pressed; a past answer may still name `decision`.
+  A `value` part (a name the user or the model chose) is text in a `<bdi>`, never markup, with its
+  control and text-direction characters shown as U+FFFD, and links when it has a `place`. An
+  unknown tone reads as WARN, an unknown style as PLAIN, an unknown part `weight` as normal, a
+  `footnote` or `storageClass` the card does not get is left out, an unknown offer is dropped
+  (`ConfirmChangeOffersComponent` knows TURN_ON_VERSIONING and ASK_OWNER), and a card that does
+  not parse offers Don't allow (`DENY`) rather than waiting. The card takes the focus itself, never
+  a button: the first choice may be the one that cannot be undone. It reads in a fixed order: title,
+  lines, facts, list, buttons, footnote. The buttons are one row: the choices but `DENY`, then an
+  offer (outlined), then `DENY` as text, so on a phone, where they stack, the safe choice is last;
+  danger colour only on a `DANGER` choice. The versioning step takes the row's place until Back. The
+  list shows 5 rows, then "and N more · show all" (the server still sends up to 20), a long name cut
+  in the middle so its extension shows. The tone shows without colour too: danger a filled
+  triangle, a warning an outlined one, a note a circle. An answered card is one row, its answer,
+  which opens to the question.
+- **A storage class card may say what the class means on the connection's provider**
+  (`confirm-change/storage-class-notes.ts`), in place of its general muted line. The server holds
+  no provider's behaviour; the web app knows the provider from the endpoint's host, only where it is
+  the provider's own (no endpoint is AWS), and reads the class from `storageClass.to`. A note is
+  added only for a provider and class checked against the provider's documentation, with that source
+  in its test. Notes give no prices or day counts, and claim nothing the source does not say
+  (Scaleway's GLACIER note names the restore only). The card parses its arguments
+  against `CONFIRM_CHANGE_ARGS` before drawing them, since a call is shown while they stream. A
+  card names the write it asks about
   (`toolCallId`), which the server sends only once the card is settled; a write whose result starts
   `Refused: ` or `Nothing to do: ` did not run, lists nothing again, and its row says why
   (`chat-rows.ts`). Read those markers, never the wording after them; only the line after a
@@ -49,6 +74,10 @@ the transcript and input) over `@ag-ui/client`'s `HttpAgent` on the server's `PO
   (the page left mid-answer, or an error) gets Send again, and a thread the server keeps nothing of
   (idle for an hour, or a deploy) answers with no messages, which starts afresh. A 429 says when to
   try again from its `Retry-After`, which `AssistantAgent` reads off the response.
+- **An AI service is named by its name and who runs it** ("Work (Claude) · Anthropic", `aiServiceLabel`,
+  from the server's `runBy`), the same in settings as on the server's cards. `AiServiceChanged` is no
+  fault: the chat shows it as a notice naming both services, with Stay on the conversation's own
+  (`RUN_ERROR.metadata.conversationAiServiceId`) beside Start a new conversation.
 - **`@ag-ui/client` strips fields AG-UI does not define** before any subscriber sees an event, so
   the server sends what the AI service said in `RUN_ERROR.metadata.aiService`, AG-UI's open field, and
   its own signals as CUSTOM events.

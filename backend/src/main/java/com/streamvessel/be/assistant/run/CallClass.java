@@ -1,11 +1,11 @@
 package com.streamvessel.be.assistant.run;
 
-/** How a tool call is treated: see docs/design-notes/assistant.md, Tools. */
+/** Which MCP file permissions a tool call needs: see docs/design-notes/assistant.md, Tools. */
 public enum CallClass {
-    /** Reads only; never asks. */
+    /** List and Open. */
     READ,
-    /** Creates new files; asks only outside the bucket on screen or after reading another connection. */
+    /** List, Open and Write: new files that replace nothing. */
     CREATE,
-    /** Alters or removes existing data; asks unless consent covers it. */
+    /** Every permission: it alters or removes existing data. */
     CHANGE
 }
