@@ -57,6 +57,8 @@ abstract class AssistantRunnerHarness {
     final User user = new User();
     /** The AI service each run names. */
     UUID aiService = AI_SERVICE;
+    /** Where {@link #aiService} sends. */
+    URI aiServiceUrl = URI.create("https://x");
     /** The files the explorer shows as picked. */
     List<String> selectedKeys = List.of();
 
@@ -161,7 +163,7 @@ abstract class AssistantRunnerHarness {
                                 aiService,
                                 "Work (Claude)",
                                 "Anthropic",
-                                new AiServiceEndpoint(AiServiceKind.ANTHROPIC, URI.create("https://x"), "m", "k")),
+                                new AiServiceEndpoint(AiServiceKind.ANTHROPIC, aiServiceUrl, "m", "k")),
                         input,
                         false),
                 active,

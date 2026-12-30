@@ -16,6 +16,7 @@ import static com.streamvessel.be.assistant.run.ToolCallOutcomes.dropKept;
 import static com.streamvessel.be.assistant.run.ToolCallOutcomes.refuse;
 
 import com.streamvessel.be.assistant.aiservice.AiServiceClients;
+import com.streamvessel.be.assistant.aiservice.AiServiceEndpoint;
 import com.streamvessel.be.assistant.aiservice.AiServiceException;
 import com.streamvessel.be.assistant.aiservice.AiServiceProperties;
 import com.streamvessel.be.assistant.aiservice.ChatRequest;
@@ -118,13 +119,20 @@ public class AssistantRunner {
                             .orElseThrow(
                                     () -> new RunStop("ThreadExpired", "This conversation has expired. Start again."))
                     : threads.findOrStart(request.user().getId(), input.threadId());
-            if (!thread.runsOn(request.aiService().id())) {
+            AiServiceEndpoint endpoint = request.aiService().endpoint();
+            if (!thread.runsOn(
+                    request.aiService().id(),
+                    new AssistantThread.AiServiceAddress(endpoint.kind(), endpoint.baseUrl()))) {
                 // Its history holds what was read: moving it would send that to another service.
                 // The web app names both services from its list, and can go back to the conversation's own.
+                String why = request.aiService().id().equals(thread.aiServiceId())
+                        ? request.aiService().label() + " now sends to another address. Start a new conversation"
+                                + " to use it there."
+                        : "This conversation runs on another AI service. Start a new conversation to use "
+                                + request.aiService().label() + ".";
                 throw new RunStop(
                         "AiServiceChanged",
-                        "This conversation runs on another AI service. Start a new conversation to use "
-                                + request.aiService().label() + ".",
+                        why,
                         Map.of("conversationAiServiceId", String.valueOf(thread.aiServiceId())));
             }
             thread.runStarted();

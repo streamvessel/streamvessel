@@ -159,10 +159,12 @@ cannot reach past the user's own access, and a share needs no rule of its own.
   The reads one model step asks for on one connection share one card, for every bucket they
   name; a read that names no connection is refused.
   Allow is kept until the user stops it in settings (Stop reading), which reaches open chats at
-  their next call; Don't allow refuses that call. Deleting an AI service deletes its rows.
+  their next call; Don't allow refuses that call. Deleting an AI service deletes its rows, and so
+  does giving it a new address.
 - Until a bucket may be read, the AI is not told which files the user selected in it.
-- A chat stays on its first AI service, since its history holds what was read: a run on another is
-  refused with `AiServiceChanged`, whose `conversationAiServiceId` lets the app offer to stay on it.
+- A chat stays on its first AI service and that service's address, since its history holds what
+  was read: a run on another, or after the address changed, is refused with `AiServiceChanged`,
+  whose `conversationAiServiceId` lets the app offer to stay on it.
 - Cards and settings name a service by its name and who runs it (`AiService#runBy`):
   "Work (Claude) · Anthropic".
 

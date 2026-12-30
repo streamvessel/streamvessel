@@ -1,6 +1,8 @@
 package com.streamvessel.be.assistant.run;
 
+import com.streamvessel.be.assistant.aiservice.AiServiceKind;
 import com.streamvessel.be.assistant.aiservice.ChatTurn;
+import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -55,6 +57,7 @@ final class AssistantThread {
     private record WithheldSelection(UUID connectionId, String bucket, ChatTurn.UserText view) {}
 
     private UUID aiServiceId;
+    private AiServiceAddress aiServiceAddress;
 
     AssistantThread(Long userId, String threadId) {
         this.userId = userId;
@@ -157,12 +160,19 @@ final class AssistantThread {
         return aiServiceId;
     }
 
-    /** Binds the thread to its first AI service, since its history holds what was read; false for another. */
-    synchronized boolean runsOn(UUID id) {
+    /** Where an AI service sends what it is given. */
+    record AiServiceAddress(AiServiceKind kind, URI baseUrl) {}
+
+    /**
+     * Binds the thread to its first AI service and that service's address, since its history holds
+     * what was read; false for another service, or for the same one moved to another address.
+     */
+    synchronized boolean runsOn(UUID id, AiServiceAddress address) {
         if (aiServiceId == null) {
             aiServiceId = id;
+            aiServiceAddress = address;
         }
-        return aiServiceId.equals(id);
+        return aiServiceId.equals(id) && aiServiceAddress.equals(address);
     }
 
     /**

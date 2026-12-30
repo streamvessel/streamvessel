@@ -84,6 +84,10 @@ public class AiServiceService {
             throw new InvalidAiServiceException("apiKey", "Enter the key again for the new address.");
         }
         apply(service, request);
+        if (newAddress) {
+            // What was allowed to be read was allowed for the old address.
+            bucketPermissions.forgetAiService(userId, id);
+        }
         if (Boolean.TRUE.equals(request.isDefault()) && !service.isDefault()) {
             service.setDefault(true);
             clearDefaultExcept(repository.findByUserIdOrderByCreatedAtAsc(userId), id);

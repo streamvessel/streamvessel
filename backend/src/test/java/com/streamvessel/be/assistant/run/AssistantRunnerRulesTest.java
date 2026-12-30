@@ -16,6 +16,7 @@ import com.streamvessel.be.assistant.permission.BucketPermission;
 import com.streamvessel.be.assistant.run.ChangeInspector.Count;
 import com.streamvessel.be.assistant.tool.AssistantCaller;
 import com.streamvessel.be.service.share.ShareScope;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -245,6 +246,21 @@ class AssistantRunnerRulesTest extends AssistantRunnerHarness {
                 .anySatisfy(event -> assertThat(event).isInstanceOfSatisfying(AgUiEvent.RunError.class, error -> {
                     assertThat(error.code()).isEqualTo("AiServiceChanged");
                     assertThat(error.metadata()).containsEntry("conversationAiServiceId", first.toString());
+                }));
+    }
+
+    @Test
+    void aChatStopsWhenItsAiServiceMovesToAnotherAddress() {
+        model("Hello.");
+        say("Hi");
+        aiServiceUrl = URI.create("https://elsewhere.example");
+
+        List<AgUiEvent> events = say("And now?");
+
+        assertThat(events)
+                .anySatisfy(event -> assertThat(event).isInstanceOfSatisfying(AgUiEvent.RunError.class, error -> {
+                    assertThat(error.code()).isEqualTo("AiServiceChanged");
+                    assertThat(error.message()).contains("now sends to another address");
                 }));
     }
 
