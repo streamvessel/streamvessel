@@ -108,7 +108,8 @@ function withoutKey(body: Record<string, unknown>): Record<string, unknown> {
 
 const json = (body: unknown, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
 
-const sse = (events: object[]) => events.map(event => `data: ${JSON.stringify(event)}\n\n`).join('');
+/** AG-UI events as the server streams them. */
+export const sse = (events: object[]) => events.map(event => `data: ${JSON.stringify(event)}\n\n`).join('');
 
 export async function installAssistantRoutes(target: Pick<Page, 'route'>, mock: () => MockAssistant): Promise<void> {
     await target.route(/\/be\/api\/assistant\/ai-services(\/[^/?]+)?(\/test)?(\?|$)/, async (route, request) => {

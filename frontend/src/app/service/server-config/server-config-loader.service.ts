@@ -22,6 +22,8 @@ export interface ServerConfigTiming {
     timeoutMs: number;
     /** How often the web app asks again while it has nothing to go by. */
     retryMs: number;
+    /** The same for a signed-in packaged app, which runs on its build flags meanwhile. */
+    packagedRetryMs: number;
     /** How long a packaged app's startup waits for its kept answer. */
     startupWaitMs: number;
     /** How long the web app's first start, with nothing kept, waits before showing "Can't reach". */
@@ -30,7 +32,7 @@ export interface ServerConfigTiming {
 
 export const SERVER_CONFIG_TIMING = new InjectionToken<ServerConfigTiming>('SERVER_CONFIG_TIMING', {
     providedIn: 'root',
-    factory: () => ({ timeoutMs: 10_000, retryMs: 5_000, startupWaitMs: 1_500, firstWaitMs: 3_000 }),
+    factory: () => ({ timeoutMs: 10_000, retryMs: 5_000, packagedRetryMs: 30_000, startupWaitMs: 1_500, firstWaitMs: 3_000 }),
 });
 
 type Outcome = Extract<ServerConfigState, { kind: 'config' | 'older' }> | { kind: 'no-answer' } | { kind: 'signed-out' };
@@ -42,7 +44,8 @@ type Outcome = Extract<ServerConfigState, { kind: 'config' | 'older' }> | { kind
  * - Web: at startup, from the kept answer, or waiting for the server when there is none. With
  *   neither, the state is `unreachable` ("Can't reach Stream Vessel"), and this asks again every
  *   few seconds until the server answers.
- * - Extension and desktop app: only while signed in. Signed out, the build flags decide.
+ * - Extension and desktop app: only while signed in. Signed out, the build flags decide. Signed in
+ *   with neither, they decide too, and this asks again now and then: some features need the answer.
  *
  * Both ask again on sign-in and on a change of server.
  *
@@ -182,9 +185,8 @@ export class ServerConfigLoader {
                 const current = this.store.state.kind;
                 if (current === 'config' || current === 'older') return;
                 this.store.set({ kind: 'unreachable' });
-                if (!packagedApp()) {
-                    this.retryTimer = setTimeout(() => void this.load(), this.timing.retryMs);
-                }
+                this.retryTimer = setTimeout(() => void this.load(),
+                    packagedApp() ? this.timing.packagedRetryMs : this.timing.retryMs);
             }
         }
     }

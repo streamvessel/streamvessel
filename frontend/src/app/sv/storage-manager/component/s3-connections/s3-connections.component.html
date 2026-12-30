@@ -47,7 +47,7 @@
                            (accepted)="onAcceptInvitation($event)"
                            (declined)="onDeclineInvitation($event)"></app-share-invitations>
 
-    <app-versioning-requests [connections]="ownedConnections"></app-versioning-requests>
+    <app-versioning-requests *ngIf="showVersioningRequests" [connections]="ownedConnections"></app-versioning-requests>
 
     <p-tabs *ngIf="showTabs && !showAllTabs" [(value)]="activeTabIndex">
         <p-tablist>

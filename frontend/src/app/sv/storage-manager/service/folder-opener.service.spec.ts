@@ -27,7 +27,7 @@ describe('FolderOpener', () => {
     it('replaces the workspace by default', async () => {
         expect(await firstValueFrom(opener.open('c-1', 'photos', 'a/'))).toBe('opened');
         await settled();
-        expect(panes.openAt).toHaveBeenCalledWith({ connectionId: 'c-1', rootId: 'photos' }, 'a/');
+        expect(panes.openAt).toHaveBeenCalledWith({ connectionId: 'c-1', rootId: 'photos', accountConnection: true }, 'a/');
         expect(panes.showAt).not.toHaveBeenCalled();
         expect(router.navigate).toHaveBeenCalledWith(['s3-explorer'], { replaceUrl: false });
     });
@@ -39,15 +39,15 @@ describe('FolderOpener', () => {
         await settled();
         expect(panes.openAt).not.toHaveBeenCalled();
         expect(panes.showAt.mock.calls).toEqual([
-            [{ connectionId: 'c-1', rootId: 'photos' }, 'a/', false, { id: 'a/', view: false }],
-            [{ connectionId: 'c-2', rootId: 'media', rootPrefix: 'team/' }, 'team/x/', true, { id: 'team/x/', view: false }],
+            [{ connectionId: 'c-1', rootId: 'photos', accountConnection: true }, 'a/', false, { id: 'a/', view: false }],
+            [{ connectionId: 'c-2', rootId: 'media', accountConnection: true, rootPrefix: 'team/' }, 'team/x/', true, { id: 'team/x/', view: false }],
         ]);
     });
 
     it('hands the pane the item to reveal, and whether to open it', async () => {
         await firstValueFrom(opener.open('c-1', 'photos', 'a/', { pane: 'focused', reveal: { id: 'a/b.txt', view: true } }));
         await settled();
-        expect(panes.showAt).toHaveBeenCalledWith({ connectionId: 'c-1', rootId: 'photos' }, 'a/', false, { id: 'a/b.txt', view: true });
+        expect(panes.showAt).toHaveBeenCalledWith({ connectionId: 'c-1', rootId: 'photos', accountConnection: true }, 'a/', false, { id: 'a/b.txt', view: true });
     });
 
     // A navigation from the explorer to itself drops ?path=, which a lone pane follows to the root.

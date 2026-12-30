@@ -59,7 +59,7 @@ describe('LogAgentOpener', () => {
 
         expect(panes.openAt).toHaveBeenCalledTimes(1);
 
-        expect(panes.openAt).toHaveBeenCalledWith({ connectionId: 'c1', rootId: 'logs' }, 'team/agents/ag1/');
+        expect(panes.openAt).toHaveBeenCalledWith({ connectionId: 'c1', rootId: 'logs', accountConnection: true }, 'team/agents/ag1/');
         expect(state.saveActiveView).toHaveBeenCalledWith('explorer');
     });
 
@@ -87,7 +87,7 @@ describe('LogAgentOpener', () => {
         connections.getConnections.mockReturnValue(of([connection('logs/team/')]));
         await open();
         expect(panes.openAt).toHaveBeenCalledTimes(1);
-        expect(panes.openAt).toHaveBeenCalledWith({ connectionId: 'c1', rootId: 'logs', rootPrefix: 'team/' }, 'team/agents/ag1/');
+        expect(panes.openAt).toHaveBeenCalledWith({ connectionId: 'c1', rootId: 'logs', accountConnection: true, rootPrefix: 'team/' }, 'team/agents/ag1/');
     });
 
     it('opens nothing when the connection is gone', async () => {

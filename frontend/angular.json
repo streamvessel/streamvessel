@@ -253,10 +253,6 @@
                                 {
                                     "replace": "src/app/service/runtime/runtime.module.web.ts",
                                     "with": "src/app/service/runtime/runtime.module.desktop.ts"
-                                },
-                                {
-                                    "replace": "src/app/sv/assistant/load-assistant-panel.ts",
-                                    "with": "src/app/sv/assistant/load-assistant-panel.none.ts"
                                 }
                             ],
                             "outputHashing": "all",
@@ -294,10 +290,6 @@
                                 {
                                     "replace": "src/app/service/runtime/runtime.module.web.ts",
                                     "with": "src/app/service/runtime/runtime.module.desktop.ts"
-                                },
-                                {
-                                    "replace": "src/app/sv/assistant/load-assistant-panel.ts",
-                                    "with": "src/app/sv/assistant/load-assistant-panel.none.ts"
                                 }
                             ],
                             "outputHashing": "all",

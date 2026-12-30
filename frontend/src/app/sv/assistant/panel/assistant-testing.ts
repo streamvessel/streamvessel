@@ -88,6 +88,8 @@ export interface FakeExplorer {
     /** A scoped connection's root, as `ConnectionScope.rootPrefix`. */
     rootPrefix?: string;
     connector?: string;
+    /** `ConnectionScope.accountConnection`; true unless set. */
+    onAccount?: boolean;
     owned?: boolean;
     /** Whether a new pane fits beside the others (`ExplorerPanesService.canAdd`); true unless set. */
     canAddPane?: boolean;
@@ -133,7 +135,8 @@ export function assistantHostProviders(explorer: FakeExplorer): (Provider | Envi
                     return [{
                         id: 'pane-1', prefix: explorer.prefix,
                         storageDescriptor: explorer.bucket
-                            ? { connectionId: explorer.connectionId, rootId: explorer.bucket, connector: explorer.connector, rootPrefix: explorer.rootPrefix }
+                            ? { connectionId: explorer.connectionId, rootId: explorer.bucket, connector: explorer.connector, rootPrefix: explorer.rootPrefix,
+                                accountConnection: explorer.onAccount ?? true }
                             : null,
                     }];
                 },

@@ -4,7 +4,7 @@ import { FeaturesService } from '../features.service';
 import { FlagState } from '../feature-overrides';
 import { ServerConfigStateService } from './server-config-state.service';
 import { isDedicatedInstall, ServerConfigState, ServerSignIn, serverServes } from './server-config';
-import { desktopApp, packagedApp } from '../target';
+import { chromeExtension, desktopApp, packagedApp } from '../target';
 
 interface ServerFeatureRule {
     /** The build flag that offers it. */
@@ -15,6 +15,8 @@ interface ServerFeatureRule {
     hiddenOn?: () => boolean;
     /** Targets that show it as Coming soon where it would otherwise be shown. */
     soonOn?: () => boolean;
+    /** Shown only on the server's answer, never on the build flag alone. */
+    needsAnswer?: boolean;
 }
 
 /**
@@ -35,8 +37,9 @@ export const SERVER_FEATURES = {
     // Not offered on desktop yet.
     connectionReports: { flag: 'CONNECTION_ISSUE_REPORT', key: 'connectionReports', hiddenOn: desktopApp },
     maintenance: { flag: 'MAINTENANCE', key: 'maintenance' },
-    // Web only: the extension's and desktop's connections stay on the device, out of the server's reach.
-    assistant: { flag: 'ASSISTANT', key: 'assistant', hiddenOn: packagedApp },
+    // It works on an account's connections alone. A server with no answer to give, or the desktop app
+    // signed out, has none of it to offer.
+    assistant: { flag: 'ASSISTANT', key: 'assistant', hiddenOn: chromeExtension, needsAnswer: true },
 } satisfies Record<string, ServerFeatureRule>;
 
 export type ServerFeature = keyof typeof SERVER_FEATURES;
@@ -54,7 +57,7 @@ export type Visibility = 'shown' | 'coming-soon' | 'hidden';
  * | off         | hidden      | hidden     | hidden                    |
  *
  * "No answer" is an older server (no such route), a packaged app signed out, or no answer and
- * nothing kept: the build flag alone decides.
+ * nothing kept: the build flag alone decides, except for a feature that `needsAnswer`, hidden there.
  */
 export function visibility(build: FlagState, served: boolean | null): Visibility {
     if (build === 'off' || served === false) {
@@ -86,6 +89,7 @@ export class ServerFeatures {
     state(feature: ServerFeature): Visibility {
         const rule: ServerFeatureRule = SERVER_FEATURES[feature];
         if (rule.hiddenOn?.()) return 'hidden';
+        if (rule.needsAnswer && this.store.state.kind !== 'config') return 'hidden';
         const state = visibility(this.buildState(rule.flag), served(this.store.state, feature));
         return state === 'shown' && rule.soonOn?.() ? 'coming-soon' : state;
     }

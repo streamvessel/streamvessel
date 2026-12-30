@@ -3,6 +3,7 @@ package com.streamvessel.be.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.streamvessel.be.assistant.aiservice.FakeAiService;
+import com.streamvessel.be.security.client.ClientTokenService;
 import com.streamvessel.be.service.S3ClientProvider;
 import com.streamvessel.be.service.storage.ObjectAttributes;
 import com.streamvessel.be.service.storage.StorageGateway;
@@ -64,6 +65,9 @@ class AssistantAgentE2ETest extends AbstractS3E2ETest {
 
     @Autowired
     private S3ClientProvider s3ClientProvider;
+
+    @Autowired
+    private ClientTokenService clientTokenService;
 
     private Session session;
 
@@ -296,6 +300,32 @@ class AssistantAgentE2ETest extends AbstractS3E2ETest {
                         .filter(event -> event.path("type").asString().equals("TOOL_CALL_RESULT"))
                         .map(event -> event.path("content").asString()))
                 .containsExactly("Done.");
+    }
+
+    /**
+     * The desktop app's token, which no session backs. The stream's end is an ASYNC dispatch through
+     * the security chain again; refused there, the connection is cut without its closing chunk, which
+     * this client reports as an error, as the app's fetch does.
+     */
+    @Test
+    void aRunOnAClientTokenEndsCleanly() throws Exception {
+        says("Two files.");
+        String token = clientTokenService.mint(userId).plaintext();
+        ObjectNode message =
+                JSON.createObjectNode().put("id", "u").put("role", "user").put("content", "What is here?");
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/be/api/assistant/agent"))
+                .header("Authorization", "Bearer " + token)
+                .header("Content-Type", "application/json")
+                .header("Accept", "text/event-stream")
+                .POST(HttpRequest.BodyPublishers.ofString(input("t-token", BUCKET, message)))
+                .build();
+
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThat(types(response.body())).endsWith("RUN_FINISHED");
+        }
     }
 
     @Test

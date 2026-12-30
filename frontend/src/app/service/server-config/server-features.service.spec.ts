@@ -137,13 +137,16 @@ describe('ServerFeatures target rules', () => {
         expect(on('desktop').state('automations')).toBe('hidden');
     });
 
-    it('offers the assistant on the web app alone, and only where the server serves it', () => {
-        expect(on('web').shown('assistant')).toBe(true);
-        expect(on('extension').state('assistant')).toBe('hidden');
-        expect(on('desktop').state('assistant')).toBe('hidden');
-        Object.assign(environment, { target: 'web' });
-        expect(serverFeatures(allOn, configServing({ assistant: false })).state('assistant')).toBe('hidden');
-        expect(serverFeatures(allOn, configServing({})).state('assistant')).toBe('hidden');
+    it('offers the assistant on web and desktop, and only where the server serves it', () => {
+        for (const target of ['web', 'desktop']) {
+            Object.assign(environment, { target });
+            expect(on(target).state('assistant'), `${target}, no answer`).toBe('hidden');
+            expect(serverFeatures(allOn, configServing({ assistant: true })).state('assistant'), target).toBe('shown');
+            expect(serverFeatures(allOn, configServing({ assistant: false })).state('assistant'), target).toBe('hidden');
+            expect(serverFeatures(allOn, configServing({})).state('assistant'), target).toBe('hidden');
+        }
+        Object.assign(environment, { target: 'extension' });
+        expect(serverFeatures(allOn, configServing({ assistant: true })).state('assistant')).toBe('hidden');
     });
 
     it('shows Zoom and Webex as coming soon on desktop, and hides them there when the server does not serve them', () => {

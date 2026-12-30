@@ -36,7 +36,7 @@ Target rules (desktop, extension) live in `SERVER_FEATURES` beside each feature,
 | `LOCAL_DISK` | build | This PC: the built-in connection to the computer's own disk | `diskEnabled()` (`connectors/disk/disk-enabled.ts`), which also needs the desktop app and a disk main serves; the main process serves the disk only behind its own switch (`electron/main/disk/disk-switch.ts`), which the page cannot reach | on everywhere (read on desktop alone) |
 | `MAINTENANCE` | server: `maintenance` (account rows only) | the Maintenance page (`/maintenance`), the wrench on each owned S3 connection row, the unfinished-uploads banner, the exposure padlock chip on each owned S3 connection row, the banner's public-bucket line, the Maintenance page's exposure card and its size card | `maintenanceEnabledGuard`, `AppMenuComponent`, `S3ConnectionsComponent.maintenanceEnabled` | every environment |
 | `LOG_AGENTS` | server: `logIngest` | the Log agents page (`/log-agents`) and its menu entry: create an agent, show its secret once, rotate, revoke, open its folder | `ServerFeatures.shown('logIngest')`, `logAgentsEnabledGuard` | off everywhere |
-| `ASSISTANT` | server: `assistant`; never on the extension or desktop | the assistant's button in the explorer's toolbar, its chat panel and settings (`backend/docs/design-notes/assistant.md`), the line on the Invite people panel that recipients may use it, and the owner's versioning requests on the Connections page | `ServerFeatures.shown('assistant')` | off everywhere until the server's agent route ships |
+| `ASSISTANT` | server: `assistant`; never on the extension, and only on a server's answer that names it, so on desktop only while signed in | the assistant's button in the explorer's toolbar, its chat panel and settings (`backend/docs/design-notes/assistant.md`), the line on the Invite people panel that recipients may use it, and the owner's versioning requests on the Connections page | `ServerFeatures.shown('assistant')` | off everywhere until the server's agent route ships |
 | `MCP` | server: `mcp` | the MCP page (`/mcp`) and its menu entry, the Activity log (`/activity-log`, its menu entry and the audit card's link), its token dialogs, an AI app's consent screen (`/mcp/connect`), Automations' App access (it mints MCP tokens), the Connections page's AI agents link, the public link page's Use with MCP | `ServerFeatures.shown('mcp')`, `mcpEnabledGuard` | on everywhere |
 | `SCOPED_CLOUD_CONNECTIONS_ENABLED` | build | the Bucket / path field on the **cloud** connection form | `S3ConnectionComponent.scopedCloudEnabled` | every environment |
 | `PANE_FUNCTION_KEYS` | build | F5–F8 two-pane keys (copy, move, new folder, delete); desktop only by default because a browser reloads on F5 | `PANE_KEYS` token (`common/keyboard/pane-keys.ts`) | the two desktop environments |
@@ -137,7 +137,9 @@ Unknown keys are ignored and a missing key is off. Zoom and Webex count as serve
 | `coming-soon` | coming soon | hidden | coming soon |
 | `off` | hidden | hidden | hidden |
 
-"No answer to go by" means the build flag alone decides:
+A feature marked `needsAnswer` (the assistant) is hidden with no answer to go by.
+
+For the rest, "no answer to go by" means the build flag alone decides:
 
 - **An older server** (no such route) guards `/api/**`, so it answers 401 signed out and 404
   signed in. Only those two read as older, and a 401 only on web: a packaged app sends its token,

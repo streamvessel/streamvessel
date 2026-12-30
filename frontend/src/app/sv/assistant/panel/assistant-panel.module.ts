@@ -14,8 +14,9 @@ import { TooltipModule } from 'primeng/tooltip';
 import { TextFieldModule } from '@angular/cdk/text-field';
 import { OldVersionDaysModule } from '../versioning-requests/old-version-days.component';
 import { backendBase } from '../../../service/backend-url';
+import { usesClientToken } from '../../../service/client-token';
 import { AssistantApiService } from './api/assistant-api.service';
-import { AssistantAgent } from './assistant-agent';
+import { AssistantAgent, AssistantSession } from './assistant-agent';
 import { AssistantContextService } from './assistant-context.service';
 import { AssistantPanelComponent } from './assistant-panel.component';
 import { AssistantReasoningComponent } from './assistant-reasoning.component';
@@ -28,6 +29,7 @@ import { CardTextComponent } from './confirm-change/card-text.component';
 import { SafeMarkdownComponent } from './safe-markdown.component';
 import { AssistantSettingsComponent } from './settings/assistant-settings.component';
 import { ToolCallRowComponent } from './tool-call-row.component';
+import { ClientTokenAssistantSession } from './client-token-assistant-session';
 import { WebAssistantSession } from './web-assistant-session';
 import { AssistantPlaces } from './places/assistant-places.service';
 import { PlaceLinksComponent } from './places/place-links.component';
@@ -35,7 +37,7 @@ import { ResizeEdgeDirective } from '../resize-edge.directive';
 
 export const ASSISTANT_AGENT_PATH = '/api/assistant/agent';
 
-export function assistantAgent(zone: NgZone, session: WebAssistantSession, context: AssistantContextService,
+export function assistantAgent(zone: NgZone, session: AssistantSession, context: AssistantContextService,
                                state: AssistantPanelState): AssistantAgent {
     return new AssistantAgent(zone, session, { url: backendBase() + ASSISTANT_AGENT_PATH }, () => {
         const explorer = context.runView();
@@ -61,11 +63,14 @@ export function assistantAgent(zone: NgZone, session: WebAssistantSession, conte
         TagModule, TooltipModule, TextFieldModule, OldVersionDaysModule, ResizeEdgeDirective,
     ],
     providers: [
-        WebAssistantSession,
+        { provide: AssistantSession, useClass: usesClientToken() ? ClientTokenAssistantSession : WebAssistantSession },
         AssistantApiService,
         AssistantPanelState,
         AssistantContextService,
-        { provide: AssistantAgent, useFactory: assistantAgent, deps: [NgZone, WebAssistantSession, AssistantContextService, AssistantPanelState] },
+        {
+            provide: AssistantAgent, useFactory: assistantAgent,
+            deps: [NgZone, AssistantSession, AssistantContextService, AssistantPanelState],
+        },
         AssistantChat,
         AssistantPlaces,
     ],
