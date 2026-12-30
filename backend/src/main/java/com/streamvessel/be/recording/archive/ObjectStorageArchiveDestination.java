@@ -11,13 +11,13 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
 
-/** One bucket of an S3 connection, through the same scoped gateway every request uses. */
-class S3ArchiveDestination implements ArchiveDestination {
+/** One bucket or container of a connection, through the same scoped gateway every request uses. */
+class ObjectStorageArchiveDestination implements ArchiveDestination {
 
     private final StorageGateway gateway;
     private final String bucket;
 
-    S3ArchiveDestination(StorageGateway gateway, String bucket) {
+    ObjectStorageArchiveDestination(StorageGateway gateway, String bucket) {
         this.gateway = gateway;
         this.bucket = bucket;
     }

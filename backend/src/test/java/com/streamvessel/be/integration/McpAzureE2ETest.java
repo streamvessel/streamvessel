@@ -464,7 +464,7 @@ class McpAzureE2ETest extends AbstractMcpToolE2ETest {
 
     @ParameterizedTest(name = WITH)
     @ValueSource(booleans = {true, false})
-    void aKeyThatMayPurgeHistoryIsToldAzureHasNone(boolean withKey) {
+    void aKeyThatMayPurgeHistoryIsToldItReachesNoneOnAzure(boolean withKey) {
         ownerWithFiles(withKey);
         use(mint(ownerId, FilePermissions.of(FilePermission.values())));
 
@@ -472,8 +472,10 @@ class McpAzureE2ETest extends AbstractMcpToolE2ETest {
         theOnlyConnection().path("allowed").forEach(operation -> allowed.add(operation.asString()));
         assertThat(allowed).containsExactlyInAnyOrder("LIST", "OPEN", "WRITE", "REPLACE", "DELETE");
         assertThat(contentOf("shared/a.txt")).isEqualTo("in shared/a.txt");
-        assertThat(done("get_bucket_versioning", Map.of()).path("status").asString())
-                .isEqualTo("NOT_SUPPORTED");
+        var versioning = done("get_bucket_versioning", Map.of());
+        assertThat(versioning.path("status").asString()).isEqualTo("NOT_REPORTED");
+        assertThat(versioning.path("history").asString()).isEqualTo("NONE");
+        assertThat(versioning.path("note").asString()).contains("treat overwrites and deletes as final");
 
         Map<String, Object> version = Map.of("key", "shared/a.txt", "versionId", "1");
         assertThat(refused("list_object_versions", Map.of("key", "shared/a.txt")))

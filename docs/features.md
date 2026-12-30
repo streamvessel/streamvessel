@@ -89,7 +89,7 @@ archives.
 | Pre-signed links to files, valid for up to 7 days | Yes | Yes | Yes | S3, Azure |
 | Invite people: Read only, Read and write, Full or Upload only | Yes | Account | No | S3, Azure |
 | Public links to a file or folder, with an optional expiry and password | Yes | Account | No | S3, Azure |
-| Let invited people see and restore old versions | Yes | Account | No | S3 |
+| Let invited people see and restore old versions | Yes | Account | No | S3, Azure |
 
 People you invite need an account. Anyone can open a public link without one. For pre-signed links, an
 Azure connection saved on this device needs the account key.
@@ -113,8 +113,8 @@ whether strangers can read a container.
 
 | | Web app | Extension | Desktop | Storage |
 |---|---|---|---|---|
-| See, open, compare and restore old versions of a file | Yes | Yes | Yes | S3 |
-| Show deleted files and bring them back | Yes | Yes | Yes | S3 |
+| See, open, compare and restore old versions of a file | Yes | Yes | Yes | S3, Azure |
+| Show deleted files and bring them back | Yes | Yes | Yes | S3, Azure |
 | Turn versioning on, or suspend it | Yes | Account | No | S3 |
 | Check whether strangers can read a bucket | Yes | Yes | Yes | S3 |
 | Find unfinished uploads and discard them | Yes | Yes | Yes | S3 |
@@ -122,14 +122,15 @@ whether strangers can read a container.
 | View a file's properties and edit its metadata | Yes | Yes | Yes | S3 |
 
 Old versions and deleted files need a bucket that keeps versions. Some providers, such as
-Cloudflare R2, do not offer that.
+Cloudflare R2, do not offer that. On Azure, versioning is turned on for the whole storage account in the
+Azure portal; an account with a hierarchical namespace cannot keep versions.
 
 ## Meeting recordings
 
 | | Web app | Extension | Desktop |
 |---|---|---|---|
 | Browse, play and download Zoom and Webex recordings | Yes | Account | Soon |
-| Archive Zoom and Webex recordings to your S3 storage on a schedule | Yes | Account | Soon |
+| Archive Zoom and Webex recordings to your S3 or Azure storage on a schedule | Yes | Account | Soon |
 | Everyone's recordings through one company-wide connection | Enterprise | Enterprise | No |
 
 Enterprise features are off until a server turns them on, and have

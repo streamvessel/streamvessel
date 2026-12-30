@@ -9,7 +9,7 @@ import { ExplorerItem } from '../../common/explorer-item';
 import { Connector } from '../../connectors/connector';
 import { ConnectorRegistry } from '../../connectors/connector-registry.service';
 import { versionMediaUrl } from '../../connectors/version-views';
-import { BucketVersioningStatus, currentOf, ObjectVersion, RestoredVersion, VersionRef } from '../../service/dto/object-version';
+import { BucketVersioningStatus, currentOf, NULL_VERSION_ID, ObjectVersion, RestoredVersion, VersionRef } from '../../service/dto/object-version';
 import { BucketVersioningStore } from '../../service/bucket-versioning-store.service';
 import { isWriteConflict, WriteConflict } from '../../service/dto/stored-file';
 import { summarizeError } from '../../../../service/app-messages.service';
@@ -24,7 +24,7 @@ import { FileCompareService } from '../compare/file-compare.service';
 import { isTopmostWindow } from '../file-viewer/viewer-dialogs';
 import {
     actionsFor, historyRows, HistoryRow, historySize, LARGE_RESTORE_BYTES, openingRow, purgeConfirmation, restoreConfirmation, RowActions,
-    statusTag, undoable, versionMoment, versionName, VERSIONING_CHANGED,
+    statusTag, undoable, unversionedNotice, versionMoment, versionName, VERSIONING_CHANGED,
 } from './version-history-model';
 import { deleteVersionOffered, purgeRefusal, restoreRefusal, undeleteOffered } from './version-history-access';
 import { DELETE_DELAY_MS, UndoService } from '../undo/undo.service';
@@ -86,6 +86,7 @@ export class VersionHistoryComponent implements OnInit, OnDestroy {
     readonly scope: ConnectionScope;
     readonly item: ExplorerItem;
     readonly path: string[];
+    readonly azure: boolean;
     private readonly connector: Connector;
     private readonly pager: VersionPager;
 
@@ -148,6 +149,8 @@ export class VersionHistoryComponent implements OnInit, OnDestroy {
     constructor(config: DynamicDialogConfig<VersionHistoryData>) {
         this.scope = config.data.scope;
         this.item = config.data.item;
+        this.azure = this.scope.connector === 'azure';
+        this.status = this.azure ? 'NOT_REPORTED' : undefined;
         this.connector = this.connectors.for(this.scope);
         this.pager = new VersionPager(this.connector, this.scope, this.item.id);
         const relative = toRelativeKey(this.scope, this.item.id).split('/').filter(Boolean);
@@ -162,6 +165,19 @@ export class VersionHistoryComponent implements OnInit, OnDestroy {
     }
     get extensionMark(): string { return (this.item.extension || 'file').slice(0, 4).toUpperCase(); }
     get selectedName(): string { return this.selected ? this.nameOf(this.selected.version) : ''; }
+    /** The selected row's heading. Azure does not date a deletion. */
+    get selectedTitle(): string {
+        if (!this.selected?.version.deleteMarker) { return this.selectedName; }
+        return this.selected.version.lastModified ? `Deleted ${this.selectedName}` : 'Deleted, date not known';
+    }
+    /** That this file has no history because its Azure account was not keeping one. */
+    get unversioned(): string | null {
+        return this.azure && !this.loading
+            ? unversionedNotice(this.versions(), this.complete, !!this.scope.ownsConnection) : null;
+    }
+    /** A file Azure saved with versioning off has no id to show. */
+    get showsVersionId(): boolean { return !this.azure || this.selected?.version.versionId !== NULL_VERSION_ID; }
+    get storageClass(): string { return this.selected?.version.storageClass || (this.azure ? '' : 'STANDARD'); }
     get selectedFullDate(): string { return this.selected ? fullDate(this.selected.version.lastModified) : ''; }
     get selectedAge(): string { return this.selected?.age ?? ''; }
     /** The bytes the loaded old versions take up, for the list head. */
@@ -178,7 +194,7 @@ export class VersionHistoryComponent implements OnInit, OnDestroy {
     ngOnInit(): void {
         // Read afresh, not from the session's answer: versioning may have changed in the console.
         this.subscriptions.add(this.store.refresh(this.scope).subscribe(status => {
-            this.status = status === 'UNKNOWN' ? undefined : status;
+            this.status = status === 'UNKNOWN' ? this.status : status;
             this.changeDetector.markForCheck();
         }));
         this.subscriptions.add(this.store.facts(this.scope).subscribe(facts => {
@@ -280,7 +296,7 @@ export class VersionHistoryComponent implements OnInit, OnDestroy {
 
     askPurge(): void {
         if (!this.selected || !this.actions.purge || this.actions.purgeRefused || this.restoring) { return; }
-        this.confirming = purgeConfirmation(this.selected.version, this.item.name, this.versions());
+        this.confirming = purgeConfirmation(this.selected.version, this.item.name, this.versions(), undefined, this.status);
         this.confirmKind = 'purge';
         this.barNotice = null;
     }
@@ -673,7 +689,7 @@ export class VersionHistoryComponent implements OnInit, OnDestroy {
         const started = Date.now();
         const tick = () => {
             const seconds = Math.floor((Date.now() - started) / 1000);
-            this.restoreProgress = `Copying ${formatBytes(size ?? 0)} inside the bucket… ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+            this.restoreProgress = `Copying ${formatBytes(size ?? 0)} inside the ${this.azure ? 'storage account' : 'bucket'}… ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
         };
         tick();
         this.zone.runOutsideAngular(() => {
@@ -690,7 +706,8 @@ export class VersionHistoryComponent implements OnInit, OnDestroy {
         // A version held for its Undo, or whose delete was sent, is already gone from the list.
         const held = this.heldPurge?.version.versionId;
         const gone = (version: ObjectVersion) => version.versionId === held || this.purged.has(version.versionId);
-        this.rows = historyRows(versions.filter(version => !gone(version)), new Date(), this.restoredFrom);
+        this.rows = historyRows(versions.filter(version => !gone(version)), new Date(), this.restoredFrom,
+            undefined, this.status);
     }
 
     private loadPreview(): void {
@@ -700,7 +717,8 @@ export class VersionHistoryComponent implements OnInit, OnDestroy {
         this.contentType = undefined;
         const row = this.selected;
         if (!row || !this.actions.read) {
-            this.preview = { kind: 'card', reason: row?.version.deleteMarker ? 'A deletion has no content.' : 'This version can\'t be shown.' };
+            this.preview = { kind: 'card', reason: row?.version.deleteMarker
+                ? this.azure ? 'A deletion has no content, and Azure does not say when it happened.' : 'A deletion has no content.' : 'This version can\'t be shown.' };
             return;
         }
         const memoKey = JSON.stringify([row.version.versionId, row.version.etag ?? null]);

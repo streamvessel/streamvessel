@@ -421,6 +421,12 @@ describe('S3Connector', () => {
             expect(s3.undelete).toHaveBeenCalledTimes(2);
         });
 
+        it('says which files the server left because their newest version is archived', async () => {
+            s3.undelete.mockReturnValue(of({ restored: ['old/a.txt'], nothingToRestore: [], notDeleted: [], archived: ['old/b.txt', 'old/c.txt'] }));
+            await expect(firstValueFrom(connector.restore(scope, 'old/'))).rejects.toThrow('2 files stay deleted');
+            await expect(firstValueFrom(connector.restore(scope, 'old/b.txt'))).rejects.toThrow('Archive tier');
+        });
+
         it('fails when no file in it had an earlier version to bring back', async () => {
             s3.undelete.mockReturnValue(of({ restored: [], nothingToRestore: ['old/a.txt'], notDeleted: [] }));
             await expect(firstValueFrom(connector.restore(scope, 'old/'))).rejects.toThrow('No file in this folder has an earlier version');

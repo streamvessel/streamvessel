@@ -88,7 +88,7 @@ export class ShareListComponent {
         return choices;
     }
 
-    /** An older backend sends no history, and an Azure connection keeps none: then the row offers none. */
+    /** An older backend sends no history: then the row offers none. */
     showsHistory(share: ShareRow): boolean {
         return share.history !== undefined && keepsHistory(share.connector ?? this.connector);
     }
