@@ -2,10 +2,8 @@ import { z } from 'zod';
 import { PlaceLink } from '../places/place';
 
 /**
- * `confirm_change`'s arguments: one general card (`backend/docs/openapi/assistant.json`,
- * `ConfirmChangeArgs`). The server writes every word and every choice; the card only shows them, so a
- * new kind of question needs no change here. A name the user or the model chose comes only as a
- * part's `value`, which is shown as plain text.
+ * `confirm_change`'s arguments (`ConfirmChangeArgs` in `backend/docs/openapi/assistant.json`). The server
+ * writes every word; a name the user or the model chose comes only as a part's `value`, shown as plain text.
  */
 
 const CARD_PLACE = z.object({ connectionId: z.string(), bucket: z.string(), path: z.string() });
@@ -19,7 +17,7 @@ const CARD_TEXT = z.union([
     z.object({ text: z.string(), weight: CARD_WEIGHT }),
 ]);
 
-/** Parts an older server does not send, or sends unreadable, are absent: the plain line is shown. */
+/** Absent or unreadable parts fall back to the plain line. */
 const ANSWERED_PARTS = z.array(CARD_TEXT).min(1).nullish().catch(null);
 
 const CARD_CHOICE = z.object({
@@ -111,7 +109,7 @@ export function middleCut(value: string, max: number): string {
 // Control and text-direction characters: a right-to-left override shows "fdp.exe" as "exe.pdf".
 const HIDDEN_CHARACTERS = /[\u0000-\u001F\u007F-\u009F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
 
-/** A value as the card shows it: hidden characters as U+FFFD. The server does the same; this holds for an older one. */
+/** A value as the card shows it: hidden characters as U+FFFD, as the server also does. */
 export function shownValue(value: string): string {
     return value.replace(HIDDEN_CHARACTERS, '\uFFFD');
 }

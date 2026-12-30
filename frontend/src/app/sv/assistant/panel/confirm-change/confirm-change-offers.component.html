@@ -9,8 +9,7 @@
              data-testid="confirm-change-turn-on-step">
             <p class="confirm-change-step-title">Turn on versioning in <bdi class="card-value" [title]="offer.bucket">{{ offer.bucket }}</bdi></p>
             <p>From now on, a file that is changed or deleted keeps its old versions, so it can be brought back.</p>
-            <p class="confirm-change-muted">Old versions use space your provider may charge for. Versioning can be paused later,
-                but not removed.</p>
+            <p class="confirm-change-muted">{{ warning }}</p>
             <p class="m-0"><app-old-version-days [(days)]="days"></app-old-version-days></p>
             <div class="confirm-change-answers">
                 <p-button [label]="turnOnLabel()" size="small" data-testid="confirm-change-turn-on"

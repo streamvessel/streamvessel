@@ -47,7 +47,6 @@ import org.springframework.stereotype.Component;
 public class McpExposureTools {
 
     private static final String PUBLIC = "public";
-    private static final String PRIVATE = "private";
     private static final String UNKNOWN = "unknown";
 
     /** Plain-language text for a reason code, in the vocabulary the web app's Maintenance page uses
@@ -143,12 +142,12 @@ public class McpExposureTools {
     private static String note(BucketExposureDto exposure) {
         String listing = exposure.listing();
         String objects = exposure.objects();
-        if (PUBLIC.equals(listing) || PUBLIC.equals(objects)) {
+        if (exposure.readableByAnyone()) {
             return ("'%s' is publicly readable: an anonymous caller %s. This is a live probe, not "
                             + "a policy audit - it reports only what answered just now.")
                     .formatted(exposure.bucket(), whatIsPublic(listing, objects));
         }
-        if (PRIVATE.equals(listing) && PRIVATE.equals(objects)) {
+        if (exposure.refusedBothProbes()) {
             return ("'%s' refused both probes: nothing in it looks readable without the account's "
                             + "own credentials.")
                     .formatted(exposure.bucket());

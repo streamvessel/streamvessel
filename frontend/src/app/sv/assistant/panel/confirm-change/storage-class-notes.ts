@@ -4,17 +4,17 @@ import { extractUrlParts, hostSuffixMatches, inferProviderFromEndpoint } from '@
 export type NotedProvider = 'aws' | 'r2' | 'google' | 'scaleway';
 
 /**
- * The provider of a connection's endpoint, only where its host is the provider's own: an empty
- * endpoint is AWS (the only provider that needs none), a custom host or a proxy is none, and the card
- * keeps its general line.
+ * The provider of a connection's endpoint, only where its host is the provider's own; an empty
+ * endpoint is AWS, as the endpoint kit reads it. A custom host or a proxy is none.
  */
 export function notedProviderOf(endpoint: string | null | undefined): NotedProvider | null {
-    if (!endpoint?.trim()) return 'aws';
-    const host = extractUrlParts(endpoint.trim()).host.toLowerCase();
+    const trimmed = endpoint?.trim() ?? '';
+    const provider = inferProviderFromEndpoint(trimmed);
+    if (provider === 'aws' || provider === 'r2') return provider;
+    const host = extractUrlParts(trimmed).host.toLowerCase();
     if (hostSuffixMatches(host, 'storage.googleapis.com')) return 'google';
     if (hostSuffixMatches(host, 'scw.cloud')) return 'scaleway';
-    const provider = inferProviderFromEndpoint(endpoint);
-    return provider === 'aws' || provider === 'r2' ? provider : null;
+    return null;
 }
 
 /**

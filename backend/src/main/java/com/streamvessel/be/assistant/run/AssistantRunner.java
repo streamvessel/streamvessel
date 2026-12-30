@@ -451,11 +451,10 @@ public class AssistantRunner {
                 return Optional.of(new PendingChange(classified, change.get()));
             }
         }
-        if (abandonedUpload(request, classified)) {
-            runTool(request, thread, classified, events, messageId);
-            return Optional.empty();
-        }
-        if (classified.canLoseData() && !thread.changeAllowed(classified.cardGroup())) {
+        if (classified.canLoseData()
+                && !thread.changeAllowed(classified.cardGroup())
+                && !abandonedUpload(request, classified)
+                && !cards.undoable(request.user(), classified)) {
             ChangeFacts facts = inspector.inspect(request.caller(), classified);
             if (ended(run, events)) {
                 // Stop came while the change was inspected: it neither asks nor runs.
@@ -481,9 +480,7 @@ public class AssistantRunner {
                         messageId);
                 return Optional.empty();
             }
-            if (!cards.undoable(request.user(), classified)) {
-                return Optional.of(new PendingChange(classified, CardQuestion.LoseData.of(classified, facts)));
-            }
+            return Optional.of(new PendingChange(classified, CardQuestion.LoseData.of(classified, facts)));
         }
         runTool(request, thread, classified, events, messageId);
         return Optional.empty();
@@ -509,9 +506,8 @@ public class AssistantRunner {
     }
 
     /**
-     * None once allowed in this bucket for this request, for a class name or keys the tool itself
-     * refuses, or when every file named is already in the class: the tool then writes nothing. The
-     * current class is read only for the keys the call names.
+     * Empty once allowed in this bucket for this request, for a class name or keys the tool refuses,
+     * or when every file named is already in the class. Reads the class of the named keys only.
      */
     private Optional<CardQuestion.ChangeStorageClass> storageClassQuestion(
             RunRequest request, AssistantThread thread, ClassifiedCall classified) {
@@ -522,7 +518,7 @@ public class AssistantRunner {
         }
         UUID connectionId = classified.connectionId();
         String bucket = args.sourceBucket();
-        if (thread.changeAllowed(new CardQuestion.ChangeStorageClass(connectionId, bucket, List.of()).group())) {
+        if (thread.changeAllowed(CardQuestion.ChangeStorageClass.groupFor(connectionId, bucket))) {
             return Optional.empty();
         }
         List<CardQuestion.ClassChange> changes = args.keys().stream()

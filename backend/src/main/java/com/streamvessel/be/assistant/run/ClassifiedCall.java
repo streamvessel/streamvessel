@@ -39,12 +39,10 @@ public record ClassifiedCall(
     }
 
     /**
-     * Rule 2, before versioning is looked at. A move loses data only when it replaces files: one that
-     * does not is refused by the tool where files are already there. Discarding unfinished uploads
-     * loses data only with {@code includeRecent}: without it the tool leaves alone any upload started
-     * in the last 24 hours, which may still be running. A single upload named by its id may be one
-     * still running: the runner lets it through without a card only once it has read that the
-     * upload started at least a day ago.
+     * Rule 2, before versioning is looked at. A move loses data only when it replaces files: the tool
+     * refuses one onto files already there. Discarding a list of uploads loses data only with
+     * {@code includeRecent}, since the tool otherwise skips uploads started in the last 24 hours. One
+     * upload named by its id may still be running, so it can.
      */
     public boolean canLoseData() {
         return switch (action) {

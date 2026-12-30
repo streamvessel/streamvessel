@@ -10,6 +10,7 @@ import { AssistantContextService } from '../assistant-context.service';
 import { COPY_CARD, DELETE_CARD, READ_CARD, STORAGE_CLASS_CARD } from '../assistant-testing';
 import { ChatToolCall, choiceOf, NotRun } from '../chat/chat-rows';
 import { OldVersionDaysModule } from '../../versioning-requests/old-version-days.component';
+import { VERSIONING_WARNING } from '../../versioning-requests/versioning-requests.service';
 import { AssistantPlaces } from '../places/assistant-places.service';
 import { Place } from '../places/place';
 import { PlaceLinksComponent } from '../places/place-links.component';
@@ -455,7 +456,7 @@ describe('ConfirmChangeCardComponent', () => {
             expect(text('confirm-change-turn-on-step')).toContain('Turn on versioning in app-logs');
             expect(text('confirm-change-turn-on-step')).toContain(
                 'From now on, a file that is changed or deleted keeps its old versions, so it can be brought back.');
-            expect(text('confirm-change-turn-on-step')).toContain('Versioning can be paused later, but not removed.');
+            expect(text('confirm-change-turn-on-step')).toContain(VERSIONING_WARNING);
             expect(text('confirm-change-turn-on')).toBe('Turn on, then delete');
             await click('[data-testid="confirm-change-turn-on"]');
             const request = versioningPost();

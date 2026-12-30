@@ -64,12 +64,10 @@ public class PublicBucketCheck {
         }
         try {
             BucketExposureDto read = bucketExposureService.checkExposure(access.connection(), bucket);
-            if ("public".equals(read.listing()) || "public".equals(read.objects())) {
+            if (read.readableByAnyone()) {
                 return Exposure.PUBLIC;
             }
-            return "private".equals(read.listing()) && "private".equals(read.objects())
-                    ? Exposure.PRIVATE
-                    : Exposure.UNKNOWN;
+            return read.refusedBothProbes() ? Exposure.PRIVATE : Exposure.UNKNOWN;
         } catch (RuntimeException unread) {
             log.info("Exposure probe for a copy failed (connectionId={}): {}", connectionId, unread.toString());
             return Exposure.UNKNOWN;
