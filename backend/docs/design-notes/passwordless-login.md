@@ -39,6 +39,10 @@ Email login is on unless `app.auth.email-login.enabled` (`APP_EMAIL_LOGIN_ENABLE
 `/auth/otp/*` and `/auth/token/otp/*` answer 404 ahead of Spring Security (`EmailLoginConfiguration`),
 and a provider's dedicated install refuses to start with it on (`docs/configuration.md`).
 
+On a server closed to new accounts (`app.auth.sign-up.enabled` off), asking for a code still answers 202
+and sends it. The refusal comes after the code or link is verified, as a 403 with `SignUpClosed`:
+earlier, it would tell a stranger which addresses have an account.
+
 ## Mail providers
 
 `app.email.provider` picks exactly one `EmailSender` bean: `logging` (the default, which only logs),

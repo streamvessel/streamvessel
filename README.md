@@ -181,7 +181,8 @@ secret keys: make it long and random, and keep it, because losing it makes every
 unreadable.
 
 [`docs/self-hosting.md`](docs/self-hosting.md) walks through it with a `compose.yaml` that runs the
-server and its database together, and
+server and its database together,
+[`docs/digitalocean.md`](docs/digitalocean.md) covers the DigitalOcean Droplet image, and
 [`backend/docs/configuration.md`](backend/docs/configuration.md) describes every setting.
 
 ## Building from source

@@ -7,6 +7,7 @@ import com.streamvessel.be.controller.SupportEndpointFilters;
 import com.streamvessel.be.mcp.McpProperties;
 import com.streamvessel.be.mcp.audit.AuditLogController;
 import com.streamvessel.be.mcp.audit.AuditLogProperties;
+import com.streamvessel.be.owner.OwnerProperties;
 import com.streamvessel.be.recording.MonthProbeProperties;
 import com.streamvessel.be.security.otp.OtpProperties;
 import com.streamvessel.be.service.ConnectionReportProperties;
@@ -33,7 +34,8 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
     ConnectionReportProperties.class,
     ShareProperties.class,
     MonthProbeProperties.class,
-    AiServiceProperties.class
+    AiServiceProperties.class,
+    OwnerProperties.class
 })
 public class AppConfiguration {
 

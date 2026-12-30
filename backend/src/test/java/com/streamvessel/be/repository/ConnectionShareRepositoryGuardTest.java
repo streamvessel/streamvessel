@@ -36,6 +36,8 @@ class ConnectionShareRepositoryGuardTest {
             "countDistinctConnectionsSharedWith",
             // Deliberately unfiltered: owner-scoped, a boolean for the invitation mail decision.
             "existsByConnectionIdAndOwnerUserIdAndRecipientEmail",
+            // Deliberately unfiltered: a boolean that only lets an invited address create an account.
+            "existsByRecipientEmail",
             // Deliberately unfiltered by acceptance — filtered to PENDING instead, and projected
             // to PendingShareRow so it can never be handed to toGrant or ConnectionAccess.
             "findPendingByRecipientEmail",

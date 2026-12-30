@@ -1,5 +1,6 @@
 package com.streamvessel.be.security;
 
+import com.streamvessel.be.owner.SignUpClosedException;
 import com.streamvessel.be.repository.entity.User;
 import com.streamvessel.be.security.client.ClientAuthCodeService;
 import com.streamvessel.be.security.client.ClientCallbacks;
@@ -41,8 +42,14 @@ public class UserRegistrationAuthenticationSuccessHandler extends SimpleUrlAuthe
             HttpServletRequest request, HttpServletResponse response, Authentication authentication)
             throws IOException {
         // Before the packaged-client branch, which may end this session.
-        Long signedInUserId =
-                authentication instanceof OAuth2AuthenticationToken ? signIn(authentication, request) : null;
+        Long signedInUserId;
+        try {
+            signedInUserId =
+                    authentication instanceof OAuth2AuthenticationToken ? signIn(authentication, request) : null;
+        } catch (SignUpClosedException e) {
+            refuseSignUp(request, response);
+            return;
+        }
 
         // Decoded once and threaded through both branches: decoding again below would warn a
         // second time about the same malformed state.
@@ -89,6 +96,23 @@ public class UserRegistrationAuthenticationSuccessHandler extends SimpleUrlAuthe
         String code = clientAuthCodeService.mint(userId, carried.codeChallenge());
         // Base64URL output, so nothing here needs escaping — and nothing else is appended.
         return Optional.of(callback.get() + "?code=" + code);
+    }
+
+    /** The session goes too: Spring has already stored the provider's sign-in there. */
+    private static void refuseSignUp(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        HttpSession session = request.getSession(false);
+        if (session != null) {
+            session.invalidate();
+        }
+        log.info("Sign-up refused: this server does not accept new accounts");
+        boolean packaged = RedirectStateCodec.decode(request.getParameter("state"))
+                .map(StateWithRedirectURI::isPackagedClient)
+                .orElse(false);
+        // As LoggingLoginFailureHandler: the web app must not open in a packaged client's window.
+        response.sendRedirect(
+                packaged
+                        ? request.getContextPath() + "/login?error"
+                        : LoggingLoginFailureHandler.TARGET + "&signInError=" + SignUpClosedException.ERROR_CODE);
     }
 
     /**

@@ -176,6 +176,23 @@ A switched-off feature's data is kept but unused, and resumes as it was once swi
 
 A provider's dedicated install sets these properties too.
 
+## The owner
+
+Who runs the server, for a self-hosted install. All blank by default. Code: `owner/`.
+
+- **`app.auth.sign-up.enabled`** (`APP_SIGN_UP_ENABLED`, default `true`). `false` lets only the owner
+  and people with a share in their name create an account (`SignUpRule`). Existing accounts sign in as
+  before. The refusal is a 403 with `errorCode: SignUpClosed`, given only after the caller has proven
+  the address is theirs, so it tells a stranger nothing about other addresses. With sharing off, a
+  share does not count.
+- **`app.owner.email`** (`APP_OWNER_EMAIL`): the owner. It gives no right other than signing up.
+- **`app.owner.storage.*`** (`APP_OWNER_STORAGE_ENDPOINTS`, comma-separated, `_ACCESS_KEY`,
+  `_SECRET_KEY`, `_NAME`): S3 storage the server connects to the owner's account at start-up, one
+  connection per endpoint, CORS included (`OwnerStorageConnector`). A connection with the same endpoint
+  and access key is left alone. Storage that refuses is tried for half a minute, then logged; the
+  server starts anyway. Remove the settings after that start, so the key is stored only encrypted.
+  `deploy/digitalocean/` uses it to connect Spaces.
+
 ## Dedicated install (provider console)
 
 **`provider.dedicated`** (`PROVIDER_DEDICATED`, default `false`) turns an install into a storage
@@ -282,7 +299,7 @@ streamvessel.com serves.
 | `APP_EMAIL_FROM` | Sender address for sign-in emails and internal/support mail — connection reports, the two share-notification budget alarms (default `auth@localhost`) |
 | `APP_EMAIL_NOTIFICATIONS_FROM` | Sender address for the share invitation and the access-changed/access-removed mail (default `notifications@localhost`) |
 | `APP_EMAIL_FROM_NAME` | Sender display name, applied to whichever of the two addresses above a given mail uses (default `Stream Vessel`) |
-| `APP_EMAIL_PROVIDER` | `logging` (default), `resend` or `smtp` — `logging` only logs, never sends, so a deployment that signs anyone in must set one of the other two |
+| `APP_EMAIL_PROVIDER` | `logging` (default), `resend` or `smtp` — `logging` only logs, never sends, so a deployment that signs people in by email must set one of the other two |
 | `APP_EMAIL_SMTP_HOST` | The relay `smtp` sends through — required by that provider, which refuses to start without it |
 | `APP_EMAIL_SMTP_SECURITY` | `starttls` (default: STARTTLS is required, and a relay that does not offer it is refused rather than spoken to in plaintext), `ssl` (implicit TLS) or `none` (no encryption, for a relay on the same host or a private network) |
 | `APP_EMAIL_SMTP_PORT` | Relay port (default blank: 587, 465 or 25 to match the security mode) |
@@ -317,6 +334,7 @@ streamvessel.com serves.
 | `PROVIDER_BRANDING_NAME` / `_LOGO_URL` / `_COLORS_PRIMARY` / `_COLORS_ACCENT` / `_CONSOLE_URL` | What `GET /api/install/config` hands every app in a dedicated install (default blank). See `ee/docs/provider-branding.md` |
 | `APP_SHARE_ENABLED` / `APP_PUBLIC_LINKS_ENABLED` / `APP_MCP_ENABLED` / `APP_ZOOM_ENABLED` / `APP_WEBEX_ENABLED` / `APP_MAINTENANCE_ENABLED` | `false` switches that feature off (default `true`). See *Feature switches* above |
 | `APP_EMAIL_LOGIN_ENABLED` | `false` turns off email login, `/auth/otp/*` and `/auth/token/otp/*` (default `true`); a dedicated install requires `false` |
+| `APP_SIGN_UP_ENABLED` / `APP_OWNER_EMAIL` / `APP_OWNER_STORAGE_*` | Who may create an account, and storage to connect for the owner. See *The owner* above |
 | `APP_STORAGE_ALLOW_PRIVATE_ENDPOINTS` | `false` (default): a connection's service endpoint must resolve to public addresses, checked on save and again on every connect, so users cannot point the backend at its own network. `true` only where storage really lives on a private network, such as self-hosted MinIO on a LAN. The `dev` profile turns it on for MiniStack (a profile document at the end of `application.properties`) |
 
 Google/GitHub OAuth2 client credentials are also set via env vars — needed only by a process running

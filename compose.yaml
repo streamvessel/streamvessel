@@ -34,10 +34,11 @@ services:
       APP_FRONTEND_BASEURL: ${PUBLIC_URL:?set PUBLIC_URL in .env}
       APP_WEBAPP_ORIGINS: ${APP_WEBAPP_ORIGINS:-${PUBLIC_URL}}
 
-      APP_EMAIL_PROVIDER: smtp
+      # smtp, resend, or logging: sign-in links then go to the log instead of an inbox.
+      APP_EMAIL_PROVIDER: ${APP_EMAIL_PROVIDER:-smtp}
       APP_EMAIL_FROM: ${EMAIL_FROM:?set EMAIL_FROM in .env}
       APP_EMAIL_NOTIFICATIONS_FROM: ${APP_EMAIL_NOTIFICATIONS_FROM:-${EMAIL_FROM}}
-      APP_EMAIL_SMTP_HOST: ${APP_EMAIL_SMTP_HOST:?set APP_EMAIL_SMTP_HOST in .env}
+      APP_EMAIL_SMTP_HOST: ${APP_EMAIL_SMTP_HOST:-}
     # The image's own flags with a bigger heap: copies between connections pass file contents
     # through the worker, which does not fit in the 128 MB the API alone needs. Only the GC and
     # object-header flags must match the image's AOT cache, and they do.

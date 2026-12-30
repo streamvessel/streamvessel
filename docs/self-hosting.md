@@ -1,5 +1,7 @@
 # Self-hosting
 
+On DigitalOcean, [the Droplet image](digitalocean.md) does the steps below for you.
+
 This guide runs your own Stream Vessel server with Docker Compose. The [`compose.yaml`](../compose.yaml)
 at the root of this repository starts two containers:
 
@@ -183,11 +185,21 @@ APP_EMAIL_SMTP_SECURITY=none
 
 ## Who can sign in
 
-**Anyone who can open the server and receive email can create an account.** The first sign-in with an
-address creates it. There is no list of allowed addresses and no administrator account.
+**By default, anyone who can open the server and receive email can create an account.** The first
+sign-in with an address creates it.
+
+To keep strangers out, set these in `.env`:
+
+```bash
+APP_SIGN_UP_ENABLED=false
+APP_OWNER_EMAIL=you@example.com
+```
+
+Then only the owner and people someone has shared storage with can create an account. People who already
+have one keep it. The owner has no other special rights: there is no administrator account.
 
 Accounts are separate: each user sees only their own connections and what others share with them. To
-keep strangers out, put the server on a private network or VPN, or behind your proxy's own access
+hide the server altogether, put it on a private network or VPN, or behind your proxy's own access
 control. Public links and AI apps do not get past such a control either, unless you let them.
 
 The Chrome extension can use your server too: enter `PUBLIC_URL` as the server on its sign-in page. It
@@ -215,7 +227,8 @@ Keep `.env` readable only by you (`chmod 600 .env`): it holds every secret of th
 | `POSTGRES_PASSWORD` | The password of the `streamvessel` database user. Required. |
 | `PUBLIC_URL` | The address users open, with no trailing slash. Required. |
 | `EMAIL_FROM` | The sender of every email. Required. |
-| `APP_EMAIL_SMTP_HOST` | Your SMTP relay. Required. |
+| `APP_EMAIL_SMTP_HOST` | Your SMTP relay. Required, unless `APP_EMAIL_PROVIDER` is not `smtp`. |
+| `APP_SIGN_UP_ENABLED`, `APP_OWNER_EMAIL` | [Who can sign in](#who-can-sign-in). |
 | `APP_SESSION_JDBC_ENABLED` | `true` keeps users signed in when the server restarts. The default, `false`, signs everyone out on every restart and upgrade. |
 
 ### `APP_PASSWORD`
@@ -248,6 +261,7 @@ the commands under [Backups](#backups) are for the `postgres` container.
 
 | Setting | Meaning |
 |---|---|
+| `APP_EMAIL_PROVIDER` | `smtp` (default), `resend` for [Resend](https://resend.com) with its key in `APP_EMAIL_RESEND_APIKEY`, or `logging`, which writes every email, sign-in links included, to the server's log instead of sending it. |
 | `APP_EMAIL_SMTP_SECURITY` | `starttls` (default) requires STARTTLS and refuses a relay that does not offer it. `ssl` uses implicit TLS. `none` sends in plain text: use it only for a relay on the same host or a private network. |
 | `APP_EMAIL_SMTP_PORT` | Blank picks 587, 465 or 25 to match the security setting. |
 | `APP_EMAIL_SMTP_USERNAME`, `APP_EMAIL_SMTP_PASSWORD` | Blank sends without signing in. |
@@ -326,6 +340,19 @@ Add a connection in the web app with the storage's endpoint, access key and secr
 checks it, then adds a CORS rule to the buckets so the browser can reach them. Upload, download and
 preview go directly between the browser and the storage, so **the storage must be reachable from
 users' browsers as well as from the server**, and over HTTPS when the web app is.
+
+**Connect the owner's storage from `.env`.** Useful for scripted installs: at start-up the server creates
+the owner's account and the connection, sets the CORS rules and stores the key encrypted. Remove the
+lines after that start: the server no longer needs them, and a connection the owner deletes would come
+back at the next one.
+
+```bash
+APP_OWNER_EMAIL=you@example.com
+APP_OWNER_STORAGE_ENDPOINTS=https://fra1.digitaloceanspaces.com
+APP_OWNER_STORAGE_ACCESS_KEY=
+APP_OWNER_STORAGE_SECRET_KEY=
+APP_OWNER_STORAGE_NAME=My storage
+```
 
 **Storage on a private network**, such as MinIO on your LAN: by default an endpoint must resolve to a
 public address, so users cannot point the server at its own network. To allow private ones, set

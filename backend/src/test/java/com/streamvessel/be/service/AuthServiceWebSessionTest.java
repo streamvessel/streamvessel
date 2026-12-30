@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import com.streamvessel.be.mcp.token.McpScope;
 import com.streamvessel.be.mcp.token.TokenScopes;
 import com.streamvessel.be.mcp.transport.McpTokenAuthentication;
+import com.streamvessel.be.owner.SignUpRule;
 import com.streamvessel.be.security.UserSessionAuthentication;
 import com.streamvessel.be.security.client.ClientTokenAuthentication;
 import com.streamvessel.be.service.account.S3ConnectionService;
@@ -26,7 +27,8 @@ class AuthServiceWebSessionTest {
             mock(UserService.class),
             mock(S3ConnectionService.class),
             mock(S3ClientProvider.class),
-            mock(ConnectionShareService.class));
+            mock(ConnectionShareService.class),
+            mock(SignUpRule.class));
 
     @AfterEach
     void clear() {

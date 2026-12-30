@@ -9,6 +9,7 @@ import com.streamvessel.be.mcp.token.McpScope;
 import com.streamvessel.be.mcp.token.McpTokenKind;
 import com.streamvessel.be.mcp.token.TokenScopes;
 import com.streamvessel.be.mcp.transport.McpTokenAuthentication;
+import com.streamvessel.be.owner.SignUpRule;
 import com.streamvessel.be.provider.TestProviderProperties;
 import com.streamvessel.be.repository.UserRepository;
 import com.streamvessel.be.repository.entity.User;
@@ -37,12 +38,14 @@ import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 class AuthServiceUserResolutionTest {
 
     private final UserRepository userRepository = mock(UserRepository.class);
-    private final UserService userService = new UserService(userRepository, TestProviderProperties.SHARED_INSTALL);
+    private final UserService userService =
+            new UserService(userRepository, TestProviderProperties.SHARED_INSTALL, mock(SignUpRule.class));
     private final AuthService authService = new AuthService(
             userService,
             mock(S3ConnectionService.class),
             mock(S3ClientProvider.class),
-            mock(ConnectionShareService.class));
+            mock(ConnectionShareService.class),
+            mock(SignUpRule.class));
 
     @AfterEach
     void clearContext() {

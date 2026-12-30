@@ -1,0 +1,20 @@
+# Added to compose.yaml on a DigitalOcean Droplet: Caddy, which serves the domain over HTTPS and gets
+# its certificate. `streamvessel setup` writes SITE_HOST in .env.
+services:
+  caddy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    depends_on:
+      - streamvessel
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SITE_HOST: ${SITE_HOST:?run streamvessel setup}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+
+volumes:
+  caddy-data:

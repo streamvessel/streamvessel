@@ -3,11 +3,14 @@ package com.streamvessel.be.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.streamvessel.be.owner.SignUpClosedException;
+import com.streamvessel.be.owner.SignUpRule;
 import com.streamvessel.be.repository.entity.User;
 import com.streamvessel.be.service.account.S3ConnectionService;
 import com.streamvessel.be.service.share.ConnectionShareService;
@@ -45,6 +48,9 @@ class AuthServiceTest {
     @Mock
     private ConnectionShareService connectionShareService;
 
+    @Mock
+    private SignUpRule signUpRule;
+
     @InjectMocks
     private AuthService authService;
 
@@ -55,6 +61,16 @@ class AuthServiceTest {
         authService.processOAuth2Login(githubToken(Map.of("name", "Grace Brewster Hopper")));
 
         verify(userService).createNewUser(EMAIL, "Grace", "Brewster Hopper");
+    }
+
+    @Test
+    void aClosedServerRegistersNoStranger() {
+        when(userService.getUserByEmail(EMAIL)).thenReturn(null);
+        doThrow(new SignUpClosedException()).when(signUpRule).requireAllowed(EMAIL);
+
+        assertThatThrownBy(() -> authService.processOAuth2Login(githubToken(Map.of("name", "Grace"))))
+                .isInstanceOf(SignUpClosedException.class);
+        verify(userService, never()).createNewUser(any(), any(), any());
     }
 
     @Test

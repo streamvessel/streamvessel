@@ -38,6 +38,7 @@ class EndpointRegionsTest {
         "my.bucket.s3.eu-central-003.backblazeb2.com, eu-central-003",
         // DigitalOcean Spaces
         "fra1.digitaloceanspaces.com, fra1",
+        "atl1.digitaloceanspaces.com, atl1",
         "photos.nyc3.digitaloceanspaces.com, nyc3",
         // Hosts are case-insensitive
         "S3.EU-CENTRAL-1.WASABISYS.COM, eu-central-1",

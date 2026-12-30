@@ -11,6 +11,8 @@ what it does and how to build it.
 - [`backend/`](backend) — the Spring Boot server: accounts, stored connections, the API the web
   app calls, and the MCP server. Read [`backend/AGENTS.md`](backend/AGENTS.md) before working
   there.
+- [`deploy/digitalocean/`](deploy/digitalocean) — the DigitalOcean Marketplace image. Read its
+  [`README.md`](deploy/digitalocean/README.md) before working there.
 - The root holds the licensing and project files and `.github/`.
 
 ## Rules for everywhere

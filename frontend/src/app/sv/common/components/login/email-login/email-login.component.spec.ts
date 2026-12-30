@@ -237,6 +237,18 @@ describe('EmailLoginComponent code step', () => {
         discardPeriodicTasks();
     }));
 
+    it('says the server is closed to new accounts when it refuses the address', fakeAsync(() => {
+        reachCodeStep();
+        otp.verifyCode.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403, error: { errorCode: 'SignUpClosed' } })));
+        component.codeControl.setValue('123456');
+
+        component.submitCode();
+
+        expect(component.sendError).toContain('does not accept new accounts');
+        expect(component.codeError).toBe('');
+        discardPeriodicTasks();
+    }));
+
     it('should not blame the code for a failure that was not a rejection', fakeAsync(() => {
         reachCodeStep();
         otp.verifyCode.mockReturnValue(httpError(403));

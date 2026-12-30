@@ -2,6 +2,7 @@ package com.streamvessel.be.service;
 
 import com.streamvessel.be.controller.dto.settings.AccountDto;
 import com.streamvessel.be.mcp.transport.McpTokenAuthentication;
+import com.streamvessel.be.owner.SignUpRule;
 import com.streamvessel.be.provider.ProviderProperties;
 import com.streamvessel.be.repository.UserRepository;
 import com.streamvessel.be.repository.entity.User;
@@ -22,6 +23,7 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final ProviderProperties provider;
+    private final SignUpRule signUpRule;
 
     public User getUserById(Long id) {
         return userRepository.findById(id).orElseThrow(NotFoundException::new);
@@ -103,6 +105,9 @@ public class UserService {
      * Email login has no name source, so new users start nameless and land in the same onboarding
      * gate as OAuth2 signups. Untransacted on purpose: the insert carries its own transaction, and
      * wrapping the method would only hold a second connection across it.
+     *
+     * @throws com.streamvessel.be.owner.SignUpClosedException when the address has no account and
+     *         may not create one
      */
     public User resolveOrCreateByEmail(String email) {
         if (email == null || email.isBlank()) {
@@ -112,6 +117,7 @@ public class UserService {
         if (existing.isPresent()) {
             return existing.get();
         }
+        signUpRule.requireAllowed(email);
         try {
             return userRepository.saveAndFlush(newUser(email, null, null));
         } catch (DataIntegrityViolationException e) {

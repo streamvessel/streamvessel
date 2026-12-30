@@ -112,6 +112,15 @@ describe('LoginVerifyComponent', () => {
         expect(fixture.nativeElement.textContent).toContain('no longer valid');
     });
 
+    it('says the server is closed to new accounts, not that the link is bad', () => {
+        otp.verifyLink.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403, error: { errorCode: 'SignUpClosed' } })));
+
+        build('token=abc123');
+
+        expect(fixture.nativeElement.textContent).toContain('does not accept new accounts');
+        expect(fixture.nativeElement.textContent).not.toContain('no longer valid');
+    });
+
     it('should show the invalid-link state on a network failure', () => {
         otp.verifyLink.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
 

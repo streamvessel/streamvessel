@@ -20,7 +20,7 @@ public final class EndpointRegions {
     private static final String LABEL = "([a-z0-9-]+)";
 
     // Source: https://docs.digitalocean.com/products/spaces/details/availability/
-    private static final String DO_REGIONS = "(nyc3|sfo3|sgp1|fra1|ams3|syd1|tor1|blr1)";
+    private static final String DO_REGIONS = "(nyc3|sfo2|sfo3|sgp1|fra1|ams3|lon1|syd1|tor1|blr1|atl1|ric1|mkc1)";
 
     private static final List<Pattern> PROVIDERS = List.of(
             // RunPod: s3api-eu-cz-1.runpod.io

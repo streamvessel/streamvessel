@@ -1,0 +1,290 @@
+#!/usr/bin/env bash
+# Sets up and helps run Stream Vessel on a DigitalOcean Droplet. docs/digitalocean.md is its guide.
+#
+#   streamvessel setup          asks for the domain, the owner, email and Spaces, then starts the server
+#   streamvessel sign-in-link   prints a sign-in link for the owner, when no email is set up
+set -euo pipefail
+
+DIR="${STREAMVESSEL_DIR:-/opt/streamvessel}"
+ENV_FILE="$DIR/.env"
+SPACES_REGIONS="nyc3 ams3 sfo2 sfo3 sgp1 lon1 fra1 tor1 blr1 syd1 atl1 ric1 mkc1"
+# How long to wait between two tries of something that needs a moment.
+PAUSE="${STREAMVESSEL_PAUSE:-5}"
+
+say() { printf '%s\n' "$*"; }
+fail() { printf 'Error: %s\n' "$*" >&2; exit 1; }
+compose() { docker compose --project-directory "$DIR" "$@"; }
+
+# ask VARIABLE QUESTION [DEFAULT]
+ask() {
+    local answer
+    read -rp "$2${3:+ [$3]}: " answer || fail "setup was stopped"
+    printf -v "$1" '%s' "${answer:-${3:-}}"
+}
+
+# As ask, without showing what is typed.
+ask_secret() {
+    local answer
+    read -rsp "$2: " answer || fail "setup was stopped"
+    printf '\n'
+    printf -v "$1" '%s' "$answer"
+}
+
+# .env values are written in single quotes, so Compose takes them as they are.
+get_setting() {
+    [ -f "$ENV_FILE" ] || return 0
+    sed -n "s/^$1='\(.*\)'\$/\1/p" "$ENV_FILE" | tail -n 1
+}
+
+unset_setting() {
+    local kept
+    kept="$(grep -v "^$1=" "$ENV_FILE" || true)"
+    printf '%s\n' "$kept" > "$ENV_FILE"
+}
+
+set_setting() {
+    case "$2" in *"'"* | *$'\n'*) fail "$1 cannot contain a single quote" ;; esac
+    unset_setting "$1"
+    printf "%s='%s'\n" "$1" "$2" >> "$ENV_FILE"
+}
+
+# Made once and kept: another APP_PASSWORD would make every saved connection unreadable.
+set_once() { [ -n "$(get_setting "$1")" ] || set_setting "$1" "$2"; }
+
+metadata() { curl -fsS --max-time 3 "http://169.254.169.254/metadata/v1/$1" 2>/dev/null || true; }
+
+ask_domain() {
+    local domain address answer
+    address="$(metadata interfaces/public/0/ipv4/address)"
+    say
+    say "The server needs a domain name, such as files.example.com, for HTTPS."
+    say "Add a DNS A record that points it to ${address:-this Droplet}."
+    while true; do
+        ask domain "Domain" "$(get_setting SITE_HOST)"
+        domain="${domain,,}"
+        [[ $domain =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]+$ ]] && break
+        say "That is not a domain name. Leave out https:// and any path."
+    done
+    while [ -n "$address" ] && ! grep -q "^$address " <<<"$(getent ahostsv4 "$domain")"; do
+        say "$domain does not point to $address yet. A new record can take a few minutes."
+        ask answer "Press Enter to check again, or type skip to go on"
+        [ "$answer" != skip ] || break
+    done
+    set_setting SITE_HOST "$domain"
+    set_setting PUBLIC_URL "https://$domain"
+}
+
+ask_owner() {
+    local email
+    say
+    say "The owner is the one person who can sign up. Everyone else needs an invitation from inside the app."
+    while true; do
+        ask email "Your email address" "$(get_setting APP_OWNER_EMAIL)"
+        email="${email,,}"
+        [[ $email =~ ^[^[:space:]\'@]+@[^[:space:]\'@]+$ ]] && break
+        say "That is not an email address."
+    done
+    set_setting APP_OWNER_EMAIL "$email"
+}
+
+ask_email_service() {
+    local choice from key host port user password
+    say
+    say "Stream Vessel sends sign-in links and invitations by email:"
+    say "  1) Resend, with an API key"
+    say "  2) An SMTP relay on port 2525 (DigitalOcean blocks ports 25, 465 and 587)"
+    say "  3) No email for now: this command prints your sign-in links, and invitations are not sent"
+    while true; do
+        ask choice "Email" 3
+        [[ $choice =~ ^[123]$ ]] && break
+    done
+    from="streamvessel@$(get_setting SITE_HOST)"
+    if [ "$choice" = 3 ]; then
+        set_setting APP_EMAIL_PROVIDER logging
+        set_setting EMAIL_FROM "$from"
+        return
+    fi
+    ask from "Send email from" "$from"
+    set_setting EMAIL_FROM "$from"
+    if [ "$choice" = 1 ]; then
+        ask_secret key "Resend API key"
+        set_setting APP_EMAIL_PROVIDER resend
+        set_setting APP_EMAIL_RESEND_APIKEY "$key"
+        return
+    fi
+    ask host "SMTP host"
+    ask port "SMTP port" 2525
+    ask user "SMTP user name"
+    ask_secret password "SMTP password"
+    set_setting APP_EMAIL_PROVIDER smtp
+    set_setting APP_EMAIL_SMTP_HOST "$host"
+    set_setting APP_EMAIL_SMTP_PORT "$port"
+    set_setting APP_EMAIL_SMTP_USERNAME "$user"
+    set_setting APP_EMAIL_SMTP_PASSWORD "$password"
+}
+
+# Prints the region's bucket list. A key made a moment ago can be refused for a few seconds.
+# Keys and tokens reach curl through its standard input: a command line can be read by other processes.
+list_buckets() {
+    local region="$1" access_key="$2" secret_key="$3" try
+    for try in 1 2 3 4 5 6; do
+        if printf 'user = "%s:%s"\n' "$access_key" "$secret_key" \
+            | curl -fsS --max-time 15 --aws-sigv4 "aws:amz:$region:s3" --config - \
+                "https://$region.digitaloceanspaces.com/" 2>/dev/null; then
+            return 0
+        fi
+        [ "$try" = 6 ] || sleep "$PAUSE"
+    done
+    return 1
+}
+
+ask_spaces() {
+    local token answer body access_key secret_key region buckets endpoints="" default
+    say
+    say "Stream Vessel can connect your DigitalOcean Spaces now. Create an API token at"
+    say "https://cloud.digitalocean.com/account/api/tokens with the spaces_key scopes (or full access)."
+    say "It is used once, to create a Spaces access key for this server, and is not saved."
+    ask_secret token "DigitalOcean API token (Enter to skip)"
+    [ -n "$token" ] || return 0
+
+    # Full access, because a limited key can neither list the buckets nor set their CORS rules.
+    body="$(jq -nc --arg name "streamvessel-$(get_setting SITE_HOST)" \
+        '{name: $name, grants: [{bucket: "", permission: "fullaccess"}]}')"
+    answer="$(printf 'header = "Authorization: Bearer %s"\n' "$token" \
+        | curl -sS --max-time 30 --config - -H 'Content-Type: application/json' --data "$body" \
+            https://api.digitalocean.com/v2/spaces/keys)" || answer=""
+    unset token
+    access_key="$(jq -r '.key.access_key // empty' <<<"$answer" 2>/dev/null || true)"
+    secret_key="$(jq -r '.key.secret_key // empty' <<<"$answer" 2>/dev/null || true)"
+    if [ -z "$access_key" ] || [ -z "$secret_key" ]; then
+        say "DigitalOcean did not create a key: $(jq -r '.message // "no reason given"' <<<"$answer" 2>/dev/null || say "no answer")"
+        say "Going on without Spaces. Run 'streamvessel setup' to try again, or add the connection in the app."
+        return 0
+    fi
+
+    say "Looking for your buckets in every region..."
+    for region in $SPACES_REGIONS; do
+        if ! buckets="$(list_buckets "$region" "$access_key" "$secret_key")"; then
+            say "  $region did not answer, so it is left out"
+        elif grep -q '<Bucket>' <<<"$buckets"; then
+            say "  $region has buckets"
+            endpoints+="${endpoints:+,}https://$region.digitaloceanspaces.com"
+        fi
+    done
+    if [ -z "$endpoints" ]; then
+        default="$(metadata region)"
+        [[ " $SPACES_REGIONS " == *" $default "* ]] || default=nyc3
+        say "No buckets yet. You can create one in the app."
+        while true; do
+            ask region "Region for your new buckets" "$default"
+            [[ " $SPACES_REGIONS " == *" $region "* ]] && break
+            say "Choose one of: $SPACES_REGIONS"
+        done
+        endpoints="https://$region.digitaloceanspaces.com"
+    fi
+    set_setting APP_OWNER_STORAGE_ENDPOINTS "$endpoints"
+    set_setting APP_OWNER_STORAGE_ACCESS_KEY "$access_key"
+    set_setting APP_OWNER_STORAGE_SECRET_KEY "$secret_key"
+    set_setting APP_OWNER_STORAGE_NAME "DigitalOcean Spaces"
+}
+
+start_server() {
+    compose up --detach --wait --wait-timeout 300 \
+        || fail "the server did not start. See: docker compose --project-directory $DIR logs streamvessel"
+}
+
+# The server has stored the key, encrypted, so .env must not keep a readable copy.
+forget_spaces_key() {
+    unset_setting APP_OWNER_STORAGE_ENDPOINTS
+    unset_setting APP_OWNER_STORAGE_ACCESS_KEY
+    unset_setting APP_OWNER_STORAGE_SECRET_KEY
+    unset_setting APP_OWNER_STORAGE_NAME
+}
+
+report_spaces() {
+    local log
+    log="$(compose logs --no-log-prefix streamvessel | grep 'Owner storage' || true)"
+    if grep -q 'Owner storage connected' <<<"$log"; then
+        say "Spaces connected: $(grep -o 'Owner storage connected[a-z ]*: https://[a-z0-9.]*' <<<"$log" | sed 's/.*: //' | paste -sd ' ')"
+    fi
+    if grep -q 'Owner storage not connected' <<<"$log"; then
+        say "Not connected: $(grep -o 'not connected: https://[a-z0-9.]*' <<<"$log" | sed 's/.*: //' | paste -sd ' ')"
+        say "Add it in the app, or run 'streamvessel setup' again."
+    fi
+}
+
+setup() {
+    [ -f "$DIR/compose.yaml" ] || fail "$DIR/compose.yaml is missing"
+    say "Stream Vessel setup. Run it again at any time to change an answer."
+    umask 077
+    touch "$ENV_FILE"
+    chmod 600 "$ENV_FILE"
+    set_once STREAMVESSEL_VERSION "$(cat "$DIR/version")"
+    set_once APP_PASSWORD "$(openssl rand -base64 48 | tr -d '\n')"
+    set_once POSTGRES_PASSWORD "$(openssl rand -hex 32)"
+    set_once APP_SESSION_JDBC_ENABLED true
+    set_once APP_SIGN_UP_ENABLED false
+
+    ask_domain
+    ask_owner
+    ask_email_service
+    ask_spaces
+
+    say
+    say "Starting the server. The first start takes a minute or two."
+    start_server
+    if [ -n "$(get_setting APP_OWNER_STORAGE_ENDPOINTS)" ]; then
+        report_spaces
+        forget_spaces_key
+        say "Restarting without the Spaces key, which the server now holds encrypted."
+        start_server
+    fi
+    touch "$DIR/.set-up"
+
+    say
+    say "Stream Vessel is running at $(get_setting PUBLIC_URL)"
+    say
+    say "Copy this key somewhere safe, away from this Droplet. Without it a database backup is useless:"
+    say "  APP_PASSWORD=$(get_setting APP_PASSWORD)"
+    say
+    if [ "$(get_setting APP_EMAIL_PROVIDER)" = logging ]; then
+        sign_in_link
+    else
+        say "Open it and sign in as $(get_setting APP_OWNER_EMAIL)."
+    fi
+}
+
+# The newest link the server wrote to its log for the owner.
+last_link() {
+    compose logs --no-log-prefix streamvessel \
+        | awk -v to="to=$1 " '/\[email\] to=/ { mine = index($0, to) > 0 } mine' \
+        | grep -o 'https\{0,1\}://[^"<]*/login/verify#token=[^"<]*' | tail -n 1 || true
+}
+
+sign_in_link() {
+    local owner before link
+    [ -f "$ENV_FILE" ] || fail "run 'streamvessel setup' first"
+    owner="$(get_setting APP_OWNER_EMAIL)"
+    [ "$(get_setting APP_EMAIL_PROVIDER)" = logging ] \
+        || fail "sign-in links go out by email. To print them here instead, choose no email in 'streamvessel setup'"
+    before="$(last_link "$owner")"
+    curl -fsS -o /dev/null -H 'Content-Type: application/json' --data "{\"email\":\"$owner\"}" \
+        http://127.0.0.1:8080/be/auth/token/otp/request || fail "the server does not answer"
+    for _ in 1 2 3 4 5; do
+        link="$(last_link "$owner")"
+        if [ -n "$link" ] && [ "$link" != "$before" ]; then
+            say "Open this link to sign in as $owner. It works once, for 10 minutes:"
+            say "  $link"
+            say "For another one, run: streamvessel sign-in-link"
+            return
+        fi
+        sleep 1
+    done
+    fail "the server made no new link. It allows a few an hour; try again later"
+}
+
+case "${1:-}" in
+    setup) setup ;;
+    sign-in-link) sign_in_link ;;
+    *) say "Usage: streamvessel setup | sign-in-link"; exit 2 ;;
+esac

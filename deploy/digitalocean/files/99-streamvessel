@@ -1,0 +1,12 @@
+#!/bin/sh
+# Shown at every login.
+cat <<'TEXT'
+
+Stream Vessel, in /opt/streamvessel
+
+  streamvessel setup          set the domain, the owner, email and DigitalOcean Spaces
+  streamvessel sign-in-link   print a sign-in link for the owner, when no email is set up
+
+Guide: https://github.com/streamvessel/streamvessel/blob/main/docs/digitalocean.md
+
+TEXT
