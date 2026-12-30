@@ -7,8 +7,8 @@ What Stream Vessel does, and which app does it.
 - **Soon**: shown in the app as Coming soon, and does not work yet.
 - **No**: not in this app.
 
-The web app always needs an account. The desktop app is for Windows and Linux (x86-64) and has no sign-in. A
-self-hosted server can switch some features off; the
+The web app always needs an account. In the extension and the desktop app it is optional.
+The desktop app is for Windows and Linux (x86-64). A self-hosted server can switch some features off; the
 [configuration guide](../backend/docs/configuration.md) lists the switches.
 
 ## Storage you can connect
@@ -31,7 +31,7 @@ On your own server, recordings also need
 | | Web app | Extension | Desktop | Storage |
 |---|---|---|---|---|
 | Save a connection on this device, without an account | No | Yes | Yes | S3, Azure, WebDAV |
-| Save a connection in your account and use it on any computer | Yes | Account | No | S3, Azure, Zoom, Webex |
+| Save a connection in your account and use it on any computer | Yes | Account | Account | S3, Azure, Zoom, Webex |
 | Limit a connection to one bucket or folder | Yes | Yes | Yes | S3, Azure (one container) |
 | Connect by assuming a role (AWS, MinIO, Ceph and other endpoints) | Yes | Yes | Yes | S3 |
 | Export and import the connections saved on this device | No | Yes | Yes | S3 |
@@ -87,9 +87,9 @@ archives.
 | | Web app | Extension | Desktop | Storage |
 |---|---|---|---|---|
 | Pre-signed links to files, valid for up to 7 days | Yes | Yes | Yes | S3, Azure |
-| Invite people: Read only, Read and write, Full or Upload only | Yes | Account | No | S3, Azure |
-| Public links to a file or folder, with an optional expiry and password | Yes | Account | No | S3, Azure |
-| Let invited people see and restore old versions | Yes | Account | No | S3, Azure |
+| Invite people: Read only, Read and write, Full or Upload only | Yes | Account | Account | S3, Azure |
+| Public links to a file or folder, with an optional expiry and password | Yes | Account | Account | S3, Azure |
+| Let invited people see and restore old versions | Yes | Account | Account | S3, Azure |
 
 People you invite need an account. Anyone can open a public link without one. For pre-signed links, an
 Azure connection saved on this device needs the account key.
@@ -98,9 +98,9 @@ Azure connection saved on this device needs the account key.
 
 | | Web app | Extension | Desktop | Storage |
 |---|---|---|---|---|
-| Connect an AI app through the MCP server | Yes | Account | No | S3, Azure |
-| Give each app its own permissions, and limit it to a connection, bucket or folder | Yes | Account | No | S3, Azure |
-| Activity log of what each app did, with a CSV download | Yes | Account | No | S3, Azure |
+| Connect an AI app through the MCP server | Yes | Account | Account | S3, Azure |
+| Give each app its own permissions, and limit it to a connection, bucket or folder | Yes | Account | Account | S3, Azure |
+| Activity log of what each app did, with a CSV download | Yes | Account | Account | S3, Azure |
 | Chat with the built-in assistant, on your own AI service (Anthropic or OpenAI-compatible) | Off by default | No | No | S3, Azure |
 
 There are setup steps for ChatGPT, Claude, Claude Code, Codex, Cursor, VS Code, Gemini CLI and
@@ -115,7 +115,7 @@ whether strangers can read a container.
 |---|---|---|---|---|
 | See, open, compare and restore old versions of a file | Yes | Yes | Yes | S3, Azure |
 | Show deleted files and bring them back | Yes | Yes | Yes | S3, Azure |
-| Turn versioning on, or suspend it | Yes | Account | No | S3 |
+| Turn versioning on, or suspend it | Yes | Account | Account | S3 |
 | Check whether strangers can read a bucket | Yes | Yes | Yes | S3 |
 | Find unfinished uploads and discard them | Yes | Yes | Yes | S3 |
 | Measure how much a bucket holds | Yes | Yes | Yes | S3 |

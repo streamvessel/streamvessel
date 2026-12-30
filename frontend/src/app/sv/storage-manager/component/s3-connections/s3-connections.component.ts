@@ -1161,7 +1161,7 @@ export class S3ConnectionsComponent implements OnInit {
                 return;
             case 'signed-out':
                 this.analyticsService.trackSignInPromptShown('device_share');
-                ask(`${name} is saved only on this device, and its keys never leave this browser, so there`
+                ask(`${name} is saved only on this device, and its keys never leave it, so there`
                     + ' is nothing to give anyone access to yet. Sign in or create an account, then move'
                     + ` ${name} to your account to share it.`,
                     'Sign in or create an account', () => {

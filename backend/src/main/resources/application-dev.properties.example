@@ -24,7 +24,7 @@ spring.security.oauth2.client.registration.github.scope=read:user,user:email
 
 # Extension ids allowed to finish an OAuth sign-in (ClientCallbacks). An unpacked extension's id is
 # derived from the path it loads from, so dist/extension and dist/extension-dev have different ones
-# — list whichever build you are running, or both, comma-separated. Leave blank and packaged-client
+# — list whichever build you are running, or both, comma-separated. Leave blank and the extension's
 # OAuth is simply off. This is NOT app.chrome-extension.id, which switches on a credentialed CORS
 # mapping as a side effect.
 app.chrome-extension.ids=

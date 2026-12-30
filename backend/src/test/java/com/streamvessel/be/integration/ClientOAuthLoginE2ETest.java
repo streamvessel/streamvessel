@@ -153,7 +153,8 @@ class ClientOAuthLoginE2ETest extends AbstractS3E2ETest {
         Response callback = completePackagedLogin(CALLBACK, challenge());
 
         assertThat(callback.statusCode()).isEqualTo(302);
-        // A failed packaged login also 302s, to /be/login?error, so assert the target rather than the status.
+        // A failed packaged login also 302s, with an error in place of the code, so assert the target rather than the
+        // status.
         assertThat(callback.header("Location")).startsWith(CALLBACK);
 
         Response exchanged = exchange(codeFrom(callback), VERIFIER);

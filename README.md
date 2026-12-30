@@ -33,18 +33,18 @@ file contents on.
 | | Web app | Chrome extension | Desktop app (Windows, Linux) |
 |---|---|---|---|
 | **Where** | [app.streamvessel.com](https://app.streamvessel.com) or your own server | In your browser | On your computer |
-| **Account** | Required | Optional | None |
-| **Where connections are saved** | On the server, secret keys encrypted | In the browser, or in your account | On your computer, encrypted by the OS |
+| **Account** | Required | Optional | Optional |
+| **Where connections are saved** | On the server, secret keys encrypted | In the browser, or in your account | On your computer, encrypted by the OS, or in your account |
 | **S3-compatible storage** (AWS S3, Cloudflare R2, Backblaze B2, Wasabi, DigitalOcean Spaces, MinIO, Ceph and others) | Yes | Yes | Yes |
 | **Azure Blob Storage** | Yes | Yes | Yes |
 | **WebDAV** | No | Yes | Yes |
 | **This PC**, your computer's own files | No | No | Windows |
-| **Invites, public links, AI access** | Yes | With an account | No |
+| **Invites, public links, AI access** | Yes | With an account | With an account |
 | **Zoom and Webex recordings** | Yes | With an account | No |
 
 The extension and the desktop app talk to your storage straight from your machine, so they work
-without any Stream Vessel server. To use an account in the extension, sign in to app.streamvessel.com
-or to your own server.
+without any Stream Vessel server. To use an account in either, sign in to app.streamvessel.com, the
+default, or to your own server.
 
 ## Stream Vessel Cloud
 
@@ -66,8 +66,8 @@ storage, and you can:
 - **Use Google Drive.** Import files from Drive, or send files to it.
 
 Your files stay in your storage. We store your connection details, with secret keys encrypted. If
-your keys must not leave your computer, use the Chrome extension without an account, or the desktop
-app.
+your keys must not leave your computer, use the Chrome extension or the desktop app without an
+account.
 
 Working with your files, sharing and AI access are free. The recordings archive is free during its
 beta, with limits, and will have paid plans later. The [pricing page](https://streamvessel.com/pricing)
@@ -108,8 +108,7 @@ each one works.
 
 ### Share files and give access
 
-*Invites, public links and AI access need an account and an S3 or Azure connection saved in it. They
-are not in the desktop app.*
+*Invites, public links and AI access need an account and an S3 or Azure connection saved in it.*
 
 - **Invites.** Give someone access to a connection or one folder: Read only, Upload only, Read and
   write, or Full. They never see your keys.

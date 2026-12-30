@@ -22,12 +22,12 @@ Target rules (desktop, extension) live in `SERVER_FEATURES` beside each feature,
 
 | Flag | Kind | Gates | Read by | On in (off elsewhere unless it says coming soon) |
 | --- | --- | --- | --- | --- |
-| `CONNECTION_SHARING` | server: `sharing` | **granting** another user access to a connection at READ / WRITE / FULL | `ServerFeatures.shown('sharing')` | web, dev, production and the three extension environments; off on desktop |
-| `PUBLIC_LINKS` | server: `publicLinks` | publishing a file or folder of an account S3 connection as a public link (Share publicly…, the Public links page) | `ServerFeatures.shown('publicLinks')` | web, dev, production and the three extension environments; off on desktop |
+| `CONNECTION_SHARING` | server: `sharing` | **granting** another user access to a connection at READ / WRITE / FULL | `ServerFeatures.shown('sharing')` | every environment |
+| `PUBLIC_LINKS` | server: `publicLinks` | publishing a file or folder of an account S3 connection as a public link (Share publicly…, the Public links page) | `ServerFeatures.shown('publicLinks')` | every environment |
 | `AUTOMATIONS` | server: `automations` | automations: the Automations page (`/automations`, its details pages and dialogs, App access, Approved addresses), Automate… in a folder's menu and the lightning marker on watched folders, and the automations permission on the MCP access page | `ServerFeatures.shown('automations')`, which also refuses every packaged target: `/be/api/webhooks` takes the web session or an MCP bearer and refuses the extension's client token | nowhere yet (the server's `app.automations.enabled` is off by default too) |
-| `RECEIVE_SHARED_CONNECTIONS` | server: `sharing` | **receiving** — the invitations block, and the `include=shared` parameter that brings accepted connections into the list | `ServerFeatures.shown('receiveShares')` | web, dev, production and the three extension environments; off on desktop |
+| `RECEIVE_SHARED_CONNECTIONS` | server: `sharing` | **receiving** — the invitations block, and the `include=shared` parameter that brings accepted connections into the list | `ServerFeatures.shown('receiveShares')` | every environment |
 | `CONNECTION_ISSUE_REPORT` | server: `connectionReports` | the offer to send a redacted report after repeated connection failures | `S3LocalConnectionComponent.canReport` | the three extension environments |
-| `GOOGLE_DRIVE` | build | Google Drive as a second connector | `driveEnabled()` — both Drive directions: the Send to Drive item-menu entry and toolbar button, and the Import from Google Drive toolbar button and folder-menu entry | web, the two extension builds and `environment.extension-e2e.ts`; off on desktop, which has no WebAuthFlow |
+| `GOOGLE_DRIVE` | build | Google Drive as a second connector | `driveEnabled()` — both Drive directions: the Send to Drive item-menu entry and toolbar button, and the Import from Google Drive toolbar button and folder-menu entry | web, the two extension builds and `environment.extension-e2e.ts`; off on desktop, whose sign-in address Google does not know |
 | `GITHUB` | build | GitHub as a third connector | the GitHub tile in the Add connection picker, the Sign in again button on a GitHub row, and the bucket picker's sign-in prompt (`githubEnabled()`, which also needs a client id) | nowhere yet; coming soon everywhere |
 | `ZOOM` | server: `zoom` | Zoom cloud recordings as an account connector | the Zoom tile in the Add connection picker, and the Sign in again and Archive buttons on a Zoom row (`ServerFeatures.shown('zoom')`, coming soon on desktop); the connect dialog also needs the server to report a configured Zoom app | web, dev, production and the three extension environments; coming soon on desktop |
 | `WEBEX` | server: `webex` | Webex meeting recordings as an account connector | the Webex tile in the Add connection picker, and the Sign in again and Archive buttons on a Webex row (`ServerFeatures.shown('webex')`, coming soon on desktop); the connect dialog also needs the server to report a configured Webex integration | web, dev, production and the three extension environments; coming soon on desktop |
@@ -38,16 +38,15 @@ Target rules (desktop, extension) live in `SERVER_FEATURES` beside each feature,
 | `LOG_AGENTS` | server: `logIngest` | the Log agents page (`/log-agents`) and its menu entry: create an agent, show its secret once, rotate, revoke, open its folder | `ServerFeatures.shown('logIngest')`, `logAgentsEnabledGuard` | off everywhere |
 | `ASSISTANT` | server: `assistant`; never on the extension or desktop | the assistant's button in the explorer's toolbar, its chat panel and settings (`backend/docs/design-notes/assistant.md`), the line on the Invite people panel that recipients may use it, and the owner's versioning requests on the Connections page | `ServerFeatures.shown('assistant')` | off everywhere until the server's agent route ships |
 | `MCP` | server: `mcp` | the MCP page (`/mcp`) and its menu entry, the Activity log (`/activity-log`, its menu entry and the audit card's link), its token dialogs, an AI app's consent screen (`/mcp/connect`), Automations' App access (it mints MCP tokens), the Connections page's AI agents link, the public link page's Use with MCP | `ServerFeatures.shown('mcp')`, `mcpEnabledGuard` | on everywhere |
-| `SCOPED_CLOUD_CONNECTIONS_ENABLED` | build | the Bucket / path field on the **cloud** connection form | `S3ConnectionComponent.scopedCloudEnabled` | web, production and the three extension environments; off on desktop, which has no cloud connections |
+| `SCOPED_CLOUD_CONNECTIONS_ENABLED` | build | the Bucket / path field on the **cloud** connection form | `S3ConnectionComponent.scopedCloudEnabled` | every environment |
 | `PANE_FUNCTION_KEYS` | build | F5–F8 two-pane keys (copy, move, new folder, delete); desktop only by default because a browser reloads on F5 | `PANE_KEYS` token (`common/keyboard/pane-keys.ts`) | the two desktop environments |
 | `DISABLE_CSRF` | build | skips the `/be/csrf` initializer and the CSRF interceptor | `app.module.ts`, `CsrfInterceptor` | extension and desktop environments |
-| `DISABLE_LOGIN` | build | hides every login surface and suppresses auth checks/token startup | login routes, `AuthService`, account UI, token initializer | desktop environments |
+| `DISABLE_LOGIN` | build | hides every login surface and suppresses auth checks/token startup | login routes, `AuthService`, account UI, token initializer | nowhere |
 
 Notes worth having before you flip one:
 
-- **`CONNECTION_SHARING`** needs the backend account. The web app always has it and the extension
-  has it once signed in, so both turn it on; `ServerFeatures.shown('sharing')` refuses desktop whatever the flag
-  says, because its `file://` renderer has no route to the backend. In the extension, a grant is
+- **`CONNECTION_SHARING`** needs the backend account. The web app always has it and the
+  packaged apps have it once signed in, so all turn it on. In a packaged app, a grant is
   made only on an account (cloud) connection: the share dialog's picker lists no device
   connection, and the share button on a device row explains that instead — signed out it asks the
   user to sign in or create an account, signed in it offers the move to the account and opens the
@@ -58,13 +57,10 @@ Notes worth having before you flip one:
 - **`PUBLIC_LINKS`** gates only the owner's side: Share publicly… in the item menu and the Public
   links page. The visitor's page (`/p/<token>`) has no flag, so a link already handed out keeps
   working whatever a build says; revoking it is what ends it. Like granting, it needs the backend
-  account and an account connection the user owns (`canManageAccess`), and `ServerFeatures.shown('publicLinks')`
-  refuses desktop whatever the flag says.
+  account and an account connection the user owns (`canManageAccess`).
 - **`RECEIVE_SHARED_CONNECTIONS`** is the other half, split out when granting was web-only
-  and being granted was not. Unlike granting it has **no target check**, so a URL override can
-  reach desktop too. It is not enough on its own there: `DISABLE_LOGIN`
-  still hides the account, a cloud connection needs a host grant for the backend origin, and on a
-  packaged client the invitations are asked for only once the account is ready.
+  and being granted was not. On a packaged client the invitations are asked for only once the
+  account is ready.
 - **`GITHUB`** and **`WEBDAV`** are the only switch for their connectors: no code checks which
   app it is. A tile whose flag is `coming-soon` stays in the Add connection picker, greyed out,
   saying *Coming soon*; `off` leaves it out. A tile that is on but has nowhere to be saved in this
@@ -75,18 +71,17 @@ Notes worth having before you flip one:
   says Coming soon, as the desktop build has no client id. Both connectors save on the device only, so on the web, which saves only
   to the account, their tiles stay disabled whatever the flag says.
 - **`CONNECTION_ISSUE_REPORT`** is off on the web (that path uses `S3ConnectionComponent`, and the
-  backend already logs the test it ran) and on desktop, which waits until something
-  gives its `file://` renderer a transport.
+  backend already logs the test it ran) and not offered on desktop yet.
 - **`LOG_AGENTS`** waits on the backend, whose `/api/ingest/agents` routes sit behind the backend's
   own `app.ingest.enabled` because this flag can be switched on from the URL. A backend without them
   shows the page's "Couldn't load your log agents". Creating an agent or a secret takes a browser
   session, so a packaged app lists, revokes and opens agents but sends the user to the web app to
   create one.
-- **`DISABLE_LOGIN`** is the one availability switch for login as a whole. It is on only in
-  desktop builds now, which remain usable with local connections and no account; the extension
-  signs in with an email code or with Google or GitHub, all three against the client token.
+- **`DISABLE_LOGIN`** is the one availability switch for login as a whole. No build
+  turns it on now: the extension and the desktop app sign in with an email code or with Google or
+  GitHub, all three against the client token.
   Authentication methods are target capabilities, not flags; no target check is part of login
-  availability itself. Signed out, the extension is what it always
+  availability itself. Signed out, a packaged app is what it always
   was: local connections, keys that never leave the machine.
 - **`DISABLE_CSRF`** is independent of login availability. Extension and desktop do not use a
   backend cookie session, so they do not initialize or attach a CSRF token.
@@ -250,7 +245,7 @@ production** — it only enables code that already ships in the bundle:
 ?features=CONNECTION_SHARING,RECEIVE_SHARED_CONNECTIONS   sharing end to end: granting and receiving
 ?features=-MAINTENANCE                       off
 ?features=AUTOMATIONS:soon                   coming soon
-?features=-DISABLE_LOGIN                     restore login on a build that hides it (desktop)
+?features=-DISABLE_LOGIN                     restore login on a build that hides it
 ?features=                                   clear every override
 ```
 
