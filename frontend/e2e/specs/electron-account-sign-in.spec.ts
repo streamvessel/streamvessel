@@ -1,21 +1,12 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { Page } from '@playwright/test';
 import { test, expect, resetUserData } from '../fixtures/electron-app';
-import { sel } from '../helpers/selectors';
+import { expectSignedIn, openSignIn, signInByEmail, TOKEN, tokenAnswer, useServer } from '../helpers/electron-account';
 
 /**
  * Signing in to an account in the desktop app: by email against a server the user picked, over real
  * HTTP, and with Google through the system browser, for which the test stands in.
  */
-
-const EMAIL = 'user@example.com';
-const TOKEN = 'svcs_e2e';
-const tokenAnswer = () => ({
-    token: TOKEN,
-    expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-    user: { email: EMAIL },
-});
 
 /** What each account route answers, whoever serves it; null for one the app may go without. */
 function answerFor(method: string, path: string): unknown {
@@ -23,18 +14,6 @@ function answerFor(method: string, path: string): unknown {
     if (path === '/be/auth' || path === '/be/api/users/me/registration') return { status: true };
     if (method === 'GET' && path.startsWith('/be/api/s3/')) return [];
     return null;
-}
-
-async function openSignIn(page: Page): Promise<void> {
-    await expect(page.locator(sel.addConnectionButton), 'the app booted').toBeVisible({ timeout: 20_000 });
-    await page.evaluate(() => { location.hash = '#/login'; });
-    await expect(page.getByTestId('server-address-current')).toHaveText('app.streamvessel.com');
-}
-
-async function expectSignedIn(page: Page): Promise<void> {
-    await page.waitForURL(/#\/s3-connections(?:$|\?)/);
-    await page.getByTestId('topbar-account-toggle').click();
-    await expect(page.getByTestId('topbar-email')).toHaveText(EMAIL);
 }
 
 test.beforeEach(() => resetUserData());
@@ -61,17 +40,11 @@ test('an email code signs in to the server the user picked, which sends no CORS 
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
     try {
         await openSignIn(appPage);
-        await appPage.getByTestId('server-address-change').click();
-        await appPage.locator('#server-address').fill(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
-        await appPage.getByTestId('server-address-save').click();
+        await useServer(appPage, `http://127.0.0.1:${(server.address() as AddressInfo).port}`);
         // Only the build's own server is known to have them.
         await expect(appPage.getByTestId('login-google')).toHaveCount(0);
 
-        await appPage.locator('#email-login-address').fill(EMAIL);
-        await appPage.getByTestId('email-login-submit').click();
-        await appPage.getByTestId('email-login-code').locator('input').first().click();
-        await appPage.keyboard.type('123456');
-        await appPage.getByTestId('email-login-verify').click();
+        await signInByEmail(appPage);
         await expectSignedIn(appPage);
 
         // The account's connections are asked for with the token, and nothing was preflighted.

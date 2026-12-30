@@ -24,9 +24,11 @@ describe('WebAssistantSession', () => {
 
     // The token HttpClient would send: the agent's fetch is no HttpClient call.
     it('reads the CSRF token Angular reads, each time it is asked', () => {
-        expect(session.xsrfToken()).toBe('from-cookie');
+        expect(session.headers()).toEqual({ 'X-XSRF-TOKEN': 'from-cookie' });
         token = 'renewed';
-        expect(session.xsrfToken()).toBe('renewed');
+        expect(session.headers()).toEqual({ 'X-XSRF-TOKEN': 'renewed' });
+        token = null;
+        expect(session.headers()).toEqual({});
     });
 
     it('sends the user to sign in as NotAuthorizedInterceptor does', () => {

@@ -1,27 +1,30 @@
 # The assistant's chat
 
-The assistant's panel: loaded lazily, on web only.
+The assistant's panel: loaded lazily, on web and in the desktop app.
 
 The assistant (`backend/docs/design-notes/assistant.md`; flag `ASSISTANT`, `ServerFeatures.shown('assistant')`,
-hidden on every packaged app) is a chat beside the explorer's panes: `AssistantDockComponent`
+hidden in the extension, and in the desktop app until the server's answer names it, so always while signed out) is a chat beside the explorer's panes: `AssistantDockComponent`
 (`sv/assistant/`, in `SvModule`, small) loads `panel/` through `loadAssistantPanel()` when it first
 opens. `panel/` is our own chat (`chat/`: `AssistantChat`, the conversation, and `AssistantChatComponent`,
 the transcript and input) over `@ag-ui/client`'s `HttpAgent` on the server's `POST /be/api/assistant/agent`
 (`AssistantAgent`), with no chat library. Rules that are load-bearing:
 
 - **The panel is a chunk of its own and stays out of every other build.** Nothing outside `panel/`
-  imports it statically; the extension and electron configurations replace `load-assistant-panel.ts`
+  imports it statically; the extension's configurations replace `load-assistant-panel.ts`
   with `load-assistant-panel.none.ts`, so `@ag-ui/client` is not in them at all.
-- **The agent's `fetch` passes no interceptor.** `AssistantAgent` sets `X-XSRF-TOKEN` per run from
-  `HttpXsrfTokenExtractor` (on web the token is Angular's own cookie reader's, never `CookieAccessor`,
-  which answers null there) and sends a 401 to sign in inside the zone.
+- **The agent's `fetch` passes no interceptor.** `AssistantAgent` takes the headers that prove the user
+  from its `AssistantSession` for each run, and hands it a 401. In the desktop app that is
+  `ClientTokenAssistantSession`: the account token as a bearer, no cookie, and a 401 forgets the token,
+  which opens the sign-in page. On web it is `WebAssistantSession`: `X-XSRF-TOKEN` from
+  `HttpXsrfTokenExtractor` (the token is Angular's own cookie reader's, never `CookieAccessor`,
+  which answers null there), and a 401 goes to sign in. Either way it is sent inside the zone.
 - **Every run carries what the explorer shows** (`forwardedProps.explorer`, which the server requires, and
   `aiServiceId`), sampled from the focused pane by `AssistantContextService` as the run starts and, for its
   context line, on each `ngDoCheck` of the dock (`sampleExplorer`): the panel is OnPush and made
   dynamically, so its own check never runs when the explorer changes. That check reads no rows: the
   selected keys are read once, as the run starts (`runView`). Its ids are the explorer's
   own, which already hold a scoped connection's root. Only an account S3 or Azure connection with a bucket open is
-  `ready`; elsewhere the chat is replaced by why not, and the agent refuses a run (`NoBucketOnScreen`).
+  `ready` (in the desktop app only once the connection list tells it from a device connection); elsewhere the chat is replaced by why not, and the agent refuses a run (`NoBucketOnScreen`).
 - **A run applies events to its own copy of the messages**, so nothing is added beside a running
   one with `addMessage`. A message sent while a run goes is queued at the server
   (`POST /threads/{id}/messages`) and shown as pending; when the run takes it (CUSTOM

@@ -51,7 +51,7 @@ export const environment = {
         MAINTENANCE: 'on',
         // Log agents: off until the backend ingest routes ship; ?features=LOG_AGENTS shows them.
         LOG_AGENTS: 'off',
-        // The assistant is web only: the device's connections are out of the server's reach.
+        // Off until the server's agent route ships; ?features=ASSISTANT shows it, signed in. The server's switch also decides.
         ASSISTANT: 'off',
         PANE_FUNCTION_KEYS: 'on',
         SCOPED_CLOUD_CONNECTIONS_ENABLED: 'on',

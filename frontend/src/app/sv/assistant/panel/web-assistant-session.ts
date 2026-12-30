@@ -3,15 +3,16 @@ import { HttpXsrfTokenExtractor } from '@angular/common/http';
 import { AuthService } from '../../../service/auth.service';
 import { AssistantSession } from './assistant-agent';
 
-/** On web the CSRF token comes from Angular's own XSRF reader; `CsrfInterceptor` reads one only in a packaged app. */
+/** The web app's session is its cookie. The CSRF token comes from Angular's own XSRF reader; `CsrfInterceptor` reads one only in a packaged app. */
 @Injectable()
 export class WebAssistantSession implements AssistantSession {
 
     constructor(private xsrf: HttpXsrfTokenExtractor, private auth: AuthService) {
     }
 
-    xsrfToken(): string | null {
-        return this.xsrf.getToken();
+    headers(): Record<string, string> {
+        const token = this.xsrf.getToken();
+        return token ? { 'X-XSRF-TOKEN': token } : {};
     }
 
     signIn(): void {

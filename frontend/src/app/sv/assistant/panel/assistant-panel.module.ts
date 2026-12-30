@@ -14,8 +14,9 @@ import { TooltipModule } from 'primeng/tooltip';
 import { TextFieldModule } from '@angular/cdk/text-field';
 import { OldVersionDaysModule } from '../versioning-requests/old-version-days.component';
 import { backendBase } from '../../../service/backend-url';
+import { usesClientToken } from '../../../service/client-token';
 import { AssistantApiService } from './api/assistant-api.service';
-import { AssistantAgent } from './assistant-agent';
+import { AssistantAgent, AssistantSession } from './assistant-agent';
 import { AssistantContextService } from './assistant-context.service';
 import { AssistantPanelComponent } from './assistant-panel.component';
 import { AssistantReasoningComponent } from './assistant-reasoning.component';
@@ -27,6 +28,7 @@ import { ConfirmChangeConsentComponent } from './confirm-change/confirm-change-c
 import { SafeMarkdownComponent } from './safe-markdown.component';
 import { AssistantSettingsComponent } from './settings/assistant-settings.component';
 import { ToolCallRowComponent } from './tool-call-row.component';
+import { ClientTokenAssistantSession } from './client-token-assistant-session';
 import { WebAssistantSession } from './web-assistant-session';
 import { AssistantPlaces } from './places/assistant-places.service';
 import { PlaceLinksComponent } from './places/place-links.component';
@@ -34,8 +36,9 @@ import { ResizeEdgeDirective } from '../resize-edge.directive';
 
 export const ASSISTANT_AGENT_PATH = '/api/assistant/agent';
 
-export function assistantAgent(zone: NgZone, session: WebAssistantSession, context: AssistantContextService,
-                               state: AssistantPanelState): AssistantAgent {
+export function assistantAgent(zone: NgZone, web: WebAssistantSession, clientToken: ClientTokenAssistantSession,
+                               context: AssistantContextService, state: AssistantPanelState): AssistantAgent {
+    const session: AssistantSession = usesClientToken() ? clientToken : web;
     return new AssistantAgent(zone, session, { url: backendBase() + ASSISTANT_AGENT_PATH }, () => {
         const explorer = context.runView();
         return explorer ? { aiServiceId: state.aiServiceForRun(), explorer } : null;
@@ -60,10 +63,14 @@ export function assistantAgent(zone: NgZone, session: WebAssistantSession, conte
     ],
     providers: [
         WebAssistantSession,
+        ClientTokenAssistantSession,
         AssistantApiService,
         AssistantPanelState,
         AssistantContextService,
-        { provide: AssistantAgent, useFactory: assistantAgent, deps: [NgZone, WebAssistantSession, AssistantContextService, AssistantPanelState] },
+        {
+            provide: AssistantAgent, useFactory: assistantAgent,
+            deps: [NgZone, WebAssistantSession, ClientTokenAssistantSession, AssistantContextService, AssistantPanelState],
+        },
         AssistantChat,
         AssistantPlaces,
     ],

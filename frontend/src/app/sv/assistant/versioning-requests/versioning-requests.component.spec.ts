@@ -2,6 +2,7 @@ import { OldVersionDaysModule } from './old-version-days.component';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { BehaviorSubject } from 'rxjs';
 import { ButtonModule } from 'primeng/button';
 import { ServerFeatures } from '../../../service/server-config/server-features.service';
 import { VersioningRequestsComponent } from './versioning-requests.component';
@@ -13,13 +14,18 @@ describe('VersioningRequestsComponent', () => {
     let forget: ReturnType<typeof vi.fn>;
     const REQUEST = { id: 'r-1', connectionId: 'c-1', bucket: 'photos', requesterEmail: 'bob@example.com', sentAt: '2026-12-10T10:00:00Z' };
 
+    let offered: boolean;
+    let changes: BehaviorSubject<void>;
+
     function open(assistant = true): void {
+        offered = assistant;
+        changes = new BehaviorSubject<void>(undefined);
         forget = vi.fn();
         TestBed.configureTestingModule({
             declarations: [VersioningRequestsComponent],
             imports: [ButtonModule, OldVersionDaysModule],
             providers: [provideHttpClient(), provideHttpClientTesting(),
-                { provide: ServerFeatures, useValue: { shown: (feature: string) => feature === 'assistant' && assistant } },
+                { provide: ServerFeatures, useValue: { shown: (feature: string) => feature === 'assistant' && offered, changes$: changes } },
                 { provide: BucketVersioningStore, useValue: { forget } }],
         });
         http = TestBed.inject(HttpTestingController);
@@ -37,6 +43,21 @@ describe('VersioningRequestsComponent', () => {
     it('asks nothing, and shows nothing, where the assistant is not offered', () => {
         open(false);
         http.expectNone(() => true);
+        expect(page().querySelector('[data-testid="versioning-requests"]')).toBeNull();
+    });
+
+    // The desktop app may open the page before the server has said what it serves.
+    it('asks once the assistant is offered, and shows nothing once it no longer is', () => {
+        open(false);
+        offered = true;
+        changes.next();
+        changes.next();
+        openRequests().flush([REQUEST]);
+        fixture.detectChanges();
+        expect(page().querySelector('[data-testid="versioning-request"]')).not.toBeNull();
+        offered = false;
+        changes.next();
+        fixture.detectChanges();
         expect(page().querySelector('[data-testid="versioning-requests"]')).toBeNull();
     });
 

@@ -1,6 +1,7 @@
 import { DestroyRef, Injectable, signal } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { isArchivePath, splitArchivePath } from '../../storage-manager/common/archive/archive-path';
+import { packagedApp } from '../../../service/target';
 import { sameScopedStorage, scopeRoot } from '../../storage-manager/common/connection-scope';
 import { parentOf } from '../../storage-manager/common/explorer-item';
 import { addTrailingSlashIfStringIsNotEmpty } from '../../storage-manager/common/key-path';
@@ -115,6 +116,12 @@ export class AssistantContextService {
         const connection = this.connections().get(sd.connectionId);
         const connectionName = connection?.connectionName ?? '';
         if (!isObjectStorageConnector(sd.connector) || connection?.type === ConnectionTypeEnum.local) {
+            return { state: 'unsupported', connectionName };
+        }
+
+        // A packaged app has connections of the device's too, which only the list tells apart: until it
+        // is read, nothing of one may go to the server.
+        if (packagedApp() && !connection && (this.reading || !this.readFor.has(sd.connectionId))) {
             return { state: 'unsupported', connectionName };
         }
 
