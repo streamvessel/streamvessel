@@ -66,16 +66,14 @@ export class ExtensionUpdateService {
     async applyUpdate(): Promise<void> {
         const state = this.state$.value;
         if (!state) return;
-        // Only the download page opens, and the app keeps running: nothing is applied yet, and the
-        // flag below would have the next launch announce an update that never happened.
-        if (state.manual) {
-            this.runtimeInfo.applyUpdate();
-            return;
+        // A manual one only opens the download page: nothing is applied yet, and the flag would have
+        // the next launch announce an update that never happened.
+        if (!state.manual) {
+            this.analytics.trackExtensionUpdateApplied(state.version);
+            // Write the reopen flag first; markReopenAfterUpdate swallows its own
+            // errors so we only need to await, not try/catch.
+            await this.channel.markReopenAfterUpdate(window.location.href);
         }
-        this.analytics.trackExtensionUpdateApplied(state.version);
-        // Write the reopen flag first; markReopenAfterUpdate swallows its own
-        // errors so we only need to await, not try/catch.
-        await this.channel.markReopenAfterUpdate(window.location.href);
         this.runtimeInfo.applyUpdate();
     }
 

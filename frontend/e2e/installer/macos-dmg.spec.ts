@@ -32,9 +32,12 @@ const RESOURCES = path.join(APP, 'Contents', 'Resources');
 const USER_DATA = path.join(WORK, 'user-data');
 
 let output: string[] = [];
+/** The profile of the last launch, whose log a failed test shows. */
+let profile = USER_DATA;
 
-async function launch(): Promise<ElectronApplication> {
-    const app = await electron.launch({ executablePath: EXECUTABLE, args: [`--user-data-dir=${USER_DATA}`], timeout: 60_000 });
+async function launch(userData = USER_DATA, ...flags: string[]): Promise<ElectronApplication> {
+    profile = userData;
+    const app = await electron.launch({ executablePath: EXECUTABLE, args: [`--user-data-dir=${userData}`, ...flags], timeout: 60_000 });
     app.process().stdout?.on('data', (chunk: Buffer) => output.push(chunk.toString()));
     app.process().stderr?.on('data', (chunk: Buffer) => output.push(chunk.toString()));
     return app;
@@ -60,8 +63,10 @@ test.describe.serial('the macOS app', () => {
 
     test.afterEach(async ({}, testInfo) => {
         if (testInfo.status !== testInfo.expectedStatus) {
-            const file = path.join(USER_DATA, 'logs', 'main.log');
+            const file = path.join(profile, 'logs', 'main.log');
             const log = fs.existsSync(file) ? fs.readFileSync(file, 'utf-8') : `${file} does not exist`;
+            await testInfo.attach('main process output', { body: output.join(''), contentType: 'text/plain' });
+            await testInfo.attach('main.log', { body: log, contentType: 'text/plain' });
             console.log(`--- main process output ---\n${output.join('')}\n--- main.log ---\n${log}`);
         }
     });
@@ -97,6 +102,7 @@ test.describe.serial('the macOS app', () => {
         const store = fs.readFileSync(path.join(USER_DATA, 'storage.json'), 'utf-8');
         expect(store.length, 'storage.json is written').toBeGreaterThan(0);
         expect.soft(store, 'the secret key is not on disk in the clear').not.toContain(MINISTACK_SECRET_KEY);
+        expect.soft(store, 'nor is the connection name').not.toContain(CONNECTION);
 
         const again = await launch();
         try {
@@ -136,11 +142,7 @@ test.describe.serial('the macOS app', () => {
         // makes it another app to the Keychain, which would ask: this launch takes a mock one, and
         // a store of its own.
         execFileSync('codesign', ['--force', '--sign', '-', APP], { stdio: 'pipe' });
-        const app = await electron.launch({
-            executablePath: EXECUTABLE,
-            args: [`--user-data-dir=${USER_DATA}-update`, '--use-mock-keychain'],
-            timeout: 60_000,
-        });
+        const app = await launch(`${USER_DATA}-update`, '--use-mock-keychain');
         try {
             const page = await firstWindow(app);
             await expect(page.locator(sel.extUpdateVersion)).toContainText(NEXT_VERSION, { timeout: 60_000 });

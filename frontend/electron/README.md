@@ -183,9 +183,8 @@ pnpm run build:electron   # on a Mac
 Outputs `release/Stream-Vessel-macOS-<version>.dmg` and `latest-mac.yml`. One universal app, for Apple
 silicon and Intel.
 
-- **Ad-hoc signed** (`identity: '-'`), without the hardened runtime, whose library validation would
-  refuse Electron's framework under such a signature. electron-builder signs nothing in a
-  pull request's build unless `CSC_FOR_PULL_REQUEST` is `true`, which CI sets.
+- **Ad-hoc signed** ("Signing"). The reasons for each setting are beside it in `builder.config.js`.
+  electron-builder signs nothing in a pull request's build unless `CSC_FOR_PULL_REQUEST` is `true`, which CI sets.
 - **A new version is a download.** The app checks the feed as the others do but downloads nothing
   (`autoDownload` off in `ipc/updater.ts`). The banner's button says Download and opens
   `extraMetadata.downloadPage`; "Signing" says why it cannot install.
@@ -193,8 +192,6 @@ silicon and Intel.
   the app by its signature, and an ad-hoc one is new in every build. Always Allow answers it until the
   next version. Refused, the app says so and quits (`main/storage/keychain.ts`): going on would set the
   encrypted store aside and start an empty one in plain text.
-- **The licences are in `Contents/Resources`**, not beside the executable: codesign takes a file at the
-  top of `Contents` for code, and fails on it.
 
 `resources/icon.icns` is the circle mark again, up to 1024 px, redrawn from the 256 px frame inside the
 margin macOS icons keep.

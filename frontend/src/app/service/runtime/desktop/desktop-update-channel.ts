@@ -39,7 +39,7 @@ export class DesktopUpdateChannel extends UpdateChannel implements OnDestroy {
         // An update found is offered once it is downloaded, or at once where the user downloads it.
         const manual = event.state === 'available' && event.manual;
         if (event.state !== 'downloaded' && !manual) return;
-        const state: UpdateState = { version: event.version, detectedAt: Date.now(), ...(manual ? { manual } : {}) };
+        const state: UpdateState = { version: event.version, detectedAt: Date.now(), manual: manual || undefined };
         this.kv.set(UPDATE_STORAGE_KEY, { available: true, ...state })
             .catch((err) => console.warn('DesktopUpdateChannel: persist failed:', err));
         this.changes$.next(state);
@@ -52,7 +52,7 @@ export class DesktopUpdateChannel extends UpdateChannel implements OnDestroy {
     getStoredUpdate(): Observable<UpdateState | null> {
         return defer(async () => {
             const v = await this.kv.get<UpdateState & { available?: boolean }>(UPDATE_STORAGE_KEY);
-            return v?.available ? { version: v.version, detectedAt: v.detectedAt, ...(v.manual ? { manual: v.manual } : {}) } : null;
+            return v?.available ? { version: v.version, detectedAt: v.detectedAt, manual: v.manual } : null;
         });
     }
 

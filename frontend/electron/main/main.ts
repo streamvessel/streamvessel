@@ -13,7 +13,7 @@ import { registerMenuHandlers } from './menu';
 import { openWindowBeforeStore } from './open-window';
 import { guardIpcMain, rendererCaller } from './ipc/caller';
 import { shouldCreateWindowOnActivate } from './activate';
-import { configureSession, createMainWindow, rendererIndex, rendererRoot } from './window';
+import { configureSession, createMainWindow, openExternally, rendererIndex, rendererRoot } from './window';
 import type { RuntimeFacts } from './web-preferences';
 import { handleViewerScheme, registerViewerScheme } from './viewer-protocol';
 import { startLogging } from './logging';
@@ -137,10 +137,13 @@ function start(): void {
             ipc,
             BrowserWindow,
             openWindow: () => {
-                registerUpdaterHandlers(autoUpdater, ipc, BrowserWindow, undefined, process.platform, () => {
+                // A Mac build cannot install an update itself (electron/README.md, "Signing").
+                const openDownloadPage = process.platform !== 'darwin' ? undefined : () => {
                     const page = downloadPage(app.getAppPath());
-                    if (page) shell.openExternal(page).catch(err => log.warn('[updater] could not open the download page', err));
-                });
+                    if (page) openExternally(page);
+                    else log.warn('[updater] this build names no download page');
+                };
+                registerUpdaterHandlers(autoUpdater, ipc, BrowserWindow, undefined, process.platform, openDownloadPage);
                 registerProbeHandlers(ipc, net.fetch);
                 registerDownloadsHandlers(ipc, () => app.getPath('downloads'), (url) => net.fetch(url));
                 const openedCopies = path.join(app.getPath('userData'), 'opened');

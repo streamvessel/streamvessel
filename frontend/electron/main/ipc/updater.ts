@@ -47,14 +47,12 @@ export function registerUpdaterHandlers(
     BrowserWindow: BrowserWindowClassLike,
     periodicCheckMs: number = SIX_HOURS_MS,
     platform: NodeJS.Platform = process.platform,
-    openDownloadPage: () => void = () => undefined,
+    /** For a build that cannot install an update: it only looks, and offers the new version's page. */
+    openDownloadPage?: () => void,
 ): void {
     lastStatus = null;
-    // Squirrel.Mac installs an update only under the running app's code-signing identity, and an
-    // ad-hoc signature is a new one in every build (electron/README.md, "Signing"). So a Mac only
-    // looks, and offers the new version as a download.
-    const manual = platform === 'darwin' ? { manual: true as const } : {};
-    autoUpdater.autoDownload = platform !== 'darwin';
+    const manual = openDownloadPage ? { manual: true as const } : {};
+    autoUpdater.autoDownload = !openDownloadPage;
     const broadcast = (event: UpdaterStatusEvent) => {
         lastStatus = event;
         for (const win of BrowserWindow.getAllWindows()) {
@@ -77,12 +75,12 @@ export function registerUpdaterHandlers(
     // when told to (app-builder-lib's installSection.nsh). The "updated to vX" toast lasts
     // 60 s from the click, so the app must come back unasked.
     ipc.handle(Channels.UpdaterApply, () => {
-        if (platform === 'darwin') openDownloadPage();
+        if (openDownloadPage) openDownloadPage();
         else autoUpdater.quitAndInstall(true, true);
     });
     ipc.handle(Channels.UpdaterGetStatus, () => lastStatus);
-    // A found update starts downloading as any check's would, and ends in update-downloaded; on a
-    // Mac it ends here.
+    // A found update starts downloading as any check's would, and ends in update-downloaded;
+    // one offered as a download ends here.
     ipc.handle(Channels.UpdaterCheck, async (): Promise<UpdateCheckOutcome> => {
         try {
             const result = await autoUpdater.checkForUpdates();

@@ -61,7 +61,7 @@ export function rendererIndex(): string {
     return path.join(rendererRoot(), 'index.html');
 }
 
-function openExternally(url: string): void {
+export function openExternally(url: string): void {
     shell.openExternal(url).catch(err =>
         console.warn('[window] failed to open externally', url, err));
 }
