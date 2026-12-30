@@ -150,7 +150,129 @@ dependencies {
 	constraints {
 		testImplementation('org.bouncycastle:bcprov-jdk18on:1.86') { because 'GHSA-9pwp-9qqc-pr26, GHSA-qp49-qgx5-5m26' }
 		testImplementation('org.bouncycastle:bcpkix-jdk18on:1.86') { because 'kept on bcprov\'s version' }
-		testImplementation('org.bouncycastle:bcutil-jdk18on:1.86') { because 'kept on bcprov\'s version' }
+		testImplementation('org.bouncycastle:bcutil-jdk18on:1.87') { because 'kept on bcprov	}
+	// Declared explicitly rather than relied on transitively: the E2E test drives the server
+	// with the MCP *client*, and an upstream restructure must not silently break it.
+	testImplementation 'io.modelcontextprotocol.sdk:mcp:2.0.0'
+}
+
+// Two optional folders join the main and test source sets, rather than being Gradle subprojects,
+// because their code builds on the application's own classes. Nothing in src/ may use either: CI
+// builds and tests without ee/.
+//   ee/    -> the Enterprise features, under their own license (ee/README.md)
+//   cloud/ -> the official edition's own backend code, which only that edition's build has
+['ee', 'cloud'].findAll { file(it).isDirectory() }.each { folder ->
+	sourceSets {
+		main {
+			java.srcDir "${folder}/src/main/java"
+			resources.srcDir "${folder}/src/main/resources"
+		}
+		test {
+			java.srcDir "${folder}/src/test/java"
+			resources.srcDir "${folder}/src/test/resources"
+		}
+	}
+}
+
+// Test suites are partitioned by class-name convention (see docs/testing.md):
+//   *IT       -> service-level integration tests (real backend via Testcontainers, no HTTP)
+//   *E2ETest  -> end-to-end tests (HTTP over a real socket via Testcontainers)
+//   everything else -> unit / slice / context tests (H2, no Docker)
+// CI runs these as separate steps; `check` (and therefore `build`) still runs all three locally.
+
+// Stream per-test results (passed/skipped/failed) and full exception traces to the
+// console so the CI logs show test execution + results directly, for all suites.
+tasks.withType(Test).configureEach {
+	testLogging {
+		events 'passed', 'skipped', 'failed'
+		exceptionFormat 'full'
+	}
+}
+
+tasks.named('test') {
+	useJUnitPlatform()
+	// DockerfileJvmFlagsTest reads the Dockerfile off disk; without declaring it an input,
+	// Gradle's test cache serves a stale PASSED across Dockerfile edits.
+	inputs.file(dockerfile).withPathSensitivity(PathSensitivity.RELATIVE)
+	description = 'Runs unit, slice and context tests (H2 in-memory, no Docker required).'
+	filter {
+		excludeTestsMatching '*IT'
+		excludeTestsMatching '*E2ETest'
+		// Real external-provider tests (need credentials) run only in the realBackendTest task.
+		excludeTestsMatching '*RealBackendTest'
+	}
+}
+
+tasks.register('integrationTest', Test) {
+	useJUnitPlatform()
+	group = 'verification'
+	description = 'Runs service-level integration tests (*IT) against real backends via Testcontainers.'
+	// MiniStackSupport reads the MiniStack image tag off compose.yaml; without declaring it an
+	// input, Gradle's test cache serves the last run's results across a version bump.
+	inputs.file('compose.yaml').withPathSensitivity(PathSensitivity.RELATIVE)
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
+	filter {
+		// Convention: classes ending in `IT` that carry @Test methods. Abstract bases
+		// (e.g. AbstractPostgresIT) match the pattern but are harmless — JUnit skips them.
+		includeTestsMatching '*IT'
+	}
+	shouldRunAfter tasks.named('test')
+}
+
+tasks.register('e2eTest', Test) {
+	useJUnitPlatform()
+	group = 'verification'
+	description = 'Runs end-to-end tests (*E2ETest) over a real HTTP socket via Testcontainers.'
+	// MiniStackSupport reads the MiniStack image tag off compose.yaml; without declaring it an
+	// input, Gradle's test cache serves the last run's results across a version bump.
+	inputs.file('compose.yaml').withPathSensitivity(PathSensitivity.RELATIVE)
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
+	filter {
+		includeTestsMatching '*E2ETest'
+	}
+	shouldRunAfter tasks.named('integrationTest')
+}
+
+tasks.register('realBackendTest', Test) {
+	useJUnitPlatform()
+	group = 'verification'
+	description = 'Runs tests against real external S3 providers (IDrive e2, AWS). Requires ' +
+			'credentials via env vars; individual tests skip themselves when their vars are absent. ' +
+			'Intentionally NOT part of check/CI gate: run it by hand.'
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
+	filter {
+		includeTestsMatching '*RealBackendTest'
+	}
+}
+
+// Keep `./gradlew check`/`build` comprehensive: run every suite, not just unit tests.
+// (realBackendTest is excluded on purpose — it depends on external credentials.)
+tasks.named('check') {
+	dependsOn 'integrationTest', 'e2eTest'
+}
+
+spotless {
+	java {
+		target 'src/**/*.java', 'ee/src/**/*.java', 'cloud/src/**/*.java', 'private/src/**/*.java'
+		palantirJavaFormat('2.98.0')
+		removeUnusedImports()
+		trimTrailingWhitespace()
+		endWithNewline()
+	}
+}
+
+hibernate {
+	enhancement {
+		// Bidirectional association management is deprecated for removal in Hibernate 7
+		// and the app maps no bidirectional associations, so this is a no-op either way.
+		enableAssociationManagement = false
+	}
+}
+
+s version' }
 	}
 	// Declared explicitly rather than relied on transitively: the E2E test drives the server
 	// with the MCP *client*, and an upstream restructure must not silently break it.
