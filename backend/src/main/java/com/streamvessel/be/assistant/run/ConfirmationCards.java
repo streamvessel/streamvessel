@@ -120,6 +120,7 @@ public class ConfirmationCards {
 
     /** On a shared connection: whose files these are, and that a change reaches the owner too. */
     private static List<CardText> sharedLine(CardKind kind, String owner) {
+        CardText named = owner == null ? CardText.text("the owner") : CardText.value(owner);
         String change =
                 switch (kind) {
                     case DELETE -> "Deleting them deletes";
@@ -128,14 +129,13 @@ public class ConfirmationCards {
                     default -> null;
                 };
         if (change == null) {
-            return List.of(
-                    CardText.text("These are "), CardText.value(owner), CardText.text("'s files, shared with you."));
+            return List.of(CardText.text("These are "), named, CardText.text("'s files, shared with you."));
         }
         return List.of(
                 CardText.text("These are "),
-                CardText.value(owner),
+                named,
                 CardText.text("'s files. " + change + " them for "),
-                CardText.value(owner),
+                named,
                 CardText.text(" too."));
     }
 

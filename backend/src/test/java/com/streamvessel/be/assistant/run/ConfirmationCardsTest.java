@@ -395,6 +395,17 @@ class ConfirmationCardsTest {
     }
 
     @Test
+    void anOwnerWithNoNameOrEmailIsTheOwner() {
+        owned(false);
+        when(requests.ownerName(any())).thenReturn(null);
+
+        ConfirmChangeArgs card = card(
+                classified("list_objects", "\"bucket\":\"photos\""), new CardQuestion.ReadBucket(CONNECTION, "photos"));
+
+        assertThat(lines(card)).contains("These are the owner's files, shared with you.");
+    }
+
+    @Test
     void aRefusedVersioningReadSaysItCouldNotBeCheckedAndOffersNothing() {
         when(versioning.read(any(), eq("vault")))
                 .thenThrow(StorageException.service("AccessDenied", 403, "Access Denied", null));

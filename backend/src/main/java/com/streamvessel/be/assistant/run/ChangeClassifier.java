@@ -3,6 +3,7 @@ package com.streamvessel.be.assistant.run;
 import com.streamvessel.be.assistant.aiservice.ToolCall;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -70,6 +71,11 @@ final class ChangeClassifier {
                 }
             }
         }
-        return new ClassifiedCall(call, callClass, action, connectionId, List.copyOf(buckets));
+        return new ClassifiedCall(
+                call,
+                callClass,
+                action,
+                connectionId,
+                buckets.stream().filter(Objects::nonNull).toList());
     }
 }

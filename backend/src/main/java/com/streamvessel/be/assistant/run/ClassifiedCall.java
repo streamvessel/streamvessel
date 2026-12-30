@@ -64,7 +64,11 @@ public record ClassifiedCall(
     /** The MCP file permissions the call runs with. */
     FilePermissions filePermissions() {
         return switch (callClass) {
-            case READ -> BucketPermission.READING;
+            // The tool lists unfinished uploads only for a caller that may write.
+            case READ ->
+                "list_multipart_uploads".equals(call.name())
+                        ? FilePermissions.of(FilePermission.LIST, FilePermission.OPEN, FilePermission.WRITE)
+                        : BucketPermission.READING;
             case CREATE -> FilePermissions.of(FilePermission.LIST, FilePermission.OPEN, FilePermission.WRITE);
             case CHANGE -> FilePermissions.ON_CURRENT_FILE;
         };
@@ -79,8 +83,13 @@ public record ClassifiedCall(
                 .toList();
     }
 
-    /** Calls that share one card: the same action on the same connection and buckets. */
+    /**
+     * Calls that share one card: the same action on the same connection and buckets, from the same
+     * source bucket, so one title fits them all.
+     */
     Object cardGroup() {
-        return List.of(action, Objects.toString(connectionId), buckets);
+        ChangeArguments args = arguments();
+        String source = args.copiesOrMoves() ? args.sourceBucket() : "";
+        return List.of(action, Objects.toString(connectionId), buckets, Objects.toString(source));
     }
 }

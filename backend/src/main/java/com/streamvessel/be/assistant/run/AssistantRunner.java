@@ -38,6 +38,7 @@ import com.streamvessel.be.repository.entity.SharePermission;
 import com.streamvessel.be.service.share.Grant;
 import com.streamvessel.be.service.share.ShareScope;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -201,33 +202,44 @@ public class AssistantRunner {
                 thread.allowChange(kept.group());
         }
         if (kept.question() instanceof CardQuestion.LoseData loss) {
-            runAllowedChange(request, run, thread, kept.call(), loss, events);
-        } else {
-            routeAgain(request, run, thread, kept.call(), events);
+            List<ClassifiedCall> allowed = new ArrayList<>(List.of(kept.call()));
+            sameCard.forEach(other -> allowed.add(other.call()));
+            runAllowedChanges(request, run, thread, allowed, loss, events);
+            return;
         }
+        routeAgain(request, run, thread, kept.call(), events);
         sameCard.forEach(other -> routeAgain(request, run, thread, other.call(), events));
     }
 
     /**
-     * Runs a change the user allowed. A card that counted one folder holds the change to it: ask again
-     * if the folder grew or can no longer be counted. A card that showed no count was allowed as it stood.
+     * Runs the changes a card allowed. A card that counted folders holds them to that count: it asks
+     * again if they grew or can no longer be counted. A card that showed no count was allowed as it stood.
      */
-    private void runAllowedChange(
+    private void runAllowedChanges(
             RunRequest request,
             ActiveRun run,
             AssistantThread thread,
-            ClassifiedCall classified,
+            List<ClassifiedCall> allowed,
             CardQuestion.LoseData loss,
             RunEvents events) {
-        ToolCall call = classified.call();
-        if (classified.arguments().prefix() != null && loss.objects() != null && loss.calls() == 1) {
+        if (loss.objects() != null
+                && allowed.stream().anyMatch(each -> each.arguments().prefix() != null)) {
             try {
-                ChangeFacts now = inspector.inspect(request.caller(), classified);
-                if (!now.count().counted() || now.count().objects() > loss.objects()) {
-                    // The Allow was for less than the folder now holds: it covers nothing until asked again.
+                CardQuestion.LoseData now = allowed.stream()
+                        .map(each -> (CardQuestion)
+                                CardQuestion.LoseData.of(each, inspector.inspect(request.caller(), each)))
+                        .reduce(CardQuestion::with)
+                        .map(CardQuestion.LoseData.class::cast)
+                        .orElseThrow();
+                if (now.objects() == null || now.objects() > loss.objects()) {
+                    // The Allow was for less than the folders now hold: it covers nothing until asked again.
                     thread.withdrawChange(loss.group());
-                    CardQuestion.LoseData grown = CardQuestion.LoseData.of(classified, now);
-                    thread.kept().addFirst(new KeptCall(classified, card(request, classified, grown), grown));
+                    ConfirmChangeArgs card = card(request, allowed.getFirst(), now);
+                    for (int index = allowed.size() - 1; index > 0; index--) {
+                        ClassifiedCall each = allowed.get(index);
+                        thread.kept().addFirst(new KeptCall(each, card, now));
+                    }
+                    thread.kept().addFirst(new KeptCall(allowed.getFirst(), card, now));
                     return;
                 }
             } catch (RuntimeException e) {
@@ -235,16 +247,18 @@ public class AssistantRunner {
                         "Assistant could not re-check an allowed change (userId={})",
                         request.user().getId(),
                         e);
-                refuse(thread, call, RECHECK_FAILED, events, null);
+                allowed.forEach(each -> refuse(thread, each.call(), RECHECK_FAILED, events, null));
                 return;
             }
         }
-        if (ended(run, events)) {
-            // Stop came while the folder was counted again: the change does not start.
-            refuse(thread, call, STOPPED, events, null);
-            return;
+        for (ClassifiedCall each : allowed) {
+            if (ended(run, events)) {
+                // Stop came while the folders were counted again, or between the changes: the rest do not start.
+                refuse(thread, each.call(), STOPPED, events, null);
+            } else {
+                runTool(request, thread, each, events, null);
+            }
         }
-        runTool(request, thread, classified, events, null);
     }
 
     /** Routes a call from an answered card again: the answer may now cover it. */
@@ -427,6 +441,10 @@ public class AssistantRunner {
             RunEvents events,
             String messageId) {
         ToolCall call = classified.call();
+        if (classified.connectionId() == null && !classified.bucketsRead().isEmpty()) {
+            refuse(thread, call, UNREACHABLE, events, messageId);
+            return Optional.empty();
+        }
         for (String bucket : classified.bucketsRead()) {
             if (!permissions.mayRead(request.user(), request.aiService().id(), classified.connectionId(), bucket)) {
                 return Optional.of(
@@ -644,20 +662,24 @@ public class AssistantRunner {
         }
     }
 
-    /** The reads of one step ask one question, for every bucket they name. */
+    /**
+     * The reads of one step on one connection ask one question, for every bucket they name. Each
+     * connection has its own card, which says whose files they are.
+     */
     private static List<PendingChange> mergeReads(List<PendingChange> asking) {
-        List<CardQuestion.ReadBucket> reads = asking.stream()
-                .map(PendingChange::question)
-                .filter(CardQuestion.ReadBucket.class::isInstance)
-                .map(CardQuestion.ReadBucket.class::cast)
-                .toList();
-        if (reads.size() < 2) {
-            return asking;
-        }
-        CardQuestion.ReadBucket merged = CardQuestion.ReadBucket.merged(reads);
+        Map<UUID, List<CardQuestion.ReadBucket>> reads = new HashMap<>();
+        asking.forEach(pending -> {
+            if (pending.question() instanceof CardQuestion.ReadBucket read) {
+                reads.computeIfAbsent(pending.classified().connectionId(), key -> new ArrayList<>())
+                        .add(read);
+            }
+        });
         return asking.stream()
                 .map(pending -> pending.question() instanceof CardQuestion.ReadBucket
-                        ? new PendingChange(pending.classified(), merged)
+                        ? new PendingChange(
+                                pending.classified(),
+                                CardQuestion.ReadBucket.merged(
+                                        reads.get(pending.classified().connectionId())))
                         : pending)
                 .toList();
     }

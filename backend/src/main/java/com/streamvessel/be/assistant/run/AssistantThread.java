@@ -115,7 +115,7 @@ final class AssistantThread {
 
     /** The bucket may now be read: its withheld selection joins the history before the model is next asked. */
     synchronized void releaseSelection(UUID connectionId, String bucket) {
-        selectionReleased = withheldSelection != null
+        selectionReleased |= withheldSelection != null
                 && Objects.equals(withheldSelection.connectionId(), connectionId)
                 && Objects.equals(withheldSelection.bucket(), bucket);
     }

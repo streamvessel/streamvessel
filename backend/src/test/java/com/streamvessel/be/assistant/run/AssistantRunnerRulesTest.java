@@ -211,6 +211,25 @@ class AssistantRunnerRulesTest extends AssistantRunnerHarness {
                         ChatTurn.UserText.class, view -> assertThat(view.text()).contains("secret.txt"));
     }
 
+    @Test
+    void theSelectedFilesReachTheModelWhenTheCardAlsoAllowsAnotherBucket() {
+        mayRead(false);
+        selectedKeys = List.of("secret.txt");
+        model(
+                "",
+                call("c1", "list_objects", "\"bucket\":\"photos\""),
+                call("c2", "list_objects", "\"bucket\":\"music\""));
+        say("Compare the selected files with music");
+        model("Compared.");
+        mayRead(true);
+
+        answer("confirm-conf-c1", "conf-c1", "ALLOW");
+
+        ArgumentCaptor<ChatRequest> sent = ArgumentCaptor.forClass(ChatRequest.class);
+        verify(clients, times(2)).send(any(), sent.capture());
+        assertThat(sent.getValue().turns().toString()).contains("secret.txt");
+    }
+
     /** Its history holds what was read: another service would receive it. */
     @Test
     void aChatStaysOnItsAiService() {
