@@ -27,11 +27,11 @@ export async function useServer(page: Page, origin: string): Promise<void> {
 }
 
 export async function signInByEmail(page: Page): Promise<void> {
-    await page.locator('#email-login-address').fill(EMAIL);
-    await page.getByTestId('email-login-submit').click();
-    await page.getByTestId('email-login-code').locator('input').first().click();
+    await page.locator(sel.emailLoginAddress).fill(EMAIL);
+    await page.locator(sel.emailLoginSubmit).click();
+    await page.locator(sel.emailLoginCode).locator('input').first().click();
     await page.keyboard.type('123456');
-    await page.getByTestId('email-login-verify').click();
+    await page.locator(sel.emailLoginVerify).click();
 }
 
 export async function expectSignedIn(page: Page): Promise<void> {

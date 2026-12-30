@@ -488,16 +488,22 @@ describe('LoginComponent', () => {
         });
 
         it('says to go on in the browser on desktop, and stops quietly when cancelled', () => {
-            environment.target = 'desktop';
             const running = new Subject<void>();
             loginService.login.mockReturnValue(running);
-            loginService.cancel.mockImplementation(() => running.error(new SignInCancelled()));
+            loginService.cancel.mockImplementation(() => {
+                Object.assign(loginService, { waitingForBrowser: false });
+                running.error(new SignInCancelled());
+            });
             createComponent();
             fixture.detectChanges();
             const notice = () => fixture.debugElement.query(By.css('[data-testid="login-in-browser"]'));
             expect(notice()).toBeNull();
 
             component.signIn('google');
+            fixture.detectChanges();
+            expect(notice(), 'the browser is not open yet').toBeNull();
+
+            Object.assign(loginService, { waitingForBrowser: true });
             fixture.detectChanges();
             expect(notice()).toBeTruthy();
 
@@ -506,6 +512,13 @@ describe('LoginComponent', () => {
             expect(notice()).toBeNull();
             expect(errorText()).toBe('');
             expect(component.signingIn).toBe(false);
+        });
+
+        it('gives the browser sign-in up when the user leaves the page', () => {
+            createComponent();
+            expect(loginService.cancel).not.toHaveBeenCalled();
+            fixture.destroy();
+            expect(loginService.cancel).toHaveBeenCalledTimes(1);
         });
 
         it('clears a previous error when the user tries again', () => {

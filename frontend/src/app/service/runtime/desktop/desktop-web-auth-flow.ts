@@ -11,6 +11,8 @@ import type {} from './electron-api';
  */
 @Injectable()
 export class DesktopWebAuthFlow extends WebAuthFlow {
+    override readonly cancellable = true;
+
     constructor(private zone: NgZone) {
         super();
     }

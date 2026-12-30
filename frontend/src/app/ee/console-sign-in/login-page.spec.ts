@@ -49,7 +49,7 @@ describe('the login page of a storage provider\'s dedicated install', () => {
             providers: [
                 provideHttpClient(withXhr()),
                 provideHttpClientTesting(),
-                { provide: LoginService, useValue: spyObj<LoginService>('LoginService', ['login']) },
+                { provide: LoginService, useValue: spyObj<LoginService>('LoginService', ['login', 'cancel']) },
                 { provide: AnalyticsService, useValue: spyObj<AnalyticsService>('AnalyticsService', ['trackLogin']) },
                 { provide: Router, useValue: router },
                 { provide: AuthService, useValue: authService },

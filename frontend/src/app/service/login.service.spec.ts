@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { DOCUMENT } from '@angular/core';
 import { HttpClient, provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { firstValueFrom, of, throwError } from 'rxjs';
+import { NEVER, Subject, firstValueFrom, of, throwError } from 'rxjs';
 import { LoginProvider, LoginService } from './login.service';
 import { WebAuthFlow } from './runtime/web-auth-flow';
 import { AnalyticsService } from './analytics.service';
@@ -226,6 +226,43 @@ describe('LoginService packaged sign-in', () => {
         request.flush(TOKEN_BODY);
         await new Promise(resolve => setTimeout(resolve));
         expect(done.value).toBe(true);
+    });
+
+    it('tells no other server the code when the server changed meanwhile', async () => {
+        const browser = new Subject<string>();
+        webAuthFlow.launch.mockReturnValue(browser);
+        const done = await reachExchange();
+
+        environment.backEndUrl = 'https://other.example';
+        browser.next(CALLBACK + '?code=one-shot-code');
+        await new Promise(resolve => setTimeout(resolve));
+
+        expect(done.error).toBeInstanceOf(Error);
+        http.expectNone(() => true);
+        expect(tokens.store).not.toHaveBeenCalled();
+    });
+
+    it('waits for the browser only while the browser has the sign-in', async () => {
+        Object.assign(webAuthFlow, { cancellable: true });
+        const browser = new Subject<string>();
+        webAuthFlow.launch.mockReturnValue(browser);
+        expect(service.waitingForBrowser).toBe(false);
+
+        await reachExchange();
+        expect(service.waitingForBrowser).toBe(true);
+
+        browser.next(CALLBACK + '?code=one-shot-code');
+        await new Promise(resolve => setTimeout(resolve));
+        const exchange = http.expectOne(EXCHANGE);
+        expect(service.waitingForBrowser, 'nothing left to cancel during the exchange').toBe(false);
+        exchange.flush(TOKEN_BODY);
+    });
+
+    it('has nothing to cancel where the user closes a window instead', async () => {
+        Object.assign(webAuthFlow, { cancellable: false });
+        webAuthFlow.launch.mockReturnValue(NEVER);
+        await reachExchange();
+        expect(service.waitingForBrowser).toBe(false);
     });
 
     it('passes a cancel on to the flow', () => {

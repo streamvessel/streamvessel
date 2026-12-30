@@ -43,7 +43,7 @@ extension's opaque `svcs_` bearer (`client_access_token`, minted at `/auth/token
   the flow. A missing challenge or an unallowlisted callback is a 404 *before* the provider round
   trip, never a completed login with nowhere to go.
 - **Build the redirect from `ClientCallbacks.resolve`, never from the `client_callback` parameter**,
-  and append nothing but `?code=`. Matching is exact string equality — a prefix match accepts
+  and append nothing but `?code=`, or the fixed `?error=sign_in_failed`. Matching is exact string equality — a prefix match accepts
   `https://<id>.chromiumapp.org.evil.com/`. The desktop app's `http://127.0.0.1:<port>/callback` is
   the one entry with a variable part, and only the port, parsed as a number, is taken from the
   request. It reads `app.chrome-extension.ids`; the singular
@@ -174,8 +174,10 @@ for an unsafe value, would authenticate someone and only then discover the resul
 `ClientCallbacks.resolve` answers the **allowlist's own entry**, and both the resolver and the
 success handler go through it. Matching is exact string equality: a prefix match accepts
 `https://<id>.chromiumapp.org.evil.com/`. Nothing is appended to the result but `?code=`, whose
-value is Base64URL output, and there is deliberately no `?error=` branch — that would have to build
-a URL out of input that just failed validation.
+value is Base64URL output, or the constant `?error=sign_in_failed` when the user declines at the
+provider or its answer is refused (`LoggingLoginFailureHandler`), so a waiting client can stop. A
+callback that is not allowed gets neither: that URL would be built from input that just failed
+validation.
 
 It reads `app.chrome-extension.ids`, **not** the singular `app.chrome-extension.id`. That one gates
 `AppConfiguration`'s credentialed `/**` CORS mapping, which production keeps off only by leaving it
