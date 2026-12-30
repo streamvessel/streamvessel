@@ -126,7 +126,8 @@ public class CustomOAuth2AuthorizationRequestResolver implements OAuth2Authoriza
         }
 
         String codeChallenge = request.getParameter(CODE_CHALLENGE_PARAMETER);
-        // Mandatory, not optional. Every install of a published build shares one callback URL, so
+        // Mandatory, not optional. Every install of a published extension shares one callback URL,
+        // and any program on the computer can listen where the desktop app does, so
         // the challenge is the only thing binding the resulting code to the browser that asked for
         // it; a flow allowed to start without one yields a code redeemable by anyone holding it.
         if (codeChallenge == null || !S256_CHALLENGE.matcher(codeChallenge).matches()) {

@@ -80,6 +80,18 @@ class PackagedClientAuthorizationEndpointTest {
     }
 
     @Test
+    void theDesktopAppsListenerStartsTheFlowToo() throws Exception {
+        String listener = "http://127.0.0.1:49152/callback";
+
+        MvcResult result = authorize(listener, CHALLENGE);
+
+        assertThat(result.getResponse().getStatus()).isEqualTo(302);
+        assertThat(stateFrom(result))
+                .get()
+                .satisfies(state -> assertThat(state.clientCallback()).isEqualTo(listener));
+    }
+
+    @Test
     void anUnallowlistedCallbackIsRefused() throws Exception {
         mockMvc.perform(get("/oauth2/authorization/google")
                         .param("client_callback", "https://unit-test-extension.chromiumapp.org.evil.com/")

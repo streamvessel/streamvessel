@@ -99,7 +99,7 @@ describe('feature flags across environments', () => {
             .toEqual(ENVIRONMENTS.map(([name]) => name).sort());
     });
 
-    // Drive is on for extension and web. Desktop has no WebAuthFlow, so the flag stays
+    // Drive is on for extension and web. Desktop's WebAuthFlow has no redirect address Google knows, so the flag stays
     // off there; driveEnabled() excludes it by target too, and this keeps the two from
     // drifting apart.
     ENVIRONMENTS.filter(([, env]) => env.target === 'desktop').forEach(([name, env]) => {
@@ -111,8 +111,7 @@ describe('feature flags across environments', () => {
     // Reporting is on for the extension now that the backend endpoint is live.
     // It stays off where the feature is
     // not wired: web mode uses S3ConnectionComponent and the backend already logs the
-    // test it ran itself, and desktop stays off until its file:// renderer has a
-    // transport to the backend.
+    // test it ran itself, and desktop does not offer it yet.
     it('environment.extension.ts enables CONNECTION_ISSUE_REPORT', () => {
         expect(extension.features.CONNECTION_ISSUE_REPORT).toBe('on');
     });
@@ -136,25 +135,12 @@ describe('feature flags across environments', () => {
         });
     });
 
-    // Sharing needs the backend account, which the web app and the signed-in extension reach and
-    // the desktop app does not (no route from its file:// renderer). Derived from ENVIRONMENTS so
-    // an eighth environment is covered without editing this.
-    const ACCOUNT_TARGETS = ['web', 'extension'];
+    // Granting, receiving and public links need the account, which every target can sign in to.
     ENVIRONMENTS.forEach(([name, env]) => {
-        it(`${name} enables CONNECTION_SHARING only on web and the extension`, () => {
-            expect(env.features.CONNECTION_SHARING).toBe(ACCOUNT_TARGETS.includes(env.target) ? 'on' : 'off');
-        });
-        it(`${name} enables PUBLIC_LINKS only on web and the extension`, () => {
-            expect(env.features.PUBLIC_LINKS).toBe(ACCOUNT_TARGETS.includes(env.target) ? 'on' : 'off');
-        });
-    });
-
-    // Receiving reaches further than granting — no target check — so an accidental flip here
-    // ships someone else's connections to a target that cannot sign in to answer for them.
-    // Turning one on stays a deliberate edit.
-    ENVIRONMENTS.forEach(([name, env]) => {
-        it(`${name} enables RECEIVE_SHARED_CONNECTIONS only on web and the extension`, () => {
-            expect(env.features.RECEIVE_SHARED_CONNECTIONS).toBe(ACCOUNT_TARGETS.includes(env.target) ? 'on' : 'off');
+        it(`${name} enables CONNECTION_SHARING, PUBLIC_LINKS and RECEIVE_SHARED_CONNECTIONS`, () => {
+            expect(env.features.CONNECTION_SHARING).toBe('on');
+            expect(env.features.PUBLIC_LINKS).toBe('on');
+            expect(env.features.RECEIVE_SHARED_CONNECTIONS).toBe('on');
         });
     });
 
@@ -166,16 +152,17 @@ describe('feature flags across environments', () => {
         });
     });
 
-    // Zoom and Webex sign in through the backend, which the web app and the extension reach and the desktop
-    // app does not; SERVER_FEATURES makes desktop coming soon by target too, and this keeps the two from
+    // Zoom and Webex send their sign-in back to an address registered with them, which the web app and the
+    // extension have and the desktop app does not; SERVER_FEATURES makes desktop coming soon by target too, and this keeps the two from
     // drifting apart. The connect dialog still asks the server whether it has the app or
     // integration configured (`/api/zoom/availability`, `/api/webex/availability`).
+    const RECORDING_TARGETS = ['web', 'extension'];
     ENVIRONMENTS.forEach(([name, env]) => {
         it(`${name} enables ZOOM only on web and the extension, coming soon elsewhere`, () => {
-            expect(env.features.ZOOM).toBe(ACCOUNT_TARGETS.includes(env.target) ? 'on' : 'coming-soon');
+            expect(env.features.ZOOM).toBe(RECORDING_TARGETS.includes(env.target) ? 'on' : 'coming-soon');
         });
         it(`${name} enables WEBEX only on web and the extension, coming soon elsewhere`, () => {
-            expect(env.features.WEBEX).toBe(ACCOUNT_TARGETS.includes(env.target) ? 'on' : 'coming-soon');
+            expect(env.features.WEBEX).toBe(RECORDING_TARGETS.includes(env.target) ? 'on' : 'coming-soon');
         });
     });
 
@@ -210,11 +197,10 @@ describe('feature flags across environments', () => {
         });
     });
 
-    // The web app and the extension both have an account to sign in to. The desktop app
-    // still ships local-only: it has no WebAuthFlow and no route to the backend.
+    // Every target has an account to sign in to; only the web app needs one.
     ENVIRONMENTS.forEach(([name, env]) => {
-        it(`${name} carries the target's DISABLE_LOGIN default`, () => {
-            expect(env.features.DISABLE_LOGIN).toBe(name.startsWith('environment.electron') ? 'on' : 'off');
+        it(`${name} offers login`, () => {
+            expect(env.features.DISABLE_LOGIN).toBe('off');
         });
     });
 });

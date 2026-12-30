@@ -1397,30 +1397,18 @@ class ConnectionShareServiceTest {
     }
 
     @Test
-    void anAzureShareIsGivenNoHistory() {
+    void anAzureShareIsGivenHistoryToo() {
         S3ConnectionEntity azure = connection(owner.getId());
         azure.setConnector(Connector.AZURE);
-        when(connectionRepository.findByIdAndUserId(CONNECTION_ID, owner.getId()))
-                .thenReturn(Optional.of(azure));
         when(connectionRepository.findById(CONNECTION_ID)).thenReturn(Optional.of(azure));
         ConnectionShareEntity existing = share(BUCKET, "", SharePermission.READ);
         when(shareRepository.findByIdAndOwnerUserId(existing.getId(), owner.getId()))
                 .thenReturn(Optional.of(existing));
+        when(shareRepository.save(any())).thenAnswer(call -> call.getArgument(0));
 
-        assertStatus(
-                HttpStatus.BAD_REQUEST,
-                () -> service.share(
-                        owner,
-                        CONNECTION_ID,
-                        "recipient@test.com",
-                        BUCKET,
-                        "",
-                        SharePermission.READ,
-                        HistoryAccess.SEE));
-        assertStatus(
-                HttpStatus.BAD_REQUEST,
-                () -> service.updatePermission(owner, existing.getId(), SharePermission.READ, HistoryAccess.SEE));
-        verify(shareRepository, never()).save(any());
+        service.updatePermission(owner, existing.getId(), SharePermission.READ, HistoryAccess.SEE);
+
+        assertThat(existing.getHistoryAccess()).isEqualTo(HistoryAccess.SEE);
     }
 
     @Test

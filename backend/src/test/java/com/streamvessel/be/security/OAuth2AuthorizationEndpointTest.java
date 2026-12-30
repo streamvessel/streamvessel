@@ -8,6 +8,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.aot.DisabledInAotMode;
@@ -58,15 +60,29 @@ class OAuth2AuthorizationEndpointTest {
                 .andExpect(header().string("Location", "/login?error=sign_in_failed"));
     }
 
-    /** The extension's auth window keeps the framework's page; the web app would open inside it. */
-    @Test
-    void aFailedPackagedClientCallbackKeepsTheFrameworksPage() throws Exception {
-        String state = RedirectStateCodec.encode(
-                new StateWithRedirectURI("t", null, "https://abc.chromiumapp.org/", "c".repeat(43), null));
+    /** Declining at the provider comes back as an error; the client waiting for it is told. */
+    @ParameterizedTest
+    @ValueSource(strings = {"http://127.0.0.1:49152/callback", "https://unit-test-extension.chromiumapp.org/"})
+    void aFailedPackagedClientSignInGoesBackToItsCallback(String callback) throws Exception {
+        mockMvc.perform(get("/login/oauth2/code/google")
+                        .param("error", "access_denied")
+                        .param("state", packagedState(callback)))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(header().string("Location", callback + "?error=sign_in_failed"));
+    }
 
-        mockMvc.perform(get("/login/oauth2/code/google").param("code", "c").param("state", state))
+    /** The state can be forged; the web app must not open in the client's window either. */
+    @Test
+    void aFailedSignInIsNeverSentToACallbackThatIsNotAllowed() throws Exception {
+        mockMvc.perform(get("/login/oauth2/code/google")
+                        .param("code", "c")
+                        .param("state", packagedState("https://evil.example/")))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(header().string("Location", "/login?error"));
+    }
+
+    private static String packagedState(String callback) {
+        return RedirectStateCodec.encode(new StateWithRedirectURI("t", null, callback, "c".repeat(43), null));
     }
 
     @Test

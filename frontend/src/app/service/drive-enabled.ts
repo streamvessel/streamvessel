@@ -4,7 +4,7 @@ import { desktopApp } from './target';
 
 /**
  * Can this build reach Drive at all: the flag, a client id to authorize against, and a
- * target whose WebAuthFlow is implemented — which desktop's is not.
+ * target whose WebAuthFlow has a redirect address Google knows — which desktop's has not.
  */
 export function driveEnabled(features: FeaturesService): boolean {
     return !desktopApp()

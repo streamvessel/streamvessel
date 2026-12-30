@@ -36,6 +36,7 @@ function makeFakeApi(): {
         probe: { get: async () => ({ status: 0, failure: 'blocked' }), cancel: () => undefined },
         menu: { set: () => undefined, onCommand: () => () => undefined, native: () => undefined, state: () => undefined },
         downloads: { save: async () => undefined },
+        signIn: { listen: async () => '', open: async () => null, cancel: () => undefined },
         defaultApp: { open: () => Promise.resolve(), cancel: () => undefined, onProgress: () => () => undefined },
     };
     return {

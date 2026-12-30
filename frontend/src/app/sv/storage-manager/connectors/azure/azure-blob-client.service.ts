@@ -143,8 +143,8 @@ export class AzureBlobClientService {
     }
 
     /** Copy Blob's source. It may carry the SAS token, so it goes to Azure only, never into a page or link. */
-    blobUrl(credentials: AzureCredentials, container: string, blob: string): string {
-        return this.url(credentials, container, blob, {});
+    blobUrl(credentials: AzureCredentials, container: string, blob: string, versionId?: string): string {
+        return this.url(credentials, container, blob, versionId ? { versionid: versionId } : {});
     }
 
     private url(credentials: AzureCredentials, container: string | undefined, blob: string | undefined,

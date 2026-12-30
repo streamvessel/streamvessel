@@ -46,6 +46,14 @@ export interface ElectronAPI {
         cancel(id: string): void;
         onProgress(callback: (id: string, copied: number) => void): () => void;
     };
+    /** Google and GitHub sign-in in the system browser (`electron/main/ipc/sign-in.ts`). */
+    signIn: {
+        /** Starts listening on this computer; the address the server sends the browser back to. */
+        listen(): Promise<string>;
+        /** Opens the browser, and answers with the address it came back to, or null once given up. */
+        open(url: string): Promise<string | null>;
+        cancel(): void;
+    };
     /** This PC (`electron/main/ipc/disk.ts`): absent handlers reject while main serves no disk. */
     disk?: {
         /** Where Delete moves things here, as main words it: 'the Recycle Bin', 'the Trash'. */

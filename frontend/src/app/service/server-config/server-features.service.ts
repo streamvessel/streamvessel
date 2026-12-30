@@ -4,7 +4,7 @@ import { FeaturesService } from '../features.service';
 import { FlagState } from '../feature-overrides';
 import { ServerConfigStateService } from './server-config-state.service';
 import { isDedicatedInstall, ServerConfigState, ServerSignIn, serverServes } from './server-config';
-import { chromeExtension, desktopApp, packagedApp } from '../target';
+import { desktopApp, packagedApp } from '../target';
 
 interface ServerFeatureRule {
     /** The build flag that offers it. */
@@ -22,18 +22,17 @@ interface ServerFeatureRule {
  * reader of `ServerFeatures` can skip it.
  */
 export const SERVER_FEATURES = {
-    // Granting and public links need the account, which desktop's file:// renderer cannot reach.
-    sharing: { flag: 'CONNECTION_SHARING', key: 'sharing', hiddenOn: desktopApp },
+    sharing: { flag: 'CONNECTION_SHARING', key: 'sharing' },
     receiveShares: { flag: 'RECEIVE_SHARED_CONNECTIONS', key: 'sharing' },
-    publicLinks: { flag: 'PUBLIC_LINKS', key: 'publicLinks', hiddenOn: desktopApp },
+    publicLinks: { flag: 'PUBLIC_LINKS', key: 'publicLinks' },
     mcp: { flag: 'MCP', key: 'mcp' },
-    // The backend refuses the extension's token for webhooks, and desktop has no backend.
-    automations: { flag: 'AUTOMATIONS', key: 'automations', hiddenOn: () => desktopApp() || chromeExtension() },
+    // The backend refuses a packaged app's token for webhooks.
+    automations: { flag: 'AUTOMATIONS', key: 'automations', hiddenOn: packagedApp },
     logIngest: { flag: 'LOG_AGENTS', key: 'logIngest' },
-    // Desktop's WebAuthFlow cannot sign in to them yet.
+    // Desktop's WebAuthFlow has no redirect address registered with them yet.
     zoom: { flag: 'ZOOM', key: 'zoom', soonOn: desktopApp },
     webex: { flag: 'WEBEX', key: 'webex', soonOn: desktopApp },
-    // Desktop's file:// renderer has no transport to send a report.
+    // Not offered on desktop yet.
     connectionReports: { flag: 'CONNECTION_ISSUE_REPORT', key: 'connectionReports', hiddenOn: desktopApp },
     maintenance: { flag: 'MAINTENANCE', key: 'maintenance' },
     // Web only: the extension's and desktop's connections stay on the device, out of the server's reach.

@@ -83,8 +83,8 @@ export const DEFAULT_WELCOME_FLOW: WelcomeFlow = {
     setupGuidePrompt: 'Which provider are the keys for?',
     signIn: {
         link: 'Sign in or sign up',
-        rest: 'to a Stream Vessel Cloud account — it keeps your connections on every browser '
-            + 'you use, and lets AI agents reach your storage over MCP. Signing up is free.'
+        rest: 'to a Stream Vessel Cloud account — it keeps your connections everywhere '
+            + 'you sign in, and lets AI agents reach your storage over MCP. Signing up is free.'
     },
     skipLabel: 'Skip for now',
     steps: []

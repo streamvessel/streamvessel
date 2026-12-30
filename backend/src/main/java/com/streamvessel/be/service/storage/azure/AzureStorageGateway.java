@@ -10,13 +10,17 @@ import com.streamvessel.be.service.storage.ContentDispositionEncoder;
 import com.streamvessel.be.service.storage.CopiedObject;
 import com.streamvessel.be.service.storage.CorsRule;
 import com.streamvessel.be.service.storage.DeleteFailure;
+import com.streamvessel.be.service.storage.DeleteMarkerNotLatestException;
 import com.streamvessel.be.service.storage.FileOperation;
 import com.streamvessel.be.service.storage.MultipartPart;
 import com.streamvessel.be.service.storage.MultipartUploadPage;
+import com.streamvessel.be.service.storage.NewestEntryGuard;
+import com.streamvessel.be.service.storage.NewestVersionArchivedException;
 import com.streamvessel.be.service.storage.NoncurrentVersionExpiry;
 import com.streamvessel.be.service.storage.ObjectAttributes;
 import com.streamvessel.be.service.storage.ObjectMeta;
 import com.streamvessel.be.service.storage.ObjectPage;
+import com.streamvessel.be.service.storage.ObjectVersion;
 import com.streamvessel.be.service.storage.ObjectVersionPage;
 import com.streamvessel.be.service.storage.PresignedPut;
 import com.streamvessel.be.service.storage.ProviderCapabilities;
@@ -52,6 +56,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -62,10 +67,8 @@ import software.amazon.awssdk.utils.http.SdkHttpUtils;
 /** A container is the bucket, a blob name the key. Rules: {@code docs/design-notes/azure-connections.md}. */
 public class AzureStorageGateway implements StorageGateway {
 
-    private static final int MAX_LIST_RESULTS = 1000;
-
     /** Azure may answer a page with nothing on it and more to come; one call here reads past these. */
-    private static final int MAX_EMPTY_PAGES = 100;
+    static final int MAX_EMPTY_PAGES = 100;
 
     private static final int DELETES_IN_FLIGHT = 16;
 
@@ -75,6 +78,12 @@ public class AzureStorageGateway implements StorageGateway {
     private static final int SOURCE_LINK_MINUTES = 60;
 
     static final String META = "x-ms-meta-";
+
+    static final String VERSION_ID_HEADER = "x-ms-version-id";
+
+    private static final String TIER_HEADER = "x-ms-access-tier";
+
+    private static final String ARCHIVE_TIER = "Archive";
 
     /** Marks the blob that stands for a directory on an account with a hierarchical namespace. */
     private static final String DIRECTORY_MARK = "hdi_isfolder";
@@ -91,12 +100,14 @@ public class AzureStorageGateway implements StorageGateway {
             "Content-Type", "Content-Encoding", "Content-Disposition", "Content-Language", "Cache-Control", "ETag");
 
     private final AzureBlobClient client;
+    private final AzureBlobVersions versions;
     private final Function<AzureRelayTicket, String> relayLinks;
 
     private volatile Optional<Boolean> hierarchical;
 
     public AzureStorageGateway(AzureBlobClient client, Function<AzureRelayTicket, String> relayLinks) {
         this.client = client;
+        this.versions = new AzureBlobVersions(client);
         this.relayLinks = relayLinks;
     }
 
@@ -105,14 +116,7 @@ public class AzureStorageGateway implements StorageGateway {
     private record BlobPage(List<BlobItem> blobs, List<String> prefixes, String next) {}
 
     private BlobPage listBlobs(String container, String prefix, String delimiter, int maxResults, String marker) {
-        requireAddressableFolder(prefix);
-        Element answer = client.xml(AzureRequest.container("GET", container)
-                .query("comp", "list")
-                .query("prefix", blankToNull(prefix))
-                .query("delimiter", blankToNull(delimiter))
-                .query("include", "metadata")
-                .query("maxresults", String.valueOf(Math.clamp(maxResults, 1, MAX_LIST_RESULTS)))
-                .query("marker", blankToNull(marker)));
+        Element answer = client.listBlobs(container, prefix, delimiter, "metadata", maxResults, marker);
         Element list = AzureXml.child(answer, "Blobs");
         List<BlobItem> blobs = AzureXml.children(list, "Blob").stream()
                 .map(AzureStorageGateway::blobItem)
@@ -123,16 +127,6 @@ public class AzureStorageGateway implements StorageGateway {
         return new BlobPage(blobs, prefixes, AzureXml.text(answer, "NextMarker"));
     }
 
-    /** The end of a prefix may be the start of a name, such as {@code ..rc}; its folders are whole. */
-    private static void requireAddressableFolder(String prefix) {
-        if (prefix != null) {
-            int end = Math.max(prefix.lastIndexOf('/'), prefix.lastIndexOf('\\'));
-            if (end >= 0 && AzureAccount.hasDotSegment(prefix.substring(0, end))) {
-                throw AzureErrors.notAddressable(prefix);
-            }
-        }
-    }
-
     private static BlobItem blobItem(Element blob) {
         Element properties = AzureXml.child(blob, "Properties");
         String length = AzureXml.text(properties, "Content-Length");
@@ -141,7 +135,11 @@ public class AzureStorageGateway implements StorageGateway {
                 length == null ? 0 : Long.parseLong(length),
                 httpDate(AzureXml.text(properties, "Last-Modified")),
                 AzureXml.text(properties, "AccessTier"),
-                "true".equalsIgnoreCase(AzureXml.text(AzureXml.child(blob, "Metadata"), DIRECTORY_MARK)));
+                isDirectory(blob));
+    }
+
+    static boolean isDirectory(Element listedBlob) {
+        return "true".equalsIgnoreCase(AzureXml.text(AzureXml.child(listedBlob, "Metadata"), DIRECTORY_MARK));
     }
 
     @Override
@@ -159,7 +157,7 @@ public class AzureStorageGateway implements StorageGateway {
 
     private static ObjectPage toObjectPage(String bucket, String delimiter, BlobPage page) {
         Set<String> prefixes = new LinkedHashSet<>(page.prefixes());
-        if (blankToNull(delimiter) != null) {
+        if (AzureBlobClient.blankToNull(delimiter) != null) {
             // An empty directory has only its own blob to show for itself.
             page.blobs().stream()
                     .filter(BlobItem::directory)
@@ -237,7 +235,7 @@ public class AzureStorageGateway implements StorageGateway {
 
     @Override
     public List<String> listKeys(String bucket, String prefix) {
-        return listPage(bucket, prefix, null, MAX_LIST_RESULTS, null).objects().stream()
+        return listPage(bucket, prefix, null, AzureBlobClient.MAX_LIST_RESULTS, null).objects().stream()
                 .map(S3ObjectBrief::getKey)
                 .toList();
     }
@@ -309,6 +307,7 @@ public class AzureStorageGateway implements StorageGateway {
                         key,
                         ticket.container(),
                         ticket.blob(),
+                        ticket.versionId(),
                         permissions,
                         ticket.expiresAt(),
                         ticket.contentDisposition(),
@@ -325,10 +324,8 @@ public class AzureStorageGateway implements StorageGateway {
 
     @Override
     public int effectivePresignMinutes(int requestedMinutes) {
-        Optional<Instant> tokenExpires = client.account().credential() instanceof AzureCredential.SasToken sas
-                ? sas.expiresAt()
-                : Optional.empty();
-        return tokenExpires
+        return client.account()
+                .tokenExpiry()
                 .map(at -> Duration.between(client.clock().instant(), at).toMinutes())
                 .map(left -> (int) Math.clamp(left, 1, requestedMinutes))
                 .orElse(requestedMinutes);
@@ -366,27 +363,59 @@ public class AzureStorageGateway implements StorageGateway {
             long firstByte,
             long lastByte,
             String expectedETag) {
+        return uploadPartCopy(
+                bucket, key, uploadId, partNumber, sourceBucket, sourceKey, null, firstByte, lastByte, expectedETag);
+    }
+
+    @Override
+    public String uploadPartCopy(
+            String bucket,
+            String key,
+            String uploadId,
+            int partNumber,
+            String sourceBucket,
+            String sourceKey,
+            String sourceVersionId,
+            long firstByte,
+            long lastByte,
+            String expectedETag) {
         String blockId = AzureUpload.parse(uploadId).blockId(partNumber);
         client.run(putBlock(bucket, key, blockId)
                 .slow()
-                .header("x-ms-copy-source", readableSource(sourceBucket, sourceKey))
+                .header("x-ms-copy-source", readableSource(sourceBucket, sourceKey, sourceVersionId))
                 .header("x-ms-source-range", "bytes=" + firstByte + "-" + lastByte)
                 .header("x-ms-source-if-match", quoted(expectedETag)));
         return blockId;
     }
 
+    /** Within one account the key that signs the copy opens the version too. Azurite takes no SAS for one. */
+    private String copySource(String container, String blob, String versionId) {
+        return versionId != null && client.account().credential() instanceof AzureCredential.AccountKey
+                ? client.account().urlOf(container, blob) + "?"
+                        + encoded(Map.of("versionid", AzureBlobVersions.queryValue(versionId)))
+                : readableSource(container, blob, versionId);
+    }
+
     /** The copy source Azure reads. It carries what authorizes the read, so it goes to Azure alone. */
-    private String readableSource(String container, String blob) {
+    private String readableSource(String container, String blob, String versionId) {
         AzureAccount account = client.account();
+        String version = versionId == null ? null : AzureBlobVersions.queryValue(versionId);
         Map<String, String> query =
                 switch (account.credential()) {
-                    case AzureCredential.SasToken sas -> sas.parameters();
+                    case AzureCredential.SasToken sas -> {
+                        Map<String, String> parameters = new LinkedHashMap<>(sas.parameters());
+                        if (version != null) {
+                            parameters.put("versionid", version);
+                        }
+                        yield parameters;
+                    }
                     case AzureCredential.AccountKey key ->
                         AzureSignatures.blobSas(
                                 account,
                                 key,
                                 container,
                                 blob,
+                                version,
                                 "r",
                                 client.clock().instant().plus(Duration.ofMinutes(SOURCE_LINK_MINUTES)),
                                 null,
@@ -407,11 +436,11 @@ public class AzureStorageGateway implements StorageGateway {
                 .slow()
                 .query("comp", "blocklist")
                 .headers(blobHeaders(upload.attributes()))
-                .header("x-ms-access-tier", upload.attributes().storageClass())
+                .header(TIER_HEADER, settable(upload.attributes().storageClass()))
                 .header("if-match", quoted(ifMatch))
                 .header("content-type", "application/xml")
                 .body(new ByteArrayInputStream(blocks), blocks.length));
-        return new CopiedObject(null, null, committed.header("ETag"));
+        return new CopiedObject(null, committed.header(VERSION_ID_HEADER), committed.header("ETag"));
     }
 
     /**
@@ -523,6 +552,20 @@ public class AzureStorageGateway implements StorageGateway {
     @Override
     public ObjectMeta getObjectMetadata(String bucket, String key) {
         AzureResponse head = head(bucket, key);
+        return metadataOf(key, head, chosenTier(head));
+    }
+
+    /** Null where the tier is the account's default, which a copy must not turn into a choice. */
+    private static String chosenTier(AzureResponse head) {
+        return "true".equalsIgnoreCase(head.header("x-ms-access-tier-inferred")) ? null : head.header(TIER_HEADER);
+    }
+
+    /** A premium account names a tier that no request may set. */
+    private static String settable(String tier) {
+        return "Premium".equalsIgnoreCase(tier) ? null : tier;
+    }
+
+    private static ObjectMeta metadataOf(String key, AzureResponse head, String tier) {
         Map<String, String> userMetadata = new LinkedHashMap<>();
         head.http().forEachHeader((name, values) -> {
             if (name.regionMatches(true, 0, META, 0, META.length()) && !values.isEmpty()) {
@@ -546,10 +589,10 @@ public class AzureStorageGateway implements StorageGateway {
         if (lastModified != null) {
             raw.put("Last-Modified", lastModified);
         }
-        // Inferred means the account's default, which a copy must not turn into a choice.
-        boolean inferred = "true".equalsIgnoreCase(head.header("x-ms-access-tier-inferred"));
-        return new ObjectMeta(
-                raw, UserMetadataCodec.decode(userMetadata), inferred ? null : head.header("x-ms-access-tier"));
+        if (head.header(VERSION_ID_HEADER) != null) {
+            raw.put(ObjectMeta.VERSION_ID, head.header(VERSION_ID_HEADER));
+        }
+        return new ObjectMeta(raw, UserMetadataCodec.decode(userMetadata), tier);
     }
 
     @Override
@@ -658,7 +701,7 @@ public class AzureStorageGateway implements StorageGateway {
         if (from.length < 2) {
             throw StorageException.service("InvalidArgument", 400, "Not a position this listing gave", null);
         }
-        BlobPage page = listBlobs(bucket, prefix, null, MAX_LIST_RESULTS, from[0]);
+        BlobPage page = listBlobs(bucket, prefix, null, AzureBlobClient.MAX_LIST_RESULTS, from[0]);
         Set<String> directories = new LinkedHashSet<>();
         // Left by the page before, which could not tell whether they held more.
         pathsTo(from[1], prefix).filter(path -> isDirectory(bucket, path)).forEach(directories::add);
@@ -817,16 +860,30 @@ public class AzureStorageGateway implements StorageGateway {
             String storageClass,
             String expectedSourceETag,
             String expectedDestinationETag) {
-        requireNoVersion(sourceVersionId);
-        boolean inPlace = sourceBucket.equals(destinationBucket) && sourceKey.equals(destinationKey);
+        if (NewestEntryGuard.NULL_VERSION_ID.equals(sourceVersionId)) {
+            // No id to ask for, so the copy is pinned to the file that has none.
+            String eTag = getObjectVersionMetadata(sourceBucket, sourceKey, sourceVersionId)
+                    .eTag();
+            return copyObject(
+                    sourceBucket,
+                    sourceKey,
+                    null,
+                    destinationBucket,
+                    destinationKey,
+                    storageClass,
+                    expectedSourceETag == null ? eTag : expectedSourceETag,
+                    expectedDestinationETag);
+        }
+        boolean inPlace =
+                sourceVersionId == null && sourceBucket.equals(destinationBucket) && sourceKey.equals(destinationKey);
         if (inPlace && storageClass != null) {
             String expected = expectedSourceETag == null ? expectedDestinationETag : expectedSourceETag;
             return changeTier(sourceBucket, sourceKey, storageClass, expected);
         }
         AzureResponse started = client.run(AzureRequest.blob("PUT", destinationBucket, destinationKey)
                 .slow()
-                .header("x-ms-copy-source", readableSource(sourceBucket, sourceKey))
-                .header("x-ms-access-tier", storageClass)
+                .header("x-ms-copy-source", copySource(sourceBucket, sourceKey, sourceVersionId))
+                .header(TIER_HEADER, settable(storageClass))
                 .header("x-ms-source-if-match", quoted(expectedSourceETag))
                 .header("if-match", quoted(expectedDestinationETag)));
         return awaitCopy(destinationBucket, destinationKey, started);
@@ -855,7 +912,8 @@ public class AzureStorageGateway implements StorageGateway {
             throw client.namingOwner(StorageException.service(
                     "OperationAborted", 409, "Azure did not finish the copy" + (why == null ? "" : ": " + why), null));
         }
-        return new CopiedObject(httpDate(latest.header("Last-Modified")), null, latest.header("ETag"));
+        return new CopiedObject(
+                httpDate(latest.header("Last-Modified")), latest.header(VERSION_ID_HEADER), latest.header("ETag"));
     }
 
     private CopiedObject changeTier(String container, String blob, String tier, String expectedETag) {
@@ -865,7 +923,8 @@ public class AzureStorageGateway implements StorageGateway {
         }
         client.run(
                 AzureRequest.blob("PUT", container, blob).query("comp", "tier").header("x-ms-access-tier", tier));
-        return new CopiedObject(httpDate(current.header("Last-Modified")), null, current.header("ETag"));
+        return new CopiedObject(
+                httpDate(current.header("Last-Modified")), current.header(VERSION_ID_HEADER), current.header("ETag"));
     }
 
     @Override
@@ -939,86 +998,144 @@ public class AzureStorageGateway implements StorageGateway {
         }
     }
 
+    /** Azure tells no caller of the Blob service whether an account keeps versions, only what rules it out. */
     @Override
     public BucketVersioning getBucketVersioning(String bucket) {
-        throw AzureErrors.notImplemented("Blob versioning is not managed here");
+        if (isHierarchical(bucket).orElse(false)) {
+            throw noVersionsWithDirectories();
+        }
+        return BucketVersioning.NOT_REPORTED;
+    }
+
+    private static StorageException noVersionsWithDirectories() {
+        return AzureErrors.notImplemented("A storage account with a hierarchical namespace keeps no old versions");
     }
 
     @Override
     public void setBucketVersioning(String bucket, boolean enabled) {
-        throw AzureErrors.notImplemented("Blob versioning is not managed here");
+        throw versioningBelongsToTheAccount();
     }
 
     @Override
     public void expireNoncurrentVersions(String bucket, String ruleId, Integer days) {
-        throw AzureErrors.notImplemented("Blob versioning is not managed here");
+        throw versioningBelongsToTheAccount();
     }
 
     @Override
     public NoncurrentVersionExpiry readNoncurrentVersionExpiry(String bucket) {
-        throw AzureErrors.notImplemented("Blob versioning is not managed here");
+        throw versioningBelongsToTheAccount();
     }
 
     @Override
     public boolean isMfaDeleteOn(String bucket) {
-        throw AzureErrors.notImplemented("Blob versioning is not managed here");
+        throw versioningBelongsToTheAccount();
     }
 
     @Override
     public boolean isObjectLockOn(String bucket) {
-        throw AzureErrors.notImplemented("Blob versioning is not managed here");
+        throw versioningBelongsToTheAccount();
     }
 
-    private static StorageException noVersions() {
-        return AzureErrors.notImplemented("Blob versions are not read here");
-    }
-
-    private static void requireNoVersion(String versionId) {
-        if (versionId != null) {
-            throw noVersions();
-        }
-    }
-
-    @Override
-    public String uploadPartCopy(
-            String bucket,
-            String key,
-            String uploadId,
-            int partNumber,
-            String sourceBucket,
-            String sourceKey,
-            String sourceVersionId,
-            long firstByte,
-            long lastByte,
-            String expectedETag) {
-        requireNoVersion(sourceVersionId);
-        return uploadPartCopy(
-                bucket, key, uploadId, partNumber, sourceBucket, sourceKey, firstByte, lastByte, expectedETag);
+    private static StorageException versioningBelongsToTheAccount() {
+        return AzureErrors.notImplemented("Blob versioning is set for the whole storage account, in the Azure portal");
     }
 
     @Override
     public void deleteObjectVersion(String bucket, String key, String versionId, Set<FileOperation> held) {
-        throw noVersions();
+        requireMayPurge(bucket, key);
+        String current = currentVersionId(bucket, key);
+        boolean deletion = AzureBlobVersions.isDeletion(versionId);
+        ObjectVersion latest = current == null && !deletion
+                ? null
+                : new ObjectVersion(key, deletion ? versionId : current, true, deletion, null, null, null, null);
+        NewestEntryGuard.require(latest, versionId, held);
+        if (deletion) {
+            throw notAnOldVersion("Azure keeps no record of a deletion, so there is nothing to delete");
+        }
+        if (versionId.equals(current) || NewestEntryGuard.NULL_VERSION_ID.equals(versionId)) {
+            throw notAnOldVersion("Only an old version can be deleted forever, and this is the current file");
+        }
+        try {
+            // Without this a server that ignores the id would delete the current file.
+            headVersion(bucket, key, versionId);
+            client.run(AzureBlobVersions.request("DELETE", bucket, key, versionId));
+        } catch (StorageException e) {
+            // Gone already is done, as on S3. An answer for another version is not that.
+            boolean gone = e.getStatusCode() == 404
+                    && !e.isNoSuchBucket()
+                    && !AzureErrors.NO_SUCH_VERSION.equals(e.getErrorCode());
+            if (!gone) {
+                throw e;
+            }
+        }
     }
 
+    private static StorageException notAnOldVersion(String message) {
+        return AzureErrors.saying("NotAnOldVersion", 409, message);
+    }
+
+    /** Null where the file is deleted, and {@code "null"} where it was written with versioning off. */
+    private String currentVersionId(String bucket, String key) {
+        try {
+            String id = head(bucket, key).header(VERSION_ID_HEADER);
+            return id == null ? NewestEntryGuard.NULL_VERSION_ID : id;
+        } catch (StorageException e) {
+            if (e.getStatusCode() == 404 && !e.isNoSuchBucket()) {
+                return null;
+            }
+            throw e;
+        }
+    }
+
+    /** Copies the newest version back, and only where there is still no file. */
     @Override
     public void removeDeleteMarker(String bucket, String key, String markerVersionId) {
-        throw noVersions();
+        List<ObjectVersion> history = versions.topOf(bucket, key, 1);
+        if (history.isEmpty() || !history.getFirst().deleteMarker()) {
+            throw new DeleteMarkerNotLatestException(key);
+        }
+        ObjectVersion newest = history.get(1);
+        if (ARCHIVE_TIER.equals(newest.storageClass())) {
+            throw new NewestVersionArchivedException(key);
+        }
+        String tier = chosenTier(headVersion(bucket, key, newest.versionId()));
+        AzureResponse started;
+        try {
+            started = client.run(AzureRequest.blob("PUT", bucket, key)
+                    .slow()
+                    .header("x-ms-copy-source", copySource(bucket, key, newest.versionId()))
+                    .header(TIER_HEADER, settable(tier))
+                    .header("if-none-match", "*"));
+        } catch (StorageException e) {
+            if (e.isPreconditionFailed()) {
+                throw new DeleteMarkerNotLatestException(key);
+            }
+            throw e;
+        }
+        awaitCopy(bucket, key, started);
     }
 
+    /** An unrestricted gateway may bring any file back. */
     @Override
-    public void requireMayRemoveDeleteMarker(String bucket, String key, String markerVersionId) {
-        throw noVersions();
-    }
+    public void requireMayRemoveDeleteMarker(String bucket, String key, String markerVersionId) {}
 
+    /** A token names what it may do, unless a stored access policy does; then Azure refuses the delete. */
     @Override
     public void requireMayPurge(String bucket, String key) {
-        throw noVersions();
+        if (client.account().credential() instanceof AzureCredential.SasToken sas) {
+            String permissions = sas.parameters().get("sp");
+            if (permissions != null && !permissions.contains("x")) {
+                throw AzureErrors.saying(
+                        "AccessDenied",
+                        403,
+                        "This connection's SAS token does not include the Delete version permission (x)");
+            }
+        }
     }
 
     @Override
     public HistoryAccess historyAt(String bucket, String key) {
-        return HistoryAccess.NONE;
+        return HistoryAccess.PURGE;
     }
 
     @Override
@@ -1029,9 +1146,32 @@ public class AzureStorageGateway implements StorageGateway {
     @Override
     public ObjectVersionPage listVersionsPage(
             String bucket, String prefix, String delimiter, int maxKeys, String keyMarker, String versionIdMarker) {
-        throw noVersions();
+        return listingVersions(bucket, () -> versions.folderPage(bucket, prefix, delimiter, maxKeys, keyMarker));
     }
 
+    @Override
+    public ObjectVersionPage listKeyVersionsPage(
+            String bucket, String key, int maxKeys, String keyMarker, String versionIdMarker) {
+        return listingVersions(bucket, () -> versions.keyPage(bucket, key, maxKeys, versionIdMarker));
+    }
+
+    /** Azure's refusal of the listing itself does not say that this account can never keep versions. */
+    private ObjectVersionPage listingVersions(String bucket, Supplier<ObjectVersionPage> listing) {
+        try {
+            return listing.get();
+        } catch (StorageException e) {
+            boolean refused = e.getStatusCode() == 400 || e.getStatusCode() == 409;
+            if (refused && isHierarchical(bucket).orElse(false)) {
+                throw noVersionsWithDirectories();
+            }
+            throw e;
+        }
+    }
+
+    /**
+     * A file with no version id is always relayed: nothing in a signed link could pin it, and the relay
+     * checks what Azure answers.
+     */
     @Override
     public String presignGetVersion(
             String bucket,
@@ -1040,17 +1180,34 @@ public class AzureStorageGateway implements StorageGateway {
             int expirationMinutes,
             String contentDisposition,
             String contentType) {
-        throw noVersions();
+        AzureRelayTicket ticket = AzureRelayTicket.getVersion(
+                bucket,
+                key,
+                versionId,
+                expiryIn(expirationMinutes),
+                ContentDispositionEncoder.encodeForSigning(contentDisposition),
+                contentType);
+        return AzureBlobVersions.queryValue(versionId) == null ? relayLink(ticket) : link("r", Map.of(), ticket);
     }
 
     @Override
     public StoredObjectContent getObjectVersion(String bucket, String key, String versionId) {
-        throw noVersions();
+        AzureResponse response = client.send(AzureBlobVersions.request("GET", bucket, key, versionId));
+        AzureBlobVersions.requireVersion(response, key, versionId);
+        return new StoredObjectContent(response.body(), response.contentLength());
     }
 
     @Override
     public ObjectMeta getObjectVersionMetadata(String bucket, String key, String versionId) {
-        throw noVersions();
+        AzureResponse head = headVersion(bucket, key, versionId);
+        // Its tier even where inferred: a copy that names none takes the tier of the file it replaces.
+        return metadataOf(key, head, head.header(TIER_HEADER));
+    }
+
+    private AzureResponse headVersion(String bucket, String key, String versionId) {
+        AzureResponse head = client.run(AzureBlobVersions.request("HEAD", bucket, key, versionId));
+        AzureBlobVersions.requireVersion(head, key, versionId);
+        return head;
     }
 
     @Override
@@ -1108,15 +1265,11 @@ public class AzureStorageGateway implements StorageGateway {
     }
 
     /** Callers may hold an ETag without its quotes, which Azure's conditions need. */
-    private static String quoted(String eTag) {
+    static String quoted(String eTag) {
         return eTag == null || eTag.startsWith("\"") || eTag.equals("*") ? eTag : "\"" + eTag + "\"";
     }
 
-    private static String blankToNull(String value) {
-        return value == null || value.isEmpty() ? null : value;
-    }
-
-    private static Date httpDate(String value) {
+    static Date httpDate(String value) {
         if (value == null) {
             return null;
         }

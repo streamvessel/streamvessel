@@ -492,9 +492,9 @@ export class S3ConnectionsComponent implements OnInit {
             && connectionTypeOf(connection).maintenance && connection.owned !== false;
     }
 
-    /** An account S3 connection the user owns: activity is about old versions, which only S3 keeps. */
+    /** An account S3 or Azure connection the user owns: activity is about old versions. */
     offersActivity(connection: Connection): boolean {
-        return isShareableConnection(connection) && isS3Connection(connection) && !!connection.connectionId && !this.turnedOff(connection);
+        return isShareableConnection(connection) && !!connection.connectionId && !this.turnedOff(connection);
     }
 
     onActivity(connection: Connection): void {
@@ -1161,7 +1161,7 @@ export class S3ConnectionsComponent implements OnInit {
                 return;
             case 'signed-out':
                 this.analyticsService.trackSignInPromptShown('device_share');
-                ask(`${name} is saved only on this device, and its keys never leave this browser, so there`
+                ask(`${name} is saved only on this device, and its keys never leave it, so there`
                     + ' is nothing to give anyone access to yet. Sign in or create an account, then move'
                     + ` ${name} to your account to share it.`,
                     'Sign in or create an account', () => {

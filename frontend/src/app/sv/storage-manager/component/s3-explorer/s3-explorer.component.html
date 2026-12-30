@@ -35,6 +35,7 @@
             (compareSelected)="compareSelected()"
             (useWithAi)="onUseWithAi()"
             [showDeletedOffered]="showDeletedOffered" [showDeleted]="showDeleted"
+            [versioningUnknown]="storageDescriptor?.connector === 'azure'"
             (showDeletedChange)="setShowDeleted($event)"
             (deleteSelected)="deleteItems(selectedItems)"></app-explorer-actions>
     </ng-container>

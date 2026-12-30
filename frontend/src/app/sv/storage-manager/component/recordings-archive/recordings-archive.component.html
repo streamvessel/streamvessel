@@ -17,7 +17,7 @@
             <p>After each recording is copied to <code>{{ destinationLabel }}</code> and its size is checked, it is
                 deleted from {{ provider.label }} permanently. It does not go to {{ provider.trashName }}. This takes
                 effect when you save.</p>
-            <p class="warning">It cannot be restored afterwards, by you, by us or by {{ provider.label }}. Your bucket
+            <p class="warning">It cannot be restored afterwards, by you, by us or by {{ provider.label }}. Your {{ root }}
                 holds the only copy.</p>
             <div class="check">
                 <p-checkbox [binary]="true" inputId="recordingsArchiveUnderstood" [(ngModel)]="understood"
@@ -37,7 +37,7 @@
         <section *ngSwitchCase="'stop'" class="confirm" data-testid="recordings-archive-confirm-stop">
             <p>The automation and its settings are deleted. New recordings are no longer copied.</p>
             <ul>
-                <li>Files already copied stay in your bucket.</li>
+                <li>Files already copied stay in your {{ root }}.</li>
                 <li *ngIf="rule?.afterCopy !== 'KEEP'">Recordings not yet moved or deleted stay in
                     {{ provider.label }}.</li>
                 <li>If you set it up again, it starts from scratch and copies those recordings again.</li>
@@ -137,7 +137,7 @@
                 <section class="group">
                     <h3>Where to copy</h3>
                     <p *ngIf="destinations.length === 0" class="failure" data-testid="recordings-archive-no-destination">
-                        An archive writes to an S3 connection on your account. Add one first, then come back here.
+                        An archive writes to an S3 or Azure connection on your account. Add one first, then come back here.
                     </p>
                     <div class="pair">
                         <div class="entry">
@@ -149,17 +149,17 @@
                                         data-testid="recordings-archive-destination"></p-select>
                         </div>
                         <div class="entry">
-                            <label for="recordingsArchiveBucket">Bucket</label>
-                            <p-select inputId="recordingsArchiveBucket" [options]="buckets" placeholder="Choose a bucket"
+                            <label for="recordingsArchiveBucket">{{ root | titlecase }}</label>
+                            <p-select inputId="recordingsArchiveBucket" [options]="buckets" [placeholder]="'Choose a ' + root"
                                         appendTo="body" [(ngModel)]="destinationBucket"
                                         [disabled]="!destinationConnectionId"
-                                        [emptyMessage]="bucketsLoading ? 'Listing buckets…' : 'No buckets'"
+                                        [emptyMessage]="bucketsLoading ? 'Listing ' + root + 's…' : 'No ' + root + 's'"
                                         data-testid="recordings-archive-bucket"></p-select>
                             <span *ngIf="bucketsError" class="failure">{{ bucketsError }}</span>
                         </div>
                     </div>
                     <div class="entry">
-                        <label for="recordingsArchivePrefix">Folder in the bucket</label>
+                        <label for="recordingsArchivePrefix">Folder in the {{ root }}</label>
                         <input pInputText id="recordingsArchivePrefix" [(ngModel)]="destinationPrefix"
                                [placeholder]="provider.defaultPrefix">
                         <span class="muted">For example <code>{{ examplePath }}</code></span>

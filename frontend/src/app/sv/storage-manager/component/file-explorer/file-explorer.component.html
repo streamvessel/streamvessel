@@ -33,6 +33,7 @@
         (deleteSelected)="deleteItems(selection)"
         (searchRequested)="openSearch()"
         [showDeletedOffered]="showDeletedOffered" [showDeleted]="showDeleted"
+        [versioningUnknown]="breadcrumbScope?.connector === 'azure'"
         (showDeletedChange)="setShowDeleted($event)"
         (refresh)="refresh()"></app-explorer-actions>
 </ng-template>

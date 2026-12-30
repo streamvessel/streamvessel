@@ -9,6 +9,7 @@ import { registerUpdaterHandlers } from './ipc/updater';
 import { registerProbeHandlers } from './ipc/probe';
 import { clearOpenedCopies, registerDefaultAppHandlers } from './ipc/default-app';
 import { registerDownloadsHandlers } from './ipc/downloads';
+import { registerSignInHandlers } from './ipc/sign-in';
 import { registerMenuHandlers } from './menu';
 import { openWindowBeforeStore } from './open-window';
 import { guardIpcMain, rendererCaller } from './ipc/caller';
@@ -83,13 +84,14 @@ function start(): void {
         if (shouldCreateWindowOnActivate(ready, BrowserWindow.getAllWindows().length)) createMainWindow(facts);
     };
 
-    app.on('second-instance', () => {
+    const showApp = () => {
         const [win] = BrowserWindow.getAllWindows();
         if (win) {
             if (win.isMinimized()) win.restore();
             win.focus();
         }
-    });
+    };
+    app.on('second-instance', showApp);
 
     // Every handler is registered through this, never on ipcMain itself: it answers the app's own
     // window and no one else (ipc/caller.ts), which matters most for downloads:save, where main
@@ -150,6 +152,8 @@ function start(): void {
                 registerUpdaterHandlers(autoUpdater, ipc, BrowserWindow, undefined, process.platform, openDownloadPage);
                 registerProbeHandlers(ipc, net.fetch);
                 registerDownloadsHandlers(ipc, () => app.getPath('downloads'), (url) => net.fetch(url));
+                // `shell` looked up on each call, so the e2e suite can stand in for the browser.
+                registerSignInHandlers(ipc, { openExternal: url => shell.openExternal(url), showApp });
                 const openedCopies = path.join(app.getPath('userData'), 'opened');
                 // Not waited for: the window need not wait on a delete. A copy made meanwhile does.
                 const cleared = clearOpenedCopies(openedCopies).catch(err => log.warn('[default-app] could not remove old copies', err));

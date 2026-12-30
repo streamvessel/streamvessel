@@ -5,7 +5,7 @@ import { By } from '@angular/platform-browser';
 import { HttpErrorResponse, provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
-import { EMPTY, NEVER, of, throwError } from 'rxjs';
+import { EMPTY, NEVER, of, Subject, throwError } from 'rxjs';
 import { LoginComponent } from './login.component';
 import { AFTER_LOGIN_AND_REGISTRATION_PATH } from '../../../../route-constants';
 import { LoginService } from '../../../../service/login.service';
@@ -14,6 +14,7 @@ import { KeyValueStorage } from '../../../../service/runtime/key-value-storage';
 import { FakeKeyValueStorage } from '../../../../service/runtime/testing/fake-key-value-storage';
 import { HostPermissions } from '../../../../service/runtime/host-permissions';
 import { HostGrantPrompter } from '../../../storage-manager/service/host-grant-prompter';
+import { SignInCancelled } from '../../../../service/runtime/web-auth-flow';
 import { HostGrantDeniedError } from '../../../../service/client-token';
 import { AuthService } from '../../../../service/auth.service';
 import { environment } from '../../../../../environments/environment';
@@ -56,7 +57,7 @@ describe('LoginComponent', () => {
 
     beforeEach(() => {
         originalTarget = environment.target;
-        loginService = spyObj<LoginService>('LoginService', ['login']);
+        loginService = spyObj<LoginService>('LoginService', ['login', 'cancel']);
         loginService.login.mockReturnValue(EMPTY);
         router = spyObj<Router>('Router', ['navigate', 'navigateByUrl']);
         authService = spyObj<AuthService>('AuthService', ['saveRequestPath', 'peekLoginSource', 'peekSavedRequestPath']);
@@ -392,17 +393,26 @@ describe('LoginComponent', () => {
             expect(fixture.debugElement.query(By.css('app-email-login')), 'the email path must still be offered').toBeTruthy();
         });
 
-        it('hides the provider buttons on the desktop app', () => {
-            // Desktop's WebAuthFlow still throws.
+        it('offers the provider buttons on the desktop app, on the default server alone', () => {
             environment.target = 'desktop';
             createComponent();
             fixture.detectChanges();
 
-            expect(googleButton(), 'desktop provider sign-in is not implemented').toBeFalsy();
-            expect(githubButton(), 'desktop provider sign-in is not implemented').toBeFalsy();
-            const emailCard = fixture.debugElement.query(By.css('app-email-login'));
-            expect(emailCard, 'the email path must still be offered').toBeTruthy();
-            expect(emailCard.componentInstance.showDivider, 'nothing above the divider once the provider buttons are gone').toBe(false);
+            expect(googleButton(), 'Google button should render on desktop').toBeTruthy();
+            expect(githubButton(), 'GitHub button should render on desktop').toBeTruthy();
+
+            useChosenServer('https://sv.example.com');
+            try {
+                fixture.detectChanges();
+                expect(googleButton(), 'another server').toBeFalsy();
+                expect(githubButton(), 'another server').toBeFalsy();
+                const emailCard = fixture.debugElement.query(By.css('app-email-login'));
+                expect(emailCard, 'the email path must still be offered').toBeTruthy();
+                expect(emailCard.componentInstance.showDivider, 'nothing above the divider').toBe(false);
+            }
+            finally {
+                useChosenServer('');
+            }
         });
     });
 
@@ -475,6 +485,40 @@ describe('LoginComponent', () => {
             fixture.detectChanges();
             expect(fixture.debugElement.query(By.css('[data-testid="login-google"]'))
                 .nativeElement.disabled).toBe(true);
+        });
+
+        it('says to go on in the browser on desktop, and stops quietly when cancelled', () => {
+            const running = new Subject<void>();
+            loginService.login.mockReturnValue(running);
+            loginService.cancel.mockImplementation(() => {
+                Object.assign(loginService, { waitingForBrowser: false });
+                running.error(new SignInCancelled());
+            });
+            createComponent();
+            fixture.detectChanges();
+            const notice = () => fixture.debugElement.query(By.css('[data-testid="login-in-browser"]'));
+            expect(notice()).toBeNull();
+
+            component.signIn('google');
+            fixture.detectChanges();
+            expect(notice(), 'the browser is not open yet').toBeNull();
+
+            Object.assign(loginService, { waitingForBrowser: true });
+            fixture.detectChanges();
+            expect(notice()).toBeTruthy();
+
+            fixture.debugElement.query(By.css('[data-testid="login-cancel"]')).nativeElement.click();
+            fixture.detectChanges();
+            expect(notice()).toBeNull();
+            expect(errorText()).toBe('');
+            expect(component.signingIn).toBe(false);
+        });
+
+        it('gives the browser sign-in up when the user leaves the page', () => {
+            createComponent();
+            expect(loginService.cancel).not.toHaveBeenCalled();
+            fixture.destroy();
+            expect(loginService.cancel).toHaveBeenCalledTimes(1);
         });
 
         it('clears a previous error when the user tries again', () => {
