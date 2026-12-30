@@ -1780,4 +1780,77 @@ describe('FolderTreeComponent', () => {
             expect(reports.data!.permission).toBe('READ');
         }));
     });
+
+    describe('places beside the root', () => {
+        const PC: ConnectionScope = { connectionId: 'this-pc', rootId: 'home', connector: 'disk' };
+        const PLACES = [
+            { rootId: 'home', label: 'Home' }, { rootId: 'pictures', label: 'Pictures' },
+            { rootId: 'drive-c', label: 'Drive C:' },
+        ];
+
+        function open(sd: ConnectionScope, places = PLACES): void {
+            fixture.componentRef.setInput('places', places);
+            setInputs(sd);
+            flush();
+        }
+
+        it('lists the other roots beside the open one, in their order, listing none of them', fakeAsync(() => {
+            stubFolders({ '': ['docs/'] });
+            open(PC);
+            expect(component.nodes.map(node => node.label)).toEqual(['Home', 'Pictures', 'Drive C:']);
+            expect(component.nodes[0].children!.map(child => child.label)).toEqual(['docs']);
+            expect(component.nodes[1].children).toEqual([]);
+            expect(rootListCalls()).toBe(1);
+            fixture.detectChanges();
+            const el = fixture.nativeElement as HTMLElement;
+            expect(el.querySelector('[data-testid="folder-place-drive-c"] .sv-icon-hard-drive')).not.toBeNull();
+            // A place takes no drop and has no menu: neither would reach the root on screen.
+            expect(el.querySelector('[data-testid="folder-place-pictures"] [data-testid^="folder-row-menu"]')).toBeNull();
+            expect(el.querySelector('[data-testid="folder-place-pictures"]')!.closest('[appfiledroparea]')).toBeNull();
+        }));
+
+        it('keeps the open root where the order puts it', fakeAsync(() => {
+            stubFolders({ '': ['Windows/'] });
+            open({ ...PC, rootId: 'drive-c' });
+            expect(component.nodes.map(node => node.label)).toEqual(['Home', 'Pictures', 'Drive C:']);
+            expect(component.nodes[2].children!.map(child => child.label)).toEqual(['Windows']);
+            expect(component.nodes[0].children).toEqual([]);
+        }));
+
+        it('switches to a place picked or expanded, and lists nothing of it itself', fakeAsync(() => {
+            stubFolders({ '': ['docs/'] });
+            open(PC);
+            const picked: string[] = [];
+            const folders: string[] = [];
+            component.switchPlace.subscribe(rootId => picked.push(rootId));
+            component.selectFolder.subscribe(({ folderId }) => folders.push(folderId));
+            component.onSelect({ node: component.nodes[1] } as any);
+            component.nodes[2].expanded = true; // PrimeNG sets this before it emits onNodeExpand
+            void component.onExpand({ node: component.nodes[2] } as any);
+            flush();
+            expect(picked).toEqual(['pictures', 'drive-c']);
+            expect(folders).toEqual([]);
+            expect(component.nodes[2].expanded).toBe(false);
+            // The open folder keeps its highlight until the pane moves.
+            expect(component.selected).toBe(component.nodes[0]);
+            expect(rootListCalls()).toBe(1);
+        }));
+
+        it('takes in a new place without listing the root again', fakeAsync(() => {
+            stubFolders({ '': ['docs/'] });
+            open(PC);
+            const root = component.nodes[0];
+            fixture.componentRef.setInput('places', [...PLACES, { rootId: 'pin-abc', label: 'Projects' }]);
+            fixture.detectChanges();
+            expect(component.nodes.map(node => node.label)).toEqual(['Home', 'Pictures', 'Drive C:', 'Projects']);
+            expect(component.nodes[0]).toBe(root);
+            expect(rootListCalls()).toBe(1);
+        }));
+
+        it('is the open root alone where the places do not name it', fakeAsync(() => {
+            stubFolders({ '': ['docs/'] });
+            open(SD);
+            expect(component.nodes.map(node => node.data!.id)).toEqual([toAbsoluteKey(SD, '')]);
+        }));
+    });
 });

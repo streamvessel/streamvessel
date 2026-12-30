@@ -234,6 +234,47 @@ test('a file made in the folder on screen by another program shows up on its own
     }
 });
 
+// As File Explorer's navigation pane lists Home and the drives side by side, the folder tree lists
+// This PC's other roots beside the open one; one picked there opens in its place. A pin is a root
+// on every runner; electron-disk-windows.spec.ts opens a drive.
+test('the folder tree lists This PC\'s other roots beside the open one, and one picked there opens', async ({ electronApp, appPage }) => {
+    await useTempHome(electronApp);
+    const pinned = fs.mkdtempSync(path.join(os.tmpdir(), 'sv-place-'));
+    fs.writeFileSync(path.join(pinned, 'place-note.txt'), 'from a place');
+    try {
+        await electronApp.evaluate(({ dialog }, folder) => {
+            dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [folder] })) as typeof dialog.showOpenDialog;
+        }, pinned);
+        await appPage.reload();
+        await openHome(appPage);
+        const view = VIEWS[1];
+        await view.activate(appPage);
+        const tree = appPage.getByTestId('folder-tree');
+        await appPage.getByTestId('bucket-switch').click();
+        await appPage.getByTestId('bucket-switch-list').getByTestId('pin-folder').click();
+        await expect(appPage.locator(view.nameCell('place-note.txt'))).toBeVisible({ timeout: 20_000 });
+
+        // The pin is open; Home is a place beside it, first, as This PC lists its roots.
+        const home = tree.getByTestId('folder-place-home');
+        await expect(home).toHaveText('Home');
+        await expect.soft(tree.locator('[data-testid^="folder-place-"]').first()).toHaveText('Home');
+
+        await home.click();
+        await expect(appPage.locator(view.nameCell('docs'))).toBeVisible({ timeout: 20_000 });
+        await expect.soft(appPage.locator(sel.feBreadcrumb)).toContainText('Home');
+        // The pin is a place now, and Home the open root with its folders under it.
+        await expect(tree.locator('[data-testid^="folder-place-pin-"]')).toHaveText(path.basename(pinned));
+        await expect(tree.getByTestId('folder-node-docs')).toBeVisible();
+
+        await appPage.getByTestId('bucket-switch').click();
+        const row = appPage.getByTestId('bucket-switch-list').getByRole('option').filter({ hasText: path.basename(pinned) });
+        await row.getByTestId('bucket-unpin').click();
+        await expect(tree.locator('[data-testid^="folder-place-pin-"]')).toHaveCount(0);
+    } finally {
+        fs.rmSync(pinned, { recursive: true, force: true });
+    }
+});
+
 // A This PC row is dragged by the OS (Electron's startDrag, stubbed here to record what it was
 // given), so Explorer can take it. The page names the rows by id; main finds the paths.
 test('a row dragged out of This PC is handed to the OS on the paths main finds, with no drag of the page\'s own', async ({ electronApp, appPage }) => {

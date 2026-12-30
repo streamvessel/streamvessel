@@ -42,11 +42,19 @@ interface FolderData {
      * holding it.
      */
     archive?: true;
+    /** Another root, listed beside the open one: picking it switches the pane to that root. */
+    place?: string;
     /** The position the listing asked for, kept so a later page sorts beside it the same way. */
     rank?: number;
     /** The "Load more" row closing a node whose folder has pages not yet shown. */
     more?: true;
 }
+
+/** Another root of the connection, listed beside the open one (This PC's Home and drives). */
+export interface FolderPlace { rootId: string; label: string }
+
+/** A place's node id: never a folder's, whose ids are keys within the open root. */
+const PLACE_ID = '\u0000place:';
 
 /** A node's pages: the reserve its pager holds back, and the trigger that shows it. */
 interface NodePager {
@@ -78,6 +86,15 @@ export class FolderTreeComponent implements OnChanges, AfterViewInit, OnDestroy 
     @Input() deletingPaths = CutPaths.EMPTY;
     /** The connection maximum; a row's own level, when it has one, overrides it. */
     @Input() connectionPermission?: PlacePermission;
+
+    /**
+     * The connection's roots, the open one among them, where they are folders (This PC): the tree
+     * lists the others beside the open root, in this order, as File Explorer lists Home and the
+     * drives side by side. Null for a tree of the open root alone.
+     */
+    @Input() places: readonly FolderPlace[] | null = null;
+    /** A place picked: the pane switches to that root, which becomes the tree's open root. */
+    @Output() switchPlace = new EventEmitter<string>();
 
     @Output() selectFolder = new EventEmitter<{ folderId: string; permission?: PlacePermission }>();
     /**
@@ -135,6 +152,8 @@ export class FolderTreeComponent implements OnChanges, AfterViewInit, OnDestroy 
     // Resolves when the bucket root and its first level are loaded. Reveals await
     // it instead of re-listing the root themselves.
     private rootReady: Promise<void> | null = null;
+    /** The open root's node: the first, unless places stand before it. */
+    private root: TreeNode<FolderData> | null = null;
 
     constructor(private storage: ConnectorRegistry, private messageService: MessageService,
                 private host: ElementRef<HTMLElement>, private zone: NgZone, actions: ActionsService,
@@ -199,11 +218,14 @@ export class FolderTreeComponent implements OnChanges, AfterViewInit, OnDestroy 
             this.emptiedOnPath.clear();
             if (!sd?.rootId) {
                 this.nodes = [];
+                this.root = null;
                 this.selected = null;
                 this.rootReady = null;
                 return;
             }
             this.rootReady = this.initRoot(sd);
+        } else if (changes['places'] && this.root) {
+            this.arrange();
         }
         // Only these two drive the reveal. Any other input firing it would re-expand
         // whatever the user collapsed, since collapsing emits no navigation.
@@ -236,12 +258,50 @@ export class FolderTreeComponent implements OnChanges, AfterViewInit, OnDestroy 
             leaf: false,
             children: [],
         };
-        this.nodes = [root];
+        this.root = root;
+        this.arrange();
         this.selected = root;
         await this.loadChildren(root);
         // Read again: a pin restored before the roots were listed is named only by now.
         root.label = root.data.name = scopeRootLabel(sd);
         this.loading = false;
+    }
+
+    /** The open root among its places, each other place a node of its own that lists nothing. */
+    private arrange(): void {
+        const root = this.root!;
+        const rootId = this.storageDescriptor?.rootId;
+        const places = this.places ?? [];
+        if (!places.some(place => place.rootId === rootId)) {
+            this.nodes = [root];
+            return;
+        }
+        this.nodes = places.map(place => place.rootId === rootId ? root : {
+            key: PLACE_ID + place.rootId,
+            label: place.label,
+            data: { id: PLACE_ID + place.rootId, displayPath: '', name: place.label, ancestorIds: [], place: place.rootId },
+            // A toggler, as File Explorer draws one: opening it opens the root.
+            leaf: false,
+            children: [],
+        });
+    }
+
+    /** A place's node, picked by a click, Enter or its toggler: the pane goes to that root. */
+    private pickPlace(node: TreeNode<FolderData>): void {
+        node.expanded = false;
+        this.selected = this.findNode(this.folderId) ?? this.root;
+        if (this.tree) { this.tree.selection.set(this.selected); }
+        this.redraw();
+        this.switchPlace.emit(node.data!.place!);
+    }
+
+    isPlace(node: TreeNode<FolderData>): boolean {
+        return !!node.data?.place;
+    }
+
+    /** A drive's place shows a drive, any other a folder. */
+    isDrivePlace(node: TreeNode<FolderData>): boolean {
+        return /^drive-/.test(node.data?.place ?? '');
     }
 
     /**
@@ -363,7 +423,7 @@ export class FolderTreeComponent implements OnChanges, AfterViewInit, OnDestroy 
 
     /** Walks `chain` down from the root, adding the first folder a listed node lacks. */
     private descend(chain: readonly ExplorerItem[]): void {
-        let node: TreeNode<FolderData> | undefined = this.nodes[0];
+        let node: TreeNode<FolderData> | undefined = this.root ?? undefined;
         if (!node || chain[0]?.id !== node.data!.id) { return; }
         for (const folder of chain.slice(1)) {
             const child = node.children?.find(c => c.data!.id === folder.id);
@@ -532,6 +592,7 @@ export class FolderTreeComponent implements OnChanges, AfterViewInit, OnDestroy 
 
     async onExpand(event: TreeNodeExpandEvent): Promise<void> {
         const node = event.node as TreeNode<FolderData>;
+        if (this.isPlace(node)) { this.pickPlace(node); return; }
         if (node.children?.length) { return; }
         const sd = this.storageDescriptor;
         const from = this.folderId;
@@ -547,6 +608,7 @@ export class FolderTreeComponent implements OnChanges, AfterViewInit, OnDestroy 
 
     onSelect(event: TreeNodeSelectEvent): void {
         const node = event.node as TreeNode<FolderData>;
+        if (this.isPlace(node)) { this.pickPlace(node); return; }
         this.selectFolder.emit({ folderId: node.data!.id, permission: node.data!.permission });
     }
 
@@ -631,7 +693,7 @@ export class FolderTreeComponent implements OnChanges, AfterViewInit, OnDestroy 
         this.pagers.get(node)?.subscription.unsubscribe();
         node.loading = true;
         // Only a plain listing reports the root's own level; its later pages need only the folders.
-        const isRoot = node === this.nodes[0];
+        const isRoot = node === this.root;
         const connector = this.storage.for(sd);
         const more$ = new Subject<void>();
         const removed$ = new Subject<string>();
@@ -768,7 +830,7 @@ export class FolderTreeComponent implements OnChanges, AfterViewInit, OnDestroy 
         // S3 request on every restore.
         if (this.rootReady !== null) { await this.rootReady; }
         if (version !== this.revealVersion) { return; }
-        let node = this.nodes[0]; // scope root
+        let node = this.root; // scope root
         if (!node) { return; }
         const chain = await firstValueFrom(this.storage.for(sd).ancestors(sd, folderId));
         if (version !== this.revealVersion) { return; }
@@ -801,7 +863,7 @@ export class FolderTreeComponent implements OnChanges, AfterViewInit, OnDestroy 
         // "listed and empty" — without it every empty folder re-lists on every reveal.
         // The scope root is excluded because initRoot has already attempted it, and a
         // failed attempt leaves exactly the shape this condition looks for.
-        if (node !== this.nodes[0] && !node.leaf && !node.children?.length) {
+        if (node !== this.root && !node.leaf && !node.children?.length) {
             await this.loadChildren(node, superseded);
             if (superseded()) { return; }
         }

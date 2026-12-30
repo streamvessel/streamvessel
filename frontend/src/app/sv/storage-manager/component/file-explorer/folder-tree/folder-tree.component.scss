@@ -101,3 +101,16 @@
     // Inside the 28px row, or it overhangs the next one and takes its clicks.
     height: 1.5rem;
 }
+
+/* A drive beside Home: the size and place of the folder icon beside it. */
+.folder-place-drive {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.5em;
+    color: var(--p-text-muted-color);
+
+    .sv-icon {
+        font-size: 1.25em;
+    }
+}

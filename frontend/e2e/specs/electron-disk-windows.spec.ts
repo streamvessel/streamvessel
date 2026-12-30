@@ -268,3 +268,19 @@ test('what Windows marks hidden or system is left out until Show hidden items', 
     await setShowHiddenItems(appPage, false);
     await expect(appPage.locator(view.nameCell('AppData'))).toHaveCount(0);
 });
+
+// The folder tree lists the drives beside Home, as File Explorer's navigation pane does, and a
+// drive picked there opens as the tree's root. The runner's system drive is C:.
+test('the folder tree lists the drives beside Home, and a drive picked there opens', async ({ electronApp, appPage }) => {
+    await useTempHome(electronApp);
+    await appPage.reload();
+    await openThisPcFromConnections(appPage);
+    await VIEWS[1].activate(appPage);
+    const tree = appPage.getByTestId('folder-tree');
+    const drive = tree.getByTestId('folder-place-drive-c');
+    await expect(drive).toHaveText('Drive C:', { timeout: 20_000 });
+
+    await drive.click();
+    await expect(tree.getByTestId('folder-node-root')).toContainText('Drive C:', { timeout: 20_000 });
+    await expect.soft(tree.getByTestId('folder-place-home')).toHaveText('Home');
+});

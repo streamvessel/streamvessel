@@ -11,7 +11,14 @@ deletable (`isBuiltIn`), and left out of the welcome guard, the landing route an
 connection, the Connections page opens on it (`startsWithThisPc`, `#thisPcStart`): a Browse this PC
 card with Open This PC, beside Connect cloud storage (Add connection) and, on a device-only client,
 Already use it elsewhere? (Import), in place of the empty state and of a lone table row. This PC is
-never called "no connections"; where it is not served, the empty state is today's. A root is a place (`home`, `documents`, `drive-c`); an id is a forward-slash
+never called "no connections"; where it is not served, the empty state is today's.
+
+The folder tree lists This PC's other roots beside the open one, in the order main lists them
+(Home, the known folders, the drives, the pins), as File Explorer's navigation pane lists Home
+and the drives side by side (`FolderTreeComponent.places`, from the bucket selector's
+`folderPlaces`). Only the open root is listed: picking another, or opening its toggler, switches
+the pane to it through the bucket selector, as the root list does (`pickRoot`). A place takes no
+drop and has no menu, since both act on the root on screen. A root is a place (`home`, `documents`, `drive-c`); an id is a forward-slash
 path under it (`disk-ids.ts`), so `rootPrefix` is never set. Rules that are load-bearing:
 
 - **The connector reads through `LocalDisk`** (`service/runtime/local-disk.ts`, bound in all three

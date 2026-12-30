@@ -35,7 +35,17 @@
                 (click)="$event.stopPropagation(); onLoadMore(node)">Load more</button>
     </ng-template>
     <ng-template let-node pTemplate="default">
-        <span class="folder-node-row inline-flex align-items-center"
+        <!-- Another root beside the open one (This PC's drives beside Home): it opens that root,
+             and takes no drop and has no menu, since neither would reach the root on screen. -->
+        <span *ngIf="isPlace(node)" class="folder-node-row folder-place inline-flex align-items-center"
+              [attr.data-testid]="'folder-place-' + node.data.place">
+            <span class="folder-node-label inline-flex align-items-center">
+                <span *ngIf="isDrivePlace(node)" class="folder-place-drive mr-2" aria-hidden="true"><i class="sv-icon sv-icon-hard-drive"></i></span>
+                <app-entry-icon *ngIf="!isDrivePlace(node)" [isFolder]="true" class="mr-2 icon-lg"></app-entry-icon>
+                <span class="folder-node-name" [appExpandNameOnHover]="node.label">{{ node.label }}</span>
+            </span>
+        </span>
+        <span *ngIf="!isPlace(node)" class="folder-node-row inline-flex align-items-center"
               [attr.data-testid]="'folder-node-' + (node.data.displayPath.replace(trailingSlash, '') || 'root')"
               [attr.data-folder-id]="node.data.id"
               [class.is-cut]="cutPaths.covers(absoluteNodePath(node))"
