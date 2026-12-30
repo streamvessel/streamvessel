@@ -56,12 +56,6 @@ Electron's `net.fetch` of a `file:` URL applies a Range but answers 200 with no 
 the span is read here and answered 206. Nothing S3-related ever crosses: keys and STS credentials
 stay in the page.
 
-`space` answers each drive's size and free bytes for This PC's starting view. The page names
-drives by id (`drive-c`), never by path, and main asks the disk process only for those. The disk
-process reads them with `statfs` one drive at a time (`main/disk/disk-space.ts`). The first drive
-that takes longer than 2 s ends the call, and the rest come back unknown. A drive still being read
-is not asked again, so a dead network drive holds at most one of the disk process's threads.
-
 On Windows every reparse point comes out of a folder listing as a link, OneDrive's Files On-Demand
 placeholders among them. The disk process asks `lstat` of each such entry, which calls only a
 symbolic link, a junction or a mount point a link and downloads nothing, so the walk still enters a

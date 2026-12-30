@@ -25,12 +25,6 @@ export interface DiskPage {
     cursor?: string;
 }
 
-/** A drive's size and free bytes. */
-export interface DiskSpace {
-    free: number;
-    total: number;
-}
-
 /** A folder pinned to This PC: its root id (`pin-…`) and its folder's name. Never its path. */
 export interface DiskPin {
     id: string;
@@ -109,12 +103,6 @@ export abstract class LocalDisk {
 
     /** Whether the bin would take each item, as a delete will check it; deletes nothing. */
     abstract trashable(items: DiskItem[]): Promise<boolean[]>;
-
-    /**
-     * The size and free bytes of each drive named (`drive-c`), in order, for This PC's starting
-     * view; null for a root that is no drive, or a drive that did not answer in time.
-     */
-    abstract space(rootIds: string[]): Promise<(DiskSpace | null)[]>;
 
     /** Whether a picked or dropped file is a file on this computer, which `copyFromFile` can copy. */
     abstract isOnDisk(file: File): boolean;

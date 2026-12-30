@@ -360,29 +360,6 @@ describe('disk channels', () => {
         await assert.rejects(call('t', 'trashable', { items: [] }), /Name what/);
     });
 
-    it('reads the space of drives alone, named by id, and none off Windows', async () => {
-        child.answer = request => request.op === 'space' ? (request.args as { paths: string[] }).paths.map(() => ({ free: 1, total: 2 })) : null;
-        // Linux has no drive letters: nothing is asked of the disk process.
-        assert.deepEqual(await call('s', 'space', { rootIds: ['drive-c', 'home'] }), [null, null]);
-        assert.equal(child.sent.filter(m => 'op' in m && m.op === 'space').length, 0);
-        await assert.rejects(call('s', 'space', { rootIds: 'drive-c' }), /Name the drives/);
-        await assert.rejects(call('s', 'space', { rootIds: Array.from({ length: 27 }, () => 'drive-c') }), /Name the drives/);
-
-        handlers = {};
-        registerDiskHandlers({
-            handle: (channel, fn) => { handlers[channel] = fn; },
-            on: (channel, fn) => { handlers[channel] = fn; },
-        }, {
-            host: new DiskHost(() => child), tokens, places: () => [{ id: 'home', path: 'C:\\Users\\u' }], platform: 'win32', ...noPins(),
-            shell: { trashItem: async () => undefined, showItemInFolder: () => undefined, openPath: async () => '' },
-            ask: async () => ({ response: 1 }),
-        });
-        assert.deepEqual(await call('s', 'space', { rootIds: ['home', 'drive-c', 'C:\\', 'drive-d', 7] }),
-            [null, { free: 1, total: 2 }, null, { free: 1, total: 2 }, null]);
-        const asked = child.sent.filter(m => 'op' in m && m.op === 'space') as { args: unknown }[];
-        assert.deepEqual(asked.map(m => m.args), [{ paths: ['C:\\', 'D:\\'] }]);
-    });
-
     it('on Windows, gives the shell no name it would read as another, and takes a picked file from a drive only', async () => {
         handlers = {};
         registerDiskHandlers({

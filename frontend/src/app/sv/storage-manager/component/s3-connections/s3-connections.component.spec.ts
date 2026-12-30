@@ -1936,12 +1936,12 @@ describe('S3ConnectionsComponent', () => {
             expect(el('connection-row')).toBeNull();
         });
 
-        it('opens This PC from its card on its starting view, its folders and drives', () => {
+        it('opens This PC from its card', () => {
             render([thisPc()]);
 
             el('this-pc-start-open')!.click();
 
-            expect(router.navigate).toHaveBeenCalledWith(['this-pc']);
+            expect(router.navigate).toHaveBeenCalledWith(['s3-explorer'], { queryParams: { open: 'this-pc' } });
         });
 
         it('opens the Add connection picker from its card', () => {

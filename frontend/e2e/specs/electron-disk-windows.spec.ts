@@ -6,8 +6,7 @@ import { test, expect, resetUserData } from '../fixtures/electron-app';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { makeCloudPlaceholders, openExclusively, removeCloudPlaceholders, reparseReading } from '../helpers/cloud-placeholders';
 import { VIEWS } from '../helpers/explorer-views';
-import { openThisPcFromConnections, openThisPcPlace, openThisPcStartingView, setShowHiddenItems } from '../helpers/this-pc';
-import { sel } from '../helpers/selectors';
+import { openThisPcFromConnections, setShowHiddenItems } from '../helpers/this-pc';
 
 /**
  * This PC on Windows, the platform it ships for (build-windows, disk only: no server). Two
@@ -268,27 +267,4 @@ test('what Windows marks hidden or system is left out until Show hidden items', 
 
     await setShowHiddenItems(appPage, false);
     await expect(appPage.locator(view.nameCell('AppData'))).toHaveCount(0);
-});
-
-// As File Explorer opens This PC: the drives under the folders, each with its free space, read by
-// `statfs` in the disk process one drive at a time. The runner's system drive is C:.
-test('This PC opens on its folders and drives, each drive with its free space', async ({ electronApp, appPage }) => {
-    await useTempHome(electronApp);
-    await appPage.reload();
-    await openThisPcStartingView(appPage);
-    const drive = appPage.getByTestId('this-pc-drives').locator(`${sel.thisPcPlace}[data-root-id="drive-c"]`);
-    await expect(drive).toContainText('Drive C:', { timeout: 20_000 });
-    await expect(drive.locator(sel.thisPcDriveSpace)).toHaveText(/^[\d.]+ [kMGT]?B free of [\d.]+ [kMGT]?B$/, { timeout: 20_000 });
-    await expect.soft(appPage.getByTestId('this-pc-folders').locator(`${sel.thisPcPlace}[data-root-id="home"]`)).toHaveText('Home');
-
-    // The space comes from the disk process, by drive id: the page names no path.
-    const [space] = await appPage.evaluate(() => (window as unknown as { electronAPI: { disk: {
-        call(id: string, op: string, args: unknown): Promise<({ free: number; total: number } | null)[]>;
-    } } }).electronAPI.disk.call(crypto.randomUUID(), 'space', { rootIds: ['drive-c'] }));
-    expect.soft(space && space.total > 0 && space.free <= space.total).toBe(true);
-
-    await openThisPcPlace(appPage, 'drive-c');
-    const view = VIEWS[1];
-    await view.activate(appPage);
-    await expect(appPage.locator(view.nameCell('Windows'))).toBeVisible({ timeout: 20_000 });
 });

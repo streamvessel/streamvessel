@@ -107,7 +107,6 @@ import { DynamicDialogModule } from "primeng/dynamicdialog";
 import { provideDialogService } from "../service/app-dialog.service";
 import { MessageModule } from "primeng/message";
 import { S3ConnectionsComponent } from './storage-manager/component/s3-connections/s3-connections.component';
-import { ThisPcHomeComponent } from './storage-manager/component/this-pc-home/this-pc-home.component';
 import { BucketSelectorComponent } from './storage-manager/component/bucket-selector/bucket-selector.component';
 import { ItemMenuComponent } from './storage-manager/component/item-menu/item-menu.component';
 import { PopoverModule } from "primeng/popover";
@@ -288,7 +287,6 @@ import { CorsPauseComponent, CorsPausePrompt } from './storage-manager/common/co
         DeletionRowsComponent,
         ProgressPanelComponent,
         S3ConnectionsComponent,
-        ThisPcHomeComponent,
         BucketSelectorComponent,
         ItemMenuComponent,
         FileUploaderComponent,

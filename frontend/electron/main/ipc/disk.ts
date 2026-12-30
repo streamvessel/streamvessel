@@ -3,7 +3,7 @@ import { Channels } from '../../shared/ipc-channels';
 import { DISK_OPS, DiskItem, DiskOp, DiskPin, TokenLifetime, TrashOutcome, WRITE_CHUNK_BYTES } from '../../shared/disk';
 import type { IpcRegistrar } from './caller';
 import { DiskError, DiskHost } from '../disk/disk-host';
-import { isCanonicalRelPath, isDriveRootId, pathHolds, Place, resolveIn, rootPath } from '../disk/disk-paths';
+import { isCanonicalRelPath, pathHolds, Place, resolveIn, rootPath } from '../disk/disk-paths';
 import { ReadTokens } from '../disk/read-tokens';
 import { windowsNameProblem, windowsPathProblem } from '../disk/windows-names';
 import { AskNatively, deleteForGood, DiskShellDeps, openWithDefault, trashOrAsk } from '../disk/disk-shell';
@@ -38,9 +38,6 @@ export interface DiskDeps {
     };
     ask: AskNatively;
 }
-
-/** A letter each, A to Z: the most drives one `space` call names. */
-const MAX_DRIVES = 26;
 
 /** Most items one `disk:trash` takes; the page sends a larger delete in batches of this. */
 export const TRASH_BATCH = 1000;
@@ -173,15 +170,6 @@ export function registerDiskHandlers(ipc: IpcRegistrar, deps: DiskDeps): void {
             watch(sender);
             const listed = await deps.host.call('roots', { places: deps.places() });
             return [...listed, ...deps.pins.places().map(pin => pin.id)];
-        }
-        if (op === 'space') {
-            // Drives alone, by id: the page never names a path, and a folder's volume is a drive's.
-            if (!Array.isArray(a.rootIds) || a.rootIds.length > MAX_DRIVES) refuse('Name the drives.');
-            const paths = (a.rootIds as unknown[]).map(id => isDriveRootId(id) ? rootPath(id, [], deps.platform) : undefined);
-            const asked = paths.filter((at): at is string => at !== undefined);
-            const read = asked.length ? await deps.host.call('space', { paths: asked }) : [];
-            let at = 0;
-            return paths.map(drive => drive === undefined ? null : read[at++] ?? null);
         }
         if (op === 'trashable') {
             // Asked as `disk:trash` will check them: a name the shell would misread is never taken.

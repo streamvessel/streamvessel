@@ -66,23 +66,12 @@ export interface DiskCalls {
      * offered with Undo, so what it will not take is never shown as gone. Deletes nothing.
      */
     trashable: { args: { items: DiskItem[] }; result: boolean[] };
-    /**
-     * The size and free bytes of each drive named (`drive-c`), in order, for This PC's starting
-     * view; null for a root that is no drive, or a drive that did not answer in time.
-     */
-    space: { args: { rootIds: string[] }; result: (DiskSpace | null)[] };
-}
-
-/** A drive's size and free bytes. */
-export interface DiskSpace {
-    free: number;
-    total: number;
 }
 
 export type DiskOp = keyof DiskCalls;
 
 export const DISK_OPS: readonly DiskOp[] = ['roots', 'page.open', 'page.next', 'page.close', 'stat',
-    'mkdir', 'rename', 'copy', 'moveFolder', 'saveUrl', 'copyFromPath', 'writeBytes', 'writeStream', 'writeChunk', 'removeEmptied', 'holds', 'trashable', 'space'];
+    'mkdir', 'rename', 'copy', 'moveFolder', 'saveUrl', 'copyFromPath', 'writeBytes', 'writeStream', 'writeChunk', 'removeEmptied', 'holds', 'trashable'];
 
 /** A pin as the page sees it: root id and folder name, never its path. */
 export interface DiskPin {

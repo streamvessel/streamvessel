@@ -33,11 +33,6 @@ export function driveRootId(letter: string): string {
     return `drive-${letter.toLowerCase()}`;
 }
 
-/** Whether a root id names a drive (`drive-c`), which only Windows has. */
-export function isDriveRootId(rootId: unknown): rootId is string {
-    return typeof rootId === 'string' && DRIVE_ROOT.test(rootId);
-}
-
 /** Where a root is, or undefined for an id that names none. A drive is one only on Windows. */
 export function rootPath(rootId: string, places: readonly Place[], platform: string): string | undefined {
     if (typeof rootId !== 'string') return undefined;

@@ -45,11 +45,6 @@ export const sel = {
     thisPcStart: '[data-testid="this-pc-start"]',
     thisPcStartOpen: '[data-testid="this-pc-start-open"]',
     thisPcStartAdd: '[data-testid="this-pc-start-add"]',
-    // This PC's starting view: a place is a button named by its root id (`home`, `drive-c`).
-    thisPcHome: '[data-testid="this-pc-home"]',
-    thisPcPlace: '[data-testid="this-pc-place"]',
-    thisPcDriveSpace: '[data-testid="this-pc-drive-space"]',
-    thisPcHomeLink: '[data-testid="this-pc-home-link"]',
     connectionRowEdit: '[data-testid="connection-row-edit"]',
     connectionRowDelete: '[data-testid="connection-row-delete"]',
     connectionRowMaintenance: '[data-testid="connection-row-maintenance"]',
