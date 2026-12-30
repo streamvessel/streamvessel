@@ -15,7 +15,7 @@ runs:
         package_json_file: frontend/package.json
 
     - name: Set up Node
-      uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version-file: frontend/.nvmrc
         # node_modules (below) is this action's only cache. With the pnpm store cached too, a run
