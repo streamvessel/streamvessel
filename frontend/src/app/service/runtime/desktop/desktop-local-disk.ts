@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { DiskEntry, DiskFailure, DiskItem, DiskPage, DiskPin, LocalDisk, OnDiskBytes, TokenLifetime, TrashOutcome } from '../local-disk';
+import { DiskEntry, DiskFailure, DiskItem, DiskPage, DiskPin, DiskSpace, LocalDisk, OnDiskBytes, TokenLifetime, TrashOutcome } from '../local-disk';
 
 /** The most bytes one `writeChunk` carries, as main accepts (`WRITE_CHUNK_BYTES` in `electron/shared/disk.ts`). */
 const WRITE_CHUNK_BYTES = 8 * 1024 * 1024;
@@ -140,6 +140,10 @@ export class DesktopLocalDisk extends LocalDisk {
 
     trashable(items: DiskItem[]): Promise<boolean[]> {
         return this.call('trashable', { items });
+    }
+
+    space(rootIds: string[]): Promise<(DiskSpace | null)[]> {
+        return this.call('space', { rootIds });
     }
 
     trash(items: DiskItem[], forGood = false): Promise<TrashOutcome[]> {

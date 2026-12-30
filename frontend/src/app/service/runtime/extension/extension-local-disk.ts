@@ -24,6 +24,7 @@ export class ExtensionLocalDisk extends LocalDisk {
     saveUrl(): Promise<never> { return this.refuse(); }
     isOnDisk(): boolean { return false; }
     trashable(): Promise<never> { return this.refuse(); }
+    space(): Promise<never> { return this.refuse(); }
     copyFromFile(): Promise<never> { return this.refuse(); }
     writeBlob(): Promise<never> { return this.refuse(); }
     writeBytes(): Promise<never> { return this.refuse(); }

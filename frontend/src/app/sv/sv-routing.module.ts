@@ -17,6 +17,8 @@ import { registeredIfSignedInGuard } from './common/service/registered-if-signed
 import { localOnlyClient, packagedApp } from '../service/target';
 import { registeredKeepingUrlGuard } from './common/service/registered-keeping-url.guard';
 import { uncopiedKeyGuard } from './storage-manager/share/uncopied-key.service';
+import { ThisPcHomeComponent } from './storage-manager/component/this-pc-home/this-pc-home.component';
+import { thisPcHomeGuard } from './storage-manager/component/this-pc-home/this-pc-home.guard';
 
 const REGISTRATION_CHECK = localOnlyClient() ? [] : [isRegistrationCompletedGuard];
 
@@ -32,6 +34,8 @@ export const SV_ROUTES: Routes = [
     // Never activates: the guard always redirects onto the entry above, which is
     // where isRegistrationCompletedGuard then runs.
     { path: 's3-explorer/:connectionId', component: ExplorerShellComponent, canActivate: [openConnectionRedirectGuard] },
+    // This PC's starting view: its folders and drives, as File Explorer opens This PC.
+    { path: 'this-pc', component: ThisPcHomeComponent, canActivate: [...REGISTRATION_CHECK, thisPcHomeGuard] },
     { path: 'welcome', component: WelcomeComponent, canActivate: [welcomeGuard] },
     { path: 's3-connections', component: S3ConnectionsComponent, canActivate: REGISTRATION_CHECK,
       canDeactivate: KEEPS_UNCOPIED_KEY },

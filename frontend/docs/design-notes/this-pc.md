@@ -11,7 +11,15 @@ deletable (`isBuiltIn`), and left out of the welcome guard, the landing route an
 connection, the Connections page opens on it (`startsWithThisPc`, `#thisPcStart`): a Browse this PC
 card with Open This PC, beside Connect cloud storage (Add connection) and, on a device-only client,
 Already use it elsewhere? (Import), in place of the empty state and of a lone table row. This PC is
-never called "no connections"; where it is not served, the empty state is today's. A root is a place (`home`, `documents`, `drive-c`); an id is a forward-slash
+never called "no connections"; where it is not served, the empty state is today's. Open, on the
+card or This PC's row, goes to **This PC's starting view** (`/this-pc`, `ThisPcHomeComponent`,
+behind `thisPcHomeGuard`), as File Explorer opens This PC: Folders (Home, the known folders, the
+pins), then Devices and drives, each drive with its free space (`LocalDisk.space`, asked by drive
+id once the places are drawn, so a slow drive never holds the view; a drive that does not answer
+shows no space). A place opens the explorer on that root in place of the workspace
+(`ExplorerPanesService.openAt`, with `connector: 'disk'` as the bucket selector emits it: a pane
+that starts on a scope without it watches nothing). "All folders and drives" in the root list
+leads back to it. A root is a place (`home`, `documents`, `drive-c`); an id is a forward-slash
 path under it (`disk-ids.ts`), so `rootPrefix` is never set. Rules that are load-bearing:
 
 - **The connector reads through `LocalDisk`** (`service/runtime/local-disk.ts`, bound in all three

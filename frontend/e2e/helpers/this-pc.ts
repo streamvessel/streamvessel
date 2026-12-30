@@ -2,17 +2,34 @@ import { expect, type Page } from '@playwright/test';
 import { rowByName, sel } from './selectors';
 
 /**
- * Opens This PC from the Connections page: from its card while it is the only connection (the
- * first screen), from its row once there are others.
+ * Opens This PC from the Connections page, from its card while it is the only connection (the
+ * first screen) or from its row once there are others, then a place of its starting view: Home
+ * unless another is named (`drive-c`, `documents`).
  */
-export async function openThisPcFromConnections(page: Page): Promise<void> {
+export async function openThisPcFromConnections(page: Page, rootId = 'home'): Promise<void> {
+    await openThisPcStartingView(page);
+    await openThisPcPlace(page, rootId);
+}
+
+/** A place of This PC's starting view, which opens the explorer on it. */
+export async function openThisPcPlace(page: Page, rootId: string): Promise<void> {
+    const place = page.locator(`${sel.thisPcHome} ${sel.thisPcPlace}[data-root-id="${rootId}"]`);
+    await expect(place).toBeVisible({ timeout: 20_000 });
+    await place.click();
+}
+
+/** This PC's starting view, its folders and drives, from the Connections page. */
+export async function openThisPcStartingView(page: Page): Promise<void> {
     const way = page.locator(`${sel.thisPcStartOpen}, ${rowByName('This PC')} ${sel.connectionRowOpen}`).first();
     // A reload keeps the page it was on: from the explorer, go to Connections first.
     const explorer = page.locator('app-explorer-actions').first();
-    await expect(way.or(explorer)).toBeVisible({ timeout: 20_000 });
+    const startingView = page.locator(sel.thisPcHome);
+    await expect(way.or(explorer).or(startingView).first()).toBeVisible({ timeout: 20_000 });
+    if (await startingView.isVisible()) return;
     if (!(await way.isVisible())) await goToConnections(page);
     await expect(way).toBeVisible({ timeout: 20_000 });
     await way.click();
+    await expect(page.locator(sel.thisPcHome)).toBeVisible({ timeout: 20_000 });
 }
 
 /** To Connections from the top bar where it has room for the link (1024px and wider), else from the menu. */

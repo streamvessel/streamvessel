@@ -146,6 +146,9 @@ class FakeDisk extends LocalDisk {
     async trashable(items: DiskItem[]): Promise<boolean[]> {
         return items.map(item => this.takes(item));
     }
+    async space(rootIds: string[]): Promise<null[]> {
+        return rootIds.map(() => null);
+    }
     async trash(items: DiskItem[], forGood = false): Promise<TrashOutcome[]> {
         this.trashCalls.push(items);
         this.trashedForGood.push(forGood);

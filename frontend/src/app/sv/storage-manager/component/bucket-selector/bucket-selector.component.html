@@ -93,6 +93,10 @@
                         <button pButton type="button" class="p-button-text p-button-sm w-full justify-content-start"
                                 icon="sv-icon sv-icon-pin" label="Add a folder…" data-testid="pin-folder"
                                 (click)="bucketDropdown.hide(); pinFolder()"></button>
+                        <!-- This PC's starting view, as File Explorer's This PC: every folder and drive. -->
+                        <a pButton class="p-button-text p-button-sm w-full justify-content-start" routerLink="/this-pc"
+                           icon="sv-icon sv-icon-hard-drive" label="All folders and drives" data-testid="this-pc-home-link"
+                           (click)="bucketDropdown.hide()"></a>
                     </div>
                     <div *ngIf="canCreateBucket" class="bucket-panel-footer">
                         <button pButton type="button" class="p-button-text p-button-sm w-full justify-content-start"
@@ -179,6 +183,9 @@
                 <button pButton type="button" class="p-button-text p-button-sm w-full justify-content-start"
                         icon="sv-icon sv-icon-pin" label="Add a folder…" data-testid="pin-folder"
                         (click)="rootList.hide(); pinFolder()"></button>
+                <a pButton class="p-button-text p-button-sm w-full justify-content-start" routerLink="/this-pc"
+                   icon="sv-icon sv-icon-hard-drive" label="All folders and drives" data-testid="this-pc-home-link"
+                   (click)="rootList.hide()"></a>
             </div>
         </div>
     </ng-template>

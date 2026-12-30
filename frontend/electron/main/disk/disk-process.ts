@@ -5,6 +5,7 @@ import type { DiskRequest, DiskReply } from './disk-host';
 import { openRead } from './disk-reads';
 import { chunkPortOf, MainPortLike } from './read-stream';
 import { DiskWrites, SaveFetch } from './disk-writes';
+import { DriveSpace } from './disk-space';
 import { DISK_JOURNAL_ARG } from '../../shared/disk';
 
 /**
@@ -36,6 +37,7 @@ function fetcher(): SaveFetch {
 /** Where writes note their temporary files (`DiskWrites`): main names it, in the app's user data. */
 const journal = process.argv.find(arg => arg.startsWith(DISK_JOURNAL_ARG))?.slice(DISK_JOURNAL_ARG.length) || undefined;
 const writes = new DiskWrites(process.platform, run, fetcher(), journal);
+const space = new DriveSpace();
 
 /** Calls under way, and those of them main gave up on, whose answers are dropped. */
 const running = new Set<number>();
@@ -86,6 +88,7 @@ async function serve(request: Extract<DiskRequest, { op: string }>, ports: reado
         case 'remove': return writes.remove(args.paths);
         case 'removeEmptied': return writes.removeEmptied(args.paths);
         case 'binCheck': return writes.binCheck(args.paths);
+        case 'space': return space.of(args.paths);
         default: throw Object.assign(new Error(`Unknown operation ${String(op)}`), { code: 'EOP' });
     }
 }

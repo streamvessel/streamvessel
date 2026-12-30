@@ -1,4 +1,4 @@
-import type { DiskEntry, DiskPage } from '../../shared/disk';
+import type { DiskEntry, DiskPage, DiskSpace } from '../../shared/disk';
 import type { DiskFailure } from './disk-ops';
 import type { Place } from './disk-paths';
 import type { ReadHead, ReadRequest } from './disk-reads';
@@ -25,6 +25,7 @@ export type DiskRequest =
     | { id: number; op: 'remove'; args: { paths: string[] } }
     | { id: number; op: 'removeEmptied'; args: { paths: string[] } }
     | { id: number; op: 'binCheck'; args: { paths: string[] } }
+    | { id: number; op: 'space'; args: { paths: string[] } }
     | { cancel: number };
 
 /** What the disk process answers: a result or a failure, and on the way, bytes written. */
@@ -57,6 +58,7 @@ export interface DiskResults {
     remove: (string | undefined)[];
     removeEmptied: number;
     binCheck: TrashVerdict[];
+    space: (DiskSpace | null)[];
 }
 
 /** The part of Electron's `UtilityProcess` the host uses. */

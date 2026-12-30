@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { test, expect, resetUserData } from '../fixtures/electron-app';
 import { sel } from '../helpers/selectors';
-import { openThisPcFromConnections, setShowHiddenItems } from '../helpers/this-pc';
+import { openThisPcFromConnections, openThisPcPlace, openThisPcStartingView, setShowHiddenItems } from '../helpers/this-pc';
 import { VIEWS } from '../helpers/explorer-views';
 import { makeZip } from '../helpers/zip';
 
@@ -96,7 +96,8 @@ test('This PC lists Home, with the LOCAL_DISK flag on as every build has it', as
     await expect.soft(appPage.getByText('No connections yet')).toHaveCount(0);
     await expect.soft(appPage.locator(sel.connectionRow)).toHaveCount(0);
     await appPage.locator(sel.thisPcStartOpen).click();
-    // Home is the first place, and a connection opens on its first root.
+    // The card opens This PC's starting view, and Home there opens the explorer on it.
+    await openThisPcPlace(appPage, 'home');
 
     const view = VIEWS[1];
     await view.activate(appPage);
@@ -109,6 +110,28 @@ test('This PC lists Home, with the LOCAL_DISK flag on as every build has it', as
     // A folder opens with a listing from the disk process.
     await appPage.locator(view.nameCell('docs')).dblclick();
     await expect(appPage.locator(view.nameCell('notes.txt'))).toBeVisible({ timeout: 20_000 });
+});
+
+// As File Explorer opens This PC: its folders, then its drives, which only Windows has
+// (electron-disk-windows.spec.ts reads their space). The root list leads back to it.
+test('This PC opens on its folders, and the root list leads back to them', async ({ electronApp, appPage }) => {
+    await useTempHome(electronApp);
+    await appPage.reload();
+    await openThisPcStartingView(appPage);
+    const folders = appPage.getByTestId('this-pc-folders');
+    await expect(folders.locator(`${sel.thisPcPlace}[data-root-id="home"]`)).toHaveText('Home');
+    // Off Windows there is no drive letter, and no group for drives.
+    await expect.soft(appPage.getByTestId('this-pc-drives')).toHaveCount(0);
+
+    await openThisPcPlace(appPage, 'home');
+    const view = VIEWS[1];
+    await view.activate(appPage);
+    // On Home, at the folder it was last left on (an earlier test's Home/docs), as Open did.
+    await expect(appPage.locator(sel.feBreadcrumb).getByText('Home', { exact: true })).toBeVisible({ timeout: 20_000 });
+
+    await appPage.getByTestId('bucket-switch').click();
+    await appPage.getByTestId('bucket-switch-list').locator(sel.thisPcHomeLink).click();
+    await expect(appPage.locator(sel.thisPcHome)).toBeVisible({ timeout: 20_000 });
 });
 
 test('a dot-folder is hidden until Show hidden items, which the app remembers', async ({ electronApp, appPage }) => {

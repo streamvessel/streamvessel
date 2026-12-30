@@ -1247,6 +1247,11 @@ export class S3ConnectionsComponent implements OnInit {
     // A query param, not a path segment: the explorer sheds it without leaving its
     // route entry, so the shell is not rebuilt and its guard does not run twice.
     onOpen(s3Connection: S3Connection) {
+        // This PC opens on its starting view, its folders and drives, as File Explorer opens it.
+        if (isBuiltIn(s3Connection)) {
+            void this.router.navigate(['this-pc']);
+            return;
+        }
         void this.router.navigate(['s3-explorer'], { queryParams: { open: s3Connection.connectionId } });
     }
 

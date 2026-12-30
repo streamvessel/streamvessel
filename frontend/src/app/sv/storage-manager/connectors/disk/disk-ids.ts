@@ -32,10 +32,17 @@ export function forgetPinName(rootId: string): void {
     pinNames.delete(rootId);
 }
 
+const DRIVE_ROOT = /^drive-([a-z])$/;
+
+/** A drive's root (`drive-c`), which only Windows has. */
+export function isDriveRootId(rootId: string): boolean {
+    return DRIVE_ROOT.test(rootId);
+}
+
 /** What a root of This PC is called on screen: `home` is Home, `drive-c` is Drive C:, a pin its folder's name. */
 export function diskRootLabel(rootId: string): string {
     if (isPinRootId(rootId)) { return pinNames.get(rootId) ?? 'Pinned folder'; }
-    const drive = /^drive-([a-z])$/.exec(rootId);
+    const drive = DRIVE_ROOT.exec(rootId);
     if (drive) { return `Drive ${drive[1].toUpperCase()}:`; }
     return rootId ? rootId[0].toUpperCase() + rootId.slice(1) : rootId;
 }
