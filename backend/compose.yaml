@@ -26,7 +26,7 @@ services:
       - "host.docker.internal:host-gateway"
 
   ministack:
-    image: ministackorg/ministack:1.6.2
+    image: ministackorg/ministack:1.6.3
     ports:
       # Override when something else already holds 4566 (e.g. the web app e2e stack).
       - "${MINISTACK_PORT:-4566}:4566"
