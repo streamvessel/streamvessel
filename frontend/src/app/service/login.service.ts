@@ -4,7 +4,7 @@ import { EMPTY, Observable, defer, firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { pkceChallenge } from '../utils/pkce-challenge';
 import { noRetry } from '../interceptors/http-context-tokens';
-import { WebAuthFlow } from './runtime/web-auth-flow';
+import { SignInCancelled, WebAuthFlow } from './runtime/web-auth-flow';
 import { backendBase, backendHostLabel, backendOriginPattern } from './backend-url';
 import { AnalyticsService } from './analytics.service';
 import type { LoginSource } from './login-source';
@@ -21,6 +21,8 @@ export type LoginProvider = 'google' | 'github';
 export class LoginService {
     /** Launches still out in the browser: a new one can start before the one it replaces has ended. */
     private launches = 0;
+    /** The latest packaged sign-in not given up; an earlier one stops at its next step. */
+    private attempt = 0;
 
     constructor(
         private http: HttpClient,
@@ -47,13 +49,25 @@ export class LoginService {
         return this.launches > 0 && this.webAuthFlow.cancellable;
     }
 
-    /** Gives up a sign-in waiting on the system browser (`WebAuthFlow.cancel`). */
+    /**
+     * Gives the sign-in up at whatever step it is, so it stores no token. Where the user closes a
+     * window instead (the extension), it runs on to its end.
+     */
     cancel(): void {
+        if (this.webAuthFlow.cancellable) {
+            this.attempt++;
+        }
         this.webAuthFlow.cancel();
     }
 
     private packagedLogin(provider: LoginProvider, source: LoginSource): Observable<void> {
         return defer(async () => {
+            const attempt = ++this.attempt;
+            const stopIfGivenUp = () => {
+                if (attempt !== this.attempt) {
+                    throw new SignInCancelled();
+                }
+            };
             const granted = await this.origins.ensureOrigins(
                 backendHostLabel(), [backendOriginPattern()], BACKEND_GRANT_REASON);
             if (!granted) {
@@ -63,6 +77,7 @@ export class LoginService {
             const server = backendBase();
             const clientCallback = await this.webAuthFlow.prepareRedirectUri();
             const { code_verifier, code_challenge } = await pkceChallenge();
+            stopIfGivenUp();
             const redirectUrl = await this.launch(this.authorizationUrl(provider, clientCallback, code_challenge));
             // The code and its verifier together are a sign-in: only the server that issued the code
             // may see them, and its token is of no use to the one picked since.
@@ -81,6 +96,7 @@ export class LoginService {
                 // The code is one-shot: the server claims it before comparing the verifier.
                 noRetry()));
 
+            stopIfGivenUp();
             await this.tokens.store(toStoredToken(response));
             this.analytics.trackLogin(provider, source);
         });

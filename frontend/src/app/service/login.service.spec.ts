@@ -5,7 +5,7 @@ import { HttpClient, provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { NEVER, Subject, firstValueFrom, of, throwError } from 'rxjs';
 import { LoginProvider, LoginService } from './login.service';
-import { WebAuthFlow } from './runtime/web-auth-flow';
+import { SignInCancelled, WebAuthFlow } from './runtime/web-auth-flow';
 import { AnalyticsService } from './analytics.service';
 import type { LoginSource } from './login-source';
 import { AuthTokenService } from './auth-token.service';
@@ -263,6 +263,39 @@ describe('LoginService packaged sign-in', () => {
         webAuthFlow.launch.mockReturnValue(NEVER);
         await reachExchange();
         expect(service.waitingForBrowser).toBe(false);
+    });
+
+    it('stores nothing once given up, even with the code already traded', async () => {
+        Object.assign(webAuthFlow, { cancellable: true });
+        const done = await reachExchange();
+        service.cancel();
+        http.expectOne(EXCHANGE).flush(TOKEN_BODY);
+        await new Promise(resolve => setTimeout(resolve));
+
+        expect(done.error).toBeInstanceOf(SignInCancelled);
+        expect(tokens.store).not.toHaveBeenCalled();
+    });
+
+    it('opens no browser for a sign-in given up while it was being prepared', async () => {
+        Object.assign(webAuthFlow, { cancellable: true });
+        let listening!: (callback: string) => void;
+        webAuthFlow.prepareRedirectUri.mockReturnValue(new Promise<string>(resolve => listening = resolve));
+        const failed = expect(firstValueFrom(service.login('google', 'welcome'))).rejects.toThrowError(SignInCancelled);
+        await new Promise(resolve => setTimeout(resolve));
+        service.cancel();
+        listening(CALLBACK);
+        await failed;
+        expect(webAuthFlow.launch).not.toHaveBeenCalled();
+    });
+
+    it('lets the extension\'s sign-in finish after the user leaves the page', async () => {
+        Object.assign(webAuthFlow, { cancellable: false });
+        const done = await reachExchange();
+        service.cancel();
+        http.expectOne(EXCHANGE).flush(TOKEN_BODY);
+        await new Promise(resolve => setTimeout(resolve));
+        expect(done.value).toBe(true);
+        expect(tokens.store).toHaveBeenCalledTimes(1);
     });
 
     it('passes a cancel on to the flow', () => {
