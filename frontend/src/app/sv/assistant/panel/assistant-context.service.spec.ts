@@ -1,7 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { Subject, throwError, of } from 'rxjs';
-import { environment } from '../../../../environments/environment';
-import { Connection, ConnectionTypeEnum } from '../../storage-manager/service/dto/connection';
+import { throwError, of } from 'rxjs';
 import { vi } from 'vitest';
 import { DynamicS3ConnectionService } from '../../storage-manager/service/dynamic-s3-connection.service';
 import { AssistantContextService, CONNECTIONS_RETRY_MS } from './assistant-context.service';
@@ -73,46 +71,11 @@ describe('AssistantContextService', () => {
         expect(service.place()).toBe(first);
     });
 
-    describe('in a packaged app', () => {
-        const savedTarget = environment.target;
-        beforeEach(() => { Object.assign(environment, { target: 'desktop' }); });
-        afterEach(() => { Object.assign(environment, { target: savedTarget }); });
-
-        /** The place before the connection list has come, and after it came holding `listed`. */
-        function places(listed: Partial<Connection>[]) {
-            const list = new Subject<Connection[]>();
-            TestBed.configureTestingModule({
-                providers: [...assistantHostProviders(fakeExplorer()), AssistantContextService,
-                    { provide: DynamicS3ConnectionService, useValue: { getConnections: () => list } }],
-            });
-            const service = TestBed.inject(AssistantContextService);
-            service.refresh();
-            service.refresh();
-            const before = service.place();
-            const sentBefore = service.runView();
-            list.next(listed as Connection[]);
-            list.complete();
-            return { before, sentBefore, after: service.place() };
-        }
-
-        it('sends nothing of a device connection, known as one or not yet', () => {
-            const { before, sentBefore, after } = places(
-                [{ connectionId: 'c-1', connectionName: 'Laptop', type: ConnectionTypeEnum.local }]);
-            expect(before.state).toBe('unsupported');
-            expect(sentBefore).toBeNull();
-            expect(after).toEqual({ state: 'unsupported', connectionName: 'Laptop' });
-        });
-
-        it('works on an account connection once the list names it', () => {
-            const { before, after } = places([{ connectionId: 'c-1', connectionName: 'Main', type: ConnectionTypeEnum.cloud }]);
-            expect(before.state).toBe('unsupported');
-            expect(after.state).toBe('ready');
-        });
-
-        // The account's half of the list could not be read: the server decides.
-        it('works on a connection the list leaves out', () => {
-            expect(places([]).after.state).toBe('ready');
-        });
+    // A packaged app has such connections; the server cannot reach them.
+    it('sends nothing of a connection kept on the device', () => {
+        const service = context(fakeExplorer({ onAccount: false }));
+        expect(service.place().state).toBe('unsupported');
+        expect(service.runView()).toBeNull();
     });
 
     it('reads the connections again a while after a read failed', () => {

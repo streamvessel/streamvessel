@@ -15,8 +15,8 @@ interface ServerFeatureRule {
     hiddenOn?: () => boolean;
     /** Targets that show it as Coming soon where it would otherwise be shown. */
     soonOn?: () => boolean;
-    /** Targets that show it only on the server's answer, never on the build flag alone. */
-    needsAnswerOn?: () => boolean;
+    /** Shown only on the server's answer, never on the build flag alone. */
+    needsAnswer?: boolean;
 }
 
 /**
@@ -37,9 +37,9 @@ export const SERVER_FEATURES = {
     // Not offered on desktop yet.
     connectionReports: { flag: 'CONNECTION_ISSUE_REPORT', key: 'connectionReports', hiddenOn: desktopApp },
     maintenance: { flag: 'MAINTENANCE', key: 'maintenance' },
-    // Not offered in the extension. The desktop app has it with an account alone, and gets no answer
-    // while signed out.
-    assistant: { flag: 'ASSISTANT', key: 'assistant', hiddenOn: chromeExtension, needsAnswerOn: packagedApp },
+    // It works on an account's connections alone. A server with no answer to give, or the desktop app
+    // signed out, has none of it to offer.
+    assistant: { flag: 'ASSISTANT', key: 'assistant', hiddenOn: chromeExtension, needsAnswer: true },
 } satisfies Record<string, ServerFeatureRule>;
 
 export type ServerFeature = keyof typeof SERVER_FEATURES;
@@ -57,7 +57,7 @@ export type Visibility = 'shown' | 'coming-soon' | 'hidden';
  * | off         | hidden      | hidden     | hidden                    |
  *
  * "No answer" is an older server (no such route), a packaged app signed out, or no answer and
- * nothing kept: the build flag alone decides.
+ * nothing kept: the build flag alone decides, except for a feature that `needsAnswer`, hidden there.
  */
 export function visibility(build: FlagState, served: boolean | null): Visibility {
     if (build === 'off' || served === false) {
@@ -89,7 +89,7 @@ export class ServerFeatures {
     state(feature: ServerFeature): Visibility {
         const rule: ServerFeatureRule = SERVER_FEATURES[feature];
         if (rule.hiddenOn?.()) return 'hidden';
-        if (rule.needsAnswerOn?.() && this.store.state.kind !== 'config') return 'hidden';
+        if (rule.needsAnswer && this.store.state.kind !== 'config') return 'hidden';
         const state = visibility(this.buildState(rule.flag), served(this.store.state, feature));
         return state === 'shown' && rule.soonOn?.() ? 'coming-soon' : state;
     }

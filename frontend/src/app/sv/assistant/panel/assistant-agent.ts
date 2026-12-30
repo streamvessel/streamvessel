@@ -6,11 +6,11 @@ import { AssistantForwardedProps } from './api/assistant-api.types';
 import { pacedIntoZone } from './paced-into-zone';
 
 /** What the agent needs from the app, kept apart so a spec can stand in for it. */
-export interface AssistantSession {
+export abstract class AssistantSession {
     /** What proves the user to the server, read again for every run: it can change while the panel is open. */
-    headers(): Record<string, string>;
+    abstract headers(): Record<string, string>;
     /** The backend refused the session (401): send the user to sign in, as the interceptors do. */
-    signIn(): void;
+    abstract signIn(): void;
 }
 
 /** What goes with each run: the explorer's view and the AI service; null while no bucket is open. */

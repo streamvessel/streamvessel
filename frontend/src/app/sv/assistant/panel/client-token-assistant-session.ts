@@ -1,13 +1,13 @@
 import { Injectable } from '@angular/core';
-import { AuthService } from '../../../service/auth.service';
 import { AuthTokenService } from '../../../service/auth-token.service';
 import { AssistantSession } from './assistant-agent';
 
 /** A packaged app's session is its account token, sent as `AuthTokenInterceptor` sends it. */
 @Injectable()
-export class ClientTokenAssistantSession implements AssistantSession {
+export class ClientTokenAssistantSession extends AssistantSession {
 
-    constructor(private tokens: AuthTokenService, private auth: AuthService) {
+    constructor(private tokens: AuthTokenService) {
+        super();
     }
 
     headers(): Record<string, string> {
@@ -15,12 +15,8 @@ export class ClientTokenAssistantSession implements AssistantSession {
         return token ? { Authorization: `Bearer ${token}` } : {};
     }
 
-    /** The token is dead: forgetting it opens the sign-in page. With it gone already, the page is opened here. */
+    /** The token is dead: forgetting it opens the sign-in page. */
     signIn(): void {
-        if (this.tokens.token) {
-            void this.tokens.invalidate();
-        } else {
-            this.auth.login(undefined, 'forced');
-        }
+        void this.tokens.invalidate();
     }
 }

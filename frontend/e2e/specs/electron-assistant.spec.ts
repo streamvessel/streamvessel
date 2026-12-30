@@ -1,9 +1,10 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test, expect, resetUserData } from '../fixtures/electron-app';
-import { textAnswer } from '../fixtures/assistant-mock';
+import { sse, textAnswer } from '../fixtures/assistant-mock';
 import { installRoutes, MOCK_BUCKET, MOCK_CONNECTION, WebMockBackend } from '../fixtures/web';
 import { openSignIn, signInByEmail, TOKEN, tokenAnswer, useServer } from '../helpers/electron-account';
+import { SERVING_ASSISTANT } from '../helpers/install-config';
 import { rowByName, sel } from '../helpers/selectors';
 
 /**
@@ -35,10 +36,10 @@ test('signed in, the chat streams an answer about an account connection, with th
                 return;
             }
             const events = textAnswer(body, 'Your bucket holds two files.');
-            const [started, opened, content, ...rest] = events.map(event => `data: ${JSON.stringify(event)}\n\n`);
             response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-            response.write(started + opened + content);
-            finish = () => response.end(rest.join(''));
+            // Up to the text itself; the end waits for the test.
+            response.write(sse(events.slice(0, 3)));
+            finish = () => response.end(sse(events.slice(3)));
         } else {
             response.writeHead(404).end();
         }
@@ -47,11 +48,7 @@ test('signed in, the chat streams an answer about an account connection, with th
     try {
         const mock = new WebMockBackend();
         mock.loggedIn = true;
-        mock.installConfig = {
-            dedicated: false, branding: null,
-            signIn: { mode: 'stream-vessel-login', google: true, github: true, email: true },
-            features: { assistant: true, sharing: true },
-        };
+        mock.installConfig = SERVING_ASSISTANT;
         mock.assistant.seedAiService();
         const id = mock.seedConnection(MOCK_CONNECTION).connectionId!;
         mock.seedBucketKeys(id, MOCK_BUCKET, ['notes.txt', 'old/a.txt']);

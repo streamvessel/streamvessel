@@ -1,20 +1,16 @@
-import { spyObj } from '../../../../testing/spy-obj';
-import { AuthService } from '../../../service/auth.service';
 import { AuthTokenService } from '../../../service/auth-token.service';
 import { FakeKeyValueStorage } from '../../../service/runtime/testing/fake-key-value-storage';
 import { ClientTokenAssistantSession } from './client-token-assistant-session';
 
 describe('ClientTokenAssistantSession', () => {
     let tokens: AuthTokenService;
-    let auth: ReturnType<typeof spyObj<AuthService>>;
     let session: ClientTokenAssistantSession;
     const signIn = (token: string) =>
         tokens.store({ token, expiresAt: new Date(Date.now() + 60_000).toISOString(), email: 'user@example.com' });
 
     beforeEach(() => {
         tokens = new AuthTokenService(new FakeKeyValueStorage());
-        auth = spyObj<AuthService>('AuthService', ['login']);
-        session = new ClientTokenAssistantSession(tokens, auth);
+        session = new ClientTokenAssistantSession(tokens);
     });
 
     afterEach(() => tokens.clear());
@@ -34,11 +30,5 @@ describe('ClientTokenAssistantSession', () => {
         session.signIn();
         await vi.waitFor(() => expect(ended).toBe(1));
         expect(session.headers()).toEqual({});
-        expect(auth.login).not.toHaveBeenCalled();
-    });
-
-    it('opens the sign-in page itself once the token is gone', () => {
-        session.signIn();
-        expect(auth.login).toHaveBeenCalledWith(undefined, 'forced');
     });
 });

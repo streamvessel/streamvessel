@@ -4,13 +4,8 @@ import type { Locator, Page, Request } from '@playwright/test';
 import { CHECKOUT_ROOT } from '../../env';
 import { confirmAnswer, MockAssistantRun, MockRunAnswer, textAnswer } from '../../fixtures/assistant-mock';
 import { expect, MOCK_BUCKET, MOCK_CONNECTION, test, WebMockBackend } from '../../fixtures/web';
+import { SERVING_ASSISTANT } from '../../helpers/install-config';
 import { sel } from '../../helpers/selectors';
-
-const SERVING_ASSISTANT = {
-    dedicated: false, branding: null,
-    signIn: { mode: 'stream-vessel-login', google: true, github: true, email: true },
-    features: { assistant: true, sharing: true },
-};
 
 /** Opens the explorer on one account connection with the assistant offered; answers its id. */
 async function openExplorer(page: Page, mock: WebMockBackend, aiService = true, shared = false,
@@ -100,7 +95,7 @@ async function underExtensionPolicy(page: Page): Promise<void> {
 }
 
 // The panel calls the server alone, and draws an image an answer names as a link, never fetching it. It
-// runs under the extension's CSP (src/extension/manifest.json): the panel is web only, but its code
+// runs under the extension's CSP (src/extension/manifest.json): the panel is not in the extension, but its code
 // must need no eval and no remote script, and try no request a stricter page would refuse.
 test('the chat answers through the server alone, nothing leaves the page, and the extension\'s policy refuses nothing', async ({ page, mockBackend, baseURL }) => {
     const origin = new URL(baseURL!).origin;

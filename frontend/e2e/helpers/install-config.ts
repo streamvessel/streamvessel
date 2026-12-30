@@ -8,3 +8,6 @@ export const ALL_ON = {
         connectionReports: false, maintenance: true,
     },
 };
+
+/** The same from one that offers the assistant. */
+export const SERVING_ASSISTANT = { ...ALL_ON, features: { assistant: true, sharing: true } };

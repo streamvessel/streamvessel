@@ -45,7 +45,7 @@ export const environment = {
         MAINTENANCE: 'on',
         // Log agents: off until the backend ingest routes ship; ?features=LOG_AGENTS shows them.
         LOG_AGENTS: 'off',
-        // The assistant is web only: the device's connections are out of the server's reach.
+        // Not offered in the extension (SERVER_FEATURES).
         ASSISTANT: 'off',
         PANE_FUNCTION_KEYS: 'off',
         SCOPED_CLOUD_CONNECTIONS_ENABLED: 'on',

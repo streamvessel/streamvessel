@@ -24,7 +24,7 @@ the transcript and input) over `@ag-ui/client`'s `HttpAgent` on the server's `PO
   dynamically, so its own check never runs when the explorer changes. That check reads no rows: the
   selected keys are read once, as the run starts (`runView`). Its ids are the explorer's
   own, which already hold a scoped connection's root. Only an account S3 or Azure connection with a bucket open is
-  `ready` (in the desktop app only once the connection list tells it from a device connection); elsewhere the chat is replaced by why not, and the agent refuses a run (`NoBucketOnScreen`).
+  `ready` (`onAccount`, so never a device connection); elsewhere the chat is replaced by why not, and the agent refuses a run (`NoBucketOnScreen`).
 - **A run applies events to its own copy of the messages**, so nothing is added beside a running
   one with `addMessage`. A message sent while a run goes is queued at the server
   (`POST /threads/{id}/messages`) and shown as pending; when the run takes it (CUSTOM

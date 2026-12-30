@@ -1,13 +1,12 @@
 import { DestroyRef, Injectable, signal } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { isArchivePath, splitArchivePath } from '../../storage-manager/common/archive/archive-path';
-import { packagedApp } from '../../../service/target';
-import { sameScopedStorage, scopeRoot } from '../../storage-manager/common/connection-scope';
+import { onAccount, sameScopedStorage, scopeRoot } from '../../storage-manager/common/connection-scope';
 import { parentOf } from '../../storage-manager/common/explorer-item';
 import { addTrailingSlashIfStringIsNotEmpty } from '../../storage-manager/common/key-path';
 import { isObjectStorageConnector } from '../../storage-manager/connectors/connector-scheme';
 import { providerLacksVersioning } from '@stream-vessel/s3-endpoint-kit';
-import { Connection, ConnectionTypeEnum, isS3Connection } from '../../storage-manager/service/dto/connection';
+import { Connection, isS3Connection } from '../../storage-manager/service/dto/connection';
 import { DynamicS3ConnectionService } from '../../storage-manager/service/dynamic-s3-connection.service';
 import { ExplorerPanesService } from '../../storage-manager/service/explorer-panes.service';
 import { ExplorerToolbarSlotRegistry } from '../../storage-manager/service/explorer-toolbar-slot-registry.service';
@@ -115,13 +114,8 @@ export class AssistantContextService {
         }
         const connection = this.connections().get(sd.connectionId);
         const connectionName = connection?.connectionName ?? '';
-        if (!isObjectStorageConnector(sd.connector) || connection?.type === ConnectionTypeEnum.local) {
-            return { state: 'unsupported', connectionName };
-        }
-
-        // A packaged app has connections of the device's too, which only the list tells apart: until it
-        // is read, nothing of one may go to the server.
-        if (packagedApp() && !connection && (this.reading || !this.readFor.has(sd.connectionId))) {
+        // A packaged app has connections of the device's too: nothing of one may go to the server.
+        if (!isObjectStorageConnector(sd.connector) || !onAccount(sd)) {
             return { state: 'unsupported', connectionName };
         }
 

@@ -36,9 +36,8 @@ import { ResizeEdgeDirective } from '../resize-edge.directive';
 
 export const ASSISTANT_AGENT_PATH = '/api/assistant/agent';
 
-export function assistantAgent(zone: NgZone, web: WebAssistantSession, clientToken: ClientTokenAssistantSession,
-                               context: AssistantContextService, state: AssistantPanelState): AssistantAgent {
-    const session: AssistantSession = usesClientToken() ? clientToken : web;
+export function assistantAgent(zone: NgZone, session: AssistantSession, context: AssistantContextService,
+                               state: AssistantPanelState): AssistantAgent {
     return new AssistantAgent(zone, session, { url: backendBase() + ASSISTANT_AGENT_PATH }, () => {
         const explorer = context.runView();
         return explorer ? { aiServiceId: state.aiServiceForRun(), explorer } : null;
@@ -62,14 +61,13 @@ export function assistantAgent(zone: NgZone, web: WebAssistantSession, clientTok
         TagModule, TooltipModule, TextFieldModule, OldVersionDaysModule, ResizeEdgeDirective,
     ],
     providers: [
-        WebAssistantSession,
-        ClientTokenAssistantSession,
+        { provide: AssistantSession, useClass: usesClientToken() ? ClientTokenAssistantSession : WebAssistantSession },
         AssistantApiService,
         AssistantPanelState,
         AssistantContextService,
         {
             provide: AssistantAgent, useFactory: assistantAgent,
-            deps: [NgZone, WebAssistantSession, ClientTokenAssistantSession, AssistantContextService, AssistantPanelState],
+            deps: [NgZone, AssistantSession, AssistantContextService, AssistantPanelState],
         },
         AssistantChat,
         AssistantPlaces,

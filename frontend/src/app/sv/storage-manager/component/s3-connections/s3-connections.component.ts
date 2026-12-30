@@ -252,6 +252,9 @@ export class S3ConnectionsComponent implements OnInit {
 
     get showInvitations(): boolean { return this.server.shown('receiveShares'); }
 
+    /** Requests the assistant sent for the people a connection is shared with. */
+    get showVersioningRequests(): boolean { return this.server.shown('assistant'); }
+
     /** The list, or its skeleton while the account is still being read. */
     get showAccountRows(): boolean {
         if (this.listingFailed) {

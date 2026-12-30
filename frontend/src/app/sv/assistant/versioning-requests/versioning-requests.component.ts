@@ -1,9 +1,7 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, Input, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, Input, OnInit } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { distinctUntilChanged, map, Observable } from 'rxjs';
+import { Observable } from 'rxjs';
 import { Connection } from '../../storage-manager/service/dto/connection';
-import { ServerFeatures } from '../../../service/server-config/server-features.service';
 import {
     DEFAULT_OLD_VERSION_DAYS, isVersioningNotSupported, NO_VERSIONING_TO_TURN_ON, OpenVersioningRequest, VERSIONING_WARNING,
     VersioningRequestsService,
@@ -25,19 +23,11 @@ export class VersioningRequestsComponent implements OnInit {
     readonly warning = VERSIONING_WARNING;
     days = DEFAULT_OLD_VERSION_DAYS;
 
-    constructor(private service: VersioningRequestsService, private serverFeatures: ServerFeatures,
-                private cdr: ChangeDetectorRef, private destroyRef: DestroyRef) {
+    constructor(private service: VersioningRequestsService, private cdr: ChangeDetectorRef) {
     }
 
     ngOnInit(): void {
-        // Followed, as the desktop app may open this page before the server has answered.
-        this.serverFeatures.changes$.pipe(
-            map(() => this.serverFeatures.shown('assistant')), distinctUntilChanged(), takeUntilDestroyed(this.destroyRef),
-        ).subscribe(shown => {
-            this.requests = [];
-            this.cdr.markForCheck();
-            if (shown) this.load();
-        });
+        this.load();
     }
 
     nameOf(request: OpenVersioningRequest): string {
