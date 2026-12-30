@@ -10,7 +10,7 @@ import { ButtonModule } from "primeng/button";
 import { RippleModule } from "primeng/ripple";
 import { EmailLoginComponent } from './email-login/email-login.component';
 import { ServerAddressComponent } from './server-address/server-address.component';
-import { desktopApp, serverChangeable } from '../../../../service/target';
+import { serverChangeable } from '../../../../service/target';
 import { SignInMethods, signInMethods, signInMode } from '../../../../service/sign-in-methods';
 import { SignInMode } from '../../../../service/server-config/server-config';
 import { BrandingService } from '../../../../service/server-config/branding.service';
@@ -84,7 +84,7 @@ export class LoginComponent {
     /** Desktop signs in in the system browser, which cannot say its tab was closed: the page says
      *  where to go on, and offers the way back. */
     get waitingForBrowser(): boolean {
-        return this.signingIn && desktopApp();
+        return this.loginService.waitingForBrowser;
     }
 
     /** Captured once on arrival: the prompt the user actually clicked to get here. */
@@ -103,6 +103,9 @@ export class LoginComponent {
         private brandingService: BrandingService,
         route: ActivatedRoute,
     ) {
+        // A browser tab finished later would replace the account signed in to since, or sign in a
+        // user who chose to go on without one.
+        destroyRef.onDestroy(() => loginService.cancel());
         this.source = this.authService.peekLoginSource();
         this.forAiApp = leadsToAiApp(this.authService.peekSavedRequestPath());
         // the server sends a Google or GitHub sign-in that failed on its way back here. Shown once:
@@ -127,8 +130,8 @@ export class LoginComponent {
         this.providerError = '';
 
         this.loginService.login(provider, this.source)
-            // Stops a sign-in that finishes after the user left /login from navigating
-            // or reporting. The flow itself still runs to completion and stores its token.
+            // Stops a sign-in that finishes after the user left /login from navigating or reporting.
+            // The extension's still stores its token; the desktop app's was given up on leaving.
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 // Only the packaged flow emits; web redirects.

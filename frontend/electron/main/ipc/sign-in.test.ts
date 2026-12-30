@@ -51,6 +51,17 @@ describe('registerSignInHandlers', () => {
         await assert.rejects(request(`${callback}?code=again`), /ECONNREFUSED/);
     });
 
+    it('hands back a refusal too, so the page stops waiting', async () => {
+        const callback = await listen();
+        const redirect = open(authUrl(callback));
+
+        const page = await request(`${callback}?error=sign_in_failed`);
+
+        assert.match(page.body, /didn't complete/);
+        assert.equal(await redirect, `${callback}?error=sign_in_failed`);
+        assert.equal(shown, 1);
+    });
+
     it('turns away anything but the callback, and goes on waiting', async () => {
         const callback = await listen();
         const redirect = open(authUrl(callback));

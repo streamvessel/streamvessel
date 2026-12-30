@@ -23,7 +23,9 @@ export abstract class WebAuthFlow {
     }
     /** Delivers the redirect in the zone it was launched from on every target (`inSubscribersZone`). */
     abstract launch(authUrl: string, interactive: boolean): Observable<string>;
-    /** Gives up a running `launch`, which then fails with `SignInCancelled`. Nothing where a window can be closed instead. */
+    /** Whether `cancel` does anything: not where the user closes the sign-in window instead. */
+    readonly cancellable: boolean = false;
+    /** Gives up a running `launch`, which then fails with `SignInCancelled`. */
     cancel(): void {
     }
 }

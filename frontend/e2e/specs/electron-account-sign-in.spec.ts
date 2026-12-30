@@ -67,11 +67,11 @@ test('an email code signs in to the server the user picked, which sends no CORS 
         // Only the build's own server is known to have them.
         await expect(appPage.getByTestId('login-google')).toHaveCount(0);
 
-        await appPage.locator('#email-login-address').fill(EMAIL);
-        await appPage.getByTestId('email-login-submit').click();
-        await appPage.getByTestId('email-login-code').locator('input').first().click();
+        await appPage.locator(sel.emailLoginAddress).fill(EMAIL);
+        await appPage.locator(sel.emailLoginSubmit).click();
+        await appPage.locator(sel.emailLoginCode).locator('input').first().click();
         await appPage.keyboard.type('123456');
-        await appPage.getByTestId('email-login-verify').click();
+        await appPage.locator(sel.emailLoginVerify).click();
         await expectSignedIn(appPage);
 
         // The account's connections are asked for with the token, and nothing was preflighted.

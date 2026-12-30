@@ -10,10 +10,13 @@ const SIGN_IN_TIMEOUT_MS = 10 * 60_000;
 const HOST = '127.0.0.1';
 const CALLBACK_PATH = '/callback';
 
-const DONE_PAGE = `<!doctype html>
+const page = (title: string, text: string) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Stream Vessel</title>
 <style>:root{color-scheme:light dark}body{font:16px/1.5 system-ui,sans-serif;display:grid;place-content:center;min-height:90vh;text-align:center}</style>
-</head><body><h1>Return to Stream Vessel</h1><p>The app is finishing your sign-in. You can close this tab.</p></body></html>`;
+</head><body><h1>${title}</h1><p>${text}</p></body></html>`;
+
+const DONE_PAGE = page('Return to Stream Vessel', 'The app is finishing your sign-in. You can close this tab.');
+const FAILED_PAGE = page('Sign-in didn\'t complete', 'Return to Stream Vessel to try again. You can close this tab.');
 
 export interface SignInHost {
     /** Opens the system browser. */
@@ -67,12 +70,9 @@ export function registerSignInHandlers(ipc: IpcRegistrar, host: SignInHost, time
 
 /** Whether `url` is a web page that will send the browser back to `callback`. */
 function leadsBackTo(callback: string, url: string): boolean {
-    try {
-        const { protocol, searchParams } = new URL(url);
-        return (protocol === 'https:' || protocol === 'http:') && searchParams.get('client_callback') === callback;
-    } catch {
-        return false;
-    }
+    const parsed = URL.parse(url);
+    return (parsed?.protocol === 'https:' || parsed?.protocol === 'http:')
+        && parsed.searchParams.get('client_callback') === callback;
 }
 
 async function listen(timeoutMs: number): Promise<Attempt> {
@@ -90,15 +90,15 @@ async function listen(timeoutMs: number): Promise<Attempt> {
             'Cache-Control': 'no-store',
             Connection: 'close',
         }).end(body);
-        // Any page in the browser can reach this port. Only what carries a code, sent to the literal
-        // address, ends the wait; the rest is turned away and the sign-in goes on.
-        const url = request.headers.host === authority && URL.canParse(request.url ?? '', origin)
-            ? new URL(request.url ?? '', origin) : undefined;
-        if (request.method !== 'GET' || url?.origin !== origin || url.pathname !== CALLBACK_PATH || !url.searchParams.get('code')) {
+        // Any page in the browser can reach this port. Only what carries a code or the
+        // server's refusal, sent to the literal address, ends the wait; the rest is turned away and the sign-in goes on.
+        const url = request.headers.host === authority ? URL.parse(request.url ?? '', origin) : null;
+        if (request.method !== 'GET' || url?.origin !== origin || url.pathname !== CALLBACK_PATH
+            || !(url.searchParams.get('code') || url.searchParams.get('error'))) {
             answer(404, '');
             return;
         }
-        answer(200, DONE_PAGE);
+        answer(200, url.searchParams.get('code') ? DONE_PAGE : FAILED_PAGE);
         settle(() => resolve(url.href));
     });
 

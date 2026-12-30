@@ -145,7 +145,7 @@ public class OAuthSecurityConfig {
                                             clientRegistrationRepository, "/oauth2/authorization", clientCallbacks)))
                             .defaultSuccessUrl(redirectAfterLoginPath, true)
                             .successHandler(userRegistrationAuthenticationSuccessHandler)
-                            .failureHandler(new LoggingLoginFailureHandler())
+                            .failureHandler(new LoggingLoginFailureHandler(clientCallbacks))
                             .userInfoEndpoint(userInfo -> userInfo.userService(oauth2UserService)
                                     .oidcUserService(new VerifiedEmailUserService<>(new OidcUserService())))));
         }
