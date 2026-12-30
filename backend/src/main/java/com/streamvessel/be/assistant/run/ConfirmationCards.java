@@ -74,10 +74,11 @@ public class ConfirmationCards {
                     case CardQuestion.ChangeStorageClass change -> storageClassCard(change);
                 };
         ConfirmChangeArgs.ConfirmChangeArgsBuilder card = draft.card();
+        CardKind kind = card.build().kind();
         List<List<CardText>> lines = new ArrayList<>();
         draft.consequences().forEach(line -> lines.add(weighted(line, Weight.STRONG)));
         if (!access.owner()) {
-            lines.add(weighted(sharedLine(card.build().kind(), versioningRequests.ownerName(access)), Weight.STRONG));
+            lines.add(weighted(sharedLine(kind, versioningRequests.ownerName(access)), Weight.STRONG));
         }
         if (draft.reason() != null) {
             lines.add(weighted(draft.reason(), Weight.MUTED));
@@ -119,26 +120,23 @@ public class ConfirmationCards {
 
     /** On a shared connection: whose files these are, and that a change reaches the owner too. */
     private static List<CardText> sharedLine(CardKind kind, String owner) {
-        List<CardText> line = new ArrayList<>(List.of(CardText.text("These are "), CardText.value(owner)));
-        switch (kind) {
-            case DELETE ->
-                line.addAll(List.of(
-                        CardText.text("'s files. Deleting them deletes them for "),
-                        CardText.value(owner),
-                        CardText.text(" too.")));
-            case OVERWRITE ->
-                line.addAll(List.of(
-                        CardText.text("'s files. Replacing them replaces them for "),
-                        CardText.value(owner),
-                        CardText.text(" too.")));
-            case MOVE ->
-                line.addAll(List.of(
-                        CardText.text("'s files. Moving them moves them for "),
-                        CardText.value(owner),
-                        CardText.text(" too.")));
-            default -> line.add(CardText.text("'s files, shared with you."));
+        CardText named = owner == null ? CardText.text("the owner") : CardText.value(owner);
+        String change =
+                switch (kind) {
+                    case DELETE -> "Deleting them deletes";
+                    case OVERWRITE -> "Replacing them replaces";
+                    case MOVE -> "Moving them moves";
+                    default -> null;
+                };
+        if (change == null) {
+            return List.of(CardText.text("These are "), named, CardText.text("'s files, shared with you."));
         }
-        return line;
+        return List.of(
+                CardText.text("These are "),
+                named,
+                CardText.text("'s files. " + change + " them for "),
+                named,
+                CardText.text(" too."));
     }
 
     private static CardText bucket(UUID connectionId, String bucket) {
@@ -263,18 +261,12 @@ public class ConfirmationCards {
         ChangeArguments args = classified.arguments();
         UUID connectionId = classified.connectionId();
         ChangeAction action = classified.action();
-        // The bucket that loses data: the destination of a copy or move that overwrites, else the one changed.
-        String affected = args.copiesOrMoves() && (args.overwrite() || action == ChangeAction.OVERWRITE)
-                ? args.destinationBucket()
-                : args.sourceBucket();
+        String affected = classified.bucketsLosingData().getFirst();
         ConfirmCardVersioning state =
                 action == ChangeAction.ABORT_UPLOADS ? null : versioningOf(user, access, affected);
-        // "may be gone for good" where the versioning could not be read.
         boolean unsure = state == ConfirmCardVersioning.UNKNOWN || state == ConfirmCardVersioning.NOT_REPORTED;
         String lost = unsure ? "may be gone for good" : "cannot be brought back";
-        // The keys and folders named are the source's, a copy's or move's included.
-        String listed = args.sourceBucket();
-        CardList list = list(connectionId, listed, loss.items());
+        CardList list = list(connectionId, args.sourceBucket(), loss.items());
         String amount = amount(loss.items());
         List<CardText> title = new ArrayList<>();
         List<List<CardText>> consequences = new ArrayList<>();
@@ -358,16 +350,17 @@ public class ConfirmationCards {
                 kind = CardKind.OVERWRITE;
                 // One file written in place is named in the title: a list would repeat it.
                 boolean named = !args.copiesOrMoves() && loss.items().size() == 1;
-                CardText replaced = named ? CardText.value(loss.items().getFirst()) : CardText.text(amount);
-                title.add(CardText.text("Replace "));
+                CardText replaced = named
+                        ? CardText.value(
+                                loss.items().getFirst(),
+                                new CardPlace(
+                                        connectionId, affected, loss.items().getFirst()))
+                        : CardText.text(amount);
                 if (named) {
-                    title.add(CardText.value(
-                            loss.items().getFirst(),
-                            new CardPlace(connectionId, affected, loss.items().getFirst())));
                     list = null;
-                } else {
-                    title.add(CardText.text(amount));
                 }
+                title.add(CardText.text("Replace "));
+                title.add(replaced);
                 title.add(CardText.text(" in "));
                 title.add(bucket(connectionId, affected));
                 if (args.copiesOrMoves()) {
@@ -579,7 +572,7 @@ public class ConfirmationCards {
             state = ConfirmCardVersioning.of(
                     bucketVersioningService.read(access, bucket).status());
         } catch (RuntimeException unreadable) {
-            // A refused read must not stop the question, nor read as off: off offers a turn-on the storage may refuse.
+            // A refused read still asks. It does not read as off, which would offer a turn-on the storage may refuse.
             state = ConfirmCardVersioning.UNKNOWN;
             if (unreadable instanceof StorageException refused) {
                 log.info(

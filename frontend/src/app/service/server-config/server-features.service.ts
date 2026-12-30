@@ -15,6 +15,8 @@ interface ServerFeatureRule {
     hiddenOn?: () => boolean;
     /** Targets that show it as Coming soon where it would otherwise be shown. */
     soonOn?: () => boolean;
+    /** Shown only on the server's answer, never on the build flag alone. */
+    needsAnswer?: boolean;
 }
 
 /**
@@ -22,22 +24,22 @@ interface ServerFeatureRule {
  * reader of `ServerFeatures` can skip it.
  */
 export const SERVER_FEATURES = {
-    // Granting and public links need the account, which desktop's file:// renderer cannot reach.
-    sharing: { flag: 'CONNECTION_SHARING', key: 'sharing', hiddenOn: desktopApp },
+    sharing: { flag: 'CONNECTION_SHARING', key: 'sharing' },
     receiveShares: { flag: 'RECEIVE_SHARED_CONNECTIONS', key: 'sharing' },
-    publicLinks: { flag: 'PUBLIC_LINKS', key: 'publicLinks', hiddenOn: desktopApp },
+    publicLinks: { flag: 'PUBLIC_LINKS', key: 'publicLinks' },
     mcp: { flag: 'MCP', key: 'mcp' },
-    // The backend refuses the extension's token for webhooks, and desktop has no backend.
-    automations: { flag: 'AUTOMATIONS', key: 'automations', hiddenOn: () => desktopApp() || chromeExtension() },
+    // The backend refuses a packaged app's token for webhooks.
+    automations: { flag: 'AUTOMATIONS', key: 'automations', hiddenOn: packagedApp },
     logIngest: { flag: 'LOG_AGENTS', key: 'logIngest' },
-    // Desktop's WebAuthFlow cannot sign in to them yet.
+    // Desktop's WebAuthFlow has no redirect address registered with them yet.
     zoom: { flag: 'ZOOM', key: 'zoom', soonOn: desktopApp },
     webex: { flag: 'WEBEX', key: 'webex', soonOn: desktopApp },
-    // Desktop's file:// renderer has no transport to send a report.
+    // Not offered on desktop yet.
     connectionReports: { flag: 'CONNECTION_ISSUE_REPORT', key: 'connectionReports', hiddenOn: desktopApp },
     maintenance: { flag: 'MAINTENANCE', key: 'maintenance' },
-    // Web only: the extension's and desktop's connections stay on the device, out of the server's reach.
-    assistant: { flag: 'ASSISTANT', key: 'assistant', hiddenOn: packagedApp },
+    // It works on an account's connections alone. A server with no answer to give, or the desktop app
+    // signed out, has none of it to offer.
+    assistant: { flag: 'ASSISTANT', key: 'assistant', hiddenOn: chromeExtension, needsAnswer: true },
 } satisfies Record<string, ServerFeatureRule>;
 
 export type ServerFeature = keyof typeof SERVER_FEATURES;
@@ -55,7 +57,7 @@ export type Visibility = 'shown' | 'coming-soon' | 'hidden';
  * | off         | hidden      | hidden     | hidden                    |
  *
  * "No answer" is an older server (no such route), a packaged app signed out, or no answer and
- * nothing kept: the build flag alone decides.
+ * nothing kept: the build flag alone decides, except for a feature that `needsAnswer`, hidden there.
  */
 export function visibility(build: FlagState, served: boolean | null): Visibility {
     if (build === 'off' || served === false) {
@@ -87,6 +89,7 @@ export class ServerFeatures {
     state(feature: ServerFeature): Visibility {
         const rule: ServerFeatureRule = SERVER_FEATURES[feature];
         if (rule.hiddenOn?.()) return 'hidden';
+        if (rule.needsAnswer && this.store.state.kind !== 'config') return 'hidden';
         const state = visibility(this.buildState(rule.flag), served(this.store.state, feature));
         return state === 'shown' && rule.soonOn?.() ? 'coming-soon' : state;
     }

@@ -136,7 +136,7 @@ public record ConfirmChangeArgs(
 
     /**
      * An action the app may offer beside the choices, then answer the card itself. {@code answered}:
-     * TURN_ON_VERSIONING's Allow line without the bucket, which the line saying versioning is on names.
+     * the Allow line shown once versioning is on, without the bucket.
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record CardOffer(OfferType type, UUID connectionId, String bucket, String owner, List<CardText> answered) {}

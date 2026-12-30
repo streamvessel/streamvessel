@@ -71,6 +71,13 @@ describe('AssistantContextService', () => {
         expect(service.place()).toBe(first);
     });
 
+    // A packaged app has such connections; the server cannot reach them.
+    it('sends nothing of a connection kept on the device', () => {
+        const service = context(fakeExplorer({ onAccount: false }));
+        expect(service.place().state).toBe('unsupported');
+        expect(service.runView()).toBeNull();
+    });
+
     it('reads the connections again a while after a read failed', () => {
         let reads = 0;
         TestBed.configureTestingModule({

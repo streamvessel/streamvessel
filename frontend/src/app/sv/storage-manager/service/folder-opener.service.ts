@@ -58,6 +58,7 @@ export class FolderOpener {
             const scope: ConnectionScope = {
                 connectionId,
                 rootId: scoped.bucket || bucket,
+                accountConnection: true,
                 ...(scoped.bucket && scoped.prefix ? { rootPrefix: scoped.prefix } : {}),
             };
             // `showAt` keeps the panes it is given, so it waits for them to be read back.

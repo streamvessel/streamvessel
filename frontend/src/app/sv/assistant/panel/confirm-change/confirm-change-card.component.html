@@ -6,7 +6,7 @@
         <button *ngIf="answered()" type="button" class="confirm-change-summary" data-testid="confirm-change-summary"
                 [attr.aria-expanded]="!collapsed()" (click)="expanded.set(!expanded())">
             <ng-container *ngTemplateOutlet="toneIcon"></ng-container>
-            <span class="confirm-change-outcome" data-testid="confirm-change-outcome"><app-card-text [parts]="outcomeParts() ?? []"></app-card-text></span>
+            <span class="confirm-change-outcome" data-testid="confirm-change-outcome"><app-card-text [parts]="outcomeParts() ?? []" [plain]="true"></app-card-text></span>
             <i class="pi confirm-change-chevron" [ngClass]="collapsed() ? 'pi-chevron-down' : 'pi-chevron-up'" aria-hidden="true"></i>
             <span class="p-sr-only">{{ collapsed() ? ' Show the question' : ' Hide the question' }}</span>
         </button>

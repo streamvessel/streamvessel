@@ -14,12 +14,13 @@ export function packagedApp(): boolean {
     return targetName() !== 'web';
 }
 
-/** Ships without a backend account — connections are local, login and registration absent. */
+/** Works without a backend account: signed out it keeps its connections on the device, so no
+ *  route waits for a sign-in or a registration. */
 export function localOnlyClient(): boolean {
     return targetName() !== 'web';
 }
 
-/** The Chrome extension itself: the Web Store, chrome.permissions, the client token. */
+/** The Chrome extension itself: the Web Store, chrome.permissions. */
 export function chromeExtension(): boolean {
     return targetName() === 'extension';
 }
@@ -30,7 +31,8 @@ export function welcomesOnInstall(): boolean {
     return chromeExtension();
 }
 
-/** The Electron app: no WebAuthFlow, and no route from its file:// renderer to the backend. */
+/** The Electron app: provider sign-in goes through the system browser, and nothing it opens can
+ *  show an object URL. */
 export function desktopApp(): boolean {
     return targetName() === 'desktop';
 }

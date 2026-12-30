@@ -16,6 +16,7 @@ import com.streamvessel.be.assistant.permission.BucketPermission;
 import com.streamvessel.be.assistant.run.ChangeInspector.Count;
 import com.streamvessel.be.assistant.tool.AssistantCaller;
 import com.streamvessel.be.service.share.ShareScope;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -211,6 +212,25 @@ class AssistantRunnerRulesTest extends AssistantRunnerHarness {
                         ChatTurn.UserText.class, view -> assertThat(view.text()).contains("secret.txt"));
     }
 
+    @Test
+    void theSelectedFilesReachTheModelWhenTheCardAlsoAllowsAnotherBucket() {
+        mayRead(false);
+        selectedKeys = List.of("secret.txt");
+        model(
+                "",
+                call("c1", "list_objects", "\"bucket\":\"photos\""),
+                call("c2", "list_objects", "\"bucket\":\"music\""));
+        say("Compare the selected files with music");
+        model("Compared.");
+        mayRead(true);
+
+        answer("confirm-conf-c1", "conf-c1", "ALLOW");
+
+        ArgumentCaptor<ChatRequest> sent = ArgumentCaptor.forClass(ChatRequest.class);
+        verify(clients, times(2)).send(any(), sent.capture());
+        assertThat(sent.getValue().turns().toString()).contains("secret.txt");
+    }
+
     /** Its history holds what was read: another service would receive it. */
     @Test
     void aChatStaysOnItsAiService() {
@@ -226,6 +246,21 @@ class AssistantRunnerRulesTest extends AssistantRunnerHarness {
                 .anySatisfy(event -> assertThat(event).isInstanceOfSatisfying(AgUiEvent.RunError.class, error -> {
                     assertThat(error.code()).isEqualTo("AiServiceChanged");
                     assertThat(error.metadata()).containsEntry("conversationAiServiceId", first.toString());
+                }));
+    }
+
+    @Test
+    void aChatStopsWhenItsAiServiceMovesToAnotherAddress() {
+        model("Hello.");
+        say("Hi");
+        aiServiceUrl = URI.create("https://elsewhere.example");
+
+        List<AgUiEvent> events = say("And now?");
+
+        assertThat(events)
+                .anySatisfy(event -> assertThat(event).isInstanceOfSatisfying(AgUiEvent.RunError.class, error -> {
+                    assertThat(error.code()).isEqualTo("AiServiceChanged");
+                    assertThat(error.message()).contains("now sends to another address");
                 }));
     }
 

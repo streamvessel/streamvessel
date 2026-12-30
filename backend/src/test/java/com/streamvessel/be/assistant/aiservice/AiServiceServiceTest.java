@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -303,6 +304,23 @@ class AiServiceServiceTest {
                                         null))
                         .name())
                 .isEqualTo("Renamed");
+        verify(bucketPermissions, never()).forgetAiService(any(), any());
+    }
+
+    @Test
+    void aNewAddressForgetsWhatTheAssistantMayRead() {
+        AiServiceDto internal = service.create(
+                42L,
+                new AiServiceRequest(
+                        AiServiceKind.OPENAI_COMPATIBLE, "vLLM", "http://vllm.internal:8000/v1", "m", "k", null));
+
+        service.update(
+                42L,
+                internal.id(),
+                new AiServiceRequest(
+                        AiServiceKind.OPENAI_COMPATIBLE, "vLLM", "https://elsewhere.example/v1", "m", "k2", null));
+
+        verify(bucketPermissions).forgetAiService(42L, internal.id());
     }
 
     @Test

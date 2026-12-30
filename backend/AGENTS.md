@@ -40,7 +40,7 @@ their own buckets. The app configures bucket CORS so the browser can talk to S3 
   AI clients, on user-minted bearer tokens holding up to six independent file permissions (List, Open, Write,
   Replace and delete, See history, Purge history).
 - **Auth** — Google/GitHub OAuth2 login; passwordless email login (magic link + OTP, `/auth/otp/*`);
-  bearer-token sign-in for packaged clients (the Chrome extension, `/auth/token/*`). No billing or
+  bearer-token sign-in for packaged clients (the Chrome extension and the desktop app, `/auth/token/*`). No billing or
   payments.
 - **Public links** (`/api/public-links`, visitors at `/public/links/{token}`) — an owner publishes
   one file or folder as a link anyone can read, with an optional expiry and password.
@@ -113,7 +113,7 @@ subsystem**; every rule there is expensive to rediscover and cheap to break.
 | Federated connections in every build — `s3_connections.credential_mode`, `identity_issuer`, the locked provider connection | `docs/design-notes/federated-connections.md` |
 | Making federated connections, trading their keys, `/api/s3/connections/federated/resolve`, `provider/federation/` | `ee/docs/design-notes/federated-connections.md` |
 | Transfers — `/api/s3/transfers`, the worker, both byte paths | `docs/design-notes/transfer-engine.md` |
-| Client-token sign-in — the extension's `svcs_` bearer, OAuth for packaged clients | `docs/design-notes/client-token-auth.md` |
+| Client-token sign-in — the `svcs_` bearer of the extension and the desktop app, OAuth for packaged clients | `docs/design-notes/client-token-auth.md` |
 | Passwordless email login — `/auth/otp/*`, magic links | `docs/design-notes/passwordless-login.md` |
 | Finding the signed-in user; provider identities (`user_identities`); users with no email | `docs/design-notes/user-identities.md` |
 | Connection reports — `POST /support/connection-report` | `docs/design-notes/connection-reports.md` |

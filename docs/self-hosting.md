@@ -190,8 +190,8 @@ Accounts are separate: each user sees only their own connections and what others
 keep strangers out, put the server on a private network or VPN, or behind your proxy's own access
 control. Public links and AI apps do not get past such a control either, unless you let them.
 
-The Chrome extension can use your server too: enter `PUBLIC_URL` as the server on its sign-in page. It
-signs in by email only. The desktop app has no sign-in, so it does not use a server.
+The Chrome extension and the desktop app can use your server too: enter `PUBLIC_URL` as the server on
+their sign-in page. They sign in to it by email only.
 
 ## Settings
 

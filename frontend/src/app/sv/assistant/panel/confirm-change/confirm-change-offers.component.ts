@@ -2,8 +2,9 @@ import { ChangeDetectionStrategy, Component, computed, input, output, signal } f
 import { HttpErrorResponse } from '@angular/common/http';
 import { ClipboardService } from '../../../../service/clipboard.service';
 import {
-    DEFAULT_OLD_VERSION_DAYS, isVersioningNotSupported, NO_VERSIONING_TO_TURN_ON,
+    clampOldVersionDays, DEFAULT_OLD_VERSION_DAYS, isVersioningNotSupported, NO_VERSIONING_TO_TURN_ON, VERSIONING_WARNING,
 } from '../../versioning-requests/versioning-requests.service';
+import { plural } from '../../../storage-manager/common/plural';
 import { AssistantApiService } from '../api/assistant-api.service';
 import { OldVersionExpiry } from '../api/assistant-api.types';
 import { AssistantContextService } from '../assistant-context.service';
@@ -33,7 +34,7 @@ export function versioningOutcome(answered: readonly CardText[], turnedOn: Versi
     if (turnedOn.expiry === 'FAILED') {
         return [...on, { text: ' They can be brought back, but the rule that removes old versions could not be added: they are kept until deleted.' }];
     }
-    return [...on, { text: ` They can be brought back for ${turnedOn.days} ${turnedOn.days === 1 ? 'day' : 'days'}.` }];
+    return [...on, { text: ` They can be brought back for ${plural(turnedOn.days, 'day')}.` }];
 }
 
 export function versioningRequestText(bucket: string): string {
@@ -70,6 +71,7 @@ export class ConfirmChangeOffersComponent {
     /** A turn-on the storage answered `VersioningNotSupported`. */
     private readonly unsupported = signal(false);
     protected days = DEFAULT_OLD_VERSION_DAYS;
+    protected readonly warning = VERSIONING_WARNING;
 
     protected readonly turnOn = computed<TurnOnOffer | null>(() => {
         if (this.allowLabel() === null || this.unsupported()) return null;
@@ -101,10 +103,11 @@ export class ConfirmChangeOffersComponent {
         this.busy.set(true);
         this.problem.set(null);
         this.refusedText.set(null);
-        this.api.turnOnVersioning(offer.connectionId, offer.bucket, this.days).subscribe({
+        const days = clampOldVersionDays(this.days);
+        this.api.turnOnVersioning(offer.connectionId, offer.bucket, days).subscribe({
             next: change => {
                 this.busy.set(false);
-                this.turnedOn.emit({ bucket: offer.bucket, days: this.days, expiry: change.oldVersionExpiry });
+                this.turnedOn.emit({ bucket: offer.bucket, days, expiry: change.oldVersionExpiry });
             },
             error: (error: HttpErrorResponse) => {
                 this.busy.set(false);

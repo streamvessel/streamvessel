@@ -27,7 +27,7 @@ export const environment = {
     },
     features: {
         DISABLE_CSRF: 'on',
-        DISABLE_LOGIN: 'on',
+        DISABLE_LOGIN: 'off',
         GOOGLE_DRIVE: 'off',
         GITHUB: 'coming-soon',
         ZOOM: 'coming-soon',
@@ -36,18 +36,18 @@ export const environment = {
         AZURE_BLOB: 'on',
         LOCAL_DISK: 'on',
         CONNECTION_ISSUE_REPORT: 'off',
-        CONNECTION_SHARING: 'off',
-        PUBLIC_LINKS: 'off',
+        CONNECTION_SHARING: 'on',
+        PUBLIC_LINKS: 'on',
         AUTOMATIONS: 'off',
-        RECEIVE_SHARED_CONNECTIONS: 'off',
+        RECEIVE_SHARED_CONNECTIONS: 'on',
         // The MCP page, its token dialogs and an AI app's consent screen; the server's `mcp` switch also decides.
         MCP: 'on',
         MAINTENANCE: 'on',
         // Log agents: off until the backend ingest routes ship; ?features=LOG_AGENTS shows them.
         LOG_AGENTS: 'off',
-        // The assistant is web only: the device's connections are out of the server's reach.
+        // Off until the server's agent route ships; ?features=ASSISTANT shows it, signed in. The server's switch also decides.
         ASSISTANT: 'off',
         PANE_FUNCTION_KEYS: 'on',
-        SCOPED_CLOUD_CONNECTIONS_ENABLED: 'off',
+        SCOPED_CLOUD_CONNECTIONS_ENABLED: 'on',
     }
 };

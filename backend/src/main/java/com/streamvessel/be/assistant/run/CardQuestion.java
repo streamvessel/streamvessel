@@ -97,9 +97,13 @@ sealed interface CardQuestion {
      */
     record ChangeStorageClass(UUID connectionId, String bucket, List<ClassChange> changes) implements CardQuestion {
 
+        static Object groupFor(UUID connectionId, String bucket) {
+            return List.of("STORAGE_CLASS", Objects.toString(connectionId), Objects.toString(bucket));
+        }
+
         @Override
         public Object group() {
-            return List.of("STORAGE_CLASS", Objects.toString(connectionId), Objects.toString(bucket));
+            return groupFor(connectionId, bucket);
         }
 
         @Override

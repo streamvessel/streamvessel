@@ -199,6 +199,26 @@ describe('AssistantChat', () => {
         await waitUntil(() => !chat.running());
         expect(announced).toEqual(['The assistant needs your confirmation.']);
     });
+
+    it('sends a card\'s answer again after the AI service changed under it', async () => {
+        const stream = await startRun();
+        stream.send(
+            { type: EventType.TOOL_CALL_START, toolCallId: 'call-1', toolCallName: 'confirm_change' } as BaseEvent,
+            { type: EventType.TOOL_CALL_ARGS, toolCallId: 'call-1', delta: '{}' } as BaseEvent,
+            { type: EventType.TOOL_CALL_END, toolCallId: 'call-1' } as BaseEvent,
+            finished(runs[0]),
+        );
+        stream.end();
+        await waitUntil(() => !chat.running());
+        chat.answer('call-1', { confirmationId: 'x', choice: 'ALLOW' });
+        await waitUntil(() => streams.length === 2 && chat.running());
+        streams[1].send(started(runs[1]), { type: EventType.RUN_ERROR, message: 'other', code: 'AiServiceChanged' } as BaseEvent);
+        streams[1].end();
+        await waitUntil(() => !chat.running());
+        chat.retry();
+        await waitUntil(() => streams.length === 3);
+        expect(runs[2].messages.at(-1)).toEqual(expect.objectContaining({ role: 'tool', toolCallId: 'call-1' }));
+    });
 });
 
 describe('AssistantChat after a reload', () => {

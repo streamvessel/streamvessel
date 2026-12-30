@@ -156,12 +156,15 @@ cannot reach past the user's own access, and a share needs no rule of its own.
 
 - A call whose answer carries a bucket's file names or contents asks once per bucket and AI
   service (`assistant_bucket_permissions`): the service, not the model, is where the data goes.
-  The reads one model step asks for share one card, for every bucket they name.
+  The reads one model step asks for on one connection share one card, for every bucket they
+  name; a read that names no connection is refused.
   Allow is kept until the user stops it in settings (Stop reading), which reaches open chats at
-  their next call; Don't allow refuses that call. Deleting an AI service deletes its rows.
+  their next call; Don't allow refuses that call. Deleting an AI service deletes its rows, and so
+  does giving it a new address.
 - Until a bucket may be read, the AI is not told which files the user selected in it.
-- A chat stays on its first AI service, since its history holds what was read: a run on another is
-  refused with `AiServiceChanged`, whose `conversationAiServiceId` lets the app offer to stay on it.
+- A chat stays on its first AI service and that service's address, since its history holds what
+  was read: a run on another, or after the address changed, is refused with `AiServiceChanged`,
+  whose `conversationAiServiceId` lets the app offer to stay on it.
 - Cards and settings name a service by its name and who runs it (`AiService#runBy`):
   "Work (Claude) · Anthropic".
 
@@ -177,8 +180,11 @@ cannot reach past the user's own access, and a share needs no rule of its own.
   server reads each named file's current class (`get_storage_class`, only for the keys sent), and a
   file already in the class asks nothing, since the tool then writes nothing. A class name or key
   the tool would refuse asks nothing.
-- Calls of one kind in the same buckets share one card. Allow covers that kind there until the
-  user's next message; Don't allow refuses them all.
+- Calls of one kind in the same buckets, copied from the same source, share one card. Allow covers
+  that kind there until the user's next message; Don't allow refuses them all. A card that counted
+  folders counts them all again after Allow, and asks again if they grew.
+- `list_multipart_uploads` runs with Write, since the tool lists uploads only for a caller that
+  may write; it still asks as a read.
 
 ### Copies into another bucket
 

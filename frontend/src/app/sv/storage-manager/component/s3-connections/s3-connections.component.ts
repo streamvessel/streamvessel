@@ -252,6 +252,9 @@ export class S3ConnectionsComponent implements OnInit {
 
     get showInvitations(): boolean { return this.server.shown('receiveShares'); }
 
+    /** Requests the assistant sent for the people a connection is shared with. */
+    get showVersioningRequests(): boolean { return this.server.shown('assistant'); }
+
     /** The list, or its skeleton while the account is still being read. */
     get showAccountRows(): boolean {
         if (this.listingFailed) {
@@ -1161,7 +1164,7 @@ export class S3ConnectionsComponent implements OnInit {
                 return;
             case 'signed-out':
                 this.analyticsService.trackSignInPromptShown('device_share');
-                ask(`${name} is saved only on this device, and its keys never leave this browser, so there`
+                ask(`${name} is saved only on this device, and its keys never leave it, so there`
                     + ' is nothing to give anyone access to yet. Sign in or create an account, then move'
                     + ` ${name} to your account to share it.`,
                     'Sign in or create an account', () => {

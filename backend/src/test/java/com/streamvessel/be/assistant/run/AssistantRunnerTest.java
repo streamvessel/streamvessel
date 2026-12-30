@@ -13,9 +13,11 @@ import com.streamvessel.be.assistant.aiservice.AiServiceErrorCode;
 import com.streamvessel.be.assistant.aiservice.AiServiceException;
 import com.streamvessel.be.assistant.aiservice.ChatRequest;
 import com.streamvessel.be.assistant.aiservice.ChatTurn;
+import com.streamvessel.be.assistant.aiservice.ToolCall;
 import com.streamvessel.be.assistant.aiservice.dto.AiServiceAnswer;
 import com.streamvessel.be.assistant.tool.ToolRun;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -215,6 +217,69 @@ class AssistantRunnerTest extends AssistantRunnerHarness {
 
         verify(tools, never()).run(any(), eq("delete_prefix"), any());
         assertThat(asked(events)).isTrue();
+    }
+
+    @Test
+    void aCardForTwoFoldersAsksAgainWhenEitherGrew() {
+        model(
+                "",
+                call("c1", "delete_prefix", "\"bucket\":\"photos\",\"keyPrefix\":\"logs/\""),
+                call("c2", "delete_prefix", "\"bucket\":\"photos\",\"keyPrefix\":\"tmp/\""));
+        counts(new ChangeInspector.Count(5, null));
+        say("Clear logs and tmp");
+        counts(new ChangeInspector.Count(9, null));
+
+        List<AgUiEvent> events = answer("confirm-conf-c1", "conf-c1", "ALLOW");
+
+        verify(tools, never()).run(any(), eq("delete_prefix"), any());
+        assertThat(asked(events)).isTrue();
+    }
+
+    @Test
+    void aCardForTwoFoldersThatDidNotGrowRunsBoth() {
+        model(
+                "",
+                call("c1", "delete_prefix", "\"bucket\":\"photos\",\"keyPrefix\":\"logs/\""),
+                call("c2", "delete_prefix", "\"bucket\":\"photos\",\"keyPrefix\":\"tmp/\""));
+        model("Done.");
+        counts(new ChangeInspector.Count(5, null));
+        say("Clear logs and tmp");
+
+        answer("confirm-conf-c1", "conf-c1", "ALLOW");
+
+        verify(tools, times(2)).run(any(), eq("delete_prefix"), any());
+    }
+
+    @Test
+    void aReadThatNamesNoConnectionIsRefusedWithoutACard() {
+        mayRead(false);
+        model("", new ToolCall("c1", "list_objects", JSON.readTree("{\"bucket\":\"photos\"}")));
+        model("Could not.");
+
+        List<AgUiEvent> events = say("List photos");
+
+        verify(tools, never()).run(any(), eq("list_objects"), any());
+        assertThat(asked(events)).isFalse();
+    }
+
+    @Test
+    void readsOnTwoConnectionsAskOneCardEach() {
+        mayRead(false);
+        UUID other = UUID.fromString("22222222-2222-2222-2222-222222222222");
+        model(
+                "",
+                call("c1", "list_objects", "\"bucket\":\"photos\""),
+                new ToolCall(
+                        "c2",
+                        "list_objects",
+                        JSON.readTree("{\"connectionId\":\"" + other + "\",\"bucket\":\"music\"}")));
+
+        say("List both");
+
+        assertThat(questionsAsked())
+                .containsExactly(
+                        new CardQuestion.ReadBucket(List.of(new CardQuestion.BucketPlace(CONNECTION, "photos"))),
+                        new CardQuestion.ReadBucket(List.of(new CardQuestion.BucketPlace(other, "music"))));
     }
 
     @Test

@@ -3,9 +3,9 @@ import { TestBed } from '@angular/core/testing';
 import { DOCUMENT } from '@angular/core';
 import { HttpClient, provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { firstValueFrom, of, throwError } from 'rxjs';
+import { NEVER, Subject, firstValueFrom, of, throwError } from 'rxjs';
 import { LoginProvider, LoginService } from './login.service';
-import { WebAuthFlow } from './runtime/web-auth-flow';
+import { SignInCancelled, WebAuthFlow } from './runtime/web-auth-flow';
 import { AnalyticsService } from './analytics.service';
 import type { LoginSource } from './login-source';
 import { AuthTokenService } from './auth-token.service';
@@ -84,10 +84,8 @@ describe('LoginService packaged sign-in', () => {
         environment.backEndUrl = 'https://app.streamvessel.test';
         environment.backEndPort = '';
 
-        webAuthFlow = spyObj<WebAuthFlow>('WebAuthFlow', ['getRedirectUri', 'launch']);
-        // Honours the path, so a path added at the call site fails here rather than
-        // as a 404 from the server's exact-match allowlist.
-        webAuthFlow.getRedirectUri.mockImplementation((path = '') => CALLBACK + path);
+        webAuthFlow = spyObj<WebAuthFlow>('WebAuthFlow', ['getRedirectUri', 'prepareRedirectUri', 'launch', 'cancel']);
+        webAuthFlow.prepareRedirectUri.mockResolvedValue(CALLBACK);
         webAuthFlow.launch.mockReturnValue(of(CALLBACK + '?code=one-shot-code'));
 
         origins = spyObj<PackagedOriginAccessService>('PackagedOriginAccessService', ['ensureOrigins']);
@@ -153,7 +151,6 @@ describe('LoginService packaged sign-in', () => {
 
         expect(url.origin + url.pathname).toBe(AUTHORIZE);
         expect(url.searchParams.get('client_callback')).toBe(CALLBACK);
-        expect(webAuthFlow.getRedirectUri).toHaveBeenCalledWith();
         // the server matches [A-Za-z0-9_-]{43} exactly; anything else 404s with nothing
         // on screen to explain it.
         expect(url.searchParams.get('code_challenge')).toMatch(/^[A-Za-z0-9_-]{43}$/);
@@ -214,13 +211,96 @@ describe('LoginService packaged sign-in', () => {
         expect(analytics.trackLogin).not.toHaveBeenCalled();
     });
 
-    it('refuses on the desktop app rather than navigating it away from itself', async () => {
+    it('signs the desktop app in the same way, on the callback its listener has', async () => {
         environment.target = 'desktop';
-        let errored = false;
+        const listener = 'http://127.0.0.1:49152/callback';
+        webAuthFlow.prepareRedirectUri.mockResolvedValue(listener);
+        webAuthFlow.launch.mockReturnValue(of(listener + '?code=desktop-code'));
 
-        service.login('google', 'welcome').subscribe({ error: () => errored = true });
+        const done = await reachExchange();
 
-        expect(errored).toBe(true);
+        const [authUrl] = vi.mocked(webAuthFlow.launch).mock.lastCall;
+        expect(new URL(authUrl).searchParams.get('client_callback')).toBe(listener);
+        const request = http.expectOne(EXCHANGE);
+        expect(request.request.body.code).toBe('desktop-code');
+        request.flush(TOKEN_BODY);
+        await new Promise(resolve => setTimeout(resolve));
+        expect(done.value).toBe(true);
+    });
+
+    it('tells no other server the code when the server changed meanwhile', async () => {
+        const browser = new Subject<string>();
+        webAuthFlow.launch.mockReturnValue(browser);
+        const done = await reachExchange();
+
+        environment.backEndUrl = 'https://other.example';
+        browser.next(CALLBACK + '?code=one-shot-code');
+        await new Promise(resolve => setTimeout(resolve));
+
+        expect(done.error).toBeInstanceOf(Error);
+        http.expectNone(() => true);
+        expect(tokens.store).not.toHaveBeenCalled();
+    });
+
+    it('waits for the browser only while the browser has the sign-in', async () => {
+        Object.assign(webAuthFlow, { cancellable: true });
+        const browser = new Subject<string>();
+        webAuthFlow.launch.mockReturnValue(browser);
+        expect(service.waitingForBrowser).toBe(false);
+
+        await reachExchange();
+        expect(service.waitingForBrowser).toBe(true);
+
+        browser.next(CALLBACK + '?code=one-shot-code');
+        await new Promise(resolve => setTimeout(resolve));
+        const exchange = http.expectOne(EXCHANGE);
+        expect(service.waitingForBrowser, 'nothing left to cancel during the exchange').toBe(false);
+        exchange.flush(TOKEN_BODY);
+    });
+
+    it('has nothing to cancel where the user closes a window instead', async () => {
+        Object.assign(webAuthFlow, { cancellable: false });
+        webAuthFlow.launch.mockReturnValue(NEVER);
+        await reachExchange();
+        expect(service.waitingForBrowser).toBe(false);
+    });
+
+    it('stores nothing once given up, even with the code already traded', async () => {
+        Object.assign(webAuthFlow, { cancellable: true });
+        const done = await reachExchange();
+        service.cancel();
+        http.expectOne(EXCHANGE).flush(TOKEN_BODY);
+        await new Promise(resolve => setTimeout(resolve));
+
+        expect(done.error).toBeInstanceOf(SignInCancelled);
+        expect(tokens.store).not.toHaveBeenCalled();
+    });
+
+    it('opens no browser for a sign-in given up while it was being prepared', async () => {
+        Object.assign(webAuthFlow, { cancellable: true });
+        let listening!: (callback: string) => void;
+        webAuthFlow.prepareRedirectUri.mockReturnValue(new Promise<string>(resolve => listening = resolve));
+        const failed = expect(firstValueFrom(service.login('google', 'welcome'))).rejects.toThrowError(SignInCancelled);
+        await new Promise(resolve => setTimeout(resolve));
+        service.cancel();
+        listening(CALLBACK);
+        await failed;
         expect(webAuthFlow.launch).not.toHaveBeenCalled();
+    });
+
+    it('lets the extension\'s sign-in finish after the user leaves the page', async () => {
+        Object.assign(webAuthFlow, { cancellable: false });
+        const done = await reachExchange();
+        service.cancel();
+        http.expectOne(EXCHANGE).flush(TOKEN_BODY);
+        await new Promise(resolve => setTimeout(resolve));
+        expect(done.value).toBe(true);
+        expect(tokens.store).toHaveBeenCalledTimes(1);
+    });
+
+    it('passes a cancel on to the flow', () => {
+        service.cancel();
+
+        expect(webAuthFlow.cancel).toHaveBeenCalledTimes(1);
     });
 });

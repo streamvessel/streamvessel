@@ -1,4 +1,4 @@
-import { chromeExtension } from './target';
+import { packagedApp } from './target';
 
 /** The body the server returns from POST /auth/token/otp and POST /auth/token/exchange. */
 export interface ClientTokenResponse {
@@ -33,9 +33,9 @@ export class HostGrantDeniedError extends Error {
 }
 
 /**
- * The Chrome extension currently carries backend identity as a client token. This is
+ * The extension and the desktop app carry backend identity as a client token. This is
  * a target capability, not the switch that decides whether login is visible at all.
  */
 export function usesClientToken(): boolean {
-    return chromeExtension();
+    return packagedApp();
 }

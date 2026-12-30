@@ -20,8 +20,15 @@ export class CardTextComponent {
     readonly parts = input.required<readonly CardText[]>();
     /** Cut a long value in the middle, so its end (a file's extension) stays in sight. The whole of it is on hover. */
     readonly cut = input(false);
+    /** Values as plain text, never links: for a line drawn inside a button. */
+    readonly plain = input(false);
 
-    protected readonly shown = computed(() => cardParts(this.parts(), this.cut() ? CUT_AT : null));
+    protected readonly shown = computed(() => {
+        const parts = this.plain()
+            ? this.parts().map(part => 'value' in part ? { value: part.value } : part)
+            : this.parts();
+        return cardParts(parts, this.cut() ? CUT_AT : null);
+    });
 
     protected isText(part: CardPart): part is { text: string } {
         return 'text' in part;

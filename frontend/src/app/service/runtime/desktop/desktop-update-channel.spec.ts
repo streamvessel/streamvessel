@@ -49,6 +49,7 @@ describe('DesktopUpdateChannel', () => {
                 state: () => undefined,
             },
             downloads: { save: async () => undefined },
+            signIn: { listen: async () => '', open: async () => null, cancel: () => undefined },
             defaultApp: { open: () => Promise.resolve(), cancel: () => undefined, onProgress: () => () => undefined },
         };
         (window as any).electronAPI = api;

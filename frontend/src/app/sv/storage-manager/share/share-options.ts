@@ -75,7 +75,7 @@ export type ShareGate = Pick<ShareContext, 'capabilities' | 'people' | 'public'>
 
 /**
  * Whether this client can give AI apps access at all: they reach storage through an account, so
- * a build without sign-in (desktop) has none, and the server must run MCP. The Connections page's
+ * a build without sign-in has none, and the server must run MCP. The Connections page's
  * link to the AI apps page asks the same.
  */
 export function aiAppsAvailable(features: FeaturesService, server: ServerFeatures): boolean {

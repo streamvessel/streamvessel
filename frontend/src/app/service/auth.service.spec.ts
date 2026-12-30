@@ -136,13 +136,13 @@ describe('AuthService', () => {
     describe('isUserLoggedIn', () => {
 
         // Login availability is the only policy flag. The target determines whether an
-        // enabled login is session-backed (web) or client-token-backed (extension).
+        // enabled login is session-backed (web) or client-token-backed (extension, desktop).
         ([
             ['extension', false, 'token'],
             ['extension', true, 'signed-out'],
             ['web', false, 'cookie'],
             ['web', true, 'signed-out'],
-            ['desktop', false, 'cookie'],
+            ['desktop', false, 'token'],
             ['desktop', true, 'signed-out'],
         ] as const).forEach(([target, disableLogin, expected]) => {
             it(`answers from the ${expected} path when target=${target} DISABLE_LOGIN=${disableLogin}`, async () => {

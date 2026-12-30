@@ -39,9 +39,12 @@ describe('providerSignInAvailable', () => {
         expect(providerSignInAvailable(runtime(COMMUNITY_EXTENSION_ID))).toBe(false);
     });
 
-    it('is not offered on desktop, which has no WebAuthFlow', () => {
+    it('is offered on desktop on the build\'s server alone', () => {
         environment.target = 'desktop';
 
+        expect(providerSignInAvailable(runtime(undefined))).toBe(true);
+
+        useChosenServer('https://sv.example.com');
         expect(providerSignInAvailable(runtime(undefined))).toBe(false);
     });
 

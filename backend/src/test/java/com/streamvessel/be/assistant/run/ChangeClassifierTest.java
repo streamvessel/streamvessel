@@ -91,4 +91,31 @@ class ChangeClassifierTest {
                                 "\"bucket\":\"photos\",\"key\":\"a\",\"content\":\"x\",\"overwrite\":true")
                         .cardGroup());
     }
+
+    @Test
+    void anOverwriteSharesACardOnlyWithOnesFromTheSameSource() {
+        String write = "\"bucket\":\"photos\",\"key\":\"a\",\"content\":\"x\",\"overwrite\":true";
+        String copyFromArchive = "\"sourceBucket\":\"archive\",\"sourceKey\":\"b\",\"destinationBucket\":\"photos\","
+                + "\"destinationKey\":\"b\",\"overwrite\":true";
+        assertThat(classify("copy_object", copyFromArchive).cardGroup())
+                .isEqualTo(classify("copy_object", copyFromArchive.replace("\"b\"", "\"c\""))
+                        .cardGroup())
+                .isNotEqualTo(classify("write_object", write).cardGroup())
+                .isNotEqualTo(classify("copy_object", copyFromArchive.replace("archive", "backup"))
+                        .cardGroup());
+    }
+
+    @Test
+    void aCallThatLeavesOutItsBucketIsLeftForTheToolToRefuse() {
+        assertThat(classify("write_object", "\"key\":\"a\",\"content\":\"x\"").buckets())
+                .isEmpty();
+    }
+
+    @Test
+    void listingUnfinishedUploadsRunsWithTheWriteTheToolAsksFor() {
+        assertThat(classify("list_multipart_uploads", "\"bucket\":\"photos\"")
+                        .filePermissions()
+                        .holds(com.streamvessel.be.mcp.token.FilePermission.WRITE))
+                .isTrue();
+    }
 }

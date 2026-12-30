@@ -180,11 +180,15 @@ export class AssistantChat {
         this.run();
     }
 
-    /** Asks again after a failure: the question is asked anew if the run got as far as answering. */
+    /**
+     * Asks again after a failure: the question is asked anew if the run got as far as answering. The server
+     * refuses a changed AI service before it reads anything, so the same last message, a card's answer
+     * included, is sent again.
+     */
     retry(): void {
         const failure = this.state.failure();
         this.state.failure.set(null);
-        if (failure?.afterStart) this.askLastQuestion(); else this.run();
+        if (failure?.afterStart && failure.code !== 'AiServiceChanged') this.askLastQuestion(); else this.run();
     }
 
     /** Asks again the question a page left unanswered, which may no longer be the last message. */

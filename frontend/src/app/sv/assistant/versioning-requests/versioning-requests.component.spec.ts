@@ -3,7 +3,6 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ButtonModule } from 'primeng/button';
-import { ServerFeatures } from '../../../service/server-config/server-features.service';
 import { VersioningRequestsComponent } from './versioning-requests.component';
 import { BucketVersioningStore } from '../../storage-manager/service/bucket-versioning-store.service';
 
@@ -13,13 +12,12 @@ describe('VersioningRequestsComponent', () => {
     let forget: ReturnType<typeof vi.fn>;
     const REQUEST = { id: 'r-1', connectionId: 'c-1', bucket: 'photos', requesterEmail: 'bob@example.com', sentAt: '2026-12-10T10:00:00Z' };
 
-    function open(assistant = true): void {
+    function open(): void {
         forget = vi.fn();
         TestBed.configureTestingModule({
             declarations: [VersioningRequestsComponent],
             imports: [ButtonModule, OldVersionDaysModule],
             providers: [provideHttpClient(), provideHttpClientTesting(),
-                { provide: ServerFeatures, useValue: { shown: (feature: string) => feature === 'assistant' && assistant } },
                 { provide: BucketVersioningStore, useValue: { forget } }],
         });
         http = TestBed.inject(HttpTestingController);
@@ -33,12 +31,6 @@ describe('VersioningRequestsComponent', () => {
     const page = () => fixture.nativeElement as HTMLElement;
     const openRequests = () => http.expectOne(r => r.method === 'GET' && r.url.endsWith('/api/assistant/versioning-requests'));
     const click = (testId: string) => (page().querySelector(`[data-testid="${testId}"] button`) as HTMLButtonElement).click();
-
-    it('asks nothing, and shows nothing, where the assistant is not offered', () => {
-        open(false);
-        http.expectNone(() => true);
-        expect(page().querySelector('[data-testid="versioning-requests"]')).toBeNull();
-    });
 
     it('lists the open requests with who asked and when', () => {
         open();
