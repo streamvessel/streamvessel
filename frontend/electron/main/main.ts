@@ -79,6 +79,9 @@ function start(): void {
     let ready = false;
     // What every window's preload hands the page; fixed once the store is open.
     let facts: RuntimeFacts;
+    const openWindowIfNone = () => {
+        if (shouldCreateWindowOnActivate(ready, BrowserWindow.getAllWindows().length)) createMainWindow(facts);
+    };
 
     app.on('second-instance', () => {
         const [win] = BrowserWindow.getAllWindows();
@@ -108,6 +111,7 @@ function start(): void {
             platform: process.platform,
             isPackaged: app.isPackaged,
             appName: name,
+            openWindow: openWindowIfNone,
         });
 
         const storeFile = path.join(app.getPath('userData'), 'storage.json');
@@ -202,7 +206,5 @@ function start(): void {
         if (process.platform !== 'darwin') app.quit();
     });
 
-    app.on('activate', () => {
-        if (shouldCreateWindowOnActivate(ready, BrowserWindow.getAllWindows().length)) createMainWindow(facts);
-    });
+    app.on('activate', openWindowIfNone);
 }

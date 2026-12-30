@@ -111,7 +111,7 @@ function registerAll(ipcMain: FakeIpcMain, effects: Effects, refusals: string[])
     );
     registerMenuHandlers({
         ipc: guarded, Menu: Menu as any, BrowserWindow: noWindows,
-        focusedWebContents: () => nativeContents, platform: 'linux', isPackaged: true,
+        focusedWebContents: () => nativeContents, platform: 'linux', isPackaged: true, openWindow: () => undefined,
     });
     // The disk process, which fails every call it is handed.
     const diskProcess = Object.assign(new EventEmitter(), {

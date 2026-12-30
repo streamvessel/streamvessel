@@ -1,5 +1,6 @@
 import { EnvironmentInjector, inject } from '@angular/core';
 import { AppMenu } from './runtime/app-menu';
+import { ExtensionUpdateService } from './extension-update.service';
 
 /**
  * Starts the desktop menu bar once the root component is drawn: an `APP_BOOTSTRAP_LISTENER`
@@ -18,6 +19,11 @@ export function startAppMenu(): () => void {
         return () => undefined;
     }
     const injector = inject(EnvironmentInjector);
-    return () => void import('../sv/storage-manager/common/keyboard/app-menu.service')
-        .then(({ AppMenuService }) => injector.get(AppMenuService).start());
+    return () => {
+        // Hears Help › Check for Updates. Before the menu starts: the main process then hands over
+        // an item picked while no window was open.
+        injector.get(ExtensionUpdateService);
+        void import('../sv/storage-manager/common/keyboard/app-menu.service')
+            .then(({ AppMenuService }) => injector.get(AppMenuService).start());
+    };
 }

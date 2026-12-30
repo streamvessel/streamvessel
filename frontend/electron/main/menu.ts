@@ -121,16 +121,27 @@ interface MenuDeps {
     platform: NodeJS.Platform;
     isPackaged: boolean;
     appName?: string;
+    /** Opens the app's window for an item picked with none open, as a Mac's menu bar allows. */
+    openWindow: () => void;
 }
 
-export function registerMenuHandlers({ ipc, Menu, BrowserWindow, focusedWebContents, platform, isPackaged, appName }: MenuDeps): void {
+export function registerMenuHandlers({ ipc, Menu, BrowserWindow, focusedWebContents, platform, isPackaged, appName, openWindow }: MenuDeps): void {
     // To the one window the item was picked in, never every window: with two open, a
     // broadcast would rename or delete in both.
+    let waiting: string | null = null;
     const send = (id: string, picked?: WindowLike) => {
         const windows = BrowserWindow.getAllWindows();
         const focused = focusedWebContents();
         if (focused && isNativeRole(id) && !windows.some(win => win.webContents === (focused as object))) {
             focused[id]();
+            return;
+        }
+        if (!windows.length) {
+            // Nothing to copy from or paste into; anything else waits for the new window's page.
+            if (!isNativeRole(id)) {
+                waiting = id;
+                openWindow();
+            }
             return;
         }
         const target = picked ?? BrowserWindow.getFocusedWindow() ?? (windows.length === 1 ? windows[0] : null);
@@ -146,9 +157,14 @@ export function registerMenuHandlers({ ipc, Menu, BrowserWindow, focusedWebConte
     };
 
     apply([]);
-    ipc.on(Channels.MenuSet, (_event, entries: unknown) => {
+    ipc.on(Channels.MenuSet, (event, entries: unknown) => {
         if (Array.isArray(entries)) {
             apply(entries.filter(isEntry));
+        }
+        // The page sends its entries as it starts to listen, so it hears what was picked before.
+        if (waiting !== null) {
+            event.sender.send(Channels.MenuCommand, waiting);
+            waiting = null;
         }
     });
     // In place, never by rebuilding: a rebuild closes a menu the user has open, and the state
