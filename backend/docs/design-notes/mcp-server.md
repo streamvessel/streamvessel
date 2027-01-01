@@ -453,6 +453,12 @@ sections after them carry the argument.
   `application-e2e.properties` — test resources replace rather than merge, and the defaults mount the
   deprecated SSE transport outside `McpSecurityConfig`'s matcher.
 
+- **`compare_objects` reads each side under a ceiling and diffs on its own small pool**
+  (`ObjectComparisonService`, `TextDiffRunner`). Each side needs `OPEN`, and `HISTORY` too when it
+  names a `versionId`, checked by the same `McpCallContext` path and each side's gateway; every
+  refusal starts `from:` or `to:`. Never read a side whole, never diff on a request thread, and keep
+  `identical` decided by bytes, not ETags. See *Comparing files*.
+
 ## Authorization
 
 `/be/mcp` exposes the S3 operations to AI clients as tools, plus prompts and their argument
@@ -1570,6 +1576,57 @@ answer already states how long that URL lasts.
 each entry; the cost is a second output shape for `list_objects`, which either returns a record full
 of nulls or makes the schema conditional. A smaller page is the cheaper lever and it was already
 there.
+
+## Comparing files
+
+`compare_objects` answers "what changed?" between two files, on one connection or two, or between
+a file and an old version of it, or two versions. An AI app would otherwise read both files whole
+into its context and diff them itself, paying for both on every later turn.
+
+Every part of it is bounded, because both inputs come from a caller:
+
+- **Each side is read up to `app.mcp.read.max-bytes`** (64 KiB, the `read_object` cap). The HEAD's
+  `Content-Length` over it answers `TOO_LARGE` with no GET. With no length, or a wrong one, the GET
+  reads at most limit + 1 bytes and is aborted: one byte past the limit is the proof.
+- **The current file's GET is pinned to its HEAD's ETag** (`If-Match`). A 412, or a length that
+  differs from the HEAD on a provider that ignores `If-Match`, reads the file once more, then
+  refuses: there is no one revision to compare. A version is read by its id, which never changes.
+- **The diff runs on `TextDiffRunner`**: 2 platform threads, a queue of 4, a 2 second deadline
+  counted from submission. A full pool refuses at once, as the rate limiter does ("Wait a few
+  seconds and retry"). The Myers diff stops at 2,000 edits or the deadline and answers
+  `TOO_DIFFERENT` with the line counts. 2,000, not more, because a worst-case diff at 5,000 edits
+  holds 16-24 MB live, and two of them must fit beside the server in a 128 MB heap. The common
+  prefix and suffix are trimmed first, so a small change in a big file costs little; more than
+  20,000 lines left on a side is too different.
+- **The answer is capped by `maxBytes`** (only lowering the read cap). Whole hunks are left out from
+  the end, and `hunksShown` says how many are in. A line over 1,000 characters is cut around where
+  it first differs, so a minified one-line file shows its changed region.
+
+The answer is honest about what it knows:
+
+- `identical` compares the bytes. `sameEtag` is a fact only: a multipart or encrypted upload can
+  give equal bytes different ETags, and a provider's ETag may not be an MD5 at all.
+- Text is UTF-8. A side is text by its content type or its name (an `.env` uploaded as
+  `application/octet-stream` is text) and when its bytes decode: no NUL byte, no UTF-16 BOM, and
+  at most 10% invalid UTF-8. Any other declared type, an image or an archive, is not text unless
+  its name is. Otherwise `NOT_TEXT`, with `identical` still answered.
+- When only line endings, the final newline or a UTF-8 BOM differ, `onlyDiffersIn` names them
+  (`LINE_ENDINGS`, `TRAILING_NEWLINE`, `BOM`). Line endings and a BOM leave the diff empty; a final
+  newline shows, as in git, as the last line removed and added with "\ No newline at end of file".
+  Line endings beside real changes are noted, not shown on every line. Bytes that differ where no
+  line does (endings mixed within a file, invalid UTF-8) get a note saying so.
+- The diff deadline counts from when a thread starts the diff. A diff still queued after the
+  deadline and its grace is refused as retryable, like a full pool, not answered `TOO_DIFFERENT`.
+- A missing side says which: "to: There is no file at …".
+
+The audit row keeps the from side in its connection, bucket and key columns, and the to side in
+`target` as `connection/bucket/key`, with `@versionId` when it names one, and `(from @versionId)`
+when the from side names a version. Every compare has a target, a version against the current
+file included. Both sides of a two-connection compare are in the one row.
+
+`compare_objects` sits behind no switch but MCP's own, so `McpInstructionsTrimmer` has nothing to
+drop. The web app compares files in the browser (`FileDiffComponent`); this tool shares no code with
+it.
 
 ## Properties
 

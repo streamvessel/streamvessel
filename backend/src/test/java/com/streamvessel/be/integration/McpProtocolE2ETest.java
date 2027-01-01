@@ -236,7 +236,7 @@ class McpProtocolE2ETest extends AbstractMcpToolE2ETest {
             McpSchema.ListToolsResult tools = client.listTools();
 
             assertThat(tools.tools())
-                    .hasSize(55)
+                    .hasSize(56)
                     .allSatisfy(tool -> assertThat(tool.inputSchema())
                             .as("%s advertises a schema that accepts anything", tool.name())
                             .containsEntry("additionalProperties", false));

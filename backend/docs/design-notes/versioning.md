@@ -146,6 +146,7 @@ again per key, with the share's History on a shared connection.
 | `restore_object_version` | `OPEN` + `HISTORY` + `WRITE` + `REPLACE` |
 | `undelete_objects` | `LIST` + `HISTORY` + `WRITE` + `REPLACE`; a `"null"` marker also `DELETE` |
 | `delete_object_version` | `HISTORY` + `PURGE`; the newest entry also what deleting the file needs |
+| `compare_objects` | `OPEN` on each side; `HISTORY` too on a side that names a `versionId` (`mcp-server.md`, Comparing files) |
 | `list_connection_activity` | `LIST` + `HISTORY`, the owner's whole-connection key only: the record names who the connection is shared with and what each did, so a key without history gains nothing |
 
 Old versions are read by tools of their own, not by an argument on `read_object`, so a client

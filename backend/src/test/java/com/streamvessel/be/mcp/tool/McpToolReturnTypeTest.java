@@ -262,6 +262,7 @@ class McpToolReturnTypeTest {
             Map.entry("undelete_objects", new ToolHints(false, false, true)),
             Map.entry("delete_object_version", new ToolHints(false, true, false)),
             Map.entry("list_connection_activity", new ToolHints(true, false, true)),
+            Map.entry("compare_objects", new ToolHints(true, false, true)),
             Map.entry("list_automations", new ToolHints(true, false, false)),
             Map.entry("get_automation", new ToolHints(true, false, false)),
             Map.entry("list_automation_deliveries", new ToolHints(true, false, false)),

@@ -14,6 +14,7 @@ import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
@@ -55,6 +56,8 @@ public class McpToolCallRecorder implements BeanPostProcessor {
     private static final int BUCKET_LENGTH = 255;
 
     private static final int KEY_LENGTH = 1024;
+    private static final String COMPARE_OBJECTS = "compare_objects";
+
     private static final int TARGET_LENGTH = 1300;
 
     private final ObjectProvider<McpRateLimiter> rateLimiter;
@@ -212,15 +215,19 @@ public class McpToolCallRecorder implements BeanPostProcessor {
         entry.setConnectionId(uuid(arguments.get("connectionId")));
         entry.setBucket(fit(text(arguments, "bucket", "sourceBucket"), BUCKET_LENGTH));
         entry.setObjectKey(fit(text(arguments, "key", "sourceKey", "keyPrefix", "prefix"), KEY_LENGTH));
-        entry.setTarget(fit(target(arguments), TARGET_LENGTH));
+        entry.setTarget(fit(target(request.name(), arguments), TARGET_LENGTH));
         entry.setOutcome(outcome);
         entry.setDurationMs(durationMs);
         return entry;
     }
 
-    /** Where a copy or move went; else the automation acted on, with its new {@code targetUrl} if
-     *  given; else a new automation's {@code targetUrl}. Built from raw, unvalidated arguments. */
-    private static String target(Map<String, Object> arguments) {
+    /** A comparison's to side; else where a copy or move went; else the automation acted on, with
+     *  its new {@code targetUrl} if given; else a new automation's {@code targetUrl}. Built from
+     *  raw, unvalidated arguments. */
+    private static String target(String action, Map<String, Object> arguments) {
+        if (COMPARE_OBJECTS.equals(action)) {
+            return comparedTo(arguments);
+        }
         String bucket = text(arguments, "destinationBucket");
         String key = text(arguments, "destinationKey");
         if (bucket != null && key != null) {
@@ -232,6 +239,23 @@ public class McpToolCallRecorder implements BeanPostProcessor {
             return targetUrl;
         }
         return targetUrl == null ? "automation " + automationId : "automation " + automationId + " -> " + targetUrl;
+    }
+
+    /**
+     * A comparison's to side as {@code toConnectionId/toBucket/toKey@toVersionId}, each part left
+     * out of the call taken from the from side, as the tool takes it, so a version compared with
+     * the current file still names that file. The from side's version, which no column holds, is
+     * added as {@code (from @versionId)}.
+     */
+    private static String comparedTo(Map<String, Object> arguments) {
+        String versionId = text(arguments, "toVersionId");
+        String fromVersionId = text(arguments, "versionId");
+        return Objects.requireNonNullElse(
+                        text(arguments, "toConnectionId"), String.valueOf(arguments.get("connectionId")))
+                + "/" + Objects.requireNonNullElse(text(arguments, "toBucket"), String.valueOf(arguments.get("bucket")))
+                + "/" + Objects.requireNonNullElse(text(arguments, "toKey"), String.valueOf(arguments.get("key")))
+                + (versionId == null ? "" : "@" + versionId)
+                + (fromVersionId == null ? "" : " (from @" + fromVersionId + ")");
     }
 
     /** The first of {@code names} the call actually carried — tools spell the same thing
