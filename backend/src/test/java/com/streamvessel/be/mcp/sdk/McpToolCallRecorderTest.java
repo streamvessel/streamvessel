@@ -114,7 +114,29 @@ class McpToolCallRecorderTest {
                                 "toVersionId", "v2"),
                         () -> "done");
 
-        assertThat(writtenRow().getTarget()).isEqualTo(connection + "/cfg/config.yaml@v2");
+        assertThat(writtenRow().getTarget()).isEqualTo(connection + "/cfg/config.yaml@v2 (from @v1)");
+    }
+
+    @Test
+    void aVersionComparedWithTheCurrentFileNamesThatFileAsItsTarget() {
+        UUID connection = UUID.randomUUID();
+
+        recorder()
+                .recordedCall(
+                        caller(UUID.randomUUID()),
+                        "compare_objects",
+                        Map.of(
+                                "connectionId",
+                                connection.toString(),
+                                "bucket",
+                                "cfg",
+                                "key",
+                                "config.yaml",
+                                "versionId",
+                                "v1"),
+                        () -> "done");
+
+        assertThat(writtenRow().getTarget()).isEqualTo(connection + "/cfg/config.yaml (from @v1)");
     }
 
     @Test

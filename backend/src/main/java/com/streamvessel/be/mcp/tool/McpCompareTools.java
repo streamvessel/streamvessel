@@ -201,7 +201,7 @@ public class McpCompareTools {
         ObjectComparison comparison;
         try {
             comparison = objectComparisonService.compare(fromObject, toObject, settings);
-        } catch (DiffPoolFullException e) {
+        } catch (DiffPoolFullException poolFull) {
             log.warn("compare_objects refused, diff pool full (userId={})", caller.userId());
             throw new McpToolException(DIFF_POOL_FULL);
         }
@@ -209,21 +209,21 @@ public class McpCompareTools {
     }
 
     private ComparedObject read(ToolCaller caller, ConnectionAccess access, Side side, int limit) {
-        StorageGateway gw = callContext.gatewayFor(caller, access, side.bucket());
+        StorageGateway gateway = callContext.gatewayFor(caller, access, side.bucket());
         try {
-            return objectComparisonService.read(gw, side.bucket(), side.key(), side.versionId(), limit);
-        } catch (StorageException e) {
+            return objectComparisonService.read(gateway, side.bucket(), side.key(), side.versionId(), limit);
+        } catch (StorageException storageError) {
             // A missing bucket is a 404 too, and its own message says so better than "no file".
-            if (e.getKind() == StorageException.Kind.SERVICE
-                    && e.getStatusCode() == 404
-                    && !"NoSuchBucket".equals(e.getErrorCode())) {
+            if (storageError.getKind() == StorageException.Kind.SERVICE
+                    && storageError.getStatusCode() == 404
+                    && !"NoSuchBucket".equals(storageError.getErrorCode())) {
                 throw new McpToolException(
                         side.versionId() == null
                                 ? "There is no file at %s.".formatted(side.path())
                                 : "There is no such version at %s.".formatted(side.path()));
             }
-            throw e;
-        } catch (ObjectChangingException e) {
+            throw storageError;
+        } catch (ObjectChangingException changing) {
             throw new McpToolException(CHANGING);
         }
     }
@@ -232,8 +232,8 @@ public class McpCompareTools {
     private static <T> T onSide(ToolCaller caller, Side side, Supplier<T> call) {
         try {
             return McpStorageErrors.mapped(caller.userId(), side.connectionId(), call);
-        } catch (McpToolException e) {
-            throw new McpToolException(side.name() + ": " + e.getMessage());
+        } catch (McpToolException refusal) {
+            throw new McpToolException(side.name() + ": " + refusal.getMessage());
         }
     }
 

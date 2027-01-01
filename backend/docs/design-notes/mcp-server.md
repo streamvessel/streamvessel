@@ -1620,8 +1620,9 @@ The answer is honest about what it knows:
 - A missing side says which: "to: There is no file at …".
 
 The audit row keeps the from side in its connection, bucket and key columns, and the to side in
-`target` as `connection/bucket/key`, with `@versionId` when it names one. Both sides of a
-two-connection compare are in the one row.
+`target` as `connection/bucket/key`, with `@versionId` when it names one, and `(from @versionId)`
+when the from side names a version. Every compare has a target, a version against the current
+file included. Both sides of a two-connection compare are in the one row.
 
 `compare_objects` sits behind no switch but MCP's own, so `McpInstructionsTrimmer` has nothing to
 drop. The web app compares files in the browser (`FileDiffComponent`); this tool shares no code with

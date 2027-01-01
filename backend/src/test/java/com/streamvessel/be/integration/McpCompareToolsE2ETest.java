@@ -40,8 +40,9 @@ class McpCompareToolsE2ETest extends AbstractMcpToolE2ETest {
         bucket = "mcp-compare-" + Integer.toHexString(test.getDisplayName().hashCode());
         freshBucket(bucket);
         adminS3()
-                .putBucketVersioning(
-                        b -> b.bucket(bucket).versioningConfiguration(v -> v.status(BucketVersioningStatus.ENABLED)));
+                .putBucketVersioning(versioning -> versioning
+                        .bucket(bucket)
+                        .versioningConfiguration(status -> status.status(BucketVersioningStatus.ENABLED)));
         ownerId = seedUser(OWNER);
         first = seedConnection(ownerId, "staging");
         second = seedConnection(ownerId, "production");

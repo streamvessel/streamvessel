@@ -110,11 +110,11 @@ public class ObjectComparisonService {
      * @param versionId the version to read, or null for the current file
      * @throws ObjectChangingException when the file changed under both reads
      */
-    public ComparedObject read(StorageGateway gw, String bucket, String key, String versionId, int limit) {
+    public ComparedObject read(StorageGateway gateway, String bucket, String key, String versionId, int limit) {
         for (int attempt = 1; ; attempt++) {
             ObjectMeta meta = versionId == null
-                    ? gw.getObjectMetadata(bucket, key)
-                    : gw.getObjectVersionMetadata(bucket, key, versionId);
+                    ? gateway.getObjectMetadata(bucket, key)
+                    : gateway.getObjectVersionMetadata(bucket, key, versionId);
             Long size = meta.contentLength();
             if (size != null && size > limit) {
                 return side(key, meta, size, null);
@@ -123,8 +123,8 @@ public class ObjectComparisonService {
             boolean replaced;
             try {
                 StoredObjectContent content = versionId == null
-                        ? gw.getObject(bucket, key, meta.eTag())
-                        : gw.getObjectVersion(bucket, key, versionId);
+                        ? gateway.getObject(bucket, key, meta.eTag())
+                        : gateway.getObjectVersion(bucket, key, versionId);
                 bytes = readCapped(content, limit + 1);
                 // A provider that ignores If-Match on a GET still shows a replaced file by its length,
                 // so that is checked before the ceiling: a file that grew is read again.
@@ -132,9 +132,9 @@ public class ObjectComparisonService {
                 if (!replaced && bytes.length > limit) {
                     return side(key, meta, size, null);
                 }
-            } catch (StorageException e) {
-                if (versionId != null || !e.isPreconditionFailed()) {
-                    throw e;
+            } catch (StorageException storageError) {
+                if (versionId != null || !storageError.isPreconditionFailed()) {
+                    throw storageError;
                 }
                 replaced = true;
             }
@@ -213,9 +213,9 @@ public class ObjectComparisonService {
         byte[] bytes;
         try {
             bytes = content.content().readNBytes(limit);
-        } catch (IOException e) {
+        } catch (IOException readError) {
             release(content, true);
-            throw new UncheckedIOException("A compared file could not be read", e);
+            throw new UncheckedIOException("A compared file could not be read", readError);
         }
         // A short read reached the end, so closing drains nothing; a full one may leave a body
         // behind that closing would read to its end.
@@ -230,8 +230,8 @@ public class ObjectComparisonService {
             } else {
                 content.close();
             }
-        } catch (IOException e) {
-            log.warn("A compared file's stream could not be released", e);
+        } catch (IOException releaseError) {
+            log.warn("A compared file's stream could not be released", releaseError);
         }
     }
 }

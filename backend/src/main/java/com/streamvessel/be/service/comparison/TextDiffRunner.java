@@ -85,18 +85,18 @@ public class TextDiffRunner {
                 long left = started + waitNanos - System.nanoTime();
                 return diff.get(Math.max(left, 0), TimeUnit.NANOSECONDS);
             }
-        } catch (TimeoutException e) {
+        } catch (TimeoutException timedOut) {
             diff.cancel(true);
             return TextDiffResult.tooDifferent(
                     TextDiff.Lines.count(request.from().text()),
                     TextDiff.Lines.count(request.to().text()),
                     "The diff took longer than this tool allows.");
-        } catch (InterruptedException e) {
+        } catch (InterruptedException interrupted) {
             diff.cancel(true);
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Interrupted while waiting for a diff");
-        } catch (ExecutionException e) {
-            log.warn("A text diff failed", e.getCause());
+        } catch (ExecutionException failure) {
+            log.warn("A text diff failed", failure.getCause());
             throw new IllegalStateException("The diff failed");
         }
     }
@@ -104,7 +104,7 @@ public class TextDiffRunner {
     <T> Future<T> submit(Callable<T> work) {
         try {
             return pool.submit(work);
-        } catch (RejectedExecutionException e) {
+        } catch (RejectedExecutionException rejected) {
             throw new DiffPoolFullException();
         }
     }

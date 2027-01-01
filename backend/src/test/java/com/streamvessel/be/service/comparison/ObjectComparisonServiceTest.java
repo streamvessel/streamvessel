@@ -32,7 +32,7 @@ class ObjectComparisonServiceTest {
     private static final String BUCKET = "cfg";
     private static final int LIMIT = 1024;
 
-    private final StorageGateway gw = mock(StorageGateway.class);
+    private final StorageGateway gateway = mock(StorageGateway.class);
     private final TextDiffRunner runner = new TextDiffRunner();
     private final ObjectComparisonService service = new ObjectComparisonService(runner);
 
@@ -82,9 +82,9 @@ class ObjectComparisonServiceTest {
 
     private ComparedObject stored(String key, String text, String contentType, String eTag) {
         byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
-        when(gw.getObjectMetadata(BUCKET, key)).thenReturn(meta((long) bytes.length, contentType, eTag));
-        when(gw.getObject(BUCKET, key, eTag)).thenReturn(body(bytes, new AtomicInteger()));
-        return service.read(gw, BUCKET, key, null, LIMIT);
+        when(gateway.getObjectMetadata(BUCKET, key)).thenReturn(meta((long) bytes.length, contentType, eTag));
+        when(gateway.getObject(BUCKET, key, eTag)).thenReturn(body(bytes, new AtomicInteger()));
+        return service.read(gateway, BUCKET, key, null, LIMIT);
     }
 
     private static StorageException preconditionFailed() {
@@ -118,52 +118,52 @@ class ObjectComparisonServiceTest {
     @Test
     void aFileReplacedBetweenHeadAndGetIsReReadThenRefused() {
         byte[] second = "second\n".getBytes(StandardCharsets.UTF_8);
-        when(gw.getObjectMetadata(BUCKET, "a.txt"))
+        when(gateway.getObjectMetadata(BUCKET, "a.txt"))
                 .thenReturn(meta(6L, "text/plain", "\"e1\""))
                 .thenReturn(meta((long) second.length, "text/plain", "\"e2\""));
-        when(gw.getObject(BUCKET, "a.txt", "\"e1\"")).thenThrow(preconditionFailed());
-        when(gw.getObject(BUCKET, "a.txt", "\"e2\"")).thenReturn(body(second, new AtomicInteger()));
+        when(gateway.getObject(BUCKET, "a.txt", "\"e1\"")).thenThrow(preconditionFailed());
+        when(gateway.getObject(BUCKET, "a.txt", "\"e2\"")).thenReturn(body(second, new AtomicInteger()));
 
-        ComparedObject reread = service.read(gw, BUCKET, "a.txt", null, LIMIT);
+        ComparedObject reread = service.read(gateway, BUCKET, "a.txt", null, LIMIT);
 
         assertThat(reread.bytes()).isEqualTo(second);
         assertThat(reread.eTag()).isEqualTo("\"e2\"");
 
-        when(gw.getObjectMetadata(BUCKET, "b.txt")).thenReturn(meta(6L, "text/plain", "\"e3\""));
-        when(gw.getObject(BUCKET, "b.txt", "\"e3\"")).thenThrow(preconditionFailed());
+        when(gateway.getObjectMetadata(BUCKET, "b.txt")).thenReturn(meta(6L, "text/plain", "\"e3\""));
+        when(gateway.getObject(BUCKET, "b.txt", "\"e3\"")).thenThrow(preconditionFailed());
 
-        assertThatThrownBy(() -> service.read(gw, BUCKET, "b.txt", null, LIMIT))
+        assertThatThrownBy(() -> service.read(gateway, BUCKET, "b.txt", null, LIMIT))
                 .isInstanceOf(ObjectChangingException.class);
-        verify(gw, times(2)).getObject(BUCKET, "b.txt", "\"e3\"");
+        verify(gateway, times(2)).getObject(BUCKET, "b.txt", "\"e3\"");
     }
 
     @Test
     void aFileWhoseLengthDiffersFromItsHeadIsReadAgain() {
         byte[] longer = "longer than said\n".getBytes(StandardCharsets.UTF_8);
         byte[] settled = "settled\n".getBytes(StandardCharsets.UTF_8);
-        when(gw.getObjectMetadata(BUCKET, "a.txt"))
+        when(gateway.getObjectMetadata(BUCKET, "a.txt"))
                 .thenReturn(meta(3L, "text/plain", "\"e1\""))
                 .thenReturn(meta((long) settled.length, "text/plain", "\"e2\""));
-        when(gw.getObject(BUCKET, "a.txt", "\"e1\"")).thenReturn(body(longer, new AtomicInteger()));
-        when(gw.getObject(BUCKET, "a.txt", "\"e2\"")).thenReturn(body(settled, new AtomicInteger()));
+        when(gateway.getObject(BUCKET, "a.txt", "\"e1\"")).thenReturn(body(longer, new AtomicInteger()));
+        when(gateway.getObject(BUCKET, "a.txt", "\"e2\"")).thenReturn(body(settled, new AtomicInteger()));
 
-        assertThat(service.read(gw, BUCKET, "a.txt", null, LIMIT).bytes()).isEqualTo(settled);
+        assertThat(service.read(gateway, BUCKET, "a.txt", null, LIMIT).bytes()).isEqualTo(settled);
     }
 
     @Test
     void aSideOverTheCeilingOrWithNoContentLengthAnswersTooLargeAfterLimitPlusOneBytes() {
-        when(gw.getObjectMetadata(BUCKET, "big.txt")).thenReturn(meta((long) LIMIT + 1, "text/plain", "\"e\""));
+        when(gateway.getObjectMetadata(BUCKET, "big.txt")).thenReturn(meta((long) LIMIT + 1, "text/plain", "\"e\""));
 
-        ComparedObject declaredBig = service.read(gw, BUCKET, "big.txt", null, LIMIT);
+        ComparedObject declaredBig = service.read(gateway, BUCKET, "big.txt", null, LIMIT);
 
         assertThat(declaredBig.tooLarge()).isTrue();
-        verify(gw, never()).getObject(anyString(), anyString(), anyString());
+        verify(gateway, never()).getObject(anyString(), anyString(), anyString());
 
         AtomicInteger read = new AtomicInteger();
-        when(gw.getObjectMetadata(BUCKET, "unsized.txt")).thenReturn(meta(null, "text/plain", "\"u\""));
-        when(gw.getObject(BUCKET, "unsized.txt", "\"u\"")).thenReturn(body(new byte[LIMIT * 4], read));
+        when(gateway.getObjectMetadata(BUCKET, "unsized.txt")).thenReturn(meta(null, "text/plain", "\"u\""));
+        when(gateway.getObject(BUCKET, "unsized.txt", "\"u\"")).thenReturn(body(new byte[LIMIT * 4], read));
 
-        ComparedObject unsized = service.read(gw, BUCKET, "unsized.txt", null, LIMIT);
+        ComparedObject unsized = service.read(gateway, BUCKET, "unsized.txt", null, LIMIT);
 
         assertThat(unsized.tooLarge()).isTrue();
         assertThat(read.get()).isEqualTo(LIMIT + 1);
@@ -176,12 +176,12 @@ class ObjectComparisonServiceTest {
     @Test
     void aFileThatGrewPastTheCeilingSinceItsHeadIsReadAgain() {
         byte[] small = "small\n".getBytes(StandardCharsets.UTF_8);
-        when(gw.getObjectMetadata(BUCKET, "a.txt"))
+        when(gateway.getObjectMetadata(BUCKET, "a.txt"))
                 .thenReturn(meta((long) small.length, "text/plain", "\"old\""))
                 .thenReturn(meta((long) LIMIT + 10, "text/plain", "\"new\""));
-        when(gw.getObject(BUCKET, "a.txt", "\"old\"")).thenReturn(body(new byte[LIMIT + 10], new AtomicInteger()));
+        when(gateway.getObject(BUCKET, "a.txt", "\"old\"")).thenReturn(body(new byte[LIMIT + 10], new AtomicInteger()));
 
-        ComparedObject read = service.read(gw, BUCKET, "a.txt", null, LIMIT);
+        ComparedObject read = service.read(gateway, BUCKET, "a.txt", null, LIMIT);
 
         assertThat(read.tooLarge()).isTrue();
         assertThat(read.size()).isEqualTo(LIMIT + 10L);
@@ -193,10 +193,10 @@ class ObjectComparisonServiceTest {
         AtomicInteger aborted = new AtomicInteger();
         AtomicInteger closed = new AtomicInteger();
         InputStream body = new AbortableStream(new byte[LIMIT * 4], aborted, closed);
-        when(gw.getObjectMetadata(BUCKET, "unsized.txt")).thenReturn(meta(null, "text/plain", "\"u\""));
-        when(gw.getObject(BUCKET, "unsized.txt", "\"u\"")).thenReturn(new StoredObjectContent(body, -1));
+        when(gateway.getObjectMetadata(BUCKET, "unsized.txt")).thenReturn(meta(null, "text/plain", "\"u\""));
+        when(gateway.getObject(BUCKET, "unsized.txt", "\"u\"")).thenReturn(new StoredObjectContent(body, -1));
 
-        assertThat(service.read(gw, BUCKET, "unsized.txt", null, LIMIT).tooLarge())
+        assertThat(service.read(gateway, BUCKET, "unsized.txt", null, LIMIT).tooLarge())
                 .isTrue();
 
         assertThat(aborted.get()).isEqualTo(1);
@@ -228,10 +228,11 @@ class ObjectComparisonServiceTest {
     void aFileOfExactlyTheCeilingIsReadWhole() {
         AtomicInteger read = new AtomicInteger();
         byte[] exact = "a".repeat(LIMIT).getBytes(StandardCharsets.UTF_8);
-        when(gw.getObjectMetadata(BUCKET, "exact.txt")).thenReturn(meta(null, "text/plain", null));
-        when(gw.getObject(BUCKET, "exact.txt", null)).thenReturn(body(exact, read));
+        when(gateway.getObjectMetadata(BUCKET, "exact.txt")).thenReturn(meta(null, "text/plain", null));
+        when(gateway.getObject(BUCKET, "exact.txt", null)).thenReturn(body(exact, read));
 
-        assertThat(service.read(gw, BUCKET, "exact.txt", null, LIMIT).bytes()).hasSize(LIMIT);
+        assertThat(service.read(gateway, BUCKET, "exact.txt", null, LIMIT).bytes())
+                .hasSize(LIMIT);
     }
 
     @Test
@@ -270,14 +271,14 @@ class ObjectComparisonServiceTest {
     @Test
     void aVersionIsReadByItsIdWithNoPin() {
         byte[] old = "old\n".getBytes(StandardCharsets.UTF_8);
-        when(gw.getObjectVersionMetadata(BUCKET, "a.txt", "v1"))
+        when(gateway.getObjectVersionMetadata(BUCKET, "a.txt", "v1"))
                 .thenReturn(meta((long) old.length, "text/plain", "\"o\""));
-        when(gw.getObjectVersion(BUCKET, "a.txt", "v1")).thenReturn(body(old, new AtomicInteger()));
+        when(gateway.getObjectVersion(BUCKET, "a.txt", "v1")).thenReturn(body(old, new AtomicInteger()));
 
-        ComparedObject version = service.read(gw, BUCKET, "a.txt", "v1", LIMIT);
+        ComparedObject version = service.read(gateway, BUCKET, "a.txt", "v1", LIMIT);
 
         assertThat(version.bytes()).isEqualTo(old);
-        verify(gw, never()).getObjectMetadata(BUCKET, "a.txt");
-        verify(gw, never()).getObject(anyString(), anyString(), anyString());
+        verify(gateway, never()).getObjectMetadata(BUCKET, "a.txt");
+        verify(gateway, never()).getObject(anyString(), anyString(), anyString());
     }
 }
