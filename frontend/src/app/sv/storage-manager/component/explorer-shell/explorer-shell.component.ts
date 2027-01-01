@@ -122,6 +122,11 @@ export class ExplorerShellComponent implements OnInit, OnDestroy {
         return this.isNarrow && this.assistantOpen;
     }
 
+    /** On a phone the status strip opens the assistant, or returns to it from a peek. */
+    get stripOffersAssistant(): boolean {
+        return this.isNarrow && this.assistantShown;
+    }
+
     toggleAssistant(): void {
         this.sheet.toggle();
     }

@@ -78,7 +78,6 @@ export class AssistantSheet implements OnDestroy {
     close(): void {
         const onChat = this.liveMarker() === 'chat';
         this.setClosed();
-        this.generation++;
         // Off the entry this opening pushed, so the history does not grow with each opening.
         if (onChat) this.location.back();
     }
@@ -92,7 +91,6 @@ export class AssistantSheet implements OnDestroy {
 
     /** Back from a peek to the chat: onto the chat entry under it when nothing was pushed since, else a new one. */
     returnToChat(): void {
-        this.opened.set(true);
         this.mode.set('open');
         if (this.liveMarker() === 'peek') {
             this.current = 'chat';
@@ -111,13 +109,14 @@ export class AssistantSheet implements OnDestroy {
             this.show(marker);
         } else if (left === 'chat' && this.mode() === 'open') {
             this.setClosed();
-            this.generation++;
         }
     }
 
     private setClosed(): void {
         const was = this.mode();
         this.mode.set('closed');
+        // Every close retires the markers left in the history, so Back onto one never reopens the sheet.
+        this.generation++;
         if (was === 'open' && this.narrow()) this.closedNarrow();
     }
 

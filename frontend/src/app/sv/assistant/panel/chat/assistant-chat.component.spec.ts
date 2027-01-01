@@ -9,7 +9,6 @@ import { KeyValueStorage } from '../../../../service/runtime/key-value-storage';
 import { FakeKeyValueStorage } from '../../../../service/runtime/testing/fake-key-value-storage';
 import { AssistantPanelState } from '../assistant-panel-state.service';
 import { AssistantChat } from './assistant-chat.service';
-import { NARROW_SCREEN_QUERY } from '../../../../layout/service/app.layout.service';
 
 describe('AssistantChatComponent', () => {
     let fixture: ComponentFixture<AssistantChatComponent>;
@@ -92,9 +91,8 @@ describe('AssistantChatComponent', () => {
         streams[0].end();
         await waitUntil(() => !chat.running());
         await fixture.whenStable();
-        // A phone's width has the short form, which fits.
-        expect(input().placeholder).toBe(window.matchMedia(NARROW_SCREEN_QUERY).matches
-            ? 'Answer above, or type' : 'Choose an answer above, or type to do something else');
+        // Outside a phone's sheet the long form; the sheet's short one is in the phone e2e spec.
+        expect(input().placeholder).toBe('Choose an answer above, or type to do something else');
     });
 
     it('says in neutral words that a conversation stays on its AI service, and can stay there', async () => {

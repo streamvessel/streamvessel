@@ -17,8 +17,11 @@
     display: none;
 }
 
-:host ::ng-deep .assistant-dock-back {
-    display: none;
+// The back arrow is the phone sheet's; keep in step with NARROW_SCREEN_QUERY.
+@media (min-width: 768px) {
+    :host ::ng-deep .assistant-dock-back {
+        display: none;
+    }
 }
 
 // On a phone a dock beside the panes is too thin to use: it is a sheet over the whole page, the
@@ -43,7 +46,6 @@
     }
 
     :host ::ng-deep .assistant-dock-back {
-        display: inline-flex;
         width: 44px;
         height: 44px;
     }

@@ -1,5 +1,5 @@
 import {
-    afterNextRender, afterRenderEffect, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, NgZone, signal, viewChild,
+    afterNextRender, afterRenderEffect, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, NgZone, Optional, signal, viewChild,
     ViewEncapsulation,
 } from '@angular/core';
 import { CdkTextareaAutosize } from '@angular/cdk/text-field';
@@ -14,7 +14,7 @@ import { ChatRow } from './chat-rows';
 import { AssistantPlaces } from '../places/assistant-places.service';
 import { parsePlaceHref } from '../places/place';
 import { PLACE_LINK, PLACE_VIEW } from '../safe-markdown';
-import { NARROW_SCREEN_QUERY } from '../../../../layout/service/app.layout.service';
+import { AssistantSheet } from '../../assistant-sheet.service';
 
 /** How near the end of the transcript still counts as at it, so the answer is followed. */
 const AT_END_PX = 48;
@@ -42,13 +42,12 @@ export class AssistantChatComponent {
     protected readonly confirmChange = CONFIRM_CHANGE;
     protected readonly draft = signal('');
     /** A phone's width, where the long placeholder is cut. */
-    private readonly narrow = signal(typeof window !== 'undefined' && !!window.matchMedia?.(NARROW_SCREEN_QUERY).matches);
     protected readonly atEnd = signal(true);
     /** What Continue sends after the run limit: the message the failure asks the user to send. */
     protected readonly goOn = 'Continue.';
     /** Sending while a card waits leaves it unanswered, which the server records as NO_ANSWER: the input says so first. */
     protected readonly placeholder = computed(() => {
-        if (this.chat.awaitingAnswer()) return this.narrow() ? 'Answer above, or type' : 'Choose an answer above, or type to do something else';
+        if (this.chat.awaitingAnswer()) return this.sheet?.narrow() ? 'Answer above, or type' : 'Choose an answer above, or type to do something else';
         return this.chat.running() ? 'Add to the answer…' : 'Ask about the files here…';
     });
 
@@ -86,7 +85,8 @@ export class AssistantChatComponent {
 
     constructor(protected chat: AssistantChat, protected state: AssistantPanelState, private clipboard: ClipboardService,
                 private places: AssistantPlaces, private storage: KeyValueStorage,
-                private host: ElementRef<HTMLElement>, zone: NgZone, destroyRef: DestroyRef) {
+                private host: ElementRef<HTMLElement>, zone: NgZone, destroyRef: DestroyRef,
+                @Optional() private sheet: AssistantSheet) {
         afterNextRender(() => {
             void this.storage.get<number>(ASSISTANT_INPUT_HEIGHT_KEY).then(height => {
                 if (typeof height !== 'number') return;
@@ -99,10 +99,6 @@ export class AssistantChatComponent {
             const observer = zone.runOutsideAngular(() => new ResizeObserver(() => this.fitInputHeight()));
             observer.observe(this.host.nativeElement);
             destroyRef.onDestroy(() => observer.disconnect());
-            const narrow = window.matchMedia?.(NARROW_SCREEN_QUERY);
-            const follow = () => this.narrow.set(narrow.matches);
-            narrow?.addEventListener('change', follow);
-            destroyRef.onDestroy(() => narrow?.removeEventListener('change', follow));
         });
         afterRenderEffect(() => {
             this.chat.rows();

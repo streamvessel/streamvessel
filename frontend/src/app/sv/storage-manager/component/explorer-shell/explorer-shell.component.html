@@ -68,9 +68,9 @@
 
     <!-- On a phone the strip opens the assistant, and while it peeks at a place, returns to it. A plain
          pButton: a p-button sets the autofocus attribute even with its input false, and took the focus on load. -->
-    <app-explorer-status-strip [selectionCount]="selectionCount" [shown]="isNarrow && assistantShown"
+    <app-explorer-status-strip [selectionCount]="selectionCount" [shown]="stripOffersAssistant"
                                [attr.inert]="sheetCovers ? '' : null">
-        <button *ngIf="isNarrow && assistantShown && sheet.mode() === 'peek'" stripEnd type="button"
+        <button *ngIf="stripOffersAssistant && sheet.mode() === 'peek'" stripEnd type="button"
                 class="assistant-strip-return" data-testid="assistant-strip-return" (click)="sheet.returnToChat()">
             <i class="pi pi-sparkles" aria-hidden="true"></i>
             <span class="assistant-strip-return-text">
@@ -79,7 +79,7 @@
                     {{ activity === 'answering' ? 'Answering…' : 'Waiting for your answer' }}</span>
             </span>
         </button>
-        <button *ngIf="isNarrow && assistantShown && sheet.mode() !== 'peek'" stripEnd pButton type="button"
+        <button *ngIf="stripOffersAssistant && sheet.mode() !== 'peek'" stripEnd pButton type="button"
                 icon="pi pi-sparkles" label="Assistant" class="p-button-text assistant-strip-toggle"
                 data-testid="assistant-strip-toggle" [attr.data-activity]="sheet.activity()"
                 [attr.aria-label]="sheet.activity() === 'answering' ? 'Assistant, answering'

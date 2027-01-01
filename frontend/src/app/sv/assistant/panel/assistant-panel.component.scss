@@ -54,8 +54,11 @@
 }
 
 // Beside the panes the dock's own header says Assistant and closes it; these are the phone sheet's.
-.assistant-sheet-only {
-    display: none !important;
+// Keep in step with NARROW_SCREEN_QUERY.
+@media (min-width: 768px) {
+    .assistant-sheet-only {
+        display: none !important;
+    }
 }
 
 .assistant-sheet-title {
@@ -77,18 +80,10 @@
 
 // On a phone: one 52 px header, the way back first and each control a 44 px target.
 @media (max-width: 767.98px) {
-    .assistant-sheet-only {
-        display: revert !important;
-    }
-
-    .p-button.assistant-head-back {
-        display: inline-flex !important;
-    }
-
     .assistant-head {
         min-height: 52px;
         gap: 0.125rem;
-        padding: 0.25rem 0.25rem;
+        padding: 0.25rem;
 
         .p-button.p-button-icon-only {
             width: 44px;
