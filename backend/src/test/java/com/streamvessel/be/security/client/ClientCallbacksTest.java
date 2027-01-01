@@ -63,4 +63,38 @@ class ClientCallbacksTest {
         assertThat(unconfigured.resolve("https://.chromiumapp.org/")).isEmpty();
         assertThat(unconfigured.resolve(CALLBACK)).isEmpty();
     }
+
+    /** The desktop app listens on whichever port is free, with no setting on the server. */
+    @ParameterizedTest
+    @ValueSource(strings = {"1024", "49152", "65535"})
+    void theDesktopAppsListenerIsAllowedOnAnyUnprivilegedPort(String port) {
+        String callback = "http://127.0.0.1:" + port + "/callback";
+
+        assertThat(new ClientCallbacks("").resolve(callback)).contains(callback);
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "http://localhost:49152/callback",
+                "http://127.0.0.2:49152/callback",
+                "http://[::1]:49152/callback",
+                "https://127.0.0.1:49152/callback",
+                "http://127.0.0.1/callback",
+                "http://127.0.0.1:80/callback",
+                "http://127.0.0.1:1023/callback",
+                "http://127.0.0.1:65536/callback",
+                "http://127.0.0.1:049152/callback",
+                "http://127.0.0.1:49152/",
+                "http://127.0.0.1:49152/callback/",
+                "http://127.0.0.1:49152/callback?next=https://evil.example",
+                "http://127.0.0.1:49152/callback#",
+                "http://127.0.0.1:49152/callback\n",
+                "http://127.0.0.1:49152@evil.example/callback",
+                "http://127.0.0.1.evil.example:49152/callback",
+                "http://user@127.0.0.1:49152/callback",
+            })
+    void nothingElseOnOrOffTheComputerPassesForTheDesktopAppsListener(String candidate) {
+        assertThat(callbacks.resolve(candidate)).isEmpty();
+    }
 }

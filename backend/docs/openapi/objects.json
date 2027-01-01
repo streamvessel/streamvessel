@@ -3898,6 +3898,12 @@
       "UndeleteResultDto" : {
         "type" : "object",
         "properties" : {
+          "archived" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
           "nextKeyMarker" : {
             "type" : "string"
           },

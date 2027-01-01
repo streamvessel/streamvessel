@@ -265,7 +265,7 @@ public class ScopedStorageGateway implements StorageGateway {
             // A retry whose first try landed is done: the object is built from these parts and the
             // provider no longer knows the upload. An upload still open with the same parts is
             // another one, and completing it would replace the file.
-            if (!isAssembledFrom(bucket, key, parts) || isStillOpen(bucket, key, uploadId)) {
+            if (!isResultOf(bucket, key, uploadId, parts) || isStillOpen(bucket, key, uploadId)) {
                 throw new NameTakenException();
             }
             return null;
@@ -575,6 +575,24 @@ public class ScopedStorageGateway implements StorageGateway {
                 page.nextVersionIdMarker());
     }
 
+    /**
+     * Asked of the delegate as one file's history, which not every storage answers as a listing by prefix.
+     * Refused and filtered as {@link #listVersionsPage} is.
+     */
+    @Override
+    public ObjectVersionPage listKeyVersionsPage(
+            String bucket, String key, int maxKeys, String keyMarker, String versionIdMarker) {
+        requireHistoryHeld();
+        requireHeld(FileOperation.LIST);
+        if (grant.historyListing().listablePrefix(bucket, key).isEmpty()) {
+            throw denied();
+        }
+        if (!operationsAt(bucket, key).containsAll(LISTS_HISTORY)) {
+            return new ObjectVersionPage(List.of(), List.of(), null, null);
+        }
+        return relay(() -> delegate.listKeyVersionsPage(bucket, key, maxKeys, keyMarker, versionIdMarker));
+    }
+
     @Override
     public String presignGetVersion(
             String bucket,
@@ -816,9 +834,11 @@ public class ScopedStorageGateway implements StorageGateway {
         }
     }
 
-    private boolean isAssembledFrom(String bucket, String key, List<MultipartPart> parts) {
-        return MultipartETag.matches(
-                relay(() -> delegate.getObjectMetadata(bucket, key)).eTag(), parts);
+    /** Says only whether the caller's own upload made the object, so it needs what completing does. */
+    @Override
+    public boolean isResultOf(String bucket, String key, String uploadId, List<MultipartPart> parts) {
+        require(bucket, key, FileOperation.WRITE);
+        return relay(() -> delegate.isResultOf(bucket, key, uploadId, parts));
     }
 
     /**

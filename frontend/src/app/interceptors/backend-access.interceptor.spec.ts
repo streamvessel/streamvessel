@@ -155,14 +155,15 @@ describe('BackendAccessInterceptor', () => {
         expect(access.contains).not.toHaveBeenCalled();
     }));
 
-    // Desktop is packaged too, but has no host grants to ask about.
-    it('does not ask on desktop', fakeAsync(() => {
+    // Its HostPermissions answers yes to everything: nothing is granted per host there.
+    it('asks on desktop too, which always has access', fakeAsync(() => {
         environment.target = 'desktop';
+        access.contains.mockResolvedValue(true);
 
         http.get(BACKEND + '/api/s3/connections').subscribe();
         tick();
         httpMock.expectOne(BACKEND + '/api/s3/connections').flush([]);
 
-        expect(access.contains).not.toHaveBeenCalled();
+        expect(access.contains).toHaveBeenCalled();
     }));
 });

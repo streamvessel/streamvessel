@@ -36,6 +36,7 @@
             <div *ngIf="status === 'SUSPENDED'" class="vh-notice warn vh-suspended" role="note" data-testid="version-history-suspended">
                 Versioning is suspended. New saves and deletes replace the file and keep no copy of the old one. Versions kept before it was suspended are still here.
             </div>
+            <div *ngIf="unversioned" class="vh-notice warn vh-suspended" role="note" data-testid="version-history-unversioned">{{ unversioned }}</div>
             <div class="vh-rows" role="listbox" tabindex="0" aria-label="Versions" data-testid="version-history-rows"
                  [attr.aria-activedescendant]="selected ? 'vh-' + selected.version.versionId : null">
                 <div *ngIf="loading" class="vh-skel" aria-hidden="true"></div>
@@ -75,7 +76,7 @@
                     <div class="vh-d-title-block">
                         <button type="button" class="vh-back" (click)="backToList()">‹ All versions</button>
                         <h3 class="vh-d-title" [attr.title]="selectedFullDate">
-                            {{ selected.version.deleteMarker ? 'Deleted ' + selectedName : selectedName }}
+                            {{ selectedTitle }}
                             <span *ngIf="selected.current" class="vh-chip">CURRENT</span>
                         </h3>
                         <div class="vh-d-sub">{{ selectedAge }}<ng-container *ngIf="selectedSize"> · {{ selectedSize }}</ng-container></div>
@@ -115,11 +116,13 @@
                     </ng-container>
 
                     <dl *ngIf="!selected.version.deleteMarker" class="vh-facts" data-testid="version-facts">
-                        <dt>Version ID</dt>
-                        <dd>
-                            <code data-testid="version-id">{{ selected.version.versionId }}</code>
-                            <button type="button" class="vh-copy" (click)="copyVersionId()" aria-label="Copy version ID">Copy</button>
-                        </dd>
+                        <ng-container *ngIf="showsVersionId">
+                            <dt>Version ID</dt>
+                            <dd>
+                                <code data-testid="version-id">{{ selected.version.versionId }}</code>
+                                <button type="button" class="vh-copy" (click)="copyVersionId()" aria-label="Copy version ID">Copy</button>
+                            </dd>
+                        </ng-container>
                         <ng-container *ngIf="selected.version.etag">
                             <dt>ETag</dt>
                             <dd><code>{{ selected.version.etag }}</code></dd>
@@ -128,8 +131,10 @@
                             <dt>Content type</dt>
                             <dd>{{ contentType }}</dd>
                         </ng-container>
-                        <dt>Storage class</dt>
-                        <dd>{{ selected.version.storageClass || 'STANDARD' }}</dd>
+                        <ng-container *ngIf="storageClass">
+                            <dt>{{ azure ? 'Access tier' : 'Storage class' }}</dt>
+                            <dd>{{ storageClass }}</dd>
+                        </ng-container>
                     </dl>
                 </div>
             </ng-container>

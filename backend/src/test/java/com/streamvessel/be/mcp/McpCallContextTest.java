@@ -276,12 +276,23 @@ class McpCallContextTest {
                         .isEqualTo(404));
     }
 
+    @Test
+    void anAzureConnectionIsReachedAsAnS3OneIs() {
+        connection.setConnector(Connector.AZURE);
+        ownsTheConnection();
+        authenticate(42L, McpScope.READ);
+
+        assertThat(context.reaches(ConnectionAccess.asOwner(connection))).isTrue();
+        assertThat(context.authorize(Set.of(FileOperation.LIST), CONNECTION).connection())
+                .isSameAs(connection);
+    }
+
     /**
-     * Every tool here is an S3 object operation, so a connection of another connector is not one
+     * Every tool here works on objects in buckets, so a connection of another connector is not one
      * this token reaches — the same answer the listing has to give, since the two ask one question.
      */
     @Test
-    void aConnectionThatIsNotS3IsNotReached() {
+    void aConnectionWithNoObjectStorageIsNotReached() {
         connection.setConnector(Connector.GITHUB);
 
         authenticate(42L, McpScope.READ);
@@ -295,7 +306,7 @@ class McpCallContextTest {
      * it to retry the identical call.
      */
     @Test
-    void aCallOnAConnectionThatIsNotS3IsRefusedInWordsNamingTheConnector() {
+    void aCallOnAConnectionWithNoObjectStorageIsRefusedInWordsNamingTheConnector() {
         connection.setConnector(Connector.GITHUB);
         ownsTheConnection();
         authenticate(42L, McpScope.READ);

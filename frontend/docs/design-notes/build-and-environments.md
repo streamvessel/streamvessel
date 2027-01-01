@@ -73,8 +73,9 @@ keeps the previous server. Web never reads a choice: it stays same-origin.
 
 **Google and GitHub sign-in are offered only where the server will accept them**
 (`providerSignInAvailable`, `service/provider-sign-in.ts`): on the build's own server
-(`onDefaultServer()`), which allowlists the store extension's id, and never in the community
-extension, which no server allowlists; email sign-in works everywhere. The community extension
+(`onDefaultServer()`), which allowlists the store extension's id and takes the desktop app's
+`127.0.0.1` callback, and never in the community extension, which no server allowlists; email
+sign-in works everywhere. The community desktop app has both, as its callback carries no id. The community extension
 knows itself by its id, `RuntimeInfo.getClientId()` against `COMMUNITY_EXTENSION_ID`.
 
 The community clients carry their own identities, so they install beside the official ones: the

@@ -106,9 +106,9 @@ sections after them carry the argument.
   `tokenGrant ∩ (bucketPath | share grant)` in `ConnectionAccess#effectiveGrant`, and enforcement is
   still only `ScopedStorageGateway` — which is why a copy/move destination is covered without a
   second check.
-- **A connection that is not S3 is dropped from `list_connections` and refused in words on a call.**
-  Every tool here is an S3 object operation, so a row of another connector is not an entry the
-  listing shows and every call refuses — the same rule as an inert share. The per-call refusal
+- **A connection that is neither S3 nor Azure is dropped from `list_connections` and refused in words
+  on a call.** Every tool here is an object operation, so a row of another connector is not an entry
+  the listing shows and every call refuses — the same rule as an inert share. The per-call refusal
   carries its own sentence rather than travelling as a status: this layer echoes a reason only for a
   404 and flattens everything else to "the request could not be completed", which tells a model
   nothing and invites a retry. Both readings must stay one question asked in one place; a guard in
@@ -1047,6 +1047,34 @@ answers `INVALID_PARAMS` as a JSON-RPC error. Verified by running the regression
 `McpPrompts` removed from the source tree, so the refusal owes nothing to the prompts registered
 beside it. The test stays, because the failure it guards is what un-advertising a capability would
 bring back.
+
+## Azure connections
+
+The tools reach Azure through the same `StorageGateway` and the same scope check, a container standing
+for a bucket (`azure-connections.md`). `list_connections` says which entries are Azure (`storageType`)
+and what does not work there (`limits`), so a model knows before it calls.
+
+| Tools | On Azure |
+|---|---|
+| List, search, read, write, copy, move, delete, metadata, links, `measure_bucket` | As on S3 |
+| `start_multipart_upload`, `presign_upload_parts`, `complete_multipart_upload` | Work. A block has no `ETag` of its own, so each part URL comes with the `eTag` to report |
+| `abort_multipart_upload` | Answers, and changes nothing: Azure drops the blocks after a week |
+| `get_storage_class` | The access tier |
+| `set_storage_class`, `list_multipart_uploads`, `abort_unfinished_uploads`, `check_bucket_exposure` | Refused in words |
+| `get_bucket_versioning` | `NOT_REPORTED`, or `NOT_SUPPORTED` with a hierarchical namespace; the history is `NONE` |
+| Old versions and deleted files | Refused in words. A key's history permissions stay out of `allowed` |
+| Automations | Refused in words |
+
+- **A key for "All connections" reaches Azure too**, also one made before Azure was supported. Such a key
+  has no place rows, and its page says it reaches connections added later.
+- **A path with a whole `.` or `..` segment is refused**, in a listing's prefix too: a URL drops the
+  segment, so it could name a folder outside the key's own.
+- **A link outlives the key that made it**, by at most the link's own 60 minutes, as on S3. A relayed link
+  also ends with the connection.
+- **On an account with a hierarchical namespace** a folder is a real directory. Deleting or moving a folder
+  removes its emptied directories last, and the answer's note says when one stays.
+- **A completed upload is known by its block list**, not its `ETag` (`StorageGateway.isResultOf`): Azure's
+  `ETag` says nothing about the parts.
 
 ## Moving a folder
 

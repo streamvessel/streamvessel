@@ -6,11 +6,14 @@ import com.streamvessel.be.mcp.McpToolException;
 import com.streamvessel.be.mcp.ToolCaller;
 import com.streamvessel.be.mcp.dto.McpStorageClass;
 import com.streamvessel.be.mcp.dto.McpStorageClassChange;
+import com.streamvessel.be.service.ConnectorGuard;
 import com.streamvessel.be.service.S3Service;
 import com.streamvessel.be.service.model.StorageClassReading;
+import com.streamvessel.be.service.share.ConnectionAccess;
 import com.streamvessel.be.service.storage.FileOperation;
 import com.streamvessel.be.service.storage.StorageException;
 import com.streamvessel.be.service.storage.StorageGateway;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -26,6 +29,9 @@ public class McpStorageClassTools {
 
     /** Sent as the caller spells it: some providers name custom classes in lower case. */
     private static final Pattern STORAGE_CLASS_NAME = Pattern.compile("[A-Za-z0-9_-]{1,64}");
+
+    private static final String STORAGE_CLASS_NAME_REFUSED =
+            "Name the storage class as the S3 API spells it, e.g. STANDARD or STANDARD_IA. Nothing was changed.";
 
     private static final Set<FileOperation> READING_STORAGE_CLASS = Set.of(FileOperation.OPEN);
 
@@ -61,7 +67,8 @@ public class McpStorageClassTools {
                     + "do for their default class. NOT_REPORTED means the provider names no class "
                     + "anywhere this server can read, and LISTING_REFUSED that the provider refused the "
                     + "listing; the note says why. Works on any S3-compatible "
-                    + "provider; to change the class, use set_storage_class.",
+                    + "provider, and on Azure, where it is the access tier (Hot, Cool, Cold, Archive); to "
+                    + "change the class of an S3 object, use set_storage_class.",
             annotations =
                     @McpTool.McpAnnotations(
                             title = "Get storage class",
@@ -89,7 +96,8 @@ public class McpStorageClassTools {
 
     @McpTool(
             name = "set_storage_class",
-            description = "Moves one object to another storage class by copying it onto itself: its "
+            description = "S3 connections only. "
+                    + "Moves one object to another storage class by copying it onto itself: its "
                     + "content, content type and user metadata stay, its last-modified time changes. "
                     + "Pass the class as the provider names it in the S3 API, e.g. STANDARD or "
                     + "STANDARD_IA. Providers differ: AWS S3 also offers ONEZONE_IA, "
@@ -124,7 +132,12 @@ public class McpStorageClassTools {
         requireObjectKey(key);
         String requested = requireStorageClassName(storageClass);
         return McpStorageErrors.mapped(userId, connectionId, () -> {
-            StorageGateway gw = callContext.authorize(caller, CHANGING_STORAGE_CLASS, connectionId, bucket);
+            ConnectionAccess access = callContext.authorizeConnection(caller, CHANGING_STORAGE_CLASS, connectionId);
+            if (ConnectorGuard.isAzure(access.connection())) {
+                throw new McpToolException("This is an Azure connection, and changing a blob's access tier is not "
+                        + "supported here; the Azure portal can. Nothing was changed; retrying will not help.");
+            }
+            StorageGateway gw = callContext.gatewayFor(caller, access, bucket);
             StorageClassReading before = s3Service.readStorageClass(gw, bucket, key);
             if (requested.equals(before.storageClass())) {
                 return change(key, requested, before, before);
@@ -256,12 +269,13 @@ public class McpStorageClassTools {
         }
     }
 
-    private static String requireStorageClassName(String storageClass) {
+    /** The class as {@code set_storage_class} sends it, stripped; empty when it would refuse the name. */
+    public static Optional<String> storageClassName(String storageClass) {
         String name = storageClass == null ? "" : storageClass.strip();
-        if (!STORAGE_CLASS_NAME.matcher(name).matches()) {
-            throw new McpToolException("Name the storage class as the S3 API spells it, e.g. STANDARD or "
-                    + "STANDARD_IA. Nothing was changed.");
-        }
-        return name;
+        return STORAGE_CLASS_NAME.matcher(name).matches() ? Optional.of(name) : Optional.empty();
+    }
+
+    private static String requireStorageClassName(String storageClass) {
+        return storageClassName(storageClass).orElseThrow(() -> new McpToolException(STORAGE_CLASS_NAME_REFUSED));
     }
 }

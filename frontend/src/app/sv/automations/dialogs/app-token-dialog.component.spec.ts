@@ -1,11 +1,13 @@
 import type { MockedObject } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { of } from 'rxjs';
 import { DynamicDialogRef } from 'primeng/dynamicdialog';
 import { McpTokenService } from '../../common/service/mcp/mcp-token.service';
 import { S3BackendConnectionService } from '../../storage-manager/connectors/s3/backend/s3-backend-connection.service';
 import { ConnectorRegistry } from '../../storage-manager/connectors/connector-registry.service';
+import { McpPlacesComponent } from '../../common/components/mcp/mcp-places.component';
 import { AppTokenDialogComponent } from './app-token-dialog.component';
 import { spyObj } from '../../../../testing/spy-obj';
 
@@ -23,8 +25,11 @@ describe('AppTokenDialogComponent', () => {
             providers: [
                 { provide: DynamicDialogRef, useValue: ref },
                 { provide: McpTokenService, useValue: tokens },
-                { provide: S3BackendConnectionService, useValue: { getConnections: () => of([]) } },
-                { provide: ConnectorRegistry, useValue: { for: () => ({}) } },
+                { provide: S3BackendConnectionService, useValue: { getConnections: () => of([
+                    { connectionId: 'c1', connectionName: 'Main', type: 'cloud' },
+                    { connectionId: 'z1', connectionName: 'Blobs', type: 'cloud', connector: 'azure' },
+                ]) } },
+                { provide: ConnectorRegistry, useValue: { for: () => ({ listRoots: () => of([]) }) } },
             ]
         }).compileComponents();
         fixture = TestBed.createComponent(AppTokenDialogComponent);
@@ -39,6 +44,12 @@ describe('AppTokenDialogComponent', () => {
         }));
         expect(vi.mocked(tokens.create).mock.lastCall[0].scopes).toBeUndefined();
         expect(ref.close).toHaveBeenCalledWith(expect.objectContaining({ token: 'svmcp_x' }));
+    });
+
+    it('limits it to S3 connections, the only ones automations watch', () => {
+        const places = fixture.debugElement.query(By.directive(McpPlacesComponent)).componentInstance as McpPlacesComponent;
+        places.reach.setValue('some');
+        expect(places.connectionOptions.map(option => option.value)).toEqual(['c1']);
     });
 
     it('needs a name', () => {

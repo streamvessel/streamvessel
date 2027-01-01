@@ -150,6 +150,8 @@ export class ExplorerActionsComponent implements DoCheck, AfterViewInit, OnDestr
      */
     @Input() showDeletedOffered = false;
     @Input() showDeleted = false;
+    /** Azure does not say whether it keeps versions, so Show deleted says what it depends on. */
+    @Input() versioningUnknown = false;
 
     /**
      * Whether the search dialog is up. Search's tooltip is put away each time it opens or
@@ -328,7 +330,7 @@ export class ExplorerActionsComponent implements DoCheck, AfterViewInit, OnDestr
         return this.shareSelected.observed && shareOffered(shareGate(this.caps, this.server), this.selectionHasFile, this.canManageAccess);
     }
 
-    /** The item menu's gate too: an account S3 connection, where this build and the server offer AI apps. */
+    /** The item menu's gate too: an account S3 or Azure connection, where this build and the server offer AI apps. */
     get showsAi(): boolean {
         return this.useWithAi.observed && aiEntryOffered(aiAppsAvailable(this.features, this.server), this.caps,
             { canManageAccess: this.canManageAccess, accountConnection: this.accountConnection });
@@ -372,7 +374,8 @@ export class ExplorerActionsComponent implements DoCheck, AfterViewInit, OnDestr
             this.showDeletedOffered && this.showDeletedChange.observed && {
                 id: 'show-deleted', group: 'browse', label: this.showDeleted ? 'Hide deleted' : 'Show deleted',
                 icon: 'sv-icon sv-icon-archive-restore',
-                tooltip: this.showDeleted ? 'Hide deleted files' : 'Show deleted files, to restore them',
+                tooltip: this.showDeleted ? 'Hide deleted files' : 'Show deleted files, to restore them'
+                    + (this.versioningUnknown ? '. There are none unless the Azure storage account keeps or kept versions' : ''),
                 disabled: false, reason: '', pressed: this.showDeleted,
                 run: () => this.showDeletedChange.emit(!this.showDeleted),
             },

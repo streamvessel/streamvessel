@@ -109,8 +109,10 @@ export class AssistantChat {
             },
             onRunErrorEvent: ({ event }) => {
                 if (isStop(event) || this.userStopped) return;
-                const said = (event as { metadata?: { aiService?: AiServiceAnswer } }).metadata?.aiService ?? null;
-                this.fail(runErrorFailure({ ...event, aiService: said }));
+                const metadata = (event as { metadata?: { aiService?: AiServiceAnswer; conversationAiServiceId?: string } }).metadata;
+                this.fail(runErrorFailure({
+                    ...event, aiService: metadata?.aiService ?? null, conversationAiServiceId: metadata?.conversationAiServiceId ?? null,
+                }));
             },
             onRunFailed: ({ error }) => {
                 if (error instanceof NoBucketOnScreen || isStop(error) || this.userStopped) return;
@@ -178,11 +180,15 @@ export class AssistantChat {
         this.run();
     }
 
-    /** Asks again after a failure: the question is asked anew if the run got as far as answering. */
+    /**
+     * Asks again after a failure: the question is asked anew if the run got as far as answering. The server
+     * refuses a changed AI service before it reads anything, so the same last message, a card's answer
+     * included, is sent again.
+     */
     retry(): void {
         const failure = this.state.failure();
         this.state.failure.set(null);
-        if (failure?.afterStart) this.askLastQuestion(); else this.run();
+        if (failure?.afterStart && failure.code !== 'AiServiceChanged') this.askLastQuestion(); else this.run();
     }
 
     /** Asks again the question a page left unanswered, which may no longer be the last message. */

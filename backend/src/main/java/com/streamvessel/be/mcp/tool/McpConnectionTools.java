@@ -5,6 +5,7 @@ import com.streamvessel.be.mcp.McpStorageErrors;
 import com.streamvessel.be.mcp.ToolCaller;
 import com.streamvessel.be.mcp.dto.McpConnection;
 import com.streamvessel.be.repository.entity.User;
+import com.streamvessel.be.service.ConnectorGuard;
 import com.streamvessel.be.service.account.S3ConnectionService;
 import com.streamvessel.be.service.share.ConnectionAccess;
 import com.streamvessel.be.service.share.ConnectionShareService;
@@ -105,8 +106,9 @@ public class McpConnectionTools {
     private List<String> heldOn(ToolCaller caller, Entry entry) {
         Set<FileOperation> tokenOperations = callContext.operationsOf(caller);
         List<String> held = McpObjectTools.allowedOperations(entry.grant().highestPermission(), tokenOperations);
-        if (held == null) {
-            return null;
+        // On Azure no tool reaches a file's history, so a permission for it would promise too much.
+        if (held == null || ConnectorGuard.isAzure(entry.access().connection())) {
+            return held;
         }
         return Stream.concat(
                         held.stream(),

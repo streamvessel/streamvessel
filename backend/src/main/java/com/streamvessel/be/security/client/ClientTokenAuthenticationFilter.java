@@ -8,6 +8,7 @@ import java.io.IOException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
@@ -15,14 +16,15 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * bearer authentication application-wide. {@link com.streamvessel.be.config.ClientTokenSecurityConfig}
  * constructs it inline instead.
  *
- * Holder only, not saved: this guards the synchronous GET /auth and DELETE /auth/token, which
- * never trigger the async dispatch that clears the holder. If either becomes async, this needs
- * a SecurityContextRepository as McpTokenAuthenticationFilter has.
+ * Saved as well as held, as McpTokenAuthenticationFilter does: an assistant run streams its answer,
+ * and its end is an ASYNC dispatch that re-runs the chain on a cleared holder with this filter
+ * skipped. Refused there, the stream is cut short.
  */
 @RequiredArgsConstructor
 public class ClientTokenAuthenticationFilter extends OncePerRequestFilter {
 
     private final ClientTokenService clientTokenService;
+    private final SecurityContextRepository securityContextRepository;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
@@ -33,6 +35,7 @@ public class ClientTokenAuthenticationFilter extends OncePerRequestFilter {
                     SecurityContext context = SecurityContextHolder.createEmptyContext();
                     context.setAuthentication(new ClientTokenAuthentication(token.getUserId(), token.getId()));
                     SecurityContextHolder.setContext(context);
+                    securityContextRepository.saveContext(context, request, response);
                 });
         filterChain.doFilter(request, response);
     }

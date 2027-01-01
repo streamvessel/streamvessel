@@ -250,8 +250,8 @@ describe('S3ConnectionsComponent', () => {
             packaged(() => expect(component.showAllTabs).toBe(false));
         });
 
-        it('is absent on desktop, which has no client token to sign in with', () => {
-            packaged(() => expect(component.showAllTabs).toBe(false), 'desktop');
+        it('is present on desktop too', () => {
+            packaged(() => expect(component.showAllTabs).toBe(true), 'desktop');
         });
 
         it('is present once a packaged target can reach an account', () => {
@@ -281,14 +281,14 @@ describe('S3ConnectionsComponent', () => {
 
         const button = () => fixture.nativeElement.querySelectorAll('[data-testid="connection-row-activity"]') as NodeListOf<HTMLElement>;
 
-        it('is offered on an account S3 connection the user owns only', () => {
+        it('is offered on an account S3 or Azure connection the user owns only', () => {
             expect(component.offersActivity(cloud)).toBe(true);
             expect(component.offersActivity(device)).toBe(false);
             expect(component.offersActivity(legacy)).toBe(false);
             expect(component.offersActivity({ ...cloud, owned: false })).toBe(false);
             expect(component.offersActivity(shared)).toBe(false);
             expect(component.offersActivity(webdavRow())).toBe(false);
-            expect(component.offersActivity({ ...cloud, connector: 'azure' } as unknown as S3Connection)).toBe(false);
+            expect(component.offersActivity({ ...cloud, connector: 'azure' } as unknown as S3Connection)).toBe(true);
             expect(component.offersActivity({ ...cloud, connector: 'zoom' } as unknown as S3Connection)).toBe(false);
         });
 
@@ -1181,6 +1181,7 @@ describe('S3ConnectionsComponent', () => {
         it('offers the device alone on an app with no account', () => {
             const wasTarget = environment.target;
             (environment as any).target = 'desktop';
+            flags['DISABLE_LOGIN'] = true;
             try {
                 create();
 
@@ -2188,8 +2189,8 @@ describe('S3ConnectionsComponent', () => {
             }));
         });
 
-        it('offers no Share access on desktop, whatever the flag says', () => packagedComponent(() => {
-            expect(component.canShareAccess(cloud)).toBe(false);
+        it('offers Share access on desktop', () => packagedComponent(() => {
+            expect(component.canShareAccess(cloud)).toBe(true);
         }, 'desktop'));
     });
 
@@ -2201,6 +2202,13 @@ describe('S3ConnectionsComponent', () => {
             expect(shareDialog.openForConnection).toHaveBeenCalledWith(
                 { connectionId: 'c2', connectionName: 'Press', owned: false, bucketPath: 'brand/press' });
             expect(shares.list).not.toHaveBeenCalled();
+        });
+
+        it('opens the Share dialog on an Azure connection', () => {
+            component.onShare({ connectionId: 'z1', connectionName: 'Blobs', connector: 'azure', type: ConnectionTypeEnum.cloud,
+                owned: true } as unknown as S3Connection);
+            expect(shareDialog.openForConnection).toHaveBeenCalledWith(
+                { connectionId: 'z1', connectionName: 'Blobs', connector: 'azure', owned: true });
         });
 
         it('draws one Share… on each row, wired to the dialog', () => {
@@ -2217,6 +2225,15 @@ describe('S3ConnectionsComponent', () => {
             expect(buttons('shared-connection-share').length).toBe(1);
             buttons('shared-connection-share')[0].click();
             expect(shareDialog.openForConnection).toHaveBeenLastCalledWith(expect.objectContaining({ connectionId: 'c2', owned: false }));
+        });
+
+        it('opens for an Azure connection, naming its connector', () => {
+            vi.spyOn(component, 'aiAgentsLinkShown', 'get').mockReturnValue(true);
+            const azure = { connectionId: 'z1', connectionName: 'Blobs', connector: 'azure', type: ConnectionTypeEnum.cloud, owned: false } as unknown as Connection;
+            expect(component.offersShare(azure)).toBe(true);
+            component.onShare(azure);
+            expect(shareDialog.openForConnection).toHaveBeenLastCalledWith(
+                { connectionId: 'z1', connectionName: 'Blobs', connector: 'azure', owned: false });
         });
 
         it('is offered on a connection shared with you only where AI apps are, and never on one kept on this device', () => {

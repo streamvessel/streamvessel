@@ -47,6 +47,7 @@
                         @for (place of places.controls; track place; let i = $index) {
                             @let buckets = bucketList(i);
                             @let typed = typesBucket(buckets);
+                            @let root = rootName(i);
                             <div [formGroupName]="i" class="border-1 surface-border border-round p-2"
                                  data-testid="mcp-scope-row">
                                 <div class="flex gap-2 align-items-center">
@@ -75,16 +76,16 @@
                                              changed, not on each keystroke fixing a typo in it. -->
                                         @if (typed) {
                                             <input pInputText class="w-full" [id]="'mcp-scope-bucket-' + i"
-                                                   formControlName="bucket" [placeholder]="single ? 'Bucket' : 'Bucket (empty for all)'"
-                                                   [attr.aria-label]="'Bucket ' + (i + 1)"
+                                                   formControlName="bucket" [placeholder]="single ? 'Bucket' : (root | titlecase) + ' (empty for all)'"
+                                                   [attr.aria-label]="(root | titlecase) + ' ' + (i + 1)"
                                                    (change)="onPlaceBucketChange(i)"
                                                    data-testid="mcp-scope-bucket-typed">
                                         } @else {
                                             <p-select [inputId]="'mcp-scope-bucket-' + i" styleClass="w-full"
                                                         appendTo="body" [options]="bucketOptions(i, buckets)"
                                                         [showClear]="!single" [loading]="!!buckets?.loading"
-                                                        formControlName="bucket" [placeholder]="single ? 'Choose a bucket' : 'All buckets'"
-                                                        [ariaLabel]="'Bucket ' + (i + 1)"
+                                                        formControlName="bucket" [placeholder]="single ? 'Choose a bucket' : 'All ' + root + 's'"
+                                                        [ariaLabel]="(root | titlecase) + ' ' + (i + 1)"
                                                         (onChange)="onPlaceBucketChange(i)"
                                                         data-testid="mcp-scope-bucket"></p-select>
                                         }
@@ -103,12 +104,12 @@
                                 @if (typed) {
                                     <small class="block text-500 mt-1" data-testid="mcp-scope-buckets-unavailable">
                                         @if (buckets?.failed) {
-                                            Couldn't list this connection's buckets.
+                                            Couldn't list this connection's {{ root }}s.
                                             <a href="javascript:void(0)" data-testid="mcp-scope-buckets-retry"
                                                (click)="retryBuckets(i)">Try again</a>,
                                             or type a name@if (!single) {, or leave it empty for all of them}.
                                         } @else {
-                                            This connection didn't list any buckets. Type a name@if (!single) {, or leave it empty for all of them}.
+                                            This connection didn't list any {{ root }}s. Type a name@if (!single) {, or leave it empty for all of them}.
                                         }
                                     </small>
                                 }
@@ -146,8 +147,8 @@
                                     data-testid="mcp-scope-add"></button>
                         }
                         <small class="block text-500 mb-3">
-                            Leave the bucket empty for every bucket on that connection, and the folder empty
-                            for the whole bucket. Anything not listed reads to the agent as if it does not exist.
+                            Leave the bucket or container empty for every one on that connection, and the folder empty
+                            for the whole of it. Anything not listed reads to the agent as if it does not exist.
                         </small>
                     }
                 }

@@ -132,7 +132,7 @@ final class ToolCallOutcomes {
 
     /**
      * Calls whose cards the user can no longer answer each end as refused. The card on screen gets
-     * its {@code confirm_change} result, decision {@code NO_ANSWER}, so the web app closes it and a
+     * its {@code confirm_change} result, choice {@code NO_ANSWER}, so the web app closes it and a
      * later Allow cannot reach a dead confirmation. Cards never shown get nothing on the stream.
      */
     static void dropKept(AssistantThread thread, Refusal reason, RunEvents events) {
@@ -143,8 +143,13 @@ final class ToolCallOutcomes {
                 events.send(new AgUiEvent.ToolCallResult(
                         UUID.randomUUID().toString(),
                         dropped.toolCallId(),
-                        AssistantText.safeJson(JSON.writeValueAsString(
-                                Map.of("confirmationId", dropped.card().confirmationId(), "decision", NO_ANSWER)))));
+                        AssistantText.safeJson(JSON.writeValueAsString(Map.of(
+                                "confirmationId",
+                                dropped.card().confirmationId(),
+                                "choice",
+                                NO_ANSWER,
+                                "decision",
+                                NO_ANSWER)))));
             }
         }
         thread.showCard(null);

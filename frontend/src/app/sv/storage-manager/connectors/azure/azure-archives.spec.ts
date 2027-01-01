@@ -251,7 +251,7 @@ for (const place of ['device', 'account'] as const) {
             expect(connector.itemCapabilities(row(id))).toEqual(expect.objectContaining({
                 editText: false, rename: false, copy: false, move: false, delete: false, share: false, write: false,
             }));
-            expect(connector.itemCapabilities(row('team/a.zip'))).toEqual({});
+            expect(connector.itemCapabilities(row('team/a.zip'))).toEqual({ restore: false });
         });
     });
 }

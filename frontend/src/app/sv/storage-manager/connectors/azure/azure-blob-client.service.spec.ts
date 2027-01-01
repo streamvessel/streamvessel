@@ -103,6 +103,8 @@ describe('AzureBlobClientService', () => {
     it('hands out a blob URL encoded per segment and carrying the SAS, for Copy Blob\'s source', () => {
         expect(client.blobUrl(SAS, 'logs', 'y=2026/a #b.json'))
             .toBe('https://acct.blob.core.windows.net/logs/y%3D2026/a%20%23b.json?sv=1&sp=rl&sig=abc%3D');
+        expect(client.blobUrl(KEY, 'logs', 'a.json', '2026-12-01T10:00:00.0000000Z'))
+            .toBe('http://127.0.0.1:10000/devstoreaccount1/logs/a.json?versionid=2026-12-01T10%3A00%3A00.0000000Z');
         expect(client.blobUrl(KEY, 'logs', 'a.json')).toBe('http://127.0.0.1:10000/devstoreaccount1/logs/a.json');
     });
 

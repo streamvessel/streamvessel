@@ -5,8 +5,11 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AutoComplete } from 'primeng/autocomplete';
 import { Subscription } from 'rxjs';
+import { aiServiceLabel } from '../ai-service-label';
 import { AssistantApiService } from '../api/assistant-api.service';
-import { AiService, AiServiceRequest, AssistantErrorCode, Consent, ListedModel, ModelListRequest } from '../api/assistant-api.types';
+import {
+    AiService, AiServiceRequest, AssistantErrorCode, BucketPermission, ListedModel, ModelListRequest,
+} from '../api/assistant-api.types';
 import { AssistantContextService } from '../assistant-context.service';
 import { toDate } from '../../../storage-manager/common/compact-date';
 import { errorCodeOf, settingsFailure, wordsFor } from '../assistant-errors';
@@ -107,6 +110,31 @@ export function serviceLabel(service: Pick<AiService, 'kind' | 'baseUrl'>): stri
 /** A choice's name without what its brackets add: "OpenRouter", "OpenAI-compatible". */
 function choiceLabel(choice: ServiceChoice): string {
     return choiceInfo(choice)?.label.replace(/ \(.*\)$/, '') ?? choice;
+}
+
+export interface BucketPermissionGroup {
+    aiServiceId: string;
+    /** The AI service as the cards name it: "Work (Claude) · Anthropic". */
+    label: string;
+    rows: { permission: BucketPermission; connectionName: string }[];
+}
+
+/** The buckets the assistant may read, by AI service, in the order the services are listed. */
+export function bucketPermissionGroups(permissions: readonly BucketPermission[], services: readonly AiService[],
+                                       connectionName: (connectionId: string) => string | null): BucketPermissionGroup[] {
+    const groups = new Map<string, BucketPermissionGroup>();
+    for (const service of services) {
+        groups.set(service.id, { aiServiceId: service.id, label: aiServiceLabel(service, serviceLabel(service)), rows: [] });
+    }
+    for (const permission of permissions) {
+        let group = groups.get(permission.aiServiceId);
+        if (!group) {
+            group = { aiServiceId: permission.aiServiceId, label: 'An AI service', rows: [] };
+            groups.set(permission.aiServiceId, group);
+        }
+        group.rows.push({ permission, connectionName: connectionName(permission.connectionId) ?? 'A connection' });
+    }
+    return [...groups.values()].filter(group => group.rows.length);
 }
 
 interface ServiceForm {
@@ -246,10 +274,12 @@ export class AssistantSettingsComponent implements OnInit {
     protected readonly tests = signal<Record<string, TestState>>({});
     protected readonly deleting = signal<string | null>(null);
     protected readonly listProblem = signal<string | null>(null);
-    protected readonly consentRows = computed(() => this.state.consents().map(consent => ({
-        consent,
-        connectionName: this.context.nameOf(consent.connectionId) ?? 'A connection',
-    })));
+    /** Null until read. */
+    protected readonly permissions = signal<BucketPermission[] | null>(null);
+    protected readonly permissionsFailed = signal(false);
+    protected readonly permissionProblem = signal<string | null>(null);
+    protected readonly permissionGroups = computed(() =>
+        bucketPermissionGroups(this.permissions() ?? [], this.state.aiServices() ?? [], id => this.context.nameOf(id)));
 
     constructor(
         protected state: AssistantPanelState,
@@ -269,6 +299,15 @@ export class AssistantSettingsComponent implements OnInit {
         if (this.state.needsAiService()) {
             this.add();
         }
+        this.loadPermissions();
+    }
+
+    private loadPermissions(): void {
+        this.permissionsFailed.set(false);
+        this.api.bucketPermissions().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+            next: permissions => this.permissions.set(permissions),
+            error: () => this.permissionsFailed.set(true),
+        });
     }
 
     add(): void {
@@ -664,6 +703,8 @@ export class AssistantSettingsComponent implements OnInit {
         this.api.deleteAiService(service.id).subscribe({
             next: () => {
                 this.deleting.set(null);
+                // The server deletes what the service may read with it.
+                this.permissions.update(list => list && list.filter(row => row.aiServiceId !== service.id));
                 this.state.loadAiServices();
             },
             error: error => {
@@ -673,10 +714,12 @@ export class AssistantSettingsComponent implements OnInit {
         });
     }
 
-    removeConsent(consent: Consent): void {
-        this.listProblem.set(null);
-        this.state.removeConsent(consent).subscribe({
-            error: () => this.listProblem.set('That bucket could not be removed. Try again.'),
+    /** The assistant on that AI service asks again before it next reads the bucket. */
+    stopReading(permission: BucketPermission): void {
+        this.permissionProblem.set(null);
+        this.api.deleteBucketPermission(permission.id).subscribe({
+            next: () => this.permissions.update(list => (list ?? []).filter(row => row.id !== permission.id)),
+            error: () => this.permissionProblem.set('Reading could not be stopped. Try again.'),
         });
     }
 

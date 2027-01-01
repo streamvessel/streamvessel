@@ -47,6 +47,20 @@ describe('VersionHistoryService.offered: when the item menu shows Version histor
         expect(service('NOT_SUPPORTED').offered(own, file, caps)).toBe(false);
     });
 
+    it('greys it, with the reason, on an Azure account that can keep no versions', () => {
+        const azure = { ...own, connector: 'azure' as const };
+        const history = service('NOT_SUPPORTED');
+        history.offered(azure, file, caps);
+
+        expect(history.offered(azure, file, caps)).toBe(true);
+        expect(history.refusal(azure, file)).toContain('hierarchical namespace');
+        TestBed.resetTestingModule();
+        const reported = service('NOT_REPORTED');
+        reported.offered(azure, file, caps);
+        expect(reported.offered(azure, file, caps)).toBe(true);
+        expect(reported.refusal(azure, file)).toBe('');
+    });
+
     it('leaves it out on a folder, a connector without history, and a shared device record', () => {
         const history = service('ON');
 

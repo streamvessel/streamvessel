@@ -164,8 +164,8 @@ describe('AppMenuComponent — S3 section', () => {
             .toEqual(['Connections', 'Explorer', 'AI apps', 'Shared access']);
     });
 
-    it('hides Shared access on desktop even with the flag on', () => {
-        expect(s3Labels(build('desktop', true))).toEqual(['Connections', 'Explorer', 'AI apps', 'Activity log']);
+    it('offers Shared access on desktop', () => {
+        expect(s3Labels(build('desktop', true))).toEqual(['Connections', 'Explorer', 'AI apps', 'Activity log', 'Shared access']);
     });
 
     it('offers Maintenance after Explorer when the flag is on', () => {
@@ -187,7 +187,7 @@ describe('AppMenuComponent — S3 section', () => {
             .toEqual(['Connections', 'Explorer', 'AI apps', 'Activity log', 'Public links']);
     });
 
-    // The backend refuses the extension's token, and desktop has no backend.
+    // The backend refuses a packaged app's token.
     it('hides Automations in the extension and on desktop even with the flag on', () => {
         expect(s3Labels(build('extension', false, new BehaviorSubject(true), false, false, ['AUTOMATIONS'])))
             .toEqual(['Connections', 'Explorer', 'AI apps', 'Activity log']);

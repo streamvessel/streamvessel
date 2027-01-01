@@ -50,6 +50,35 @@ describe('AzureConnector', () => {
         expect(device.listItems).not.toHaveBeenCalled();
     });
 
+    it('reads, restores and deletes versions where the connection is kept', async () => {
+        const ref = { key: 'x', versionId: 'v' };
+        const calls: ((scope: ConnectionScope) => [string, unknown])[] = [
+            scope => ['readVersioning', connector.readVersioning(scope)],
+            scope => ['readVersioningFacts', connector.readVersioningFacts(scope)],
+            scope => ['listVersions', connector.listVersions(scope, 'x', { keyMarker: 'x' })],
+            scope => ['readVersion', connector.readVersion(scope, ref)],
+            scope => ['versionStream', connector.versionStream(scope, ref)],
+            scope => ['versionLink', connector.versionLink(scope, ref, 'tab')],
+            scope => ['versionHead', connector.versionHead(scope, ref, 5)],
+            scope => ['versionProperties', connector.versionProperties(scope, ref)],
+            scope => ['restoreVersion', connector.restoreVersion(scope, ref, { versionId: 'w' })],
+            scope => ['deleteVersion', connector.deleteVersion(scope, ref)],
+            scope => ['restore', connector.restore(scope, 'x')],
+        ];
+        for (const [scope, serving, other] of [[DEVICE, device, account], [ACCOUNT, account, device]] as const) {
+            for (const call of calls) {
+                const [method, answer] = call(scope);
+                (serving as any)[method].mockClear().mockReturnValue(of('answer'));
+                (other as any)[method].mockClear();
+                expect(await firstValueFrom(answer as any)).toBe('answer');
+                expect((serving as any)[method]).toHaveBeenCalledTimes(1);
+                expect((other as any)[method]).not.toHaveBeenCalled();
+            }
+        }
+        expect(account.restoreVersion).toHaveBeenCalledWith(ACCOUNT, ref, { versionId: 'w' });
+        expect(account.versionLink).toHaveBeenCalledWith(ACCOUNT, ref, 'tab');
+    });
+
     it('offers the same on both, as the device connector says', () => {
         connector.capabilities();
 

@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
@@ -81,10 +82,10 @@ class McpTokenControllerTest {
                 .thenReturn(ConnectionAccess.asOwner(connection));
     }
 
-    /** Every tool the token would carry is an S3 object operation, so a scope naming another
+    /** Every tool the token would carry works on objects in buckets, so a scope naming another
      *  connector describes a token that could do nothing at all. */
     @Test
-    void aTokenScopedToAConnectionThatIsNotS3IsRefusedBeforeItIsMinted() {
+    void aTokenScopedToAConnectionWithNoObjectStorageIsRefusedBeforeItIsMinted() {
         signedIn();
         resolvesTo(Connector.GITHUB);
 
@@ -97,10 +98,11 @@ class McpTokenControllerTest {
         verifyNoInteractions(mcpTokenService);
     }
 
-    @Test
-    void aTokenScopedToAnS3ConnectionIsMinted() {
+    @ParameterizedTest
+    @EnumSource(names = {"S3", "AZURE"})
+    void aTokenScopedToAnObjectStorageConnectionIsMinted(Connector connector) {
         signedIn();
-        resolvesTo(Connector.S3);
+        resolvesTo(connector);
         McpAccessToken token = new McpAccessToken();
         token.setId(UUID.randomUUID());
         token.setName("agent");

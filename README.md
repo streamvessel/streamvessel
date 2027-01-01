@@ -12,7 +12,7 @@ nothing to migrate. The workspace has these tools built in:
 - **Sharing**: invite people with the access you choose, or send a public link.
 - **MCP server**: let Claude, ChatGPT or any other AI agent that supports MCP work with the files you
   choose.
-- **AI assistant**: ask for work on your files in a chat, using your own AI service. *Web app only,
+- **AI assistant**: ask for work on your files in a chat, using your own AI service. *Web and desktop apps,
   off by default.*
 - **Recordings archive**: copy Zoom and Webex recordings to your storage on a schedule.
 - **Bucket care**: restore old versions, find public buckets and clean up unfinished uploads.
@@ -33,18 +33,18 @@ file contents on.
 | | Web app | Chrome extension | Desktop app (Windows, Linux) |
 |---|---|---|---|
 | **Where** | [app.streamvessel.com](https://app.streamvessel.com) or your own server | In your browser | On your computer |
-| **Account** | Required | Optional | None |
-| **Where connections are saved** | On the server, secret keys encrypted | In the browser, or in your account | On your computer, encrypted by the OS |
+| **Account** | Required | Optional | Optional |
+| **Where connections are saved** | On the server, secret keys encrypted | In the browser, or in your account | On your computer, encrypted by the OS, or in your account |
 | **S3-compatible storage** (AWS S3, Cloudflare R2, Backblaze B2, Wasabi, DigitalOcean Spaces, MinIO, Ceph and others) | Yes | Yes | Yes |
 | **Azure Blob Storage** | Yes | Yes | Yes |
 | **WebDAV** | No | Yes | Yes |
 | **This PC**, your computer's own files | No | No | Windows |
-| **Invites, public links, AI access** | Yes | With an account | No |
+| **Invites, public links, AI access** | Yes | With an account | With an account |
 | **Zoom and Webex recordings** | Yes | With an account | No |
 
 The extension and the desktop app talk to your storage straight from your machine, so they work
-without any Stream Vessel server. To use an account in the extension, sign in to app.streamvessel.com
-or to your own server.
+without any Stream Vessel server. To use an account in either, sign in to app.streamvessel.com, the
+default, or to your own server.
 
 ## Stream Vessel Cloud
 
@@ -61,13 +61,13 @@ storage, and you can:
   see your keys.
 - **Connect your AI agents.** Add `https://mcp.streamvessel.com` to Claude, ChatGPT or any other AI
   agent that supports MCP. You choose what each one can reach.
-- **Archive meeting recordings.** Copy new Zoom and Webex recordings to your own S3 storage. The copy
-  runs on our server, so your computer can be off.
+- **Archive meeting recordings.** Copy new Zoom and Webex recordings to your own S3 or Azure
+  storage. The copy runs on our server, so your computer can be off.
 - **Use Google Drive.** Import files from Drive, or send files to it.
 
 Your files stay in your storage. We store your connection details, with secret keys encrypted. If
-your keys must not leave your computer, use the Chrome extension without an account, or the desktop
-app.
+your keys must not leave your computer, use the Chrome extension or the desktop app without an
+account.
 
 Working with your files, sharing and AI access are free. The recordings archive is free during its
 beta, with limits, and will have paid plans later. The [pricing page](https://streamvessel.com/pricing)
@@ -108,8 +108,7 @@ each one works.
 
 ### Share files and give access
 
-*Invites, public links and AI access need an account and a connection saved in it: S3 or Azure for
-invites and public links, S3 for AI access. They are not in the desktop app.*
+*Invites, public links and AI access need an account and an S3 or Azure connection saved in it.*
 
 - **Invites.** Give someone access to a connection or one folder: Read only, Upload only, Read and
   write, or Full. They never see your keys.
@@ -121,7 +120,7 @@ invites and public links, S3 for AI access. They are not in the desktop app.*
   permissions, can be limited to the folders you choose, and expires. An activity log shows what
   each client did.
 - **AI assistant.** Chat with an assistant that can list, open and change your files. It runs on your
-  own AI service: Anthropic, or one that is compatible with OpenAI. *Web app only, off by default.*
+  own AI service: Anthropic, or one that is compatible with OpenAI. *Web and desktop apps, off by default.*
 
 | Invite people | Connect AI apps |
 |---|---|
@@ -129,10 +128,10 @@ invites and public links, S3 for AI access. They are not in the desktop app.*
 
 ### Look after your buckets
 
-*S3 connections only.*
+*S3 connections only, except version history, which Azure has too.*
 
 - **Version history.** List, open, compare and restore old versions of a file, and bring deleted
-  files back. The bucket must have versioning turned on.
+  files back. The bucket, or the Azure storage account, must have versioning turned on.
 - **Maintenance.** See which buckets strangers can read, how much each one holds, and which unfinished
   uploads you are still paying for.
 
@@ -140,7 +139,7 @@ invites and public links, S3 for AI access. They are not in the desktop app.*
 
 ### Archive Zoom and Webex recordings
 
-Browse your Zoom and Webex meeting recordings and copy them to your S3 storage automatically. *Web
+Browse your Zoom and Webex meeting recordings and copy them to your S3 or Azure storage automatically. *Web
 app and extension, with an account. On your own server, you first
 [register a Zoom app or a Webex integration](backend/docs/configuration.md).*
 

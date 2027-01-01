@@ -1,11 +1,7 @@
 import { computed, Injectable, signal } from '@angular/core';
-import { catchError, concat, map, Observable, of, tap, toArray } from 'rxjs';
 import { AssistantApiService } from './api/assistant-api.service';
-import { AiService, Consent, Versioning } from './api/assistant-api.types';
+import { AiService } from './api/assistant-api.types';
 import { AssistantFailure } from './assistant-errors';
-
-/** How long a bucket's versioning state is trusted before it is read again, as the server caches it. */
-const VERSIONING_TTL_MS = 60_000;
 
 const THREAD_KEY = 'assistant_thread_id';
 
@@ -45,11 +41,8 @@ export class AssistantPanelState {
     readonly aiServicesFailed = signal(false);
     /** The AI service the next run uses; null is the default. */
     readonly chosenAiServiceId = signal<string | null>(null);
-    readonly consents = signal<Consent[]>([]);
 
     readonly needsAiService = computed(() => this.aiServices()?.length === 0);
-
-    private readonly versioningRead = new Map<string, { at: number; status: Versioning | null }>();
 
     constructor(private api: AssistantApiService) {
     }
@@ -73,47 +66,6 @@ export class AssistantPanelState {
             next: services => this.aiServices.set(services),
             error: () => this.aiServicesFailed.set(true),
         });
-    }
-
-    loadConsents(): void {
-        this.api.consents().pipe(catchError(() => of(null))).subscribe(consents => {
-            if (consents) this.consents.set(consents);
-        });
-    }
-
-    consentFor(connectionId: string, bucket: string): Consent | null {
-        return this.consents().find(consent => consent.connectionId === connectionId && consent.bucket === bucket) ?? null;
-    }
-
-    /** Stores "Don't ask again" for each bucket, then answers the stored consents. */
-    addConsents(confirmationId: string, places: { connectionId: string; bucket: string }[]): Observable<Consent[]> {
-        return concat(...places.map(place => this.api.addConsent(confirmationId, place.connectionId, place.bucket))).pipe(
-            toArray(),
-            tap(stored => this.consents.update(list => [...list.filter(c => !stored.some(s => s.id === c.id)), ...stored])),
-        );
-    }
-
-    removeConsent(consent: Consent): Observable<void> {
-        return this.api.deleteConsent(consent.id).pipe(
-            tap(() => this.consents.update(list => list.filter(c => c.id !== consent.id))));
-    }
-
-    /** The bucket's live versioning state (the server reads it again at most every minute too); null when unread. */
-    versioning(connectionId: string, bucket: string): Observable<Versioning | null> {
-        const key = `${connectionId}|${bucket}`;
-        const known = this.versioningRead.get(key);
-        if (known && Date.now() - known.at < VERSIONING_TTL_MS) {
-            return of(known.status);
-        }
-        return this.api.versioning(connectionId, bucket).pipe(
-            map(answer => answer.status),
-            catchError(() => of(null)),
-            tap(status => this.versioningRead.set(key, { at: Date.now(), status })),
-        );
-    }
-
-    forgetVersioning(connectionId: string, bucket: string): void {
-        this.versioningRead.delete(`${connectionId}|${bucket}`);
     }
 
     newConversation(): void {

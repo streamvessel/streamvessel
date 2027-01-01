@@ -31,19 +31,25 @@
 }
 
 .assistant-service-list,
-.assistant-consent-list {
+.assistant-permission-list {
     list-style: none;
     margin: 0;
     padding: 0;
 }
 
 .assistant-service,
-.assistant-consent {
+.assistant-permission {
     padding: 0.5rem 0;
     border-bottom: 1px solid var(--p-content-border-color);
 }
 
-.assistant-consent {
+.assistant-permission-group h4 {
+    margin: 0.75rem 0 0;
+    font-size: 0.875rem;
+    color: var(--p-heading-color);
+}
+
+.assistant-permission {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -305,7 +311,7 @@
 @media (max-width: 640px) {
     .assistant-settings-form-open {
         .assistant-settings-intro,
-        .assistant-consents,
+        .assistant-bucket-permissions,
         .assistant-service:not(.assistant-service-editing) {
             display: none;
         }

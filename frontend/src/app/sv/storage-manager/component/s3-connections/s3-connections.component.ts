@@ -194,14 +194,14 @@ export class S3ConnectionsComponent implements OnInit {
         return aiAppsAvailable(this.features, this.server);
     }
 
-    /** An account S3 connection, owned or shared with you: AI apps reach it through the backend. */
+    /** An account S3 or Azure connection, owned or shared with you: AI apps reach it through the backend. */
     offersAi(connection: Connection): boolean {
-        return this.aiAgentsLinkShown && isS3Connection(connection)
+        return this.aiAgentsLinkShown && isObjectStorage(connection)
             && connection.type === ConnectionTypeEnum.cloud && !this.turnedOff(connection);
     }
 
     /**
-     * One Share… per account S3 connection: yours to invite people to or give AI apps, or one
+     * One Share… per account S3 or Azure connection: yours to invite people to or give AI apps, or one
      * shared with you, which AI apps alone can be given. A device connection keeps its own button.
      */
     offersShare(connection: Connection): boolean {
@@ -210,12 +210,13 @@ export class S3ConnectionsComponent implements OnInit {
 
     /** The Share dialog on the connection, asking Where: the whole of it or one bucket. */
     onShare(connection: Connection): void {
-        if (!isS3Connection(connection) || !connection.connectionId) { return; }
+        if (!isObjectStorage(connection) || !connection.connectionId) { return; }
         const owned = connection.owned !== false;
         const ref = this.shareDialog.openForConnection({
             connectionId: connection.connectionId,
             connectionName: connection.connectionName,
             owned,
+            ...(connection.connector ? { connector: connection.connector } : {}),
             ...(connection.bucketPath ? { bucketPath: connection.bucketPath } : {}),
         });
         if (owned) {
@@ -250,6 +251,9 @@ export class S3ConnectionsComponent implements OnInit {
     get showSharedTab(): boolean { return this.server.shown('receiveShares'); }
 
     get showInvitations(): boolean { return this.server.shown('receiveShares'); }
+
+    /** Requests the assistant sent for the people a connection is shared with. */
+    get showVersioningRequests(): boolean { return this.server.shown('assistant'); }
 
     /** The list, or its skeleton while the account is still being read. */
     get showAccountRows(): boolean {
@@ -491,9 +495,9 @@ export class S3ConnectionsComponent implements OnInit {
             && connectionTypeOf(connection).maintenance && connection.owned !== false;
     }
 
-    /** An account S3 connection the user owns: activity is about old versions, which only S3 keeps. */
+    /** An account S3 or Azure connection the user owns: activity is about old versions. */
     offersActivity(connection: Connection): boolean {
-        return isShareableConnection(connection) && isS3Connection(connection) && !!connection.connectionId && !this.turnedOff(connection);
+        return isShareableConnection(connection) && !!connection.connectionId && !this.turnedOff(connection);
     }
 
     onActivity(connection: Connection): void {
@@ -1160,7 +1164,7 @@ export class S3ConnectionsComponent implements OnInit {
                 return;
             case 'signed-out':
                 this.analyticsService.trackSignInPromptShown('device_share');
-                ask(`${name} is saved only on this device, and its keys never leave this browser, so there`
+                ask(`${name} is saved only on this device, and its keys never leave it, so there`
                     + ' is nothing to give anyone access to yet. Sign in or create an account, then move'
                     + ` ${name} to your account to share it.`,
                     'Sign in or create an account', () => {

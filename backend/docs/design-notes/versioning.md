@@ -3,7 +3,7 @@
 The owner of a connection sees a file's old versions, reads or downloads one, restores one by
 copying it on top, brings deleted files back, deletes a version forever, and turns versioning on
 or suspends it. A share recipient does the same where the owner gave the share history. "Version"
-means an S3 `VersionId` and nothing else; an ETag names a revision of the current object. AI apps
+means an S3 `VersionId`, or an Azure blob's version id (`azure-connections.md`), and nothing else; an ETag names a revision of the current object. AI apps
 are not built; this note holds what the code relies on.
 
 ## Rules that are load-bearing
@@ -141,7 +141,7 @@ caller without history there is 403.
 | `GET /api/s3/object/bucket/versions/size` with `prefix`, `keyMarker`, `versionIdMarker` | One chunk of the bucket's history: `noncurrentBytes`, `noncurrentVersions`, `deleteMarkers`, `entries`, both next-markers |
 
 The bucket's versioning status is `GET /api/s3/connections/{id}/versioning?bucket=` (owner or
-recipient): `ON`, `SUSPENDED`, `NEVER_ON` or `NOT_SUPPORTED`, and for the owner `canChange`,
+recipient): `ON`, `SUSPENDED`, `NEVER_ON`, `NOT_SUPPORTED` or, on Azure, `NOT_REPORTED`, and for the owner `canChange`,
 `managedByProvider`, `mfaDelete`, `objectLock`, `oldVersionExpiry` and
 `expireOldVersionsAfterDays`. `POST` on the same route (owner-only, `{enabled,
 expireOldVersionsAfterDays?}`) turns it on or suspends it; there is no way to ask for "never on".

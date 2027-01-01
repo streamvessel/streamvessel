@@ -22,6 +22,8 @@ const BY_STATUS: Record<BucketVersioningStatus, VersioningReading> = {
         detail: 'This bucket keeps only the current version of each file.' },
     NOT_SUPPORTED: { label: 'Not supported', severity: 'secondary',
         detail: 'This storage provider has no versioning.' },
+    NOT_REPORTED: { label: 'Not reported', severity: 'info',
+        detail: 'This storage does not say whether it keeps old versions.' },
 };
 
 const UNKNOWN: VersioningReading = { label: 'Unknown', severity: 'info', detail: 'This bucket\'s versioning could not be read.' };

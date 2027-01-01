@@ -14,7 +14,7 @@ describe('AssistantAgent', () => {
 
     beforeEach(() => {
         zone = TestBed.inject(NgZone);
-        session = { signedIn: 0, xsrfToken: () => 'token-1', signIn() { this.signedIn++; } };
+        session = { signedIn: 0, headers: () => ({ 'X-XSRF-TOKEN': 'token-1' }), signIn() { this.signedIn++; } };
         requests = [];
         props = { aiServiceId: null, explorer: { connectionId: 'c-1', bucket: 'photos', prefix: '2024/', selectedKeys: ['2024/a.jpg'] } };
         answer = init => sseResponse(textRun(runInput(init), ['Hello', ', ', 'world']));
@@ -40,10 +40,10 @@ describe('AssistantAgent', () => {
     });
 
     // HttpAgent calls fetch, so CsrfInterceptor never sees a run.
-    it('sends the CSRF token, read again for every run, and the session cookie', async () => {
+    it('sends the session\'s headers, read again for every run, and the session cookie', async () => {
         const made = agent();
         await ask(made);
-        session.xsrfToken = () => 'token-2';
+        session.headers = () => ({ 'X-XSRF-TOKEN': 'token-2' });
         await ask(made, 'Again');
         const headers = requests.map(init => (init.headers as Record<string, string>)['X-XSRF-TOKEN']);
         expect(headers).toEqual(['token-1', 'token-2']);
@@ -73,14 +73,14 @@ describe('AssistantAgent', () => {
         await ask(made);
         const asked = props;
         props = null;
-        made.addMessage({ id: 'tool-1', role: 'tool', toolCallId: 'call-1', content: '{"decision":"ALLOW"}' });
+        made.addMessage({ id: 'tool-1', role: 'tool', toolCallId: 'call-1', content: '{"choice":"ALLOW"}' });
         await zone.run(() => made.runAgent());
         expect(runInput(requests[1]).forwardedProps).toEqual(asked);
         await expect(ask(made)).rejects.toBeInstanceOf(NoBucketOnScreen);
     });
 
-    it('sends no CSRF header without a token', async () => {
-        session.xsrfToken = () => null;
+    it('sends no header of a session that has none', async () => {
+        session.headers = () => ({});
         await ask(agent());
         expect((requests[0].headers as Record<string, string>)['X-XSRF-TOKEN']).toBeUndefined();
     });

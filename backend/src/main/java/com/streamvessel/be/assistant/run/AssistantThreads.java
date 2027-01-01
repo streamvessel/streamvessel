@@ -58,17 +58,6 @@ public class AssistantThreads {
         });
     }
 
-    /** The card waiting in one of the user's threads under {@code confirmationId}, if any. */
-    public Optional<ConfirmChangeArgs> waitingCard(Long userId, String confirmationId) {
-        sweep();
-        return threads.values().stream()
-                .filter(thread -> thread.userId().equals(userId))
-                .flatMap(thread -> thread.kept().stream())
-                .map(KeptCall::card)
-                .filter(card -> card.confirmationId().equals(confirmationId))
-                .findFirst();
-    }
-
     private synchronized void sweep() {
         Instant cutoff = Instant.now().minus(IDLE);
         threads.values().removeIf(thread -> thread.lastUsed().isBefore(cutoff));

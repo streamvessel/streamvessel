@@ -8,8 +8,8 @@ import java.util.Optional;
 import java.util.OptionalLong;
 
 /**
- * Where an archive rule writes. S3 is the one implementation; Google Drive would be the
- * next, once it has backend tokens. WebDAV and GitHub never can: device-only and read-only.
+ * Where an archive rule writes. Object storage (S3 and Azure) is the one implementation; Google Drive
+ * would be the next, once it has backend tokens. WebDAV and GitHub never can: device-only and read-only.
  */
 public interface ArchiveDestination {
 

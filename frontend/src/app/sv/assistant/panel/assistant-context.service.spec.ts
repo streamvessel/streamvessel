@@ -53,11 +53,15 @@ describe('AssistantContextService', () => {
         expect(place.state === 'ready' && place.view.prefix).toBe('backups/');
     });
 
-    it('works on nothing without a bucket, or off S3', () => {
+    it('works on nothing without a bucket, or on a connector it cannot read', () => {
         expect(context(fakeExplorer({ bucket: null })).place().state).toBe('no-bucket');
         TestBed.resetTestingModule();
         expect(context(fakeExplorer({ connector: 'zoom', connectionName: 'Meetings' })).place())
-            .toEqual({ state: 'not-s3', connectionName: 'Meetings' });
+            .toEqual({ state: 'unsupported', connectionName: 'Meetings' });
+    });
+
+    it('works on an Azure container', () => {
+        expect(context(fakeExplorer({ connector: 'azure' })).place().state).toBe('ready');
     });
 
     it('changes only when what it shows does', () => {
@@ -65,6 +69,13 @@ describe('AssistantContextService', () => {
         const first = service.place();
         service.refresh();
         expect(service.place()).toBe(first);
+    });
+
+    // A packaged app has such connections; the server cannot reach them.
+    it('sends nothing of a connection kept on the device', () => {
+        const service = context(fakeExplorer({ onAccount: false }));
+        expect(service.place().state).toBe('unsupported');
+        expect(service.runView()).toBeNull();
     });
 
     it('reads the connections again a while after a read failed', () => {

@@ -298,6 +298,22 @@ class BucketVersioningServiceTest {
     }
 
     @Test
+    void anAzureConnectionSaysWhatItCannotTellAndChangesNothing() {
+        S3ConnectionEntity azure = connection(null);
+        azure.setConnector(com.streamvessel.be.repository.entity.Connector.AZURE);
+        owns(azure);
+
+        var facts = service.describe(ownerReading(azure, BucketVersioning.NOT_REPORTED), BUCKET);
+
+        assertThat(facts.status()).isEqualTo(BucketVersioning.NOT_REPORTED);
+        assertThat(facts.canChange()).isFalse();
+        assertThat(facts.oldVersionExpiry()).isNull();
+        assertThatThrownBy(() -> service.change(42L, CONNECTION, BUCKET, new BucketVersioningRequest(true, null)))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        verify(gateway, never()).setBucketVersioning(anyString(), org.mockito.ArgumentMatchers.anyBoolean());
+    }
+
+    @Test
     void aRecipientReadsTheStatusAlone() {
         ConnectionAccess access =
                 ConnectionAccess.asRecipient(connection(null), Grant.UNRESTRICTED, java.util.List.of());

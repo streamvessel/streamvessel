@@ -1,19 +1,20 @@
 package com.streamvessel.be.assistant.run;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.streamvessel.be.assistant.aiservice.AiServiceClients;
 import com.streamvessel.be.assistant.aiservice.AiServiceEndpoint;
 import com.streamvessel.be.assistant.aiservice.AiServiceKind;
 import com.streamvessel.be.assistant.aiservice.ModelAnswer;
+import com.streamvessel.be.assistant.aiservice.RunAiService;
 import com.streamvessel.be.assistant.aiservice.TestAiServiceProperties;
 import com.streamvessel.be.assistant.aiservice.ToolCall;
-import com.streamvessel.be.assistant.consent.ConsentBudget;
-import com.streamvessel.be.assistant.consent.ConsentService;
+import com.streamvessel.be.assistant.permission.BucketPermissionService;
 import com.streamvessel.be.assistant.run.ChangeInspector.ChangeFacts;
 import com.streamvessel.be.assistant.run.ChangeInspector.Count;
 import com.streamvessel.be.assistant.tool.AssistantCaller;
@@ -27,6 +28,7 @@ import java.util.Deque;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
+import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -46,21 +48,39 @@ abstract class AssistantRunnerHarness {
     final ChangeInspector inspector = mock(ChangeInspector.class);
     final ConfirmationCards cards = mock(ConfirmationCards.class);
     final AssistantThreads threads = new AssistantThreads();
-    final ConsentService consents = mock(ConsentService.class);
-    final ConsentBudget budget = mock(ConsentBudget.class);
+    static final UUID AI_SERVICE = UUID.fromString("33333333-3333-3333-3333-333333333333");
+    final BucketPermissionService permissions = mock(BucketPermissionService.class);
+    final PublicBucketCheck publicBuckets = mock(PublicBucketCheck.class);
     final AssistantRunner runner = new AssistantRunner(
-            threads, clients, tools, inspector, cards, consents, budget, TestAiServiceProperties.defaults());
+            threads, clients, tools, inspector, cards, permissions, publicBuckets, TestAiServiceProperties.defaults());
     final Deque<ModelAnswer> script = new ArrayDeque<>();
     final User user = new User();
+    /** The AI service each run names. */
+    UUID aiService = AI_SERVICE;
+    /** Where {@link #aiService} sends. */
+    URI aiServiceUrl = URI.create("https://x");
+    /** The files the explorer shows as picked. */
+    List<String> selectedKeys = List.of();
 
     @BeforeEach
     void setUpHarness() {
         user.setId(42L);
         when(clients.send(any(), any())).thenAnswer(call -> script.removeFirst());
         when(tools.run(any(), anyString(), any())).thenReturn(new ToolRun("{\"ok\":true}", false));
-        when(cards.card(any(), any(), any())).thenAnswer(call -> card(call.getArgument(1)));
+        when(cards.card(any(), any(), any(), any())).thenAnswer(call -> card(call.getArgument(1)));
+        when(publicBuckets.exposure(any(), any(), any())).thenReturn(PublicBucketCheck.Exposure.PRIVATE);
         counts(new Count(1, null));
-        when(budget.trySpend(any(), anyLong())).thenReturn(true);
+        mayRead(true);
+    }
+
+    /** Whether the assistant may read every bucket. */
+    void mayRead(boolean allowed) {
+        when(permissions.mayRead(any(), any(), any(), any())).thenReturn(allowed);
+    }
+
+    /** Whether versioning can undo every change. */
+    void undoable(boolean undoable) {
+        when(cards.undoable(any(), any())).thenReturn(undoable);
     }
 
     /** Every change counts as {@code count}, with nothing else known about it. */
@@ -68,22 +88,27 @@ abstract class AssistantRunnerHarness {
         when(inspector.inspect(any(), any())).thenReturn(new ChangeFacts(count, null, null));
     }
 
-    /** A card for {@code classified}, its confirmation id "conf-" plus the call's id. */
+    /** A card for {@code classified}, its confirmation id "conf-" plus the call's id, offering Allow and Don't allow. */
     static ConfirmChangeArgs card(ClassifiedCall classified) {
-        return cardBuilder(classified).build();
-    }
-
-    static ConfirmChangeArgs.ConfirmChangeArgsBuilder cardBuilder(ClassifiedCall classified) {
         return ConfirmChangeArgs.builder()
                 .confirmationId("conf-" + classified.call().id())
                 .toolCallId(classified.call().id())
-                .action(classified.action())
-                .connection(new ConfirmChangeArgs.ChangePlace(CONNECTION, "store", "photos"))
-                .keys(List.of("a.txt"))
-                .objects(1L)
-                .versioning(ConfirmCardVersioning.NEVER_ON)
-                .canStoreConsent(true)
-                .canTurnOnVersioning(true);
+                .kind(ConfirmChangeArgs.CardKind.DELETE)
+                .tone(ConfirmChangeArgs.CardTone.DANGER)
+                .title(List.of(ConfirmChangeArgs.CardText.text("Card")))
+                .choices(List.of(
+                        new ConfirmChangeArgs.CardChoice(
+                                "ALLOW", "Allow", ConfirmChangeArgs.ChoiceStyle.DANGER, "Allowed."),
+                        new ConfirmChangeArgs.CardChoice(
+                                "DENY", "Don't", ConfirmChangeArgs.ChoiceStyle.PLAIN, "Not done.")))
+                .build();
+    }
+
+    /** The question each card was built from, in order. */
+    List<CardQuestion> questionsAsked() {
+        ArgumentCaptor<CardQuestion> asked = ArgumentCaptor.forClass(CardQuestion.class);
+        verify(cards, atLeast(0)).card(any(), any(), asked.capture(), any());
+        return asked.getAllValues();
     }
 
     void model(String text, ToolCall... calls) {
@@ -115,7 +140,10 @@ abstract class AssistantRunnerHarness {
                         .put("toolCallId", toolCallId)
                         .put(
                                 "content",
-                                "{\"confirmationId\":\"" + confirmationId + "\",\"decision\":\"" + decision + "\"}"),
+                                JSON.createObjectNode()
+                                        .put("confirmationId", confirmationId)
+                                        .put("decision", decision)
+                                        .toString()),
                 active);
     }
 
@@ -126,13 +154,18 @@ abstract class AssistantRunnerHarness {
                 UUID.randomUUID().toString(),
                 List.of(message),
                 new RunAgentInput.ForwardedProps(
-                        null, new RunAgentInput.ExplorerView(CONNECTION, "photos", "", List.of())));
+                        null, new RunAgentInput.ExplorerView(CONNECTION, "photos", "", selectedKeys)));
         runner.run(
                 new RunRequest(
                         user,
                         new AssistantCaller(42L, false),
-                        new AiServiceEndpoint(AiServiceKind.ANTHROPIC, URI.create("https://x"), "m", "k"),
-                        input),
+                        new RunAiService(
+                                aiService,
+                                "Work (Claude)",
+                                "Anthropic",
+                                new AiServiceEndpoint(AiServiceKind.ANTHROPIC, aiServiceUrl, "m", "k")),
+                        input,
+                        false),
                 active,
                 new RunEvents() {
                     @Override

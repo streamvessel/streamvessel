@@ -178,7 +178,7 @@ export interface Connector {
      */
     restore?(scope: ConnectionScope, id: string): Observable<unknown>;
 
-    // ── a file's history: present where `capabilities().history` (S3); gated per item and per bucket ──
+    // ── a file's history: present where `capabilities().history`; gated per item and per bucket ──
     // Versioned reads are methods of their own, never an optional argument on a required one: a
     // wrapper that forwards two arguments would drop it and show the current bytes as an old version.
 

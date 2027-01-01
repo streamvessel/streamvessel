@@ -28,7 +28,7 @@ describe('driveEnabled', () => {
         expect(driveEnabled(on)).toBe(true);
     });
 
-    it('does not reach Drive from the desktop app, which has no WebAuthFlow', () => {
+    it('does not reach Drive from the desktop app, whose redirect address Google does not know', () => {
         env({ target: 'desktop' });
         expect(driveEnabled(on)).toBe(false);
     });

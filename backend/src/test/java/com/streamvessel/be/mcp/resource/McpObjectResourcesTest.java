@@ -150,6 +150,6 @@ class McpObjectResourcesTest {
 
     private static McpConnection connection(String name) {
         return new McpConnection(
-                UUID.randomUUID(), name, "https://s3.invalid", null, true, null, List.of("LIST", "OPEN"));
+                UUID.randomUUID(), name, "s3", "https://s3.invalid", null, true, null, List.of("LIST", "OPEN"), null);
     }
 }

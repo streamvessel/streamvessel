@@ -1,16 +1,17 @@
 import { DestroyRef, Injectable, signal } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { isArchivePath, splitArchivePath } from '../../storage-manager/common/archive/archive-path';
-import { sameScopedStorage, scopeRoot } from '../../storage-manager/common/connection-scope';
+import { onAccount, sameScopedStorage, scopeRoot } from '../../storage-manager/common/connection-scope';
 import { parentOf } from '../../storage-manager/common/explorer-item';
 import { addTrailingSlashIfStringIsNotEmpty } from '../../storage-manager/common/key-path';
-import { DEFAULT_CONNECTOR } from '../../storage-manager/connectors/connector-id';
+import { isObjectStorageConnector } from '../../storage-manager/connectors/connector-scheme';
 import { providerLacksVersioning } from '@stream-vessel/s3-endpoint-kit';
-import { Connection, ConnectionTypeEnum, isS3Connection } from '../../storage-manager/service/dto/connection';
+import { Connection, isS3Connection } from '../../storage-manager/service/dto/connection';
 import { DynamicS3ConnectionService } from '../../storage-manager/service/dynamic-s3-connection.service';
 import { ExplorerPanesService } from '../../storage-manager/service/explorer-panes.service';
 import { ExplorerToolbarSlotRegistry } from '../../storage-manager/service/explorer-toolbar-slot-registry.service';
 import { ExplorerView } from './api/assistant-api.types';
+import { NotedProvider, notedProviderOf } from './confirm-change/storage-class-notes';
 
 /** At most this many selected keys go with a run (the server's `ExplorerView.selectedKeys`). */
 const MAX_SELECTED_KEYS = 100;
@@ -20,11 +21,11 @@ export const CONNECTIONS_RETRY_MS = 30_000;
 /** The place on screen; the selected keys are read only when a run starts (`runView`). */
 export type PlaceView = Omit<ExplorerView, 'selectedKeys'>;
 
-/** `ready` only on an S3 connection with a bucket open. */
+/** `ready` only on an S3 or Azure connection on the account, with a bucket open. */
 export type AssistantPlace =
     | { state: 'ready'; view: PlaceView; connectionName: string; owned: boolean; selectionCount: number }
     | { state: 'no-bucket' }
-    | { state: 'not-s3'; connectionName: string };
+    | { state: 'unsupported'; connectionName: string };
 
 /** A folder id as the assistant names it: inside an archive, the folder that holds the archive. */
 function folderOutsideArchive(prefix: string): string {
@@ -74,6 +75,12 @@ export class AssistantContextService {
         return !!connection && isS3Connection(connection) && providerLacksVersioning(connection.serviceEndpoint);
     }
 
+    /** The connection's provider, where the storage class notes know it; null for an unknown connection. */
+    notedProvider(connectionId: string): NotedProvider | null {
+        const connection = this.connections().get(connectionId);
+        return !!connection && isS3Connection(connection) ? notedProviderOf(connection.serviceEndpoint) : null;
+    }
+
     nameOf(connectionId: string): string | null {
         return this.connections().get(connectionId)?.connectionName ?? null;
     }
@@ -114,8 +121,9 @@ export class AssistantContextService {
         }
         const connection = this.connections().get(sd.connectionId);
         const connectionName = connection?.connectionName ?? '';
-        if ((sd.connector ?? DEFAULT_CONNECTOR) !== DEFAULT_CONNECTOR || connection?.type === ConnectionTypeEnum.local) {
-            return { state: 'not-s3', connectionName };
+        // A packaged app has connections of the device's too: nothing of one may go to the server.
+        if (!isObjectStorageConnector(sd.connector) || !onAccount(sd)) {
+            return { state: 'unsupported', connectionName };
         }
 
         // Folder and item ids are absolute already: they hold a scoped connection's root.

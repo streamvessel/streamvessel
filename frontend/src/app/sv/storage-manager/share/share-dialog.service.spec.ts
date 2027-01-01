@@ -2,6 +2,7 @@ import type { MockedObject } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { DialogService } from 'primeng/dynamicdialog';
 import { ShareDialogService } from './share-dialog.service';
+import { aiOffered } from './share-options';
 import { ActionOverlayService } from '../file-actions/action-overlay.service';
 import { AppMessagesService } from '../../../service/app-messages.service';
 import { FolderDeletions } from '../file-actions/delete-object/folder-deletions.service';
@@ -75,5 +76,17 @@ describe('ShareDialogService', () => {
                 method: 'ai',
             }),
         }));
+
+        service.openForConnection({ connectionId: 'c3', connectionName: 'Blobs', owned: true, connector: 'azure' });
+        expect((dialogs.open.mock.lastCall![1].data as { storageDescriptor: object }).storageDescriptor)
+            .toEqual(expect.objectContaining({ connectionId: 'c3', connector: 'azure' }));
+    });
+
+    it('says a connection is Azure\'s, and offers AI apps on it', () => {
+        dialogs.open.mockReturnValue(null as never);
+        service.openForConnection({ connectionId: 'z1', connectionName: 'Blobs', connector: 'azure', owned: true });
+        const { storageDescriptor } = dialogs.open.mock.lastCall![1].data as { storageDescriptor: ConnectionScope };
+        expect(storageDescriptor.connector).toBe('azure');
+        expect(aiOffered(true, { share: 'presigned' }, storageDescriptor)).toBe(true);
     });
 });

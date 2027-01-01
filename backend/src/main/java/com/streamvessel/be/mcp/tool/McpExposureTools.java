@@ -47,7 +47,6 @@ import org.springframework.stereotype.Component;
 public class McpExposureTools {
 
     private static final String PUBLIC = "public";
-    private static final String PRIVATE = "private";
     private static final String UNKNOWN = "unknown";
 
     /** Plain-language text for a reason code, in the vocabulary the web app's Maintenance page uses
@@ -76,7 +75,7 @@ public class McpExposureTools {
                     + "Vessel state, but it does send one request per reading to the bucket's own "
                     + "host on the caller's behalf. Owner-only: works only for a connection this "
                     + "account created itself, never one shared with it - a shared connection's id "
-                    + "answers the same not-found a wrong id would.",
+                    + "answers the same not-found a wrong id would. S3 connections only.",
             annotations =
                     @McpTool.McpAnnotations(
                             title = "Check if a bucket is public",
@@ -101,6 +100,11 @@ public class McpExposureTools {
                 throw ConnectionShareService.connectionNotFound();
             }
             S3ConnectionEntity connection = s3ConnectionService.getConnection(userId, connectionId);
+            if (ConnectorGuard.isAzure(connection)) {
+                throw new McpToolException("This check works on S3 connections only, and this is an Azure one. "
+                        + "Whether an Azure container is public is its access level, shown in the Azure portal; "
+                        + "retrying will not help.");
+            }
             // Said in words, as McpCallContext#refusalOf says it for every tool that goes through
             // authorize: the service's own guard is a 400, which McpStorageErrors flattens to "the
             // request could not be completed" and a model would retry.
@@ -138,12 +142,12 @@ public class McpExposureTools {
     private static String note(BucketExposureDto exposure) {
         String listing = exposure.listing();
         String objects = exposure.objects();
-        if (PUBLIC.equals(listing) || PUBLIC.equals(objects)) {
+        if (exposure.readableByAnyone()) {
             return ("'%s' is publicly readable: an anonymous caller %s. This is a live probe, not "
                             + "a policy audit - it reports only what answered just now.")
                     .formatted(exposure.bucket(), whatIsPublic(listing, objects));
         }
-        if (PRIVATE.equals(listing) && PRIVATE.equals(objects)) {
+        if (exposure.refusedBothProbes()) {
             return ("'%s' refused both probes: nothing in it looks readable without the account's "
                             + "own credentials.")
                     .formatted(exposure.bucket());

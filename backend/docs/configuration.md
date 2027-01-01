@@ -43,7 +43,7 @@ which case `spring.profiles.default=server` makes it behave exactly as it always
   `WorkerRoleContextTest` boots a full context under `worker` alone as a wiring regression guard.
 - `ManagementSecurityConfig` (actuator's chain) is unconditional too, so health and metrics behave
   the same on either role.
-- `ClientTokenSecurityConfig` (the extension's `svcs_` bearer chain) and `McpSecurityConfig` (the
+- `ClientTokenSecurityConfig` (the packaged apps' `svcs_` bearer chain) and `McpSecurityConfig` (the
   `/mcp` bearer chain) stay unconditional: neither depends on `ClientRegistrationRepository` or any
   other OAuth-only bean, so both wire on a worker-only process exactly as on `server`. They are
   reachable on the management port too (the app's filter chain governs that port as well), so a

@@ -28,6 +28,7 @@ import com.streamvessel.be.mcp.dto.McpRestoredVersion;
 import com.streamvessel.be.mcp.dto.McpUndeleteResult;
 import com.streamvessel.be.mcp.dto.McpVersionDeleteResult;
 import com.streamvessel.be.repository.entity.HistoryAccess;
+import com.streamvessel.be.service.ConnectorGuard;
 import com.streamvessel.be.service.S3Service;
 import com.streamvessel.be.service.WriteConflictException;
 import com.streamvessel.be.service.share.ConnectionAccess;
@@ -69,6 +70,9 @@ public class McpVersionTools {
 
     /** Keys one undelete_objects call takes; each costs its own listing. */
     static final int MAX_UNDELETE_KEYS = 100;
+
+    static final String AZURE_REFUSAL = "This is an Azure connection, and old versions and deleted files are not "
+            + "available on it here. Nothing was changed; retrying will not help.";
 
     static final String RECIPIENT_ACTIVITY_REFUSAL = "Only the connection's owner can read its activity. "
             + "This connection was shared with the user, and its record shows what other people did.";
@@ -133,8 +137,7 @@ public class McpVersionTools {
         return McpStorageErrors.mapped(userId, connectionId, () -> {
             StorageGateway gw = callContext.authorize(caller, READING_VERSIONING, connectionId, bucket);
             BucketVersioning status = statusOf(gw, bucket);
-            HistoryAccess history =
-                    status == BucketVersioning.NOT_SUPPORTED ? HistoryAccess.NONE : gw.highestHistoryIn(bucket);
+            HistoryAccess history = hasHistoryHere(status) ? gw.highestHistoryIn(bucket) : HistoryAccess.NONE;
             return new McpBucketVersioning(bucket, status.name(), history.name(), versioningNote(status, history));
         });
     }
@@ -150,6 +153,11 @@ public class McpVersionTools {
         }
     }
 
+    /** Only Azure answers NOT_REPORTED, and its history is refused here. */
+    private static boolean hasHistoryHere(BucketVersioning status) {
+        return status != BucketVersioning.NOT_SUPPORTED && status != BucketVersioning.NOT_REPORTED;
+    }
+
     static String versioningNote(BucketVersioning status, HistoryAccess history) {
         String state =
                 switch (status) {
@@ -161,8 +169,11 @@ public class McpVersionTools {
                                 + "delete replaces the file and keeps no copy of the old one.";
                     case NEVER_ON -> "Overwrites and deletes cannot be undone here.";
                     case NOT_SUPPORTED -> "This storage keeps no versions; overwrites and deletes cannot be undone.";
+                    case NOT_REPORTED ->
+                        "This storage does not say whether it keeps versions, and no tool here reaches them; "
+                                + "treat overwrites and deletes as final.";
                 };
-        if (status == BucketVersioning.NOT_SUPPORTED || status == BucketVersioning.NEVER_ON) {
+        if (!hasHistoryHere(status) || status == BucketVersioning.NEVER_ON) {
             return state;
         }
         String held =
@@ -243,7 +254,7 @@ public class McpVersionTools {
         int size = listing.clamp(pageSize);
         String delimiter = Boolean.TRUE.equals(recursive) ? null : "/";
         return McpStorageErrors.mapped(userId, connectionId, () -> {
-            StorageGateway gw = callContext.authorize(caller, LISTING_VERSIONS, connectionId, bucket);
+            StorageGateway gw = gatewayWithVersions(caller, LISTING_VERSIONS, connectionId, bucket);
             ObjectVersionPageDto page = objectVersionService.listVersions(
                     gw, bucket, key, prefix, delimiter, keyMarker, versionIdMarker, size);
             return new McpObjectVersionListing(
@@ -253,6 +264,19 @@ public class McpVersionTools {
                     page.nextVersionIdMarker(),
                     page.nextKeyMarker() != null);
         });
+    }
+
+    private StorageGateway gatewayWithVersions(
+            ToolCaller caller, Set<FileOperation> required, UUID connectionId, String bucket) {
+        return callContext.gatewayFor(caller, connectionWithVersions(caller, required, connectionId), bucket);
+    }
+
+    private ConnectionAccess connectionWithVersions(ToolCaller caller, Set<FileOperation> required, UUID connectionId) {
+        ConnectionAccess access = callContext.authorizeConnection(caller, required, connectionId);
+        if (ConnectorGuard.isAzure(access.connection())) {
+            throw new McpToolException(AZURE_REFUSAL);
+        }
+        return access;
     }
 
     private static McpObjectVersion toVersion(ObjectVersionDto entry) {
@@ -297,7 +321,7 @@ public class McpVersionTools {
         Long userId = callContext.requireOperations(caller, OPENING_VERSION);
         requireVersion(bucket, key, versionId);
         return McpStorageErrors.mapped(userId, connectionId, () -> {
-            StorageGateway gw = callContext.authorize(caller, OPENING_VERSION, connectionId, bucket);
+            StorageGateway gw = gatewayWithVersions(caller, OPENING_VERSION, connectionId, bucket);
             return objectReader.readVersion(gw, bucket, key, versionId, maxBytes);
         });
     }
@@ -337,7 +361,7 @@ public class McpVersionTools {
         requireVersion(bucket, key, versionId);
         int minutes = link.clamp(expiresInMinutes);
         return McpStorageErrors.mapped(userId, connectionId, () -> {
-            StorageGateway gw = callContext.authorize(caller, OPENING_VERSION, connectionId, bucket);
+            StorageGateway gw = gatewayWithVersions(caller, OPENING_VERSION, connectionId, bucket);
             int effective = gw.effectivePresignMinutes(minutes);
             return new McpLink(s3Service.getVersionLink(gw, bucket, key, versionId, effective, false), effective);
         });
@@ -367,7 +391,7 @@ public class McpVersionTools {
         Long userId = callContext.requireOperations(caller, OPENING_VERSION);
         requireVersion(bucket, key, versionId);
         return McpStorageErrors.mapped(userId, connectionId, () -> {
-            StorageGateway gw = callContext.authorize(caller, OPENING_VERSION, connectionId, bucket);
+            StorageGateway gw = gatewayWithVersions(caller, OPENING_VERSION, connectionId, bucket);
             ObjectMeta meta = objectVersionService.versionMetadata(gw, bucket, key, versionId);
             return new McpObjectVersionMetadata(
                     key,
@@ -430,7 +454,7 @@ public class McpVersionTools {
         Long userId = callContext.requireOperations(caller, RESTORING);
         requireVersion(bucket, key, versionId);
         return McpStorageErrors.mapped(userId, connectionId, () -> {
-            ConnectionAccess access = callContext.authorizeConnection(caller, RESTORING, connectionId);
+            ConnectionAccess access = connectionWithVersions(caller, RESTORING, connectionId);
             StorageGateway gw = callContext.gatewayFor(caller, access, bucket);
             RestoredVersionDto made;
             try {
@@ -510,7 +534,7 @@ public class McpVersionTools {
             throw new McpToolException("Every key must be a full object key. Nothing was changed.");
         }
         return McpStorageErrors.mapped(userId, connectionId, () -> {
-            ConnectionAccess access = callContext.authorizeConnection(caller, UNDELETING, connectionId);
+            ConnectionAccess access = connectionWithVersions(caller, UNDELETING, connectionId);
             StorageGateway gw = callContext.gatewayFor(caller, access, bucket);
             UndeleteResultDto done = objectVersionService.undelete(
                     gw,
@@ -560,7 +584,7 @@ public class McpVersionTools {
         Long userId = callContext.requireOperations(caller, PURGING);
         requireVersion(bucket, key, versionId);
         return McpStorageErrors.mapped(userId, connectionId, () -> {
-            ConnectionAccess access = callContext.authorizeConnection(caller, PURGING, connectionId);
+            ConnectionAccess access = connectionWithVersions(caller, PURGING, connectionId);
             StorageGateway gw = callContext.gatewayFor(caller, access, bucket);
             try {
                 objectVersionService.purge(gw, actorOf(caller, access), bucket, key, versionId);

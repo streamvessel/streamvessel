@@ -4,6 +4,7 @@ import com.streamvessel.be.assistant.aiservice.dto.AiServiceDto;
 import com.streamvessel.be.assistant.aiservice.dto.AiServiceRequest;
 import com.streamvessel.be.assistant.aiservice.dto.AiServiceTestResult;
 import com.streamvessel.be.assistant.aiservice.dto.ModelListRequest;
+import com.streamvessel.be.assistant.permission.BucketPermissionService;
 import com.streamvessel.be.feature.ConditionalOnSwitch;
 import com.streamvessel.be.feature.FeatureSwitch;
 import com.streamvessel.be.security.EncryptorService;
@@ -43,6 +44,7 @@ public class AiServiceService {
     private final AiServiceEndpointPolicy policy;
     private final AiServiceClients clients;
     private final AiServiceProperties limits;
+    private final BucketPermissionService bucketPermissions;
 
     @Transactional(readOnly = true)
     public List<AiServiceDto> list(Long userId) {
@@ -82,6 +84,10 @@ public class AiServiceService {
             throw new InvalidAiServiceException("apiKey", "Enter the key again for the new address.");
         }
         apply(service, request);
+        if (newAddress) {
+            // What was allowed to be read was allowed for the old address.
+            bucketPermissions.forgetAiService(userId, id);
+        }
         if (Boolean.TRUE.equals(request.isDefault()) && !service.isDefault()) {
             service.setDefault(true);
             clearDefaultExcept(repository.findByUserIdOrderByCreatedAtAsc(userId), id);
@@ -93,6 +99,7 @@ public class AiServiceService {
     public void delete(Long userId, UUID id) {
         AiService service = owned(userId, id);
         repository.delete(service);
+        bucketPermissions.forgetAiService(userId, id);
         if (service.isDefault()) {
             repository.findByUserIdOrderByCreatedAtAsc(userId).stream()
                     .filter(other -> !other.getId().equals(id))
@@ -109,7 +116,7 @@ public class AiServiceService {
      * fails here rather than on the user's first message.
      */
     public AiServiceTestResult test(Long userId, UUID id) {
-        AiServiceEndpoint endpoint = endpoint(userId, id);
+        AiServiceEndpoint endpoint = forRun(userId, id).endpoint();
         ChatRequest ping = new ChatRequest(
                 "This is a connection test. Call the ping tool once.",
                 List.of(new ChatTurn.UserText("Call the ping tool.")),
@@ -132,16 +139,17 @@ public class AiServiceService {
         return new AiServiceTestResult(true, answer.model().isBlank() ? endpoint.model() : answer.model());
     }
 
-    /** Where a run calls: the AI service named, or the user's default. The key is decrypted here. */
+    /** The AI service a run calls: the one named, or the user's default. The key is decrypted here. */
     @Transactional(readOnly = true)
-    public AiServiceEndpoint endpoint(Long userId, UUID idOrDefault) {
+    public RunAiService forRun(Long userId, UUID idOrDefault) {
         AiService service = idOrDefault != null
                 ? owned(userId, idOrDefault)
                 : repository.findByUserIdOrderByCreatedAtAsc(userId).stream()
                         .filter(AiService::isDefault)
                         .findFirst()
                         .orElseThrow(AiServiceRequiredException::new);
-        return endpointOf(service, service.getModel());
+        return new RunAiService(
+                service.getId(), service.getName(), service.runBy(), endpointOf(service, service.getModel()));
     }
 
     /**

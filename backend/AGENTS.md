@@ -40,7 +40,7 @@ their own buckets. The app configures bucket CORS so the browser can talk to S3 
   AI clients, on user-minted bearer tokens holding up to six independent file permissions (List, Open, Write,
   Replace and delete, See history, Purge history).
 - **Auth** — Google/GitHub OAuth2 login; passwordless email login (magic link + OTP, `/auth/otp/*`);
-  bearer-token sign-in for packaged clients (the Chrome extension, `/auth/token/*`). No billing or
+  bearer-token sign-in for packaged clients (the Chrome extension and the desktop app, `/auth/token/*`). No billing or
   payments.
 - **Public links** (`/api/public-links`, visitors at `/public/links/{token}`) — an owner publishes
   one file or folder as a link anyone can read, with an optional expiry and password.
@@ -113,11 +113,11 @@ subsystem**; every rule there is expensive to rediscover and cheap to break.
 | Federated connections in every build — `s3_connections.credential_mode`, `identity_issuer`, the locked provider connection | `docs/design-notes/federated-connections.md` |
 | Making federated connections, trading their keys, `/api/s3/connections/federated/resolve`, `provider/federation/` | `ee/docs/design-notes/federated-connections.md` |
 | Transfers — `/api/s3/transfers`, the worker, both byte paths | `docs/design-notes/transfer-engine.md` |
-| Client-token sign-in — the extension's `svcs_` bearer, OAuth for packaged clients | `docs/design-notes/client-token-auth.md` |
+| Client-token sign-in — the `svcs_` bearer of the extension and the desktop app, OAuth for packaged clients | `docs/design-notes/client-token-auth.md` |
 | Passwordless email login — `/auth/otp/*`, magic links | `docs/design-notes/passwordless-login.md` |
 | Finding the signed-in user; provider identities (`user_identities`); users with no email | `docs/design-notes/user-identities.md` |
 | Connection reports — `POST /support/connection-report` | `docs/design-notes/connection-reports.md` |
-| Assistant — `/api/assistant/**`, AI services, tool-call errors, thinking models, `max_tokens`, access levels (designed, not built) | `docs/design-notes/assistant.md` |
+| Assistant — `/api/assistant/**`, AI services, tool-call errors, thinking models, `max_tokens`, its tools, what it may do without asking (`assistant/permission/`) | `docs/design-notes/assistant.md` |
 | Log ingest — `/ingest/**`, `/api/ingest/agents`, agent credentials, `svla_` tokens | `docs/design-notes/log-ingest.md` |
 | Automations — `/api/webhooks`, `webhook/`, approval, the automations permission, the payload | `docs/design-notes/webhook-api.md` |
 | Zoom connector — `/api/zoom/**`, `/zoom/webhook/*`, Zoom tokens | `docs/design-notes/zoom-connector.md` |

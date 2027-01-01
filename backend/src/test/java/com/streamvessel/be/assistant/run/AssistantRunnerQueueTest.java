@@ -69,6 +69,28 @@ class AssistantRunnerQueueTest extends AssistantRunnerHarness {
     }
 
     @Test
+    void aMessageSentAfterAnAllowIsNotCoveredByIt() {
+        model("", call("c1", "delete_object", "\"bucket\":\"photos\",\"key\":\"a.txt\""));
+        say("Delete a.txt");
+        ActiveRun active = ActiveRun.detached(42L, THREAD);
+        model("Deleted a.txt.");
+        model("", call("c2", "delete_object", "\"bucket\":\"photos\",\"key\":\"b.txt\""));
+        doAnswer(call -> {
+                    if (script.size() == 2) {
+                        active.queue(new ActiveRun.QueuedMessage("q1", "now b.txt"));
+                    }
+                    return script.removeFirst();
+                })
+                .when(clients)
+                .send(any(), any());
+
+        List<AgUiEvent> events = answer("confirm-conf-c1", "conf-c1", "ALLOW", active);
+
+        assertThat(asked(events)).isTrue();
+        verify(tools, times(1)).run(any(), eq("delete_object"), any());
+    }
+
+    @Test
     void stopDuringTheAnswerEndsTheRunWithoutAnErrorAndRunsNothingMore() {
         ActiveRun active = ActiveRun.detached(42L, THREAD);
         model(
@@ -96,13 +118,7 @@ class AssistantRunnerQueueTest extends AssistantRunnerHarness {
     @Test
     void stopWhileAnAllowedFolderIsCountedAgainLeavesItUnchanged() {
         model("", call("c1", "delete_prefix", "\"bucket\":\"photos\",\"keyPrefix\":\"logs/\""));
-        doAnswer(call -> cardBuilder(call.getArgument(1))
-                        .keys(List.of())
-                        .prefix("logs/")
-                        .objects(5L)
-                        .build())
-                .when(cards)
-                .card(any(), any(), any());
+        counts(new ChangeInspector.Count(5, null));
         say("Clear logs");
         ActiveRun active = ActiveRun.detached(42L, THREAD);
         doAnswer(call -> {

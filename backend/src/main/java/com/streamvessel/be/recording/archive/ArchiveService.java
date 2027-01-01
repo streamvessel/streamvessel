@@ -6,7 +6,9 @@ import com.streamvessel.be.recording.RecordingSources;
 import com.streamvessel.be.recording.SourceUser;
 import com.streamvessel.be.repository.entity.Connector;
 import com.streamvessel.be.repository.entity.S3ConnectionEntity;
+import com.streamvessel.be.service.ConnectorGuard;
 import com.streamvessel.be.service.account.S3ConnectionService;
+import com.streamvessel.be.service.storage.azure.AzureAccount;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -38,6 +40,8 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 @RequiredArgsConstructor
 public class ArchiveService {
+
+    private static final String NOT_A_DESTINATION = "The destination must be one of your own S3 or Azure connections";
 
     public static final Set<Integer> INTERVALS = Set.of(1, 6, 12, 24, 168);
     public static final String KEEP = "KEEP";
@@ -72,13 +76,16 @@ public class ArchiveService {
         if (body == null) {
             throw badRequest("A rule is required");
         }
-        requireOwnedS3(userId, body.destinationConnectionId());
+        Connector destination = requireOwnedObjectStorage(userId, body.destinationConnectionId());
         String bucket =
                 body.destinationBucket() == null ? "" : body.destinationBucket().strip();
         if (bucket.isEmpty() || bucket.length() > 255) {
             throw badRequest("destinationBucket is required");
         }
         String prefix = normalizePrefix(body.destinationPrefix());
+        if (destination == Connector.AZURE && AzureAccount.hasDotSegment(prefix)) {
+            throw badRequest("Azure cannot store files under a folder named “.” or “..”");
+        }
         List<String> kinds = kinds(source.kinds(), body.kinds());
         List<String> requestedUsers = scopeUsers(personal, body.userIds());
         String afterCopy =
@@ -247,7 +254,7 @@ public class ArchiveService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No archive rule"));
     }
 
-    private void requireOwnedS3(Long userId, UUID destinationId) {
+    private Connector requireOwnedObjectStorage(Long userId, UUID destinationId) {
         if (destinationId == null) {
             throw badRequest("destinationConnectionId is required");
         }
@@ -255,11 +262,12 @@ public class ArchiveService {
         try {
             destination = connections.getConnection(userId, destinationId);
         } catch (ResponseStatusException e) {
-            throw badRequest("The destination must be one of your own S3 connections");
+            throw badRequest(NOT_A_DESTINATION);
         }
-        if (Connector.orDefault(destination.getConnector()) != Connector.S3) {
-            throw badRequest("The destination must be one of your own S3 connections");
+        if (!ConnectorGuard.isObjectStorage(destination.getConnector())) {
+            throw badRequest(NOT_A_DESTINATION);
         }
+        return Connector.orDefault(destination.getConnector());
     }
 
     static String normalizePrefix(String prefix) {

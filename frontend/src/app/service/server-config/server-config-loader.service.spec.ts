@@ -60,7 +60,7 @@ describe('ServerConfigLoader', () => {
                 { provide: AuthService, useValue: { signedIn$ } },
                 { provide: ServerAddressService, useValue: { hydrate: () => Promise.resolve(), changed$: serverChanged$ } },
                 { provide: AuthTokenService, useValue: tokens },
-                { provide: SERVER_CONFIG_TIMING, useValue: { timeoutMs: 1000, retryMs: 20, startupWaitMs: 50, firstWaitMs: 200 } },
+                { provide: SERVER_CONFIG_TIMING, useValue: { timeoutMs: 1000, retryMs: 20, packagedRetryMs: 20, startupWaitMs: 50, firstWaitMs: 200 } },
             ],
         });
         http = TestBed.inject(HttpTestingController);
@@ -256,15 +256,33 @@ describe('ServerConfigLoader', () => {
             expect(state.state).toEqual({ kind: 'not-read' });
         });
 
-        it('goes by the build flags when signed in with nothing kept and no answer, and does not keep asking', async () => {
+        it('goes by the build flags when signed in with nothing kept and no answer, and asks again until signed out', async () => {
+            const loader = setUp('extension');
+            signedIn$.next(true);
+            await loader.start();
+            await settle();
+            configRequests()[0].flush('down', { status: 502, statusText: 'Bad gateway' });
+            await settle();
+            expect(state.state).toEqual({ kind: 'unreachable' });
+
+            await new Promise(resolve => setTimeout(resolve, 40));
+            configRequests()[0].flush('down', { status: 502, statusText: 'Bad gateway' });
+            await settle();
+            signedIn$.next(false);
+            await new Promise(resolve => setTimeout(resolve, 40));
+            expect(configRequests()).toEqual([]);
+        });
+
+        it('has the answer once the server is back', async () => {
             const loader = setUp('extension');
             signedIn$.next(true);
             await loader.start();
             await settle();
             configRequests()[0].flush('down', { status: 502, statusText: 'Bad gateway' });
             await new Promise(resolve => setTimeout(resolve, 40));
-            expect(state.state).toEqual({ kind: 'unreachable' });
-            expect(configRequests()).toEqual([]);
+            configRequests()[0].flush(ANSWER);
+            await settle();
+            expect(state.state.kind).toBe('config');
         });
 
         it('sends the token, and ends the session when the server refuses it rather than reading an older server', async () => {

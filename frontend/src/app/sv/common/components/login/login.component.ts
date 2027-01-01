@@ -5,6 +5,7 @@ import { AFTER_LOGIN_AND_REGISTRATION_PATH } from '../../../../route-constants';
 import { HttpErrorResponse } from '@angular/common/http';
 import { LoginProvider, LoginService } from "../../../../service/login.service";
 import { HostGrantDeniedError } from '../../../../service/client-token';
+import { SignInCancelled } from '../../../../service/runtime/web-auth-flow';
 import { ButtonModule } from "primeng/button";
 import { RippleModule } from "primeng/ripple";
 import { EmailLoginComponent } from './email-login/email-login.component';
@@ -80,6 +81,12 @@ export class LoginComponent {
     consoleRefusal: string | null = null;
     signingIn = false;
 
+    /** Desktop signs in in the system browser, which cannot say its tab was closed: the page says
+     *  where to go on, and offers the way back. */
+    get waitingForBrowser(): boolean {
+        return this.loginService.waitingForBrowser;
+    }
+
     /** Captured once on arrival: the prompt the user actually clicked to get here. */
     readonly source: LoginSource;
     /** Whether the sign-in leads back to the MCP page or an AI app's consent screen, so the
@@ -96,6 +103,9 @@ export class LoginComponent {
         private brandingService: BrandingService,
         route: ActivatedRoute,
     ) {
+        // A browser tab finished later would replace the account signed in to since, or sign in a
+        // user who chose to go on without one.
+        destroyRef.onDestroy(() => loginService.cancel());
         this.source = this.authService.peekLoginSource();
         this.forAiApp = leadsToAiApp(this.authService.peekSavedRequestPath());
         // the server sends a Google or GitHub sign-in that failed on its way back here. Shown once:
@@ -120,11 +130,11 @@ export class LoginComponent {
         this.providerError = '';
 
         this.loginService.login(provider, this.source)
-            // Stops a sign-in that finishes after the user left /login from navigating
-            // or reporting. The flow itself still runs to completion and stores its token.
+            // Stops a sign-in that finishes after the user left /login from navigating or reporting.
+            // The extension's still stores its token; the desktop app's was given up on leaving.
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
-                // Only the packaged flow emits; web redirects, desktop errors.
+                // Only the packaged flow emits; web redirects.
                 next: () => void this.router.navigate([AFTER_LOGIN_AND_REGISTRATION_PATH]),
                 error: (error: unknown) => {
                     this.signingIn = false;
@@ -133,11 +143,18 @@ export class LoginComponent {
                 complete: () => this.signingIn = false,
             });
     }
+
+    cancelSignIn(): void {
+        this.loginService.cancel();
+    }
 }
 
 const SIGN_IN_FAILED = 'Sign in didn\'t complete. Please try again.';
 
 function providerSignInMessage(error: unknown): string {
+    if (error instanceof SignInCancelled) {
+        return '';
+    }
     if (error instanceof HostGrantDeniedError) {
         return `Allow access to ${error.host} to sign in.`;
     }

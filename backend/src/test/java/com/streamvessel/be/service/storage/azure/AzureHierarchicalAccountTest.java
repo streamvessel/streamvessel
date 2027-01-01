@@ -7,8 +7,16 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.streamvessel.be.controller.dto.S3ObjectBrief;
+import com.streamvessel.be.service.S3Service;
+import com.streamvessel.be.service.model.DeleteResult;
+import com.streamvessel.be.service.model.PrefixCopy;
+import com.streamvessel.be.service.model.PrefixCopyResult;
+import com.streamvessel.be.service.storage.FileOperation;
+import com.streamvessel.be.service.storage.NewestVersionArchivedException;
 import com.streamvessel.be.service.storage.ObjectPage;
+import com.streamvessel.be.service.storage.ObjectVersion;
 import com.streamvessel.be.service.storage.StorageException;
+import com.streamvessel.be.util.Base64Url;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -289,6 +297,96 @@ class AzureHierarchicalAccountTest {
     }
 
     @Test
+    void anAccountWithDirectoriesSaysItKeepsNoVersions() {
+        answerHierarchical(true);
+
+        assertThatThrownBy(() -> gateway.getBucketVersioning("logs"))
+                .isInstanceOfSatisfying(StorageException.class, refusal -> {
+                    assertThat(refusal.isNotImplemented()).isTrue();
+                    assertThat(refusal.getMessage()).contains("hierarchical namespace");
+                });
+    }
+
+    @Test
+    void aRefusedVersionListingSaysWhyWhereTheAccountHasDirectories() {
+        answer(400, "", "x-ms-error-code", "InvalidQueryParameterValue");
+        answerHierarchical(true);
+
+        assertThatThrownBy(() -> gateway.listKeyVersionsPage("logs", "a.txt", 10, null, null))
+                .isInstanceOfSatisfying(
+                        StorageException.class,
+                        refusal -> assertThat(refusal.getMessage()).contains("hierarchical namespace"));
+    }
+
+    /** One old version is asked for, and the server answers as one that knows no versions would. */
+    @Test
+    void theCurrentFileIsNeverPassedOffAsAnOldVersion() {
+        String version = "2026-01-01T00:00:00.1234567Z";
+        answer(200, "current", "x-ms-version-id", "2026-02-02T00:00:00.1234567Z");
+        answer(200, "", "ETag", "\"1\"");
+        answer(200, "", "x-ms-version-id", "2026-02-02T00:00:00.1234567Z");
+        answer(200, "", "x-ms-version-id", "2026-02-02T00:00:00.1234567Z");
+
+        assertThatThrownBy(() -> gateway.getObjectVersion("logs", "a.txt", version))
+                .isInstanceOfSatisfying(
+                        StorageException.class,
+                        refusal -> assertThat(refusal.getStatusCode()).isEqualTo(404));
+        assertThatThrownBy(() -> gateway.getObjectVersionMetadata("logs", "a.txt", version))
+                .isInstanceOf(StorageException.class);
+        sent.clear();
+        assertThatThrownBy(() -> gateway.deleteObjectVersion("logs", "a.txt", version, FileOperation.all()))
+                .isInstanceOf(StorageException.class);
+        assertThat(sent).containsExactly("HEAD /logs/a.txt", "HEAD /logs/a.txt");
+    }
+
+    @Test
+    void anArchivedVersionIsNotCopiedBack() {
+        String listed = "<Blob><Name>a.txt</Name><VersionId>2026-01-01T00:00:00.1234567Z</VersionId>"
+                + "<Properties><Content-Length>1</Content-Length><AccessTier>Archive</AccessTier></Properties></Blob>";
+        answer(200, list("", listed));
+        answer(200, list("", listed));
+        String deletion = gateway.listKeyVersionsPage("logs", "a.txt", 1, null, null)
+                .versions()
+                .getFirst()
+                .versionId();
+        sent.clear();
+
+        assertThatThrownBy(() -> gateway.removeDeleteMarker("logs", "a.txt", deletion))
+                .isInstanceOf(NewestVersionArchivedException.class);
+        assertThat(sent).containsExactly("GET /logs");
+    }
+
+    /** One such file must not keep the rest of its deleted folder from coming back. */
+    @Test
+    void aFileWithAnyNumberOfVersionsStillShowsItsTop() {
+        String version = "<Blob><Name>a.txt</Name><VersionId>2026-01-01T00:00:00.%07dZ</VersionId>"
+                + "<Properties><Content-Length>1</Content-Length></Properties></Blob>";
+        for (int page = 0; page <= 50; page++) {
+            StringBuilder listed = new StringBuilder();
+            for (int i = 0; i < 1000; i++) {
+                listed.append(version.formatted(page * 1000 + i));
+            }
+            answer(200, list(page < 50 ? "more" : "", listed.toString()));
+        }
+
+        assertThat(gateway.listKeyVersionsPage("logs", "a.txt", 2, null, null).versions())
+                .extracting(ObjectVersion::versionId)
+                .containsExactly("deleted", "2026-01-01T00:00:00.0050999Z");
+    }
+
+    @Test
+    void aFolderPositionWithoutItsVersionIsRefused() {
+        String forged = Base64Url.encode(
+                "{\"key\":\"a\",\"told\":false,\"newest\":{\"key\":\"a\"}}".getBytes(StandardCharsets.UTF_8));
+        answer(200, "", "x-ms-is-hns-enabled", "false");
+
+        assertThatThrownBy(() -> gateway.listVersionsPage("logs", "", "/", 10, forged, null))
+                .isInstanceOfSatisfying(
+                        StorageException.class,
+                        refusal -> assertThat(refusal.getStatusCode()).isEqualTo(400));
+    }
+
+    @Test
     void aBusyAccountIsAskedAgain() {
         answer(503, "<Error><Code>ServerBusy</Code><Message>later</Message></Error>");
         answer(200, list("", file("a")));
@@ -301,5 +399,82 @@ class AzureHierarchicalAccountTest {
         answer(200, "<!DOCTYPE x [<!ENTITY e SYSTEM \"file:///etc/passwd\">]><x>&e;</x>");
 
         assertThatThrownBy(() -> gateway.listPage("c", "", null, 100, null)).isInstanceOf(StorageException.class);
+    }
+
+    private final S3Service s3Service = new S3Service();
+
+    /** An AI app deletes and moves a folder in one call, so the directories go with it. */
+    @Test
+    void aFolderDeletedInOneCallLeavesNoDirectories() {
+        answer(200, list("", directory("d/a"), file("d/a/x")));
+        answer(202, "");
+        answer(200, list("", directory("d/a")));
+        answerDirectoryMark();
+        answer(202, "");
+        answer(202, "");
+
+        DeleteResult result = s3Service.deleteObjectsByPrefixPaged(gateway, "c", "d/", 100, count -> {});
+
+        assertThat(result.deleted()).isEqualTo(1);
+        assertThat(sent)
+                .containsExactly("GET /c", "DELETE /c/d/a/x", "GET /c", "HEAD /c/d", "DELETE /c/d/a", "DELETE /c/d");
+    }
+
+    @Test
+    void aFolderMovedInOneCallLeavesNoDirectories() {
+        answer(200, list("", directory("d/a"), file("d/a/x")));
+        answer(202, "", "x-ms-copy-status", "success");
+        answer(202, "");
+        answerHierarchical(true);
+        answerDirectory();
+        answer(202, "");
+        answerDirectory();
+        answer(202, "");
+
+        s3Service.copyObjectsByPrefixPaged(gateway, new PrefixCopy("c", "d/", "c", "e/", true), 100, count -> {});
+
+        assertThat(sent)
+                .containsExactly(
+                        "GET /c",
+                        "PUT /c/e/a/x",
+                        "DELETE /c/d/a/x",
+                        "GET /c",
+                        "HEAD /c/d/a",
+                        "DELETE /c/d/a if-match \"dir\"",
+                        "HEAD /c/d",
+                        "DELETE /c/d if-match \"dir\"");
+    }
+
+    /** The files have moved by then; an answer that the move failed would be wrong. */
+    @Test
+    void aDirectoryThatCannotBeRemovedDoesNotFailTheMove() {
+        answer(200, list("", file("d/x")));
+        answer(202, "", "x-ms-copy-status", "success");
+        answer(202, "");
+        answerHierarchical(true);
+        answer(403, "");
+
+        PrefixCopyResult result = s3Service.copyObjectsByPrefixPaged(
+                gateway, new PrefixCopy("c", "d/", "c", "e/", true), 100, count -> {});
+
+        assertThat(result.copied()).isEqualTo(1);
+        assertThat(result.foldersLeft()).isTrue();
+    }
+
+    /** No blob can be reached under such a folder, and a scope check reads only how the name begins. */
+    @Test
+    void aFolderPathThatClimbsIsNotListed() {
+        for (String prefix : List.of("d/../e/", "../", "d/./", "d/..\\e/")) {
+            assertThatThrownBy(() -> gateway.listPage("c", prefix, "/", 100, null))
+                    .isInstanceOfSatisfying(
+                            StorageException.class,
+                            e -> assertThat(e.getErrorCode()).isEqualTo("InvalidBlobName"));
+        }
+        answer(200, list("", file("d/..rc")));
+        assertThat(keys(gateway.listPage("c", "d/..", null, 100, null))).containsExactly("d/..rc");
+    }
+
+    private void answerDirectoryMark() {
+        answer(200, "", "x-ms-meta-hdi_isfolder", "true");
     }
 }

@@ -53,6 +53,9 @@ public class McpMutationTools {
     /** Refusals named in a note before it turns into a wall of keys. */
     private static final int NAMED_REFUSALS = 5;
 
+    private static final String EMPTY_FOLDERS_LEFT =
+            " The storage would not remove every folder this emptied, so empty folders may remain.";
+
     private final McpCallContext callContext;
     private final S3Service s3Service;
     private final int maxWriteBytes;
@@ -183,7 +186,7 @@ public class McpMutationTools {
             name = "create_upload_link",
             description = "A short-lived pre-signed PUT URL for uploading content directly. "
                     + "Refuses to mint the link if the key already exists unless overwrite is true. "
-                    + "On AWS a link minted without overwrite also refuses, with HTTP 412, to replace "
+                    + "On AWS and Azure a link minted without overwrite also refuses to replace "
                     + "an object created after it was minted; elsewhere that check happens only at "
                     + "mint time, and the URL can still overwrite a key created afterward. The PUT "
                     + "must send every header in the result's headers, unchanged: the content "
@@ -721,6 +724,9 @@ public class McpMutationTools {
                             + "so they exist in both places: %s.")
                     .formatted(result.undeleted().size(), namedRefusals(result.undeleted())));
         }
+        if (result.foldersLeft()) {
+            note.append(EMPTY_FOLDERS_LEFT);
+        }
         return note.toString();
     }
 
@@ -766,7 +772,7 @@ public class McpMutationTools {
                     "A non-empty source prefix is required - name the folder to " + "take, not the whole bucket.");
         }
         if (!sourcePrefix.endsWith("/")) {
-            throw new McpToolException(("'%s' must end in '/' to scope this to a folder - S3 prefix matching is a "
+            throw new McpToolException(("'%s' must end in '/' to scope this to a folder - prefix matching is a "
                             + "literal string match, so without the slash this would also take "
                             + "unrelated siblings, e.g. '%s-archive/...'.")
                     .formatted(sourcePrefix, sourcePrefix));
@@ -852,6 +858,9 @@ public class McpMutationTools {
             note.append(" %d object(s) were refused by the storage provider and still exist: %s."
                     .formatted(result.failures().size(), namedRefusals(result.failures())));
         }
+        if (result.foldersLeft()) {
+            note.append(EMPTY_FOLDERS_LEFT);
+        }
         return note.toString();
     }
 
@@ -926,7 +935,7 @@ public class McpMutationTools {
         if (!keyPrefix.endsWith("/")) {
             // Parenthesised: `"a" + "b".formatted(x)` binds the call to the LAST literal only,
             // which once shipped the first placeholder to the model as a literal %s.
-            throw new McpToolException(("'%s' must end in '/' to scope this to a folder — S3 prefix matching is a "
+            throw new McpToolException(("'%s' must end in '/' to scope this to a folder — prefix matching is a "
                             + "literal string match, so without the slash this would also delete "
                             + "unrelated siblings, e.g. '%s-archive/...'.")
                     .formatted(keyPrefix, keyPrefix));
@@ -979,8 +988,11 @@ public class McpMutationTools {
         }
     }
 
+    /** The end of the too-large refusal: where large content goes instead. */
+    public static final String TOO_LARGE_REMEDY = "Use create_upload_link.";
+
     private McpToolException tooLarge(String measured) {
-        return new McpToolException("Content is too large to write inline (%s, limit %d bytes). Use create_upload_link."
-                .formatted(measured, maxWriteBytes));
+        return new McpToolException("Content is too large to write inline (%s, limit %d bytes). %s"
+                .formatted(measured, maxWriteBytes, TOO_LARGE_REMEDY));
     }
 }

@@ -14,6 +14,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatchers;
@@ -46,6 +47,8 @@ public class ClientTokenSecurityConfig {
         RequestMatcher matcher =
                 RequestMatchers.allOf(new BearerClientTokenMatcher(), RequestMatchers.anyOf(getAuth, deleteToken, api));
 
+        SecurityContextRepository contexts = new RequestAttributeSecurityContextRepository();
+
         return http.securityMatcher(matcher)
                 // Bearer auth carries no ambient credentials, so CSRF has nothing to protect —
                 // an attacker who can set Authorization already holds the token.
@@ -57,10 +60,9 @@ public class ClientTokenSecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 // Already the STATELESS default; pinned explicitly so relaxing STATELESS later
                 // cannot silently swap in the session-backed repository.
-                .securityContext(
-                        context -> context.securityContextRepository(new RequestAttributeSecurityContextRepository()))
+                .securityContext(context -> context.securityContextRepository(contexts))
                 .addFilterBefore(
-                        new ClientTokenAuthenticationFilter(clientTokenService),
+                        new ClientTokenAuthenticationFilter(clientTokenService, contexts),
                         UsernamePasswordAuthenticationFilter.class)
                 .authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
                 .exceptionHandling(handling -> handling.authenticationEntryPoint((req, res, ex) -> {

@@ -25,6 +25,9 @@ const DOWNLOADS_SAVE = 'downloads:save';
 const DEFAULT_APP_OPEN = 'default-app:open';
 const DEFAULT_APP_CANCEL = 'default-app:cancel';
 const DEFAULT_APP_PROGRESS = 'default-app:progress';
+const SIGN_IN_LISTEN = 'sign-in:listen';
+const SIGN_IN_OPEN = 'sign-in:open';
+const SIGN_IN_CANCEL = 'sign-in:cancel';
 const DISK_CALL = 'disk:call';
 const DISK_CANCEL = 'disk:cancel';
 const DISK_TOKEN = 'disk:token';
@@ -142,6 +145,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
             ipcRenderer.on(DEFAULT_APP_PROGRESS, handler);
             return () => ipcRenderer.off(DEFAULT_APP_PROGRESS, handler);
         },
+    },
+    // Google and GitHub sign-in (electron/main/ipc/sign-in.ts).
+    signIn: {
+        listen: (): Promise<string> => ipcRenderer.invoke(SIGN_IN_LISTEN),
+        open: (url: string): Promise<string | null> => ipcRenderer.invoke(SIGN_IN_OPEN, url),
+        cancel: (): void => ipcRenderer.send(SIGN_IN_CANCEL),
     },
     // This PC (electron/main/ipc/disk.ts). Main answers these only while its disk switch is on;
     // otherwise every call rejects for want of a handler, which the page reads as no disk here.

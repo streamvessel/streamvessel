@@ -9,6 +9,8 @@ import org.apache.http.conn.ConnectTimeoutException;
 /** The codes that services and clients act on become S3's; every other keeps Azure's name. */
 final class AzureErrors {
 
+    static final String NO_SUCH_VERSION = "NoSuchVersion";
+
     private AzureErrors() {}
 
     static StorageException refused(int status, String code, String message) {
@@ -30,16 +32,25 @@ final class AzureErrors {
     }
 
     static StorageException notImplemented(String what) {
-        return StorageException.service("NotImplemented", 501, what, what, null, null);
+        return saying("NotImplemented", 501, what);
     }
 
     static StorageException notAddressable(String name) {
         String message = "“" + name + "” cannot be reached: something in its path is named “.” or “..”.";
-        return StorageException.service("InvalidBlobName", 400, message, message, null, null);
+        return saying("InvalidBlobName", 400, message);
     }
 
     static StorageException noSuchKey(String key) {
         return StorageException.service("NoSuchKey", 404, "There is no blob named " + key, null);
+    }
+
+    static StorageException noSuchVersion(String key) {
+        return saying(NO_SUCH_VERSION, 404, "There is no such version of " + key);
+    }
+
+    /** A refusal of our own, worded for the person who asked. */
+    static StorageException saying(String code, int status, String message) {
+        return StorageException.service(code, status, message, message, null, null);
     }
 
     private static String s3CodeOf(int status, String code) {

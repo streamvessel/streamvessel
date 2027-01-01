@@ -2,9 +2,9 @@
 
 The in-app assistant runs on the user's own AI service: Anthropic Messages or an OpenAI-compatible
 Chat Completions service (`assistant/aiservice/`). `AssistantRunner` (`assistant/run/`) asks the
-model, runs its tool calls and sends the results back until it answers. This note covers how the
-assistant handles Anthropic's thinking models, and the designed access levels (last section). It is
-not yet the full note on the assistant.
+model, runs its tool calls and sends the results back until it answers. This note covers Anthropic's
+thinking models, the assistant's tools, and the rules for what it may do without asking. It is not
+yet the full note on the assistant.
 
 ## Rules that are load-bearing
 
@@ -30,7 +30,11 @@ not yet the full note on the assistant.
   and `UNKNOWN` says to treat the change as permanent. Reading a refusal as off told an R2 user to
   turn on versioning that R2 does not have. A turn-on the storage answers with 501 is
   `422 VersioningNotSupported`. The backend names no provider; the web app may know one has no
-  versioning (`packages/s3-endpoint-kit`).
+  versioning (`packages/s3-endpoint-kit`). Azure sets versioning on the account and does not say
+  whether it is on: its `NOT_REPORTED` reads as "may be gone for good" and offers neither, since
+  only Azure's own tools turn it on. An account with a hierarchical namespace answers 501:
+  `NOT_SUPPORTED`.
+- **On an Azure connection the prompt says so**, with the same limits `list_connections` reports.
 - **The AI service call is not streamed, so a long step can time out.** No data comes back until
   the whole answer is ready, and `AiServiceHttp` gives up after 3 minutes with none
   (`app.assistant.ai-service.answer-timeout`). A step that
@@ -103,80 +107,121 @@ Nobody has run these with a real key yet:
 3. A long step at 16,000 tokens: how often it runs past the 3-minute answer timeout before
    streaming lands.
 
-## Access levels
+## Tools
 
-**Status: designed, not built.** Until then the assistant has the user's own access everywhere
-(`AssistantCaller`), held back only by the `confirm_change` card (`ChangeClassifier`). An **exchange** below is the user's message
-through every answer to its cards, the span that already counts the 50 tool calls.
+The assistant calls the MCP file tools in-process through `AssistantTools`, which offers only
+`AssistantTools.NAMES`. A new MCP tool reaches the assistant only once it is added there.
 
-### Rules that are load-bearing
+- **Left out:** the upload tools, since the user uploads in the file browser; `measure_bucket`,
+  since `stat_prefix` answers in one call; the automation tools, until they have a card of their
+  own (never the secret tools, which would put a secret in the AI service's history).
+- `read_object` answers without its download link: a link the model holds is the file itself, so
+  it asks `create_download_link`, which reads the bucket like any read.
+- MCP text that names a tool left out, or tells the model to ask in text, is reworded
+  (`AssistantTools.REWORDED`): in descriptions, schemas and refusals, and in `list_multipart_uploads`
+  results only, so a file's own text never changes.
+- `ChangeClassifier` treats any tool it does not list as a read, so **a tool that can lose data must
+  be listed there before it joins `NAMES`**.
 
-- **Four levels:** No access, Read only, Add files (new files and copies, never over an existing
-  one), Change and delete (also overwrite, move, delete, metadata). The assistant may do what both
-  its level and the user's own access allow; share levels are compared with
-  `SharePermission#covers` (`connection-sharing.md`).
-- **Where is a grant; what is a set of file permissions, as for MCP keys.** A `Grant` takes the most
-  permissive scope that covers a key, and no `SharePermission` means "add, never overwrite" or
-  "name only". So the levels are resolved first, nearest place winning, into non-overlapping places
-  (each folder's setting carved out of its parent's), and each place carries its level's file
-  permissions. The places join `ConnectionAccess#effectiveGrant` with the share and the
-  connection's scope; the permissions are applied beside the grant, as `requireOperations` does for
-  MCP tokens, and again in `ScopedStorageGateway`, so every tool and both ends of a copy or move are
-  checked. The runner only turns a refusal into a card.
-- **A level is set per place**: a connection, a bucket, or a folder, the shape of an MCP key's
-  places (`mcp-server.md`, § Changing a key's places). **The nearest place wins, up or down**: a
-  file follows its folder, else its bucket, else its connection, else No access. Shares and MCP
-  keys take the most permissive scope; this one cannot, or no folder could sit below its bucket.
-- **A folder action needs the lowest level under it.** Delete, move or copy of a prefix passes only
-  if every place set inside it allows the action. Otherwise the card names the stricter folder
-  ("Inside it, 2023 › raw is read only."), with no "always" choice.
-- **A place with no access is not shown, by any tool.** Listings, searches (`find_objects`), totals
-  (`stat_prefix`, `measure_bucket`) and upload lists leave it out and say how many places were left
-  out ("1 folder not shown"). A No access connection is listed by name and id only, without
-  endpoint or owner email. The explorer block sends only the connection, bucket and folder names
-  until the bucket can be read: no selected keys, and nothing below a No access place.
-- **Asking first is part of the same setting** (`asks_first`). It can be off only on a bucket or
-  folder whose effective grant is full Change and delete; any other answer turns it back on. A
-  level never removes a card otherwise: cross-connection writes and consent's 1000-object budget
-  always ask.
-- **Reading is asked for once per bucket.** What reaches the AI service cannot be called back, and
-  reading is how injected text gets in. The first read asks, and the answer lasts. Seeing a bucket
-  in the explorer is not permission to send it.
-- **A card raises a folder or bucket, never a connection**, and offers the lasting choice only
-  inside the bucket on screen. A connection is set in settings only.
-- **Levels change only by REST calls on the web session**: the chip's menu, settings, or a card's
-  answer naming its `confirmationId`. A tool result never changes one.
-- **The model gets every tool**, so a call above the level brings up the card instead of "I can't".
-  It is told the levels (`assistantLevels` in `list_connections`), to call anyway, and never to ask
-  the user in text or name a button.
-- **"This time" and "Don't allow" last one exchange.** Above the user's own access there is no card,
-  only a line saying who can change it.
+| Tool | Class | Reads the bucket (rule 1) | Can lose data (rule 2) |
+|---|---|---|---|
+| `list_connections`, `list_buckets` | read | no: names only | no |
+| every other read, links included | read | yes | no |
+| `write_object` | create; overwrite with `overwrite` or `ifMatch` | no | when it overwrites |
+| `copy_object`, `copy_prefix` | create; overwrite with `overwrite` | no: see Copies into another bucket | when it overwrites |
+| `move_object`, `move_prefix` | move | no: see Copies into another bucket | with `overwrite` (one that replaces nothing is refused by the tool where files are already there) |
+| `delete_object`, `delete_objects`, `delete_prefix` | delete | no | yes |
+| `abort_multipart_upload` | abort uploads | no | yes, unless the server reads that the upload started at least a day ago (`list_multipart_uploads`, as `abort_unfinished_uploads` judges it): parts are not versioned, and a younger or undated upload may still be running |
+| `abort_unfinished_uploads` | abort uploads | no | with `includeRecent`: without it the tool leaves alone any upload started in the last 24 hours |
+| `set_object_metadata` | change | no | no |
+| `set_storage_class` | change | no | no, but it asks: it can cost money |
 
-### Telling the user where their files go
+## Assistant rules
 
-The UI names the AI service ("Anthropic", or a custom address's host), promises nothing about
-retention or training, and never says "consent". It says so once per AI service at setup, once per
-bucket in the first read, quietly in the chip's menu and settings, and once after switching
-service (which does not reset access). A share names the owner; a public link says so.
+### The goal
 
-### Data and checks
+The rules serve two goals only: **the user knows what goes to the AI**, since what it reads cannot
+be taken back, and **the user does not lose data by accident**, since a model can misread a request
+or follow text hidden in a file. A card asked for anything else is a bug: a user asked too often
+stops reading the cards.
 
-- `assistant_levels` (user, connection, bucket, key prefix, level, `asks_first`, updated), places
-  checked and normalised as MCP places are (`TokenScopeRows`), with `''` for an empty bucket or
-  prefix (`mcp-server.md` gives why). The unique key leads with the user.
-- **One read per exchange.** The user's rows are loaded once into a snapshot, and every call, folder
-  check and listing filter resolves against it in memory; a level change replaces it. A folder
-  check scans the snapshot's prefixes, never the bucket.
-- **Migration:** a Read only row for each connection the user owns; none for shared or public-link
-  connections (No access). Each `assistant_consents` row becomes its bucket's row at Change and
-  delete, with `asks_first` false only where the effective grant is full; on a reduced share it
-  keeps asking.
-- When an owner lowers a share, the recipient's levels are lowered to match.
-- Audit rows in the existing audit log (`audit-log.md`), when it is on: `ASSISTANT_LEVEL_CHANGED`
-  (place, from and to, and where: chip, settings, card or share lowered) and
-  `ASSISTANT_LEVEL_ALLOWED_FOR_REQUEST`.
+### The limit
 
-### Not in this version
+**The assistant never has more access than the user.** Each call runs as an `AssistantCaller`
+holding only the MCP file permissions it needs, in only the buckets it names
+(`AssistantRunner#callerFor`), through the same checks as an MCP token. A mistake in the rules
+cannot reach past the user's own access, and a share needs no rule of its own.
 
-An owner's cap on recipients' assistants; levels set by a dedicated install; adding a folder's
-setting from settings (it is made from the chip or a card).
+### Rule 1: ask once before a bucket's data goes to the AI
+
+- A call whose answer carries a bucket's file names or contents asks once per bucket and AI
+  service (`assistant_bucket_permissions`): the service, not the model, is where the data goes.
+  The reads one model step asks for on one connection share one card, for every bucket they
+  name; a read that names no connection is refused.
+  Allow is kept until the user stops it in settings (Stop reading), which reaches open chats at
+  their next call; Don't allow refuses that call. Deleting an AI service deletes its rows, and so
+  does giving it a new address.
+- Until a bucket may be read, the AI is not told which files the user selected in it.
+- A chat stays on its first AI service and that service's address, since its history holds what
+  was read: a run on another, or after the address changed, is refused with `AiServiceChanged`,
+  whose `conversationAiServiceId` lets the app offer to stay on it.
+- Cards and settings name a service by its name and who runs it (`AiService#runBy`):
+  "Work (Claude) · Anthropic".
+
+### Rule 2: ask before anything that cannot be undone
+
+- A call that can lose data (the table) asks unless versioning is on in every bucket where it
+  loses data (for a move that replaces files, its destination).
+  The card offers to turn versioning on (`TURN_ON_VERSIONING`, or `ASK_OWNER` on a shared
+  connection): that, not an "always" setting, is how a user stops being asked.
+- A storage class change asks too, once per bucket per request, whatever the class and with
+  versioning on: it keeps the bytes but can change how fast a file opens and what the provider
+  charges. The card names no restore time or price: the server holds no provider's behaviour. The
+  server reads each named file's current class (`get_storage_class`, only for the keys sent), and a
+  file already in the class asks nothing, since the tool then writes nothing. A class name or key
+  the tool would refuse asks nothing.
+- Calls of one kind in the same buckets, copied from the same source, share one card. Allow covers
+  that kind there until the user's next message; Don't allow refuses them all. A card that counted
+  folders counts them all again after Allow, and asks again if they grew.
+- `list_multipart_uploads` runs with Write, since the tool lists uploads only for a caller that
+  may write; it still asks as a read.
+
+### Copies into another bucket
+
+A copy or move between two buckets asks when its source is a bucket the assistant may not read
+(else it could copy files where it may read them), or its destination may be public
+(`PublicBucketCheck`: a bucket the user does not own, or one the probe gives no clear answer for,
+counts as possibly public). Allow covers copies between those two buckets until the user's next
+message, and does not let the assistant read the source. Copies inside one bucket never ask. One
+that replaces nothing but would land on files already there is refused before its card
+(`ChangeInspector#occupiedDestination`): the tool would refuse it after Allow.
+
+### The card
+
+The server writes the whole card (`ConfirmChangeArgs`, worded in `ConfirmationCards`), so a new question
+needs no change in the web app. A name the user or the model chose appears only as a `value` part,
+shown as plain text. The answer names a choice by its id; one the card did not offer refuses. What
+Allow does stays on the server (`CardQuestion`).
+
+A line's parts carry a `weight`: `STRONG` for what is lost or shared, `MUTED` for the reason. A
+change card's `footnote`, shown under the buttons, says what Allow covers beyond what it lists. A
+storage class card sends `storageClass {from, to}` (from absent when unknown or mixed) so the web
+app can add what it knows of a provider. All three are only added: an older app ignores them, and
+an unknown weight reads as normal.
+
+### Checking what the rules cost
+
+After changing a rule, run `ASSISTANT_SIMULATION=true gradle test --tests
+'*AssistantRulesSimulationTest'`: it replays real tasks and writes every card a user would see to
+`build/assistant-rules-simulation.md`. CI skips it.
+
+### What the rules do not cover yet
+
+Text hidden in a file can still make the model move data where the user did not mean: a copy into a
+private bucket someone else can read, or a new file in a public bucket carrying text it read.
+
+### Not built yet
+
+- `list_connections` still shows every connection's endpoint and owner email.
+- Audit rows for a bucket allowed or stopped.
+- `V068` drops `assistant_consents`, the old "don't ask again" answers, which nothing reads.

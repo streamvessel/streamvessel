@@ -48,7 +48,7 @@ public class BucketVersioningService {
 
     public BucketVersioningDto read(ConnectionAccess access, String bucket) {
         requireBucket(bucket);
-        ConnectorGuard.requireS3(access.connection());
+        ConnectorGuard.requireObjectStorage(access.connection());
         return statusOf(s3ClientProvider.getStorageGateway(access, Grant.UNRESTRICTED, bucket), bucket);
     }
 
@@ -73,12 +73,12 @@ public class BucketVersioningService {
             return read(access, bucket);
         }
         requireBucket(bucket);
-        ConnectorGuard.requireS3(access.connection());
+        ConnectorGuard.requireObjectStorage(access.connection());
         S3ConnectionEntity connection = access.connection();
         StorageGateway gateway = s3ClientProvider.getStorageGateway(access, Grant.UNRESTRICTED, bucket);
         BucketVersioning status = statusOf(gateway, bucket).status();
         boolean managedByProvider = connection.isFederated() || isBackblaze(connection.getServiceEndpoint());
-        if (status == BucketVersioning.NOT_SUPPORTED) {
+        if (status == BucketVersioning.NOT_SUPPORTED || status == BucketVersioning.NOT_REPORTED) {
             return new BucketVersioningDto(status, false, managedByProvider, null, null, null, null);
         }
         Boolean mfaDelete = fact(() -> gateway.isMfaDeleteOn(bucket));
