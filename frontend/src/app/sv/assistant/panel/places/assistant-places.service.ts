@@ -30,7 +30,8 @@ export class AssistantPlaces {
         // A new pane needs room beside the others (the shell's cap): without it the focused pane shows the place, and says so.
         const noRoom = inNewPane && !this.injector.get(ExplorerPanesService).canAdd;
         // On a phone the sheet covers the pane: it steps aside, before the pane pushes its own history entry.
-        this.sheet?.peek();
+        // The eye opens the viewer above the sheet, which stays.
+        if (!view) this.sheet?.peek();
         this.injector.get(FolderOpener).open(place.connectionId, place.bucket, placeFolder(place),
             { includeShared: true, pane: inNewPane ? 'new' : 'focused', reveal: { id: place.prefix ? placeFolder(place) : place.path, view } })
             .subscribe({

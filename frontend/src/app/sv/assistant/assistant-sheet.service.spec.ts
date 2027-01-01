@@ -122,10 +122,48 @@ describe('AssistantSheet', () => {
         sheet.peek();
         sheet.setNarrow(false);
         expect(sheet.mode()).toBe('open');
-        // Back from a chat entry closes the dock at any width.
+    });
+
+    // Beside the panes the explorer's folder steps push entries over the chat's, and Back is theirs.
+    it('leaves the dock open on Back at a desktop width, after the window widens from a phone', () => {
+        make();
+        sheet.open();
+        sheet.setNarrow(false);
+        location.go('/s3-explorer?path=a%2F', '', { navigationId: 2 });
+        location.go('/s3-explorer?path=b%2F', '', { navigationId: 3 });
         location.back();
+        expect(sheet.mode()).toBe('open');
+        location.back();
+        location.back();
+        expect(sheet.mode()).toBe('open');
+    });
+
+    it('comes back from a peek onto the chat entry though a replace dropped its marker', () => {
+        make();
+        sheet.open();
+        location.replaceState('/s3-explorer', '', { navigationId: 2, storage: 'token' });
+        sheet.peek();
+        sheet.returnToChat();
+        expect(sheet.mode()).toBe('open');
+        expect(at()).toBe(2);
+        expect(marker()).toBe('chat');
         location.back();
         expect(sheet.mode()).toBe('closed');
+    });
+
+    // A reload starts a new generation: entries of the load before read as unmarked, unless it lands on one.
+    it('takes up no entry of an earlier page load but the one it reloads on', () => {
+        make();
+        sheet.open();
+        sheet.close();
+        location.forward();
+        const reloaded = new AssistantSheet(location);
+        reloaded.setNarrow(true);
+        location.back();
+        reloaded.attach();
+        location.forward();
+        expect(reloaded.mode()).toBe('closed');
+        sheet.ngOnDestroy();
     });
 
     it('opens on a reload onto one of its entries', () => {

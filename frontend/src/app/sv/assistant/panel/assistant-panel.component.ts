@@ -54,7 +54,7 @@ export class AssistantPanelComponent implements AssistantPanelView {
         private host: ElementRef<HTMLElement>,
         private injector: Injector,
         // The explorer shell's; absent where the panel is made alone.
-        @Optional() private sheet: AssistantSheet | null,
+        @Optional() protected sheet: AssistantSheet | null,
         destroyRef: DestroyRef,
     ) {
         context.refresh();

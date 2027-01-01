@@ -1,6 +1,6 @@
 <!-- On a phone this is the sheet's one header: the way back, the title over what the assistant works on, and its actions. -->
 <div class="assistant-head" [class.is-settings]="state.view() === 'settings'">
-    <p-button icon="pi pi-arrow-left" [text]="true" [rounded]="true" styleClass="assistant-sheet-only assistant-head-back"
+    <p-button *ngIf="sheet?.narrow()" icon="pi pi-arrow-left" [text]="true" [rounded]="true" styleClass="assistant-head-back"
               [ariaLabel]="state.view() === 'settings' ? 'Back to assistant' : 'Back to files'"
               [attr.data-testid]="state.view() === 'settings' ? 'assistant-settings-back' : 'assistant-sheet-close'"
               (onClick)="state.view() === 'settings' ? toggleSettings() : closeSheet()"></p-button>

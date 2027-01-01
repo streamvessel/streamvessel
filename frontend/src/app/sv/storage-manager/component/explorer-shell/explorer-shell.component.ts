@@ -119,7 +119,7 @@ export class ExplorerShellComponent implements OnInit, OnDestroy {
 
     /** On a phone the sheet covers the explorer, which takes no focus or touch under it. */
     get sheetCovers(): boolean {
-        return this.isNarrow && this.assistantOpen;
+        return this.isNarrow && this.assistantShown && this.assistantOpen;
     }
 
     /** On a phone the status strip opens the assistant, or returns to it from a peek. */

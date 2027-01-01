@@ -52,7 +52,7 @@ export class AssistantDockComponent implements OnInit, DoCheck {
                 private focusTraps: FocusTrapFactory,
                 private zone: NgZone,
                 // The explorer shell's; absent where the dock is made alone.
-                @Optional() private sheet: AssistantSheet | null,
+                @Optional() protected sheet: AssistantSheet | null,
                 el: ElementRef<HTMLElement>,
                 destroyRef: DestroyRef) {
         this.host = el.nativeElement;

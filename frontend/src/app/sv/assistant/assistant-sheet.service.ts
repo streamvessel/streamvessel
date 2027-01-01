@@ -15,7 +15,7 @@ export const SHEET_GENERATION = 'svAssistantGen';
 /**
  * Whether the assistant shows, and on a phone the history entries that let Back close it. An entry
  * keeps the URL and the state it was pushed over, and adds a marker; the marker carries the sheet's
- * generation, raised by every close and return, so an entry left from an earlier opening reads as
+ * generation (a name for the page load and a count of closes), raised by every close and return, so an entry left from an earlier opening reads as
  * unmarked. Provided by the explorer shell: it lives and ends with the explorer.
  */
 @Injectable()
@@ -28,7 +28,12 @@ export class AssistantSheet implements OnDestroy {
     /** Called when the sheet closes on a phone, by its arrow or by Back: the focus goes back to what opened it. */
     closedNarrow: () => void = () => undefined;
 
-    private generation = 0;
+    /** A fresh name for each page load, so a reload never takes up an older load's entries again. */
+    private readonly load = Math.random().toString(36).slice(2, 10);
+    private closes = 0;
+    private generation = `${this.load}.0`;
+    /** Set while the return bar goes back onto the chat entry, whose marker a replace may have dropped. */
+    private returning = false;
     /** The marker of the entry the page stands on, as last pushed or popped. */
     private current: Marker | null = null;
     private popped: SubscriptionLike | null = null;
@@ -41,7 +46,7 @@ export class AssistantSheet implements OnDestroy {
         const state = this.location.getState() as Record<string, unknown> | null;
         const marker = markerIn(state);
         if (marker) {
-            this.generation = Number(state[SHEET_GENERATION]) || 0;
+            this.generation = String(state[SHEET_GENERATION]);
             this.current = marker;
             this.show(marker);
         }
@@ -94,20 +99,31 @@ export class AssistantSheet implements OnDestroy {
         this.mode.set('open');
         if (this.liveMarker() === 'peek') {
             this.current = 'chat';
+            this.returning = true;
             this.location.back();
             return;
         }
-        this.generation++;
+        this.nextGeneration();
         if (this.narrow()) this.push('chat');
     }
 
     private onPop(state: unknown): void {
         const left = this.current;
         const marker = this.markerOf(state);
+        const returning = this.returning;
+        this.returning = false;
+        if (returning && !marker) {
+            // The explorer replaced the chat entry under the peek (a rename or delete of its folder) and
+            // dropped the marker: it is still the chat's, so it is marked again rather than closed.
+            this.replace('chat');
+            return;
+        }
         this.current = marker;
         if (marker) {
             this.show(marker);
-        } else if (left === 'chat' && this.mode() === 'open') {
+        } else if (left === 'chat' && this.mode() === 'open' && this.narrow()) {
+            // Only on a phone: beside the panes the explorer pushes folder entries of its own over the
+            // chat's, and Back is theirs.
             this.setClosed();
         }
     }
@@ -116,7 +132,7 @@ export class AssistantSheet implements OnDestroy {
         const was = this.mode();
         this.mode.set('closed');
         // Every close retires the markers left in the history, so Back onto one never reopens the sheet.
-        this.generation++;
+        this.nextGeneration();
         if (was === 'open' && this.narrow()) this.closedNarrow();
     }
 
@@ -125,10 +141,22 @@ export class AssistantSheet implements OnDestroy {
         this.mode.set(marker === 'peek' && this.narrow() ? 'peek' : 'open');
     }
 
+    private nextGeneration(): void {
+        this.generation = `${this.load}.${++this.closes}`;
+    }
+
     private push(marker: Marker): void {
-        const state = { ...(this.location.getState() as object ?? {}), [SHEET_MARKER]: marker, [SHEET_GENERATION]: this.generation };
-        this.location.go(this.location.path(), '', state);
+        this.location.go(this.location.path(), '', this.marked(marker));
         this.current = marker;
+    }
+
+    private replace(marker: Marker): void {
+        this.location.replaceState(this.location.path(), '', this.marked(marker));
+        this.current = marker;
+    }
+
+    private marked(marker: Marker): object {
+        return { ...(this.location.getState() as object ?? {}), [SHEET_MARKER]: marker, [SHEET_GENERATION]: this.generation };
     }
 
     private liveMarker(): Marker | null {
@@ -138,7 +166,7 @@ export class AssistantSheet implements OnDestroy {
     /** A marker of this generation; an older one is an entry from an opening the user closed. */
     private markerOf(state: unknown): Marker | null {
         const marker = markerIn(state);
-        return marker && Number((state as Record<string, unknown>)[SHEET_GENERATION]) === this.generation ? marker : null;
+        return marker && String((state as Record<string, unknown>)[SHEET_GENERATION]) === this.generation ? marker : null;
     }
 }
 

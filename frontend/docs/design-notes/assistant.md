@@ -178,11 +178,14 @@ holds whether it is closed, open or peeking, and its history.
   for an unmarked one closes the sheet; an unmarked step while peeking is the explorer's own folder
   Back. The close arrow goes back when it stands on a `'chat'` entry, and otherwise only closes; the
   return bar goes back onto a `'peek'` entry's chat, and otherwise pushes a fresh `'chat'`. Each
-  marker carries the sheet's generation (`svAssistantGen`), raised by every close and return:
-  entries left from an earlier opening are stale and read as unmarked, or Back would open a chat the
-  user closed. Back in settings closes the sheet, which opens on settings again. A reload or Forward
-  onto a current marker opens the sheet. Wide, nothing is pushed, but Back from a `'chat'` entry still
-  closes the dock.
+  marker carries the sheet's generation (`svAssistantGen`: a name for the page load and a count of
+  closes), raised by every close and return: entries left from an earlier opening, or an earlier
+  load, are stale and read as unmarked, or Back would open a chat the user closed. A replace by the
+  explorer (a rename or delete of the shown folder) drops the marker of the entry it lands on, so the
+  return bar marks the chat entry again when it arrives on it unmarked. Back in settings closes the
+  sheet, which opens on settings again. A reload or Forward onto a current marker opens the sheet.
+  Wide, nothing is pushed and Back never closes the dock: beside the panes the explorer's folder
+  entries sit over the chat's, and Back is theirs.
 - **Crossing 768 px keeps everything**: the conversation, the draft and a running answer live in
   the panel; only the layout changes. Going narrow with the dock open pushes a `'chat'` entry unless
   the current one is one; going wide ends a peek, as the dock beside the panes shows both.
