@@ -6,6 +6,7 @@ import { Channels } from '../../shared/ipc-channels';
 class FakeAutoUpdater extends EventEmitter {
     // What electron-updater sets for a running pre-release version.
     allowPrerelease = true;
+    autoDownload = true;
     disableDifferentialDownload = false;
     currentVersion = { version: '0.1.0' };
     allowPrereleaseAtFirstCheck: boolean | null = null;
@@ -136,6 +137,22 @@ describe('registerUpdaterHandlers', () => {
         mod.registerUpdaterHandlers(updater as any, ipcMain as any, FakeBrowserWindow as any);
         await ipcMain.invoke(Channels.UpdaterApply);
         assert.deepStrictEqual(updater.quitAndInstallCalls, [[true, true]]);
+    });
+
+    // A Mac's build, whose updates Squirrel.Mac would refuse.
+    it('given a download page, downloads nothing, marks what it finds manual, and opens the page to apply', async () => {
+        let opened = 0;
+        mod.registerUpdaterHandlers(updater as any, ipcMain as any, FakeBrowserWindow as any, undefined, undefined, () => { opened++; });
+        assert.equal(updater.autoDownload, false);
+
+        updater.emit('update-available', { version: '0.2.0' });
+        assert.deepStrictEqual(win.webContents.sent.at(-1)?.payload, { state: 'available', version: '0.2.0', manual: true });
+        updater.checkResult = { isUpdateAvailable: true, updateInfo: { version: '0.2.0' } };
+        assert.deepStrictEqual(await ipcMain.invoke(Channels.UpdaterCheck), { state: 'available', version: '0.2.0', manual: true });
+
+        await ipcMain.invoke(Channels.UpdaterApply);
+        assert.equal(opened, 1);
+        assert.deepStrictEqual(updater.quitAndInstallCalls, []);
     });
 
     it('triggers an immediate check at registration', () => {

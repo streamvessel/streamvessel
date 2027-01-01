@@ -10,6 +10,7 @@ interface CheckResult {
 
 interface AutoUpdaterLike extends EventEmitter {
     allowPrerelease: boolean;
+    autoDownload: boolean;
     disableDifferentialDownload: boolean;
     readonly currentVersion: { version: string };
     quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean): void;
@@ -46,8 +47,12 @@ export function registerUpdaterHandlers(
     BrowserWindow: BrowserWindowClassLike,
     periodicCheckMs: number = SIX_HOURS_MS,
     platform: NodeJS.Platform = process.platform,
+    /** For a build that cannot install an update: it only looks, and offers the new version's page. */
+    openDownloadPage?: () => void,
 ): void {
     lastStatus = null;
+    const manual = openDownloadPage ? { manual: true as const } : {};
+    autoUpdater.autoDownload = !openDownloadPage;
     const broadcast = (event: UpdaterStatusEvent) => {
         lastStatus = event;
         for (const win of BrowserWindow.getAllWindows()) {
@@ -56,7 +61,7 @@ export function registerUpdaterHandlers(
     };
 
     autoUpdater.on('checking-for-update', () => broadcast({ state: 'checking' }));
-    autoUpdater.on('update-available', (info: { version: string }) => broadcast({ state: 'available', version: info.version }));
+    autoUpdater.on('update-available', (info: { version: string }) => broadcast({ state: 'available', version: info.version, ...manual }));
     autoUpdater.on('update-downloaded', (info: { version: string }) => broadcast({ state: 'downloaded', version: info.version }));
     // Labelled by where electron-updater raised it, not by what else is running: a check can fail
     // while a download is in flight. Only checkForUpdates prefixes its errors this way.
@@ -69,16 +74,20 @@ export function registerUpdaterHandlers(
     // Shown, the assisted installer waits on its Finish page; silent, it relaunches only
     // when told to (app-builder-lib's installSection.nsh). The "updated to vX" toast lasts
     // 60 s from the click, so the app must come back unasked.
-    ipc.handle(Channels.UpdaterApply, () => autoUpdater.quitAndInstall(true, true));
+    ipc.handle(Channels.UpdaterApply, () => {
+        if (openDownloadPage) openDownloadPage();
+        else autoUpdater.quitAndInstall(true, true);
+    });
     ipc.handle(Channels.UpdaterGetStatus, () => lastStatus);
-    // A found update starts downloading as any check's would, and ends in update-downloaded.
+    // A found update starts downloading as any check's would, and ends in update-downloaded;
+    // one offered as a download ends here.
     ipc.handle(Channels.UpdaterCheck, async (): Promise<UpdateCheckOutcome> => {
         try {
             const result = await autoUpdater.checkForUpdates();
             if (!result) return { state: 'unsupported' };
             // Not the feed's version for `current`: a staged rollout or an rc install is not on it.
             return result.isUpdateAvailable
-                ? { state: 'available', version: result.updateInfo.version }
+                ? { state: 'available', version: result.updateInfo.version, ...manual }
                 : { state: 'current', version: autoUpdater.currentVersion.version };
         } catch (err) {
             return { state: 'error', message: briefMessage(err) };

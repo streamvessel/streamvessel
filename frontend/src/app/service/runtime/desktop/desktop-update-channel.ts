@@ -27,17 +27,19 @@ export class DesktopUpdateChannel extends UpdateChannel implements OnDestroy {
         // service. Pull whatever it latched so that event isn't lost until the
         // next 6h check.
         window.electronAPI.updater.getStatus()
-            // Only a downloaded update: a latched download error would toast again on every
+            // Only an update to offer: a latched download error would toast again on every
             // reload of this window, the crash recovery's included.
-            .then((status) => { if (status?.state === 'downloaded') this.handleStatus(status); })
+            .then((status) => { if (status && status.state !== 'error') this.handleStatus(status); })
             .catch((err) => console.warn('DesktopUpdateChannel: status replay failed:', err));
     }
 
     private handleStatus(event: UpdaterStatusEvent): void {
         // A failed check stays in main.log: offline, it would otherwise greet every launch.
         if (event.state === 'error' && event.during === 'download') this.failures$.next(event.message);
-        if (event.state !== 'downloaded') return;
-        const state: UpdateState = { version: event.version, detectedAt: Date.now() };
+        // An update found is offered once it is downloaded, or at once where the user downloads it.
+        const manual = event.state === 'available' && event.manual;
+        if (event.state !== 'downloaded' && !manual) return;
+        const state: UpdateState = { version: event.version, detectedAt: Date.now(), manual: manual || undefined };
         this.kv.set(UPDATE_STORAGE_KEY, { available: true, ...state })
             .catch((err) => console.warn('DesktopUpdateChannel: persist failed:', err));
         this.changes$.next(state);
@@ -49,8 +51,8 @@ export class DesktopUpdateChannel extends UpdateChannel implements OnDestroy {
 
     getStoredUpdate(): Observable<UpdateState | null> {
         return defer(async () => {
-            const v = await this.kv.get<{ available?: boolean; version: string; detectedAt: number }>(UPDATE_STORAGE_KEY);
-            return v?.available ? { version: v.version, detectedAt: v.detectedAt } : null;
+            const v = await this.kv.get<UpdateState & { available?: boolean }>(UPDATE_STORAGE_KEY);
+            return v?.available ? { version: v.version, detectedAt: v.detectedAt, manual: v.manual } : null;
         });
     }
 

@@ -8,6 +8,16 @@ export interface StorageChange {
     value: unknown;
 }
 
+/** The store a run without encryption wrote, plain JSON, or null: ciphertext is base64, which never parses as an object. */
+export function parsePlaintextStore(raw: string): Record<string, unknown> | null {
+    try {
+        const data: unknown = JSON.parse(raw);
+        return data && typeof data === 'object' && !Array.isArray(data) ? data as Record<string, unknown> : null;
+    } catch {
+        return null;
+    }
+}
+
 export class SafeKv extends EventEmitter {
     private writeQueue: Promise<unknown> = Promise.resolve();
 
@@ -102,22 +112,15 @@ export class SafeKv extends EventEmitter {
     }
 
     /**
-     * A store written by an earlier run without safeStorage is plain JSON (ciphertext is base64,
-     * which never parses as an object). Once encryption is available again, encrypt it in place
+     * A store written by an earlier run without safeStorage is plain JSON. Once encryption is available again, encrypt it in place
      * rather than quarantining it: a quarantined copy would keep every secret key in the clear
      * beside a store that reports itself encrypted, and the user would lose their connections.
      */
     private async encryptPlaintextStore(raw: string): Promise<Record<string, unknown> | null> {
         if (!this.encryptor.isAvailable()) return null;
-        let data: unknown;
-        try {
-            data = JSON.parse(raw);
-        } catch {
-            return null;
-        }
-        if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
-        await this.writeAll(data as Record<string, unknown>);
-        return data as Record<string, unknown>;
+        const data = parsePlaintextStore(raw);
+        if (data) await this.writeAll(data);
+        return data;
     }
 
     private async quarantine(cause: unknown): Promise<void> {

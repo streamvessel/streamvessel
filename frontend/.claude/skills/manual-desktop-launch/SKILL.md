@@ -7,7 +7,7 @@ description: Use when the user asks to launch the Stream Vessel desktop app (Ele
 
 ## Overview
 
-The repo ships an Electron app that runs on Windows (v0.1.0 target; macOS/Linux support is deferred). It requires two build steps — the Angular renderer and the Node.js main process — followed by a single launch command.
+The repo ships an Electron app that runs on Windows, Linux and macOS. It requires two build steps — the Angular renderer and the Node.js main process — followed by a single launch command.
 
 The app opens a single window loading `dist/electron/index.html` with the full Stream Vessel UI and persists state to `%APPDATA%\stream-vessel-desktop\storage.json` (encrypted KV store). DevTools are available for debugging.
 
@@ -120,7 +120,6 @@ Remove the timeout before committing.
 
 - **Forgetting to build first.** `dist/electron/` is gitignored. If the renderer hasn't been built on this branch, the app will crash with a file-not-found error. Always run `pnpm run build:electron-renderer` first.
 - **Not rebuilding after main-process changes.** The main process runs from `dist/electron-main/`. If you edit `electron/main/**/*.ts` but skip `pnpm run build:electron-main`, the app will run stale code. Always rebuild after touching the main process.
-- **Running on macOS or Linux.** v0.1.0 targets Windows only. Electron will launch on other platforms, but safeStorage and path handling are Windows-specific.
 - **Modifying storage.json by hand.** The file is encrypted. Corrupt it and the app won't boot. Safer to delete it and let the app recreate it.
 
 ## File / system map

@@ -43,7 +43,7 @@ extension and the desktop apps wait in a draft GitHub Release.
    be green. The workflow fails when the tag does not match it. Tag only commits on `main`.
 2. Tag and push: `git tag v1.2.3 && git push origin v1.2.3`. A tag with a pre-release suffix
    (`v1.2.3-rc.1`) is published as a pre-release.
-3. When the workflow is green, install the Windows app and start the Linux one from the
+3. When the workflow is green, install the Windows app and start the Linux and macOS ones from the
    draft once, then publish the draft by hand. Installed desktop apps update to the latest published release, so leave a
    pre-release marked as one and never set it as latest.
 

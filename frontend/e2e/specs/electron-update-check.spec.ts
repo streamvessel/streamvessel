@@ -67,3 +67,15 @@ test('an update that fails to download is reported; a failed check is not', asyn
     await expect(toast.filter({ hasText: 'The update could not be downloaded: sha512 checksum mismatch' })).toBeVisible();
     await expect(toast.filter({ hasText: 'ERR_INTERNET_DISCONNECTED' })).toHaveCount(0);
 });
+
+// A Mac keeps the app and its menu bar once the last window is closed; here it is only kept from quitting.
+test('Check for Updates picked with no window open opens one and answers there', async ({ electronApp, appPage }) => {
+    await expect(appPage.locator(sel.addConnectionButton), 'the app booted').toBeVisible({ timeout: 20_000 });
+    await electronApp.evaluate(({ app }) => { app.removeAllListeners('window-all-closed'); app.on('window-all-closed', () => undefined); });
+    await appPage.close();
+
+    const reopened = electronApp.waitForEvent('window');
+    await clickCheckForUpdates(electronApp);
+    await expect((await reopened).locator(sel.extUpdateToastText).filter({ hasText: 'Only the installed app checks for updates.' }))
+        .toBeVisible({ timeout: 20_000 });
+});

@@ -4,6 +4,7 @@ import path from 'path';
 import { SafeKv } from './storage/safe-kv';
 import { safeStorageEncryptor } from './storage/safe-storage-encryptor';
 import { plaintextEncryptor } from './storage/encryptor';
+import { keychainRefused } from './storage/keychain';
 import { registerUpdaterHandlers } from './ipc/updater';
 import { registerProbeHandlers } from './ipc/probe';
 import { clearOpenedCopies, registerDefaultAppHandlers } from './ipc/default-app';
@@ -13,12 +14,12 @@ import { registerMenuHandlers } from './menu';
 import { openWindowBeforeStore } from './open-window';
 import { guardIpcMain, rendererCaller } from './ipc/caller';
 import { shouldCreateWindowOnActivate } from './activate';
-import { configureSession, createMainWindow, rendererIndex, rendererRoot } from './window';
+import { configureSession, createMainWindow, openExternally, rendererIndex, rendererRoot } from './window';
 import type { RuntimeFacts } from './web-preferences';
 import { handleViewerScheme, registerViewerScheme } from './viewer-protocol';
 import { startLogging } from './logging';
 import { startupSteps } from './startup-log';
-import { appUserModelId, displayName } from './app-identity';
+import { appUserModelId, displayName, downloadPage } from './app-identity';
 import { startedByAppImageUpdate, waitForInstanceLock } from './instance-lock';
 import { diskSwitchOn } from './disk/disk-switch';
 import { binOf } from './disk/recycle-bin';
@@ -79,12 +80,17 @@ function start(): void {
     let ready = false;
     // What every window's preload hands the page; fixed once the store is open.
     let facts: RuntimeFacts;
+    const openWindowIfNone = () => {
+        if (shouldCreateWindowOnActivate(ready, BrowserWindow.getAllWindows().length)) createMainWindow(facts);
+    };
 
     const showApp = () => {
         const [win] = BrowserWindow.getAllWindows();
         if (win) {
             if (win.isMinimized()) win.restore();
             win.focus();
+        } else {
+            openWindowIfNone();
         }
     };
     app.on('second-instance', showApp);
@@ -98,7 +104,7 @@ function start(): void {
     // Electron itself only warns on stderr.
     void app.whenReady().then(async () => {
         step('app ready');
-        // Help › About on Windows and Linux; Linux shows only what is set here.
+        // The About box; Linux shows only what is set here.
         const name = displayName(app.getAppPath());
         app.setAboutPanelOptions({ applicationName: name, applicationVersion: app.getVersion() });
         registerMenuHandlers({
@@ -109,14 +115,28 @@ function start(): void {
             platform: process.platform,
             isPackaged: app.isPackaged,
             appName: name,
+            openWindow: openWindowIfNone,
         });
 
+        const storeFile = path.join(app.getPath('userData'), 'storage.json');
         const usingSafeStorage = safeStorageEncryptor.isAvailable();
+        if (keychainRefused(process.platform, usingSafeStorage, storeFile)) {
+            log.warn('[SafeKv] no access to the Keychain; quitting rather than starting without the stored connections');
+            await dialog.showMessageBox({
+                type: 'warning',
+                message: `${name} needs its Keychain item`,
+                detail: 'Your saved connections are encrypted with a key in your Keychain, and macOS did not let the app read it. '
+                    + 'Open the app again and choose Always Allow. macOS asks once after each update.',
+                buttons: ['Quit'],
+            });
+            app.quit();
+            return;
+        }
         if (!usingSafeStorage) {
             console.warn('[SafeKv] safeStorage unavailable — falling back to plaintext on-disk store');
         }
         const encryptor = usingSafeStorage ? safeStorageEncryptor : plaintextEncryptor;
-        const kv = new SafeKv(path.join(app.getPath('userData'), 'storage.json'), encryptor);
+        const kv = new SafeKv(storeFile, encryptor);
         step('store opened');
 
         await openWindowBeforeStore({
@@ -125,7 +145,13 @@ function start(): void {
             ipc,
             BrowserWindow,
             openWindow: () => {
-                registerUpdaterHandlers(autoUpdater, ipc, BrowserWindow);
+                // A Mac build cannot install an update itself (electron/README.md, "Signing").
+                const openDownloadPage = process.platform !== 'darwin' ? undefined : () => {
+                    const page = downloadPage(app.getAppPath());
+                    if (page) openExternally(page);
+                    else log.warn('[updater] this build names no download page');
+                };
+                registerUpdaterHandlers(autoUpdater, ipc, BrowserWindow, undefined, process.platform, openDownloadPage);
                 registerProbeHandlers(ipc, net.fetch);
                 registerDownloadsHandlers(ipc, () => app.getPath('downloads'), (url) => net.fetch(url));
                 // `shell` looked up on each call, so the e2e suite can stand in for the browser.
@@ -186,7 +212,5 @@ function start(): void {
         if (process.platform !== 'darwin') app.quit();
     });
 
-    app.on('activate', () => {
-        if (shouldCreateWindowOnActivate(ready, BrowserWindow.getAllWindows().length)) createMainWindow(facts);
-    });
+    app.on('activate', openWindowIfNone);
 }

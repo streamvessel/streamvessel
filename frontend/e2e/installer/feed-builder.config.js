@@ -8,5 +8,7 @@ if (!port) throw new Error('Set SV_SMOKE_FEED_PORT, the port the installer suite
 
 module.exports = {
     ...base,
-    publish: { provider: 'generic', url: `http://127.0.0.1:${port}/` },
+    // The channel is GitHub's: unset, electron-builder would have a pre-release build look for
+    // rc-linux.yml, while the next version writes latest-linux.yml.
+    publish: { provider: 'generic', url: `http://127.0.0.1:${port}/`, channel: 'latest' },
 };

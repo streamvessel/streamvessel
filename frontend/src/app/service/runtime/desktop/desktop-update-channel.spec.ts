@@ -165,6 +165,21 @@ describe('DesktopUpdateChannel', () => {
         expect(seen?.version).toBe('0.3.0');
     });
 
+    it('offers an update to download by hand as soon as it is found, and stores it as such', async () => {
+        latched = { state: 'available', version: '0.4.0', manual: true };
+        const ch = TestBed.inject(DesktopUpdateChannel);
+        const seen = await firstValueFrom(ch.storageChanges$().pipe(take(1)));
+        expect(seen).toMatchObject({ version: '0.4.0', manual: true });
+        expect(await firstValueFrom(ch.getStoredUpdate())).toMatchObject({ version: '0.4.0', manual: true });
+    });
+
+    it('waits for the download of an update the app installs itself', async () => {
+        const ch = TestBed.inject(DesktopUpdateChannel);
+        emit({ state: 'available', version: '0.4.0' });
+        await Promise.resolve();
+        expect(await firstValueFrom(ch.getStoredUpdate())).toBeNull();
+    });
+
     it('markReopenAfterUpdate persists a flag via KeyValueStorage', async () => {
         await TestBed.inject(DesktopUpdateChannel).markReopenAfterUpdate('https://example.com');
         const got = await storage.get<{

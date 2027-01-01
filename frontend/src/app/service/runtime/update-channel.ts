@@ -3,13 +3,15 @@ import { EMPTY, Observable } from 'rxjs';
 export interface UpdateState {
     version: string;
     detectedAt: number;
+    /** The app cannot install it: applying opens the page to download it from (the desktop app on macOS). */
+    manual?: true;
 }
 
 // NOTE: keep in sync with `electron/shared/ipc-channels.ts`, which the renderer cannot import.
 /** What a check the user asked for found. `unsupported`: this build never checks. */
 export type UpdateCheckOutcome =
     | { state: 'current'; version: string }
-    | { state: 'available'; version: string }
+    | { state: 'available'; version: string; manual?: true }
     | { state: 'unsupported' }
     | { state: 'error'; message: string };
 

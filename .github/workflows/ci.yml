@@ -404,6 +404,44 @@ jobs:
           path: frontend/e2e/playwright-report-installer
           retention-days: 3
 
+  frontend-build-macos:
+    # The macOS dmg, built as the release builds it and started from a copy. Runs when the desktop
+    # surface changes, as frontend-build-windows does, and is discarded in the same way.
+    needs: changes
+    if: needs.changes.outputs.electron == 'true'
+    runs-on: macos-15
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: frontend
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-frontend
+      - name: Main-process unit tests
+        run: pnpm run test:electron-main
+      - name: Build the dmg (ad-hoc signed)
+        env:
+          # electron-builder signs nothing on a pull request without this. There is no certificate
+          # here to protect: the signature is ad-hoc.
+          CSC_FOR_PULL_REQUEST: 'true'
+        run: |
+          pnpm run build:electron
+          cat release/latest-mac.yml
+          ls -l release/*.dmg
+          echo "SV_SMOKE_DMG=$(ls "$PWD"/release/*.dmg)" >> "$GITHUB_ENV"
+      - name: Start the app from the dmg
+        run: pnpm run e2e:installer
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: playwright-report-installer-macos
+          path: frontend/e2e/playwright-report-installer
+          retention-days: 3
+
   frontend-e2e-extension:
     # Split across machines: the suite shares one browser and one bucket, so on one machine it can
     # only run one test at a time.
