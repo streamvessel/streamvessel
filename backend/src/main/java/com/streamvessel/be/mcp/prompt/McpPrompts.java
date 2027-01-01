@@ -100,7 +100,8 @@ public class McpPrompts {
 
                 1. Call list_connections and find the connection with that name; use its id. \
                 Call get_bucket_versioning first; on a versioned bucket deleted objects can be \
-                restored with undelete_objects. Tell the user which it is.
+                restored with undelete_objects. Tell the user which it is, or that the storage does \
+                not tell if it answers NOT_REPORTED.
                 2. Check the prefix ends in '/'. '%s' and '%s/' are different prefixes: without \
                 the slash the delete would also match siblings like '%s-archive/...'. If it does \
                 not end in '/', ask the user which they meant instead of guessing.

@@ -1122,15 +1122,20 @@ public class AzureStorageGateway implements StorageGateway {
     /** A token names what it may do, unless a stored access policy does; then Azure refuses the delete. */
     @Override
     public void requireMayPurge(String bucket, String key) {
-        if (client.account().credential() instanceof AzureCredential.SasToken sas) {
-            String permissions = sas.parameters().get("sp");
-            if (permissions != null && !permissions.contains("x")) {
-                throw AzureErrors.saying(
-                        "AccessDenied",
-                        403,
-                        "This connection's SAS token does not include the Delete version permission (x)");
-            }
+        if (tokenLacksDeleteVersion()) {
+            throw AzureErrors.saying(
+                    "AccessDenied",
+                    403,
+                    "This connection's SAS token does not include the Delete version permission (x)");
         }
+    }
+
+    private boolean tokenLacksDeleteVersion() {
+        if (!(client.account().credential() instanceof AzureCredential.SasToken sas)) {
+            return false;
+        }
+        String permissions = sas.parameters().get("sp");
+        return permissions != null && !permissions.contains("x");
     }
 
     @Override
@@ -1140,7 +1145,7 @@ public class AzureStorageGateway implements StorageGateway {
 
     @Override
     public HistoryAccess highestHistoryIn(String bucket) {
-        return HistoryAccess.NONE;
+        return tokenLacksDeleteVersion() ? HistoryAccess.SEE : HistoryAccess.PURGE;
     }
 
     @Override

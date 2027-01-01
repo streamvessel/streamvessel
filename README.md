@@ -117,8 +117,8 @@ each one works.
   without an account. An Azure connection saved on your device needs the account key for them.
 - **AI access.** Stream Vessel has an MCP server, so Claude, ChatGPT or any other AI agent that
   supports MCP can work with your files without seeing your keys. Each access token has its own
-  permissions, can be limited to the folders you choose, and expires. An activity log shows what
-  each client did.
+  permissions, can be limited to the folders you choose, and expires. It can also allow old versions and
+  deleted files, on S3 and Azure. An activity log shows what each client did.
 - **AI assistant.** Chat with an assistant that can list, open and change your files. It runs on your
   own AI service: Anthropic, or one that is compatible with OpenAI. *Web and desktop apps, off by default.*
 

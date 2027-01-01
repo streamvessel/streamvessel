@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.streamvessel.be.mcp.McpTestAccess;
 import com.streamvessel.be.mcp.audit.AuditLogRepository;
-import com.streamvessel.be.mcp.token.FilePermission;
-import com.streamvessel.be.mcp.token.FilePermissions;
 import com.streamvessel.be.mcp.token.McpScope;
 import com.streamvessel.be.mcp.token.McpTokenScope;
 import com.streamvessel.be.service.storage.azure.AzuriteSupport;
@@ -460,37 +458,6 @@ class McpAzureE2ETest extends AbstractMcpToolE2ETest {
         assertThat(contentOf("shared-not/secret.txt")).isEqualTo("in shared-not/secret.txt");
         assertThat(keysOf(done("list_objects", Map.of("recursive", true))))
                 .containsExactlyInAnyOrder("shared/a.txt", "shared/sub/b.txt", "shared-not/secret.txt");
-    }
-
-    @ParameterizedTest(name = WITH)
-    @ValueSource(booleans = {true, false})
-    void aKeyThatMayPurgeHistoryIsToldItReachesNoneOnAzure(boolean withKey) {
-        ownerWithFiles(withKey);
-        use(mint(ownerId, FilePermissions.of(FilePermission.values())));
-
-        List<String> allowed = new ArrayList<>();
-        theOnlyConnection().path("allowed").forEach(operation -> allowed.add(operation.asString()));
-        assertThat(allowed).containsExactlyInAnyOrder("LIST", "OPEN", "WRITE", "REPLACE", "DELETE");
-        assertThat(contentOf("shared/a.txt")).isEqualTo("in shared/a.txt");
-        var versioning = done("get_bucket_versioning", Map.of());
-        assertThat(versioning.path("status").asString()).isEqualTo("NOT_REPORTED");
-        assertThat(versioning.path("history").asString()).isEqualTo("NONE");
-        assertThat(versioning.path("note").asString()).contains("treat overwrites and deletes as final");
-
-        Map<String, Object> version = Map.of("key", "shared/a.txt", "versionId", "1");
-        assertThat(refused("list_object_versions", Map.of("key", "shared/a.txt")))
-                .contains("Azure");
-        for (String name : List.of(
-                "read_object_version",
-                "create_version_download_link",
-                "get_object_version_metadata",
-                "restore_object_version",
-                "delete_object_version")) {
-            assertThat(refused(name, version)).as(name).contains("This is an Azure connection");
-        }
-        assertThat(refused("undelete_objects", Map.of("keys", List.of("shared/a.txt"))))
-                .contains("This is an Azure connection");
-        assertThat(contentOf("shared/a.txt")).isEqualTo("in shared/a.txt");
     }
 
     @ParameterizedTest(name = WITH)

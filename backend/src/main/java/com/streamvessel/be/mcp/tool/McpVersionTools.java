@@ -35,6 +35,7 @@ import com.streamvessel.be.service.share.ConnectionAccess;
 import com.streamvessel.be.service.storage.BucketVersioning;
 import com.streamvessel.be.service.storage.FileOperation;
 import com.streamvessel.be.service.storage.FileOperationDeniedException;
+import com.streamvessel.be.service.storage.NewestEntryGuard;
 import com.streamvessel.be.service.storage.ObjectMeta;
 import com.streamvessel.be.service.storage.StorageException;
 import com.streamvessel.be.service.storage.StorageGateway;
@@ -42,6 +43,7 @@ import com.streamvessel.be.service.versioning.ObjectVersionService;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.http.HttpStatus;
@@ -71,8 +73,18 @@ public class McpVersionTools {
     /** Keys one undelete_objects call takes; each costs its own listing. */
     static final int MAX_UNDELETE_KEYS = 100;
 
-    static final String AZURE_REFUSAL = "This is an Azure connection, and old versions and deleted files are not "
-            + "available on it here. Nothing was changed; retrying will not help.";
+    /** Said wherever an answer could otherwise read as "there is no history". */
+    static final String AZURE_MAY_KEEP_NONE = "Azure does not tell whether this storage account keeps versions, and "
+            + "it keeps nothing of a file overwritten or deleted while versioning is off.";
+
+    static final String NO_VERSIONS_KEPT = "This storage keeps no old versions of files, so there is no history to "
+            + "read and no deleted file to bring back here. Nothing was changed; retrying will not help.";
+
+    static final String AZURE_NOT_AN_OLD_VERSION = "On Azure only an old version can be deleted forever, and that is "
+            + "the current file or a deletion. Nothing was deleted.";
+
+    static final String AZURE_MAY_NOT_PURGE = "Azure did not allow it: a connection with a SAS token needs the Delete "
+            + "version permission (x) in it. Only the connection's owner can change the token. Nothing was deleted.";
 
     static final String RECIPIENT_ACTIVITY_REFUSAL = "Only the connection's owner can read its activity. "
             + "This connection was shared with the user, and its record shows what other people did.";
@@ -112,7 +124,8 @@ public class McpVersionTools {
     @McpTool(
             name = "get_bucket_versioning",
             description = "Whether a bucket keeps old versions: ON, SUSPENDED (history from before stays, "
-                    + "but each new write replaces the file and keeps no copy of the old one), NEVER_ON or NOT_SUPPORTED. Also "
+                    + "but each new write replaces the file and keeps no copy of the old one), NEVER_ON, NOT_SUPPORTED, "
+                    + "or NOT_REPORTED (Azure, which does not tell: treat a change as final). Also "
                     + "reports the most this key may do with history in the bucket: NONE, SEE or PURGE "
                     + "(a folder can allow less). Call it "
                     + "before deleting or overwriting: on a versioned bucket deleted objects can be "
@@ -135,10 +148,13 @@ public class McpVersionTools {
         Long userId = callContext.requireOperations(caller, READING_VERSIONING);
         requireBucket(bucket);
         return McpStorageErrors.mapped(userId, connectionId, () -> {
-            StorageGateway gw = callContext.authorize(caller, READING_VERSIONING, connectionId, bucket);
+            ConnectionAccess access = callContext.authorizeConnection(caller, READING_VERSIONING, connectionId);
+            StorageGateway gw = callContext.gatewayFor(caller, access, bucket);
             BucketVersioning status = statusOf(gw, bucket);
-            HistoryAccess history = hasHistoryHere(status) ? gw.highestHistoryIn(bucket) : HistoryAccess.NONE;
-            return new McpBucketVersioning(bucket, status.name(), history.name(), versioningNote(status, history));
+            HistoryAccess history =
+                    status == BucketVersioning.NOT_SUPPORTED ? HistoryAccess.NONE : gw.highestHistoryIn(bucket);
+            return new McpBucketVersioning(
+                    bucket, status.name(), history.name(), versioningNote(status, history, isAzure(access)));
         });
     }
 
@@ -153,12 +169,11 @@ public class McpVersionTools {
         }
     }
 
-    /** Only Azure answers NOT_REPORTED, and its history is refused here. */
-    private static boolean hasHistoryHere(BucketVersioning status) {
-        return status != BucketVersioning.NOT_SUPPORTED && status != BucketVersioning.NOT_REPORTED;
+    private static boolean isAzure(ConnectionAccess access) {
+        return ConnectorGuard.isAzure(access.connection());
     }
 
-    static String versioningNote(BucketVersioning status, HistoryAccess history) {
+    private static String versioningNote(BucketVersioning status, HistoryAccess history, boolean azure) {
         String state =
                 switch (status) {
                     case ON ->
@@ -168,12 +183,18 @@ public class McpVersionTools {
                         "Versions from before versioning was suspended are kept, but each new write or "
                                 + "delete replaces the file and keeps no copy of the old one.";
                     case NEVER_ON -> "Overwrites and deletes cannot be undone here.";
-                    case NOT_SUPPORTED -> "This storage keeps no versions; overwrites and deletes cannot be undone.";
+                    case NOT_SUPPORTED ->
+                        azure
+                                ? "This storage account has a hierarchical namespace, and Azure keeps no old versions "
+                                        + "in one: no tool here can undo an overwrite or a delete. If soft delete is "
+                                        + "on, deleted files can be brought back for some days, in the Azure portal only."
+                                : "This storage keeps no versions; overwrites and deletes cannot be undone.";
                     case NOT_REPORTED ->
-                        "This storage does not say whether it keeps versions, and no tool here reaches them; "
-                                + "treat overwrites and deletes as final.";
+                        AZURE_MAY_KEEP_NONE + " So treat an overwrite or a delete as final, unless the user knows that "
+                                + "versioning is on: it is set for the whole account in the Azure portal. Where it is "
+                                + "on, deleted files can be restored with undelete_objects.";
                 };
-        if (!hasHistoryHere(status) || status == BucketVersioning.NEVER_ON) {
+        if (status == BucketVersioning.NOT_SUPPORTED || status == BucketVersioning.NEVER_ON) {
             return state;
         }
         String held =
@@ -196,7 +217,8 @@ public class McpVersionTools {
                     + "whether it is the latest, and delete markers, which are deletions. A file whose "
                     + "latest entry is a delete marker is deleted; undelete_objects brings it back. Pass "
                     + "nextKeyMarker and nextVersionIdMarker back for the next page. versionId \"null\" "
-                    + "is a version written before versioning was on.",
+                    + "is a version written before versioning was on. On Azure read the note: an empty or "
+                    + "short list does not show that a file has no history.",
             annotations =
                     @McpTool.McpAnnotations(
                             title = "List versions",
@@ -254,29 +276,49 @@ public class McpVersionTools {
         int size = listing.clamp(pageSize);
         String delimiter = Boolean.TRUE.equals(recursive) ? null : "/";
         return McpStorageErrors.mapped(userId, connectionId, () -> {
-            StorageGateway gw = gatewayWithVersions(caller, LISTING_VERSIONS, connectionId, bucket);
-            ObjectVersionPageDto page = objectVersionService.listVersions(
-                    gw, bucket, key, prefix, delimiter, keyMarker, versionIdMarker, size);
+            ConnectionAccess access = callContext.authorizeConnection(caller, LISTING_VERSIONS, connectionId);
+            StorageGateway gw = callContext.gatewayFor(caller, access, bucket);
+            ObjectVersionPageDto page = whereVersionsAreKept(() -> objectVersionService.listVersions(
+                    gw, bucket, key, prefix, delimiter, keyMarker, versionIdMarker, size));
             return new McpObjectVersionListing(
                     page.versions().stream().map(McpVersionTools::toVersion).toList(),
                     page.folders(),
                     page.nextKeyMarker(),
                     page.nextVersionIdMarker(),
-                    page.nextKeyMarker() != null);
+                    page.nextKeyMarker() != null,
+                    isAzure(access) ? azureListingNote(page.versions(), byKey) : null);
         });
     }
 
-    private StorageGateway gatewayWithVersions(
-            ToolCaller caller, Set<FileOperation> required, UUID connectionId, String bucket) {
-        return callContext.gatewayFor(caller, connectionWithVersions(caller, required, connectionId), bucket);
+    /** A storage without versions answers 501 to the listing, which a model would read as a fault. */
+    private static <T> T whereVersionsAreKept(Supplier<T> call) {
+        try {
+            return call.get();
+        } catch (StorageException e) {
+            if (e.isNotImplemented()) {
+                throw new McpToolException(NO_VERSIONS_KEPT);
+            }
+            throw e;
+        }
     }
 
-    private ConnectionAccess connectionWithVersions(ToolCaller caller, Set<FileOperation> required, UUID connectionId) {
-        ConnectionAccess access = callContext.authorizeConnection(caller, required, connectionId);
-        if (ConnectorGuard.isAzure(access.connection())) {
-            throw new McpToolException(AZURE_REFUSAL);
+    private static String azureListingNote(List<ObjectVersionDto> entries, boolean byKey) {
+        StringBuilder note = new StringBuilder(AZURE_MAY_KEEP_NONE)
+                .append(" So an empty or short list does not show that there was nothing more.");
+        if (byKey
+                && entries.stream()
+                        .anyMatch(entry ->
+                                entry.latest() && NewestEntryGuard.NULL_VERSION_ID.equals(entry.versionId()))) {
+            note.append(" The current file was saved while versioning was off.");
         }
-        return access;
+        if (!byKey) {
+            note.append(" Under a prefix each file shows its current version only, or its deletion and the newest "
+                    + "version: list one file by key for all it has.");
+        }
+        if (entries.stream().anyMatch(ObjectVersionDto::deleteMarker)) {
+            note.append(" Azure does not record when a file was deleted.");
+        }
+        return note.toString();
     }
 
     private static McpObjectVersion toVersion(ObjectVersionDto entry) {
@@ -321,7 +363,7 @@ public class McpVersionTools {
         Long userId = callContext.requireOperations(caller, OPENING_VERSION);
         requireVersion(bucket, key, versionId);
         return McpStorageErrors.mapped(userId, connectionId, () -> {
-            StorageGateway gw = gatewayWithVersions(caller, OPENING_VERSION, connectionId, bucket);
+            StorageGateway gw = callContext.authorize(caller, OPENING_VERSION, connectionId, bucket);
             return objectReader.readVersion(gw, bucket, key, versionId, maxBytes);
         });
     }
@@ -361,7 +403,7 @@ public class McpVersionTools {
         requireVersion(bucket, key, versionId);
         int minutes = link.clamp(expiresInMinutes);
         return McpStorageErrors.mapped(userId, connectionId, () -> {
-            StorageGateway gw = gatewayWithVersions(caller, OPENING_VERSION, connectionId, bucket);
+            StorageGateway gw = callContext.authorize(caller, OPENING_VERSION, connectionId, bucket);
             int effective = gw.effectivePresignMinutes(minutes);
             return new McpLink(s3Service.getVersionLink(gw, bucket, key, versionId, effective, false), effective);
         });
@@ -391,7 +433,7 @@ public class McpVersionTools {
         Long userId = callContext.requireOperations(caller, OPENING_VERSION);
         requireVersion(bucket, key, versionId);
         return McpStorageErrors.mapped(userId, connectionId, () -> {
-            StorageGateway gw = gatewayWithVersions(caller, OPENING_VERSION, connectionId, bucket);
+            StorageGateway gw = callContext.authorize(caller, OPENING_VERSION, connectionId, bucket);
             ObjectMeta meta = objectVersionService.versionMetadata(gw, bucket, key, versionId);
             return new McpObjectVersionMetadata(
                     key,
@@ -454,7 +496,7 @@ public class McpVersionTools {
         Long userId = callContext.requireOperations(caller, RESTORING);
         requireVersion(bucket, key, versionId);
         return McpStorageErrors.mapped(userId, connectionId, () -> {
-            ConnectionAccess access = connectionWithVersions(caller, RESTORING, connectionId);
+            ConnectionAccess access = callContext.authorizeConnection(caller, RESTORING, connectionId);
             StorageGateway gw = callContext.gatewayFor(caller, access, bucket);
             RestoredVersionDto made;
             try {
@@ -480,11 +522,19 @@ public class McpVersionTools {
                     McpObjectTools.toInstant(made.lastModified()),
                     made.restoredFromVersionId(),
                     made.replacedVersionId(),
-                    made.replacedVersionId() == null
-                            ? "Restored. Nothing is left to undo to: the file was deleted, or the bucket "
-                                    + "is not versioning and the old current file is gone."
-                            : "Restored. Restore replacedVersionId to undo it.");
+                    restoredNote(made.replacedVersionId() != null, isAzure(access)));
         });
+    }
+
+    private static String restoredNote(boolean undoable, boolean azure) {
+        if (undoable) {
+            return "Restored. Restore replacedVersionId to undo it.";
+        }
+        return azure
+                ? "Restored. There is no version id to undo to: the file was deleted, or was saved while versioning "
+                        + "was off. list_object_versions shows what is kept."
+                : "Restored. Nothing is left to undo to: the file was deleted, or the bucket "
+                        + "is not versioning and the old current file is gone.";
     }
 
     @McpTool(
@@ -493,7 +543,8 @@ public class McpVersionTools {
                     + "markers above each one's newest version. Name the files in keys, or give a "
                     + "prefix to bring back every deleted file under it, one page per call: pass "
                     + "nextKeyMarker back as keyMarker until none comes back. A file written again since, "
-                    + "or with no version left, is reported and left as it is. Repeating a call "
+                    + "or with no version left, is reported and left as it is. So is one in archived: its "
+                    + "newest version is in Azure's Archive tier, which cannot be copied back. Repeating a call "
                     + "changes nothing more.",
             annotations =
                     @McpTool.McpAnnotations(
@@ -534,34 +585,48 @@ public class McpVersionTools {
             throw new McpToolException("Every key must be a full object key. Nothing was changed.");
         }
         return McpStorageErrors.mapped(userId, connectionId, () -> {
-            ConnectionAccess access = connectionWithVersions(caller, UNDELETING, connectionId);
+            ConnectionAccess access = callContext.authorizeConnection(caller, UNDELETING, connectionId);
             StorageGateway gw = callContext.gatewayFor(caller, access, bucket);
-            UndeleteResultDto done = objectVersionService.undelete(
+            UndeleteResultDto done = whereVersionsAreKept(() -> objectVersionService.undelete(
                     gw,
                     actorOf(caller, access),
                     bucket,
                     new UndeleteRequest(
-                            byKeys ? keys.stream().distinct().toList() : null, byKeys ? null : prefix, keyMarker));
+                            byKeys ? keys.stream().distinct().toList() : null, byKeys ? null : prefix, keyMarker)));
             return new McpUndeleteResult(
                     done.restored(),
                     done.nothingToRestore(),
                     done.notDeleted(),
+                    done.archived(),
                     done.nextKeyMarker(),
-                    "%d brought back, %d with no version left, %d not deleted.%s"
-                            .formatted(
-                                    done.restored().size(),
-                                    done.nothingToRestore().size(),
-                                    done.notDeleted().size(),
-                                    done.nextKeyMarker() == null
-                                            ? ""
-                                            : " More of the prefix is left: call again with keyMarker."));
+                    undeletedNote(done, isAzure(access)));
         });
+    }
+
+    private static String undeletedNote(UndeleteResultDto done, boolean azure) {
+        StringBuilder note = new StringBuilder("%d brought back, %d with no version left, %d not deleted."
+                .formatted(
+                        done.restored().size(),
+                        done.nothingToRestore().size(),
+                        done.notDeleted().size()));
+        if (!done.archived().isEmpty()) {
+            note.append((" %d still deleted, named in archived: the newest version is in the Archive tier, and the "
+                            + "user must move it to another tier in the Azure portal first.")
+                    .formatted(done.archived().size()));
+        }
+        if (azure && (done.restored().isEmpty() || !done.nothingToRestore().isEmpty())) {
+            note.append(" ").append(AZURE_MAY_KEEP_NONE);
+        }
+        if (done.nextKeyMarker() != null) {
+            note.append(" More of the prefix is left: call again with keyMarker.");
+        }
+        return note.toString();
     }
 
     @McpTool(
             name = "delete_object_version",
             description = "Irreversible: deletes one version or delete marker of a file forever. "
-                    + "Nothing restores it. Deleting the newest entry also deletes or changes the file "
+                    + "Nothing restores it. On Azure only an old version can go, not the current file or a deletion. Deleting the newest entry also deletes or changes the file "
                     + "itself, so it needs what deleting the file needs. Recorded in the connection's "
                     + "activity. Show the user the version (list_object_versions) and ask first.",
             annotations =
@@ -584,7 +649,8 @@ public class McpVersionTools {
         Long userId = callContext.requireOperations(caller, PURGING);
         requireVersion(bucket, key, versionId);
         return McpStorageErrors.mapped(userId, connectionId, () -> {
-            ConnectionAccess access = connectionWithVersions(caller, PURGING, connectionId);
+            ConnectionAccess access = callContext.authorizeConnection(caller, PURGING, connectionId);
+            boolean azure = isAzure(access);
             StorageGateway gw = callContext.gatewayFor(caller, access, bucket);
             try {
                 objectVersionService.purge(gw, actorOf(caller, access), bucket, key, versionId);
@@ -592,7 +658,16 @@ public class McpVersionTools {
                 if (PURGING.contains(e.operation())) {
                     throw e;
                 }
-                throw new McpToolException(NEWEST_ENTRY_REFUSAL);
+                // On Azure no permission would be enough.
+                throw new McpToolException(azure ? AZURE_NOT_AN_OLD_VERSION : NEWEST_ENTRY_REFUSAL);
+            } catch (StorageException e) {
+                if (azure && "NotAnOldVersion".equals(e.getErrorCode())) {
+                    throw new McpToolException(AZURE_NOT_AN_OLD_VERSION);
+                }
+                if (azure && "AccessDenied".equals(e.getErrorCode())) {
+                    throw new McpToolException(AZURE_MAY_NOT_PURGE);
+                }
+                throw e;
             } catch (ResponseStatusException e) {
                 if (e.getStatusCode().value() == HttpStatus.SERVICE_UNAVAILABLE.value()) {
                     throw new McpToolException(
@@ -601,7 +676,13 @@ public class McpVersionTools {
                 }
                 throw e;
             }
-            return new McpVersionDeleteResult(key, versionId, "Deleted forever.");
+            return new McpVersionDeleteResult(
+                    key,
+                    versionId,
+                    azure
+                            ? "Deleted forever: no tool here brings it back. If blob soft delete is on, Azure still "
+                                    + "keeps it for the days set there."
+                            : "Deleted forever.");
         });
     }
 

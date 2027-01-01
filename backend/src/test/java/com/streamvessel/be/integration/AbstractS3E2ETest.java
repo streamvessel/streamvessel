@@ -211,11 +211,15 @@ public abstract class AbstractS3E2ETest extends AbstractPostgresIT {
 
     /** An Azure connection on Azurite; {@code secret} is the account key or a SAS token. */
     protected UUID seedAzureConnection(Long userId, String name, String secret) {
+        return seedAzureConnection(userId, name, AzuriteSupport.ACCOUNT, AzuriteSupport.ENDPOINT, secret);
+    }
+
+    protected UUID seedAzureConnection(Long userId, String name, String account, String endpoint, String secret) {
         S3ConnectionDto dto = new S3ConnectionDto();
         dto.setConnector(Connector.AZURE);
-        dto.setAccessKey(AzuriteSupport.ACCOUNT);
+        dto.setAccessKey(account);
         dto.setSecretKey(secret);
-        dto.setServiceEndpoint(AzuriteSupport.ENDPOINT);
+        dto.setServiceEndpoint(endpoint);
         dto.setConnectionName(name);
         dto.setCorsAllowed(false);
         return seedConnectionWith(userId, dto);

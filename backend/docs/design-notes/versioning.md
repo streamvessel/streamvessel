@@ -2,9 +2,10 @@
 
 The owner of a connection sees a file's old versions, reads or downloads one, restores one by
 copying it on top, brings deleted files back, deletes a version forever, and turns versioning on
-or suspends it. A share recipient does the same where the owner gave the share history. "Version"
-means an S3 `VersionId`, or an Azure blob's version id (`azure-connections.md`), and nothing else; an ETag names a revision of the current object. AI apps
-are not built; this note holds what the code relies on.
+or suspends it. A share recipient does the same where the owner gave the share history, and so does an
+AI app whose key has the history permissions (§ MCP tools). "Version" means an S3 `VersionId`, or an
+Azure blob's version id (`azure-connections.md`), and nothing else; an ETag names a revision of the
+current object.
 
 ## Rules that are load-bearing
 
@@ -123,7 +124,7 @@ caller without history there is 403.
 | `GET /api/s3/object/versions/content` | The version's bytes, streamed |
 | `GET /api/s3/object/versions/metadata` | The version's metadata, `x-amz-version-id` included |
 | `POST /api/s3/object/versions/restore` with `{key, versionId, expectedCurrentVersionId?, expectedCurrentETag?}` | The new current version and the one it replaced |
-| `POST /api/s3/object/versions/undelete` with `{keys[]}` or `{prefix, keyMarker?}` | `restored`, `nothingToRestore`, `notDeleted`, and with a prefix `nextKeyMarker` |
+| `POST /api/s3/object/versions/undelete` with `{keys[]}` or `{prefix, keyMarker?}` | `restored`, `nothingToRestore`, `notDeleted`, `archived` (Azure), and with a prefix `nextKeyMarker` |
 | `DELETE /api/s3/object/versions` with `key`, `versionId` | 204; the version or marker is gone forever |
 
 The bucket's versioning status is `GET /api/s3/connections/{id}/versioning?bucket=` (owner or
@@ -152,6 +153,8 @@ Old versions are read by tools of their own, not by an argument on `read_object`
 that turns a tool off cannot reach history through another. `undelete_objects` lists each key's
 history to find its markers, so it needs `LIST` too. The mutations keep `destructiveHint=true`
 but `undelete_objects`, which only removes delete markers: a hint cannot depend on the bucket.
+
+They work on Azure too; `mcp-server.md` (§ Azure connections) says what differs. The assistant has none of them.
 
 ## Why
 
