@@ -157,6 +157,10 @@ public final class McpStorageErrors {
                         + "names that differ in anything else are one name: read the metadata and use the "
                         + "stored name.";
             }
+            if ("BlobArchived".equals(e.getErrorCode())) {
+                return "That file or version is in Azure's Archive tier, which cannot be read or copied. The user "
+                        + "must move it to another tier in the Azure portal first.";
+            }
             // Not e.getMessage(): its Request ID / SDK Attempt Count tail is noise to the model.
             return e.getErrorCode() == null
                     ? "Storage request failed with HTTP %d.".formatted(e.getStatusCode())

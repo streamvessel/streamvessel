@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -36,6 +37,7 @@ import com.streamvessel.be.mcp.token.McpScope;
 import com.streamvessel.be.mcp.token.McpTokenKind;
 import com.streamvessel.be.mcp.token.TokenScopes;
 import com.streamvessel.be.mcp.transport.McpTokenAuthentication;
+import com.streamvessel.be.repository.entity.Connector;
 import com.streamvessel.be.repository.entity.HistoryAccess;
 import com.streamvessel.be.repository.entity.S3ConnectionEntity;
 import com.streamvessel.be.repository.entity.SharePermission;
@@ -49,8 +51,11 @@ import com.streamvessel.be.service.share.ShareScope;
 import com.streamvessel.be.service.storage.BucketVersioning;
 import com.streamvessel.be.service.storage.FileOperation;
 import com.streamvessel.be.service.storage.NewestEntryGuard;
+import com.streamvessel.be.service.storage.NewestVersionArchivedException;
 import com.streamvessel.be.service.storage.ObjectVersion;
+import com.streamvessel.be.service.storage.ObjectVersionPage;
 import com.streamvessel.be.service.storage.ScopedStorageGateway;
+import com.streamvessel.be.service.storage.StorageException;
 import com.streamvessel.be.service.storage.StorageGateway;
 import com.streamvessel.be.service.versioning.ObjectVersionService;
 import java.time.Instant;
@@ -414,5 +419,71 @@ class McpVersionToolsTest {
                 .satisfies(refused -> assertThat(refused.getMessage())
                         .doesNotContain("123456789012")
                         .doesNotContain("streamvessel-app"));
+    }
+
+    private void onAzure(FilePermission... permissions) {
+        S3ConnectionEntity azure = connection();
+        azure.setConnector(Connector.AZURE);
+        McpTestAccess.asOwner(userService, connectionShareService, OWNER, azure);
+        decorating();
+        key(OWNER, FilePermissions.of(permissions), TokenScopes.UNRESTRICTED);
+    }
+
+    /** Soft delete, which Azure offers on such an account too, is out of these tools' reach but not of the user's. */
+    @Test
+    void anAzureAccountThatCanKeepNoVersionsIsNotSaidToLoseEverything() {
+        onAzure(FilePermission.values());
+        when(storage.getBucketVersioning(BUCKET))
+                .thenThrow(StorageException.service("NotImplemented", 501, "no versions", null));
+
+        var answer = tools.getBucketVersioning(CONNECTION, BUCKET);
+
+        assertThat(answer.status()).isEqualTo("NOT_SUPPORTED");
+        assertThat(answer.history()).isEqualTo("NONE");
+        assertThat(answer.note())
+                .contains("hierarchical namespace", "soft delete", "Azure portal")
+                .doesNotContain("cannot be undone");
+    }
+
+    @Test
+    void aStorageWithNoVersionsSaysSoRatherThanAnErrorCode() {
+        onAzure(FilePermission.values());
+        when(storage.listKeyVersionsPage(any(), any(), anyInt(), any(), any()))
+                .thenThrow(StorageException.service("NotImplemented", 501, "no versions", null));
+
+        assertThatThrownBy(() -> tools.listObjectVersions(CONNECTION, BUCKET, KEY, null, null, null, null, null))
+                .isInstanceOf(McpToolException.class)
+                .hasMessage(McpVersionTools.NO_VERSIONS_KEPT);
+        assertThatThrownBy(() -> tools.undeleteObjects(CONNECTION, BUCKET, List.of(KEY), null, null))
+                .isInstanceOf(McpToolException.class)
+                .hasMessage(McpVersionTools.NO_VERSIONS_KEPT);
+    }
+
+    /** Azurite copies an archived version, which Azure refuses, so the gateway's answer is written out here. */
+    @Test
+    void anUndeleteNamesTheFilesWhoseVersionIsArchived() {
+        onAzure(FilePermission.values());
+        ObjectVersion deletion = new ObjectVersion(KEY, "deleted", true, true, null, null, null, null);
+        ObjectVersion kept = new ObjectVersion(KEY, "v1", false, false, 1L, Instant.now(), "\"e\"", "Archive");
+        when(storage.listKeyVersionsPage(any(), any(), anyInt(), any(), any()))
+                .thenReturn(new ObjectVersionPage(List.of(deletion, kept), List.of(), null, null));
+        doThrow(new NewestVersionArchivedException(KEY)).when(storage).removeDeleteMarker(any(), any(), any());
+
+        var answer = tools.undeleteObjects(CONNECTION, BUCKET, List.of(KEY), null, null);
+
+        assertThat(answer.restored()).isEmpty();
+        assertThat(answer.archived()).containsExactly(KEY);
+        assertThat(answer.note()).contains("1 still deleted", "Archive tier");
+    }
+
+    @Test
+    void anS3ListingCarriesNoAzureNote() {
+        asOwner(FilePermission.LIST, FilePermission.HISTORY);
+        when(storage.listKeyVersionsPage(any(), any(), anyInt(), any(), any()))
+                .thenReturn(new ObjectVersionPage(List.of(), List.of(), null, null));
+
+        assertThat(tools.listObjectVersions(CONNECTION, BUCKET, KEY, null, null, null, null, null)
+                        .note())
+                .isNull();
     }
 }

@@ -119,5 +119,4 @@ the same (`versioning.md`). Where Azure differs:
 
 ## Not supported
 
-Turning versioning on or off, old versions for AI apps and the assistant, automations, log agents, server-side
-transfers and Entra ID.
+Turning versioning on or off, automations, log agents, server-side transfers and Entra ID.

@@ -1061,12 +1061,21 @@ and what does not work there (`limits`), so a model knows before it calls.
 | `abort_multipart_upload` | Answers, and changes nothing: Azure drops the blocks after a week |
 | `get_storage_class` | The access tier |
 | `set_storage_class`, `list_multipart_uploads`, `abort_unfinished_uploads`, `check_bucket_exposure` | Refused in words |
-| `get_bucket_versioning` | `NOT_REPORTED`, or `NOT_SUPPORTED` with a hierarchical namespace; the history is `NONE` |
-| Old versions and deleted files | Refused in words. A key's history permissions stay out of `allowed` |
+| `get_bucket_versioning` | `NOT_REPORTED`, or `NOT_SUPPORTED` with a hierarchical namespace, where the history is `NONE` |
+| `list_object_versions` | Works, and its `note` says what the list cannot show. Under a prefix each file shows its current version only, or its deletion and the newest version |
+| `read_object_version`, `create_version_download_link`, `get_object_version_metadata`, `restore_object_version` | As on S3 |
+| `undelete_objects` | Works. `archived` names files that stay deleted because their version is in the Archive tier |
+| `delete_object_version` | Only an old version: the current file and a deletion are refused. A SAS token needs the Delete version permission (`x`) |
 | Automations | Refused in words |
 
 - **A key for "All connections" reaches Azure too**, also one made before Azure was supported. Such a key
   has no place rows, and its page says it reaches connections added later.
+- **History on Azure asks what it asks on S3**: See history or Purge history on the key, its folders, and the
+  share's History. So an "All connections" key that already held them reaches Azure history too.
+- **No answer may read as "this file has no history".** Azure does not tell whether versioning is on, and keeps
+  nothing of a file changed while it is off. `get_bucket_versioning`, every version listing, and an undelete that
+  found nothing say so. An account with a hierarchical namespace keeps no versions, but it can have soft delete,
+  so its note does not say that a delete is final.
 - **A path with a whole `.` or `..` segment is refused**, in a listing's prefix too: a URL drops the
   segment, so it could name a folder outside the key's own.
 - **A link outlives the key that made it**, by at most the link's own 60 minutes, as on S3. A relayed link

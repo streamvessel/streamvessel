@@ -114,7 +114,8 @@ The assistant calls the MCP file tools in-process through `AssistantTools`, whic
 
 - **Left out:** the upload tools, since the user uploads in the file browser; `measure_bucket`,
   since `stat_prefix` answers in one call; the automation tools, until they have a card of their
-  own (never the secret tools, which would put a secret in the AI service's history).
+  own (never the secret tools, which would put a secret in the AI service's history); and the version tools, on S3 and
+  Azure alike: a purge needs a card of its own first.
 - `read_object` answers without its download link: a link the model holds is the file itself, so
   it asks `create_download_link`, which reads the bucket like any read.
 - MCP text that names a tool left out, or tells the model to ask in text, is reworded
