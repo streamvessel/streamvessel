@@ -6,7 +6,8 @@ import type { Readable } from 'node:stream';
 import { GetObjectCommand } from '@aws-sdk/client-s3';
 import { test, expect, resetUserData } from '../fixtures/electron-app';
 import { MINISTACK_DEFAULT_BUCKET } from '../fixtures/ministack';
-import { sel, rowByName } from '../helpers/selectors';
+import { sel } from '../helpers/selectors';
+import { openThisPcFromConnections } from '../helpers/this-pc';
 import { createConnection } from '../helpers/connection-dialog';
 import { openExplorerView, openFileRowKebab, openFolderNodeKebab, pickStorage } from '../helpers/explorer';
 import { abortAllUnfinishedUploads, clearBucket, getMinistackS3, listKeys, seedBucket } from '../helpers/s3';
@@ -91,7 +92,7 @@ test('a large file copies from This PC to a device connection in parts, byte for
         if (/[?&]partNumber=\d+/.test(request.url()) && request.method() === 'PUT') parts.push(request.url());
     });
 
-    await appPage.locator(`${rowByName('This PC')} ${sel.connectionRowOpen}`).click();
+    await openThisPcFromConnections(appPage);
     await openExplorerView(appPage);
     await openFileRowKebab(appPage, 'big.bin');
     await appPage.getByRole('menuitem', { name: 'Copy' }).click();
@@ -118,7 +119,7 @@ test('a folder with an empty subfolder copies from This PC to a device connectio
         await seedBucket(s3, ['out/.placeholder']);
         await createConnection(appPage, { name: ROUND_TRIP });
         await appPage.reload();
-        await appPage.locator(`${rowByName('This PC')} ${sel.connectionRowOpen}`).click();
+        await openThisPcFromConnections(appPage);
         await openExplorerView(appPage);
         const pane = appPage.locator('app-explorer-pane').first();
 

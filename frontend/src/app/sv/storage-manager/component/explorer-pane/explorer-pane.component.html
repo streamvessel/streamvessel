@@ -8,10 +8,10 @@
 <app-file-explorer *ngIf="view === 'explorer'" [folderPaneSize]="pane?.folderPaneSize">
     <button *ngIf="multiPane" pButton type="button"
             class="p-button-text p-button-sm" icon="pi pi-times"
-            data-testid="pane-close" pTooltip="Close pane" tooltipPosition="bottom"
+            data-testid="pane-close" aria-label="Close this pane" pTooltip="Close this pane" tooltipPosition="bottom"
             (click)="closeRequested.emit()"></button>
     <button listEnd *ngIf="addable"
-            pButton type="button" icon="sv-icon sv-icon-plus" data-testid="add-pane" aria-label="Add pane"
-            pTooltip="Add pane" tooltipPosition="bottom"
+            pButton type="button" icon="sv-icon sv-icon-plus" data-testid="add-pane"
+            aria-label="Open another pane beside this one" pTooltip="Open another pane beside this one" tooltipPosition="bottom"
             (click)="addRequested.emit()"></button>
 </app-file-explorer>

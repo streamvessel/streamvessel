@@ -13,6 +13,7 @@ import { BrandingService } from '../service/server-config/branding.service';
 import { Branding } from '../service/server-config/branding';
 import { ColorSchemeService, ColorSchemeSetting } from '../service/color-scheme.service';
 import { spyObj } from '../../testing/spy-obj';
+import { Router } from '@angular/router';
 
 describe('AppTopBarComponent', () => {
     let fixture: ComponentFixture<AppTopBarComponent>;
@@ -140,6 +141,24 @@ describe('AppTopBarComponent', () => {
         expect(host.querySelector('img[src="assets/layout/images/sv-logo-refined.svg"]')).toBeTruthy();
         expect(find('topbar-brand-logo')).toBeNull();
         expect(find('topbar-back-to-console')).toBeNull();
+    });
+
+    it('links Connections and Explorer from the bar itself', () => {
+        createComponent();
+
+        const nav = find('topbar-nav')!;
+        expect(nav).not.toBeNull();
+        expect(nav.getAttribute('aria-label')).toBe('Main');
+        expect(find('topbar-nav-connections')!.getAttribute('routerLink')).toBe('/s3-connections');
+        expect(find('topbar-nav-connections')!.textContent!.trim()).toBe('Connections');
+        expect(find('topbar-nav-explorer')!.getAttribute('routerLink')).toBe('/s3-explorer');
+    });
+
+    it('leaves the bar\'s links off the sign-in page', () => {
+        vi.spyOn(TestBed.inject(Router), 'url', 'get').mockReturnValue('/login');
+        createComponent();
+
+        expect(find('topbar-nav')).toBeNull();
     });
 
     it('keeps the menu for a signed-out user everywhere else', () => {

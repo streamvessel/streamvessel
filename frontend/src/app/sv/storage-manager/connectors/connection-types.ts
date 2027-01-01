@@ -16,7 +16,7 @@ export interface ConnectionTypeInfo<C extends Connection> {
     setup: 'form' | 'sign-in';
     /** Where it can be saved. Empty means the Add picker never offers it. */
     places: readonly ConnectionTypeEnum[];
-    /** Whether the Add picker shows its tile, shows it disabled as Coming soon, or leaves it out. */
+    /** Whether the Add picker shows its tile, names it on its "More coming" line, or leaves it out. */
     offered(server: ServerFeatures): Visibility;
     /** The server switch its connections depend on, for the kinds a server can turn off. */
     serverFeature?: ServerFeature;
@@ -31,6 +31,8 @@ export interface ConnectionTypeInfo<C extends Connection> {
     rootLabel?(rootId: string): string;
     /** Its roots are folders, drawn as one, not buckets. */
     rootsAreFolders?: boolean;
+    /** The toolbar's primary control, where "Upload" is the wrong word (This PC is Add files). */
+    addFilesLabel?: string;
 }
 
 type ConnectionOf<K extends ConnectionConnectorId> = Extract<Connection, { connector?: K }>;
@@ -110,6 +112,8 @@ export const CONNECTION_TYPES: { [K in ConnectionConnectorId]: ConnectionTypeInf
         trashName: 'the Recycle Bin',
         rootLabel: diskRootLabel,
         rootsAreFolders: true,
+        // Nothing goes up: the files are copied from this computer to a folder on it.
+        addFilesLabel: 'Add files',
     },
     drive: {
         label: 'Google Drive', tag: 'Drive', blurb: '',
@@ -221,6 +225,11 @@ function typeOf(connector: ConnectorId | undefined): ConnectionTypeInfo<Connecti
 /** A root's name on screen: its id, unless its type words it (This PC's `home` is Home). */
 export function rootLabelOf(connector: ConnectorId | undefined, rootId: string): string {
     return typeOf(connector)?.rootLabel?.(rootId) ?? rootId;
+}
+
+/** The toolbar's primary control: Upload, unless the type words it (This PC's Add files). */
+export function addFilesLabelOf(connector: ConnectorId | undefined): string {
+    return typeOf(connector)?.addFilesLabel ?? 'Upload';
 }
 
 /** Whether a connector's roots are folders (This PC's), drawn as one rather than as a bucket. */

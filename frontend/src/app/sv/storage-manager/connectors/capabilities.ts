@@ -54,6 +54,12 @@ export interface ConnectorCapabilities extends Record<ActionCapability, boolean>
      * Absent is false: S3 and every other connector tell the two apart.
      */
     caseInsensitiveNames?: boolean;
+    /**
+     * Whether the views leave out what the system calls hidden unless Show hidden items is on
+     * (`HiddenItemsSetting`): This PC's dot-names and Windows' hidden and system items. Absent is
+     * false, and the toolbar then offers no such toggle.
+     */
+    hiddenItems?: boolean;
 }
 
 /**

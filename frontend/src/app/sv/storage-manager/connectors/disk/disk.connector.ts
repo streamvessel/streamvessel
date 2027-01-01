@@ -44,6 +44,7 @@ import { ARCHIVE_ENTRY_CAPABILITIES, ArchiveSpanReader, readOnlyArchive, withArc
 import { archiveAsFolder, archiveCopyRefusal } from '../archive/archive-folders';
 import { mimeOf } from '../../common/file-types';
 import { isFetchableLink, SourceLinkRefused } from '../../common/fetchable-link';
+import { HiddenItemsSetting } from './hidden-items.service';
 
 /**
  * `download` is off because a file on this computer needs no download. Delete moves to the Recycle
@@ -61,6 +62,7 @@ const DISK_CAPABILITIES: ConnectorCapabilities = Object.freeze({
     emptyFoldersVanish: false,
     stopFolderDelete: false,
     caseInsensitiveNames: true,
+    hiddenItems: true,
 });
 
 /** Every row, the listed folder's included: what Windows refuses fails per file, with its words. */
@@ -158,7 +160,8 @@ export class DiskConnector implements Connector {
     /** The removal of emptied folders under way: a listing waits for it, so a moved folder is not shown again. */
     private cleanup: Promise<unknown> = Promise.resolve();
 
-    constructor(private disk: LocalDisk, private zone: NgZone, private archives: ArchiveReaderService) {
+    constructor(private disk: LocalDisk, private zone: NgZone, private archives: ArchiveReaderService,
+                private hiddenItems: HiddenItemsSetting) {
     }
 
     /** Each call crosses to main and back, several turns of the loop: outside the zone, once. */
@@ -225,7 +228,10 @@ export class DiskConnector implements Connector {
         });
     }
 
-    /** Emits once: the marker first, then every row, `desktop.ini` and `Thumbs.db` left out. */
+    /**
+     * Emits once: the marker first, then every row, `desktop.ini` and `Thumbs.db` left out, and
+     * hidden items unless Show hidden items is on (`inView`).
+     */
     list(scope: ConnectionScope, parentId: string, opts?: ListOptions): Observable<S3Object[]> {
         const inArchive = splitArchivePath(parentId);
         if (inArchive) {
@@ -262,9 +268,9 @@ export class DiskConnector implements Connector {
                 })
                 : this.cleanup.then(() => this.knowPinName(scope.rootId))
                     .then(() => this.disk.openPage(scope.rootId, folder, foldersOnly));
-            return from(page).pipe(map(({ entries, cursor }) => {
+            return from(Promise.all([page, this.hiddenItems.shown()])).pipe(map(([{ entries, cursor }, showHidden]) => {
                 const shown = (resumed?.shown ?? 0) + entries.length;
-                const rows = rowsOf(scope, folder, entries.filter(entry => !hiddenInViews(entry.name)));
+                const rows = rowsOf(scope, folder, entries.filter(entry => inView(entry, showHidden)));
                 const objects = resumed ? rows : [markerFor(scope, folder), ...rows];
                 const listing = this.listing(scope, parentId, objects);
                 return { ...listing, ...(cursor ? { nextToken: pageToken(shown, cursor) } : {}) };
@@ -786,15 +792,16 @@ export class DiskConnector implements Connector {
         return { rows, folderPermission };
     }
 
-    /** Every page of one folder, `desktop.ini` and `Thumbs.db` left out, closed on unsubscribe. */
+    /** Every page of one folder, as `list` shows it, closed on unsubscribe. */
     private drain(scope: ConnectionScope, folder: string, foldersOnly?: boolean): Observable<S3Object[]> {
         return new Observable<S3Object[]>(subscriber => {
             const abort = new AbortController();
             let cursor: string | undefined;
             (async () => {
                 const rows: S3Object[] = [];
+                const showHidden = await this.hiddenItems.shown();
                 const add = (entries: readonly DiskEntry[]) =>
-                    rows.push(...rowsOf(scope, folder, entries.filter(entry => !hiddenInViews(entry.name))));
+                    rows.push(...rowsOf(scope, folder, entries.filter(entry => inView(entry, showHidden))));
                 await this.cleanup;
                 let page = await this.disk.openPage(scope.rootId, folder, !!foldersOnly, abort.signal);
                 add(page.entries);
@@ -957,3 +964,11 @@ export class DiskConnector implements Connector {
     }
 }
 
+/**
+ * Whether a views' listing shows `entry`: never `desktop.ini` or `Thumbs.db`, and what the disk
+ * process marks hidden (a dot-name, Windows' hidden or system attribute) only with Show hidden
+ * items on. A walk (`listPaged`) asks neither.
+ */
+function inView(entry: DiskEntry, showHidden: boolean): boolean {
+    return !hiddenInViews(entry.name) && (showHidden || !entry.hidden);
+}

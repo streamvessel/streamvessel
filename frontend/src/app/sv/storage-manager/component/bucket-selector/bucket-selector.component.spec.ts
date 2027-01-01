@@ -267,6 +267,23 @@ describe('BucketSelectorComponent', () => {
             expect(component.canPinFolder, 'a connector that pins nothing').toBe(false);
         });
 
+        it('hands the folder tree its roots as places, the same list until the roots change', async () => {
+            await listed(['home', 'drive-c']);
+            expect(component.folderPlaces, 'roots that are buckets').toBeNull();
+
+            (component as any).connector = 'disk';
+            (component as any).loadBuckets('this-pc', 'disk', (component as any).beginRootListing());
+            await new Promise(resolve => setTimeout(resolve));
+            const places = component.folderPlaces;
+            expect(places).toEqual([{ rootId: 'home', label: 'Home' }, { rootId: 'drive-c', label: 'Drive C:' }]);
+            expect(component.folderPlaces).toBe(places);
+
+            connector.pinFolder.mockReturnValue(of('pin-abcdefghij'));
+            component.pinFolder();
+            expect(component.folderPlaces).not.toBe(places);
+            expect(component.folderPlaces!.map(place => place.rootId)).toEqual(['home', 'drive-c', 'pin-abcdefghij']);
+        });
+
         it('opens a folder just pinned, after the other roots, and lists nothing when cancelled', async () => {
             await listed(['home', 'drive-c']);
             const emitted: string[] = [];

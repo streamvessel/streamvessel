@@ -729,13 +729,32 @@ describe('S3ConnectionsComponent', () => {
             expect(labels('empty-state-cta')).toEqual(['Set up your first connection']);
         });
 
-        // This PC is always there: it is no storage the user set up.
-        it('still greets a user who has only This PC, and lists it', () => {
+        // This PC needs nothing set up: it leads, and is never "no connections".
+        it('opens on This PC for a user who has only This PC, in place of the empty state', () => {
             packagedFixture([thisPcConnection() as unknown as S3Connection]);
 
-            expect(texts('connections-empty-state').length).toBe(1);
-            expect(labels('empty-state-cta')).toEqual(['Set up your first connection']);
-            expect(texts('connection-row-name')).toEqual(['This PC']);
+            expect(texts('this-pc-start').length).toBe(1);
+            expect(texts('connections-empty-state')).toEqual([]);
+            expect(texts('connections-tab-empty')).toEqual([]);
+            expect(fixture.nativeElement.textContent).not.toContain('No connections yet');
+            expect(texts('connection-row-name')).toEqual([]);
+        });
+
+        it('opens on This PC on the This device tab too', () => {
+            packagedFixture([thisPcConnection() as unknown as S3Connection]);
+
+            component.activeTabIndex = 1;
+            fixture.detectChanges();
+
+            expect(texts('this-pc-start').length).toBe(1);
+            expect(texts('connections-tab-empty')).toEqual([]);
+        });
+
+        it('lists This PC among the rest once the user has a connection of their own', () => {
+            packagedFixture([device, thisPcConnection() as unknown as S3Connection]);
+
+            expect(texts('this-pc-start')).toEqual([]);
+            expect(texts('connection-row-name')).toEqual([device.connectionName, 'This PC']);
         });
 
         const onTab = (index: number, state: AccountAccess, connections: S3Connection[] = [], accountFailed = false) => {
@@ -1881,6 +1900,79 @@ describe('S3ConnectionsComponent', () => {
 
             const exported = JSON.parse(await written.text()) as Connection[];
             expect(exported.map(c => c.connectionId)).toEqual(['c1']);
+        });
+    });
+
+    describe('the first screen with This PC', () => {
+        let originalTarget: string;
+
+        beforeEach(() => {
+            originalTarget = environment.target;
+            (environment as any).target = 'desktop';
+            flags['DISABLE_LOGIN'] = true;
+        });
+        afterEach(() => (environment as any).target = originalTarget);
+
+        const render = (connections: S3Connection[]) => {
+            listed(connections);
+            fixture = TestBed.createComponent(S3ConnectionsComponent);
+            component = fixture.componentInstance;
+            fixture.detectChanges();
+        };
+        const el = (testId: string): HTMLElement | null => fixture.nativeElement.querySelector(`[data-testid="${testId}"]`);
+        const thisPc = () => thisPcConnection() as unknown as S3Connection;
+
+        it('leads with This PC, beside adding and importing, and lists no lone row', () => {
+            render([thisPc()]);
+
+            expect(el('this-pc-start')).not.toBeNull();
+            expect(el('this-pc-start')!.textContent).toContain('Browse this PC');
+            expect(el('this-pc-start-open')!.getAttribute('label')).toBe('Open This PC');
+            expect(el('this-pc-start')!.textContent).toContain('Connect cloud storage');
+            expect(el('this-pc-start-add')!.getAttribute('label')).toBe('Add connection');
+            expect(el('this-pc-start')!.textContent).toContain('Already use it elsewhere?');
+            expect(el('this-pc-start-import')!.querySelector('input[type="file"]')).not.toBeNull();
+            expect(el('connections-empty-state')).toBeNull();
+            expect(fixture.nativeElement.textContent).not.toContain('No connections yet');
+            expect(el('connection-row')).toBeNull();
+        });
+
+        it('opens This PC from its card', () => {
+            render([thisPc()]);
+
+            el('this-pc-start-open')!.click();
+
+            expect(router.navigate).toHaveBeenCalledWith(['s3-explorer'], { queryParams: { open: 'this-pc' } });
+        });
+
+        it('opens the Add connection picker from its card', () => {
+            render([thisPc()]);
+
+            el('this-pc-start-add')!.click();
+
+            expect(dialog.open).toHaveBeenCalled();
+        });
+
+        it('keeps today\'s empty state where there is no This PC', () => {
+            render([]);
+
+            expect(el('this-pc-start')).toBeNull();
+            expect(el('connections-empty-state')!.textContent).toContain('No connections yet');
+        });
+
+        it('lists This PC as a row once there is a connection of the user\'s own', () => {
+            render([owned, thisPc()]);
+
+            expect(el('this-pc-start')).toBeNull();
+            expect(fixture.nativeElement.querySelectorAll('[data-testid="connection-row"]').length).toBe(2);
+        });
+
+        it('shows neither while the list is loading', () => {
+            render([thisPc()]);
+            component.showLoadingSpinner = true;
+            fixture.detectChanges();
+
+            expect(el('this-pc-start')).toBeNull();
         });
     });
 

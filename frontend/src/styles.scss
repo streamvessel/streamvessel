@@ -26,6 +26,23 @@ html.sv-dark-mode {
     color-scheme: dark;
 }
 
+// The top bar's outline before the app has started (index.html), where `.layout-topbar` will be,
+// so the first paint is the app's frame and not an empty ground. The fallbacks are the preset's
+// card (`content.background`) in each scheme, held to it by primeng-theme.spec.ts.
+.sv-app-shell {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 5rem;
+    background: var(--p-content-background, #ffffff);
+    box-shadow: 0 3px 5px rgba(0, 0, 0, .02), 0 0 2px rgba(0, 0, 0, .05), 0 1px 4px rgba(0, 0, 0, .08);
+}
+
+html.sv-dark-mode .sv-app-shell {
+    background: var(--p-content-background, #161a23);
+}
+
 // The page before the app has started (index.html). The preset's tokens may not be there yet, so it
 // takes the page's text colour, which `color-scheme` turns light on the dark ground. It waits half a
 // second to show, so an ordinary start does not flash it.
@@ -629,7 +646,7 @@ $sv-icons: upload, folder-plus, clipboard-paste, refresh-cw, search, eye, downlo
            scissors, link, trash-2, file-pen, info, users, folder, plus, drive,
            square-check, folder-tree, panel-left, database, chevron-down, pencil-line, scroll-text,
            file-text, type, binary, ellipsis, rotate-ccw, globe, share-2, lock, zap, sparkles, git-compare, pin, history, save,
-           archive-restore, external-link, folder-open, x;
+           archive-restore, external-link, folder-open, x, eye-off, hard-drive;
 
 .sv-icon {
     display: inline-block;

@@ -60,9 +60,12 @@ describe('AddConnectionComponent', () => {
 
             expect(el('add-type-s3')).not.toBeNull();
             expect(el('add-type-webdav')).not.toBeNull();
-            expect(el('add-type-github')).not.toBeNull();
-            expect(el('add-type-zoom')).not.toBeNull();
+            // Coming soon: named, not offered as a tile.
+            expect(el('add-type-github')).toBeNull();
+            expect(el('add-types-coming')!.textContent).toContain('GitHub');
+            expect(el('add-types-coming')!.textContent).toContain('Zoom');
             expect(el('add-type-drive')).toBeNull();
+            expect(el('add-types-coming')!.textContent).not.toContain('Drive');
         });
 
         // Zoom lives on the account alone: the backend holds its tokens.
@@ -83,20 +86,30 @@ describe('AddConnectionComponent', () => {
             expect(el('choose-account-connection')).not.toBeNull();
         });
 
-        it('greys out a type whose flag is off, and says why', () => {
+        it('names the types whose flag is off on one muted line, not as tiles', () => {
             render(BOTH_READY, []);
 
-            expect(el('add-type-webdav')!.disabled).toBe(true);
-            expect(el('add-type-reason-webdav')!.textContent!.trim()).toBe('Coming soon');
+            expect(el('add-type-webdav')).toBeNull();
+            expect(el('add-types-coming')!.textContent!.trim()).toContain('More coming: ');
+            expect(el('add-types-coming')!.textContent).toContain('WebDAV');
+            expect(el('add-types-coming')!.textContent).not.toContain('S3');
             expect(el('add-type-s3')!.disabled).toBe(false);
-            expect(el('add-type-reason-s3')).toBeNull();
+        });
+
+        it('has no coming line where every type is offered', () => {
+            render(BOTH_READY, ['WEBDAV'], ['AZURE_BLOB', 'GITHUB'],
+                configServing({ zoom: { personal: false, company: false }, webex: { personal: false, company: false } }));
+
+            expect(el('add-type-webdav')).not.toBeNull();
+            expect(el('add-types-coming')).toBeNull();
         });
 
         it('leaves out a type whose flag is off', () => {
             render(BOTH_READY, [], ['GITHUB']);
 
             expect(el('add-type-github')).toBeNull();
-            expect(el('add-type-webdav')).not.toBeNull();
+            expect(el('add-types-coming')!.textContent).not.toContain('GitHub');
+            expect(el('add-types-coming')!.textContent).toContain('WebDAV');
         });
 
         it('leaves out a type the server switched off, and keeps one it serves', () => {
@@ -279,10 +292,11 @@ describe('AddConnectionComponent', () => {
         });
 
         // The web app has no device store, and WebDAV has no account side yet.
-        it('greys out a type that cannot be saved there', () => {
+        it('names a type that cannot be saved there yet on the coming line', () => {
             render({ appPlaces: [ACCOUNT] });
 
-            expect(el('add-type-webdav')!.disabled).toBe(true);
+            expect(el('add-type-webdav')).toBeNull();
+            expect(el('add-types-coming')!.textContent).toContain('WebDAV');
         });
 
         it('offers WebDAV on an app that saves only on the device', () => {

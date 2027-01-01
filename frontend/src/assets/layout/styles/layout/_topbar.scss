@@ -77,6 +77,41 @@
         }
     }
 
+    // Connections and Explorer, after the logo. Only where the window is wide enough to keep them
+    // beside it: below that the ☰ menu is the way.
+    .layout-topbar-nav {
+        order: 2;
+        display: none;
+        align-items: center;
+        gap: .25rem;
+
+        @media (min-width: 1024px) {
+            display: flex;
+        }
+
+        a {
+            padding: .5rem 1rem;
+            border-radius: 12px;
+            color: var(--p-text-muted-color);
+            font-weight: 500;
+            white-space: nowrap;
+
+            &:hover {
+                color: var(--p-text-color);
+                background-color: var(--p-content-hover-background);
+            }
+
+            &:focus-visible {
+                @include focused();
+            }
+        }
+
+        a.layout-topbar-nav-active {
+            color: var(--p-highlight-color);
+            background-color: var(--p-highlight-background);
+        }
+    }
+
     .layout-topbar-button {
         order: 3;
         display: inline-flex;

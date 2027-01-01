@@ -131,6 +131,38 @@ describe('ExplorerActionsComponent', () => {
         expect(tooltip.content).toContain('none unless the Azure storage account keeps or kept versions');
     });
 
+    it('offers Show hidden items only where it is offered, pressed while on, and says which way it turns', () => {
+        const turned: boolean[] = [];
+        component.showHiddenChange.subscribe(on => turned.push(on));
+        fixture.detectChanges();
+        expect(countButtons('action-show-hidden')).toBe(0);
+
+        component.showHiddenOffered = true;
+        fixture.detectChanges();
+        const button = () => fixture.nativeElement.querySelector('[data-testid="action-show-hidden"] button') as HTMLElement;
+        expect(button().getAttribute('aria-label')).toBe('Show hidden items');
+        expect(button().getAttribute('aria-pressed')).toBe('false');
+        button().click();
+        expect(turned).toEqual([true]);
+
+        component.showHidden = true;
+        fixture.detectChanges();
+        expect(button().getAttribute('aria-label')).toBe('Hide hidden items');
+        expect(button().getAttribute('aria-pressed')).toBe('true');
+        button().click();
+        expect(turned).toEqual([true, false]);
+    });
+
+    it('calls the primary control what the view names it, shown and spoken', () => {
+        component.upload.subscribe(() => { });
+        component.uploadLabel = 'Add files';
+        fixture.detectChanges();
+
+        const upload = fixture.nativeElement.querySelector('[data-testid="explorer-upload-btn"] button') as HTMLElement;
+        expect(upload.textContent!.trim()).toBe('Add files');
+        expect(upload.getAttribute('aria-label')).toBe('Add files');
+    });
+
     it('emits search when the search button is clicked, with disabled forwarded', () => {
         const seen: void[] = [];
         component.searchRequested.subscribe(() => seen.push(undefined as void));
@@ -759,6 +791,53 @@ describe('ExplorerActionsComponent', () => {
             expect(countButtons('action-upload')).toBe(1);
             expect(countButtons('action-delete')).toBe(0);
             expect(countButtons('action-create-folder')).toBe(0);
+        });
+
+        const words = (id: string) =>
+            ((fixture.nativeElement as HTMLElement).querySelector(`[data-testid="${id}"] .p-button-label`)?.textContent ?? '').trim();
+        const spoken = (id: string) =>
+            (fixture.nativeElement as HTMLElement).querySelector(`[data-testid="${id}"] button`)!.getAttribute('aria-label');
+
+        it('shows the most used controls\' words where the row has room for them', async () => {
+            await renderAt(2000);
+            await settle();
+
+            expect(words('action-create-folder')).toBe('New folder');
+            expect(words('action-copy')).toBe('Copy');
+            expect(words('action-cut')).toBe('Cut');
+            expect(words('action-delete')).toBe('Delete');
+            // The rest stay icons, and every one keeps its name and its hover text.
+            expect(words('action-refresh')).toBe('');
+            expect(spoken('action-refresh')).toBe('Refresh');
+            expect(spoken('action-delete')).toBe('Delete');
+            expect(countButtons('action-more')).toBe(0);
+        });
+
+        it('drops the words before it folds a control', async () => {
+            await renderAt(2000);
+            await settle();
+            const host = fixture.nativeElement as HTMLElement;
+            // Wide enough for every icon, not for the words beside them.
+            const drawn = Math.max(...Array.from(host.children).map(child => child.getBoundingClientRect().right))
+                - host.getBoundingClientRect().left;
+            const iconsOnly = drawn - 60;
+            host.style.width = `${iconsOnly}px`;
+            component.foldable = false;
+            await settle();
+            component.foldable = true;
+            await settle();
+            await settle();
+
+            expect(words('action-copy')).toBe('');
+            expect(spoken('action-copy')).toBe('Copy');
+            expect(countButtons('action-more')).toBe(0);
+        });
+
+        it('shows no words where the row scrolls instead', async () => {
+            component.foldable = false;
+            await renderAt(2000);
+
+            expect(words('action-copy')).toBe('');
         });
 
         it('never folds where the row scrolls instead (foldable off)', async () => {

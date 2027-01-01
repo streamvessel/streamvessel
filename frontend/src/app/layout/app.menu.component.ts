@@ -81,7 +81,8 @@ export class AppMenuComponent implements OnInit {
         // Signed in only: these pages list the account's own and have no signed-out invitation.
         this.add(s3Items, 'Public links', 'public-links', signedIn ? this.server.state('publicLinks') : 'hidden');
         this.add(s3Items, 'Automations', 'automations', signedIn ? this.server.state('automations') : 'hidden');
-        model.push({ label: 'S3', items: s3Items })
+        // Storage, not S3: it holds This PC, WebDAV and the rest as well.
+        model.push({ label: 'Storage', items: s3Items });
         const accountItems = !accountVisible ? []
             : !signedIn ? [{ label: 'Sign in or sign up', routerLink: ['/login'], command: () => this.onSignInClicked() }]
             : this.server.profilePage() ? [{ label: 'My profile', routerLink: ['my-profile'] }]

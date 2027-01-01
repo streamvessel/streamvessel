@@ -16,6 +16,8 @@ import { ArchiveReaderService } from '../archive/archive-reader.service';
 import { ArchiveError } from '../../common/archive/archive-index';
 import { makeTar, makeZip } from '../../common/archive/testing/archive-fixtures';
 import { ExplorerItem } from '../../common/explorer-item';
+import { HiddenItemsSetting, SHOW_HIDDEN_ITEMS_KEY } from './hidden-items.service';
+import { FakeKeyValueStorage } from '../../../../service/runtime/testing/fake-key-value-storage';
 
 /** A disk of folders, each a list of entries, paged `pageSize` at a time. */
 class FakeDisk extends LocalDisk {
@@ -196,9 +198,11 @@ const folder = (name: string, link = false): DiskEntry => ({ name, kind: 'folder
 describe('DiskConnector', () => {
     const scope: ConnectionScope = { connectionId: 'this-pc', rootId: 'home', connector: 'disk' };
     // Made inside each test: an NgZone forks the zone it is made in, and the describe's is sync.
-    function connector(disk: LocalDisk): DiskConnector {
-        return new DiskConnector(disk, new NgZone({ enableLongStackTrace: false }), new ArchiveReaderService());
+    function connector(disk: LocalDisk, hidden = new HiddenItemsSetting(new FakeKeyValueStorage())): DiskConnector {
+        return new DiskConnector(disk, new NgZone({ enableLongStackTrace: false }), new ArchiveReaderService(), hidden);
     }
+    const hiddenFile = (name: string): DiskEntry => ({ ...file(name), hidden: true });
+    const hiddenFolder = (name: string): DiskEntry => ({ ...folder(name), hidden: true });
 
     it('reads and writes, deleting to the Recycle Bin', () => {
         const caps = connector(new FakeDisk({})).capabilities();
@@ -243,6 +247,32 @@ describe('DiskConnector', () => {
             expect(second.rows.map(r => r.name)).toEqual(['c.txt']);
             expect(second.nextToken).toBeUndefined();
             expect(second.folderPermission).toBeUndefined();
+        });
+
+        it('leaves out what the disk marks hidden until Show hidden items is on, and remembers it', async () => {
+            const disk = new FakeDisk({ '': [hiddenFolder('.cache'), hiddenFolder('AppData'), folder('Documents'), hiddenFile('.bashrc'), file('notes.txt')] });
+            const store = new FakeKeyValueStorage();
+            const hidden = new HiddenItemsSetting(store);
+            const disks = connector(disk, hidden);
+
+            expect((await firstValueFrom(disks.listItemsPage(scope, ''))).rows.map(r => r.name)).toEqual(['Documents', 'notes.txt']);
+            expect((await firstValueFrom(disks.listItems(scope, ''))).rows.map(r => r.name)).toEqual(['Documents', 'notes.txt']);
+
+            await hidden.set(true);
+            expect((await firstValueFrom(disks.listItemsPage(scope, ''))).rows.map(r => r.name))
+                .toEqual(['.cache', 'AppData', 'Documents', '.bashrc', 'notes.txt']);
+            expect(await store.get(SHOW_HIDDEN_ITEMS_KEY)).toBe(true);
+
+            const nextRun = connector(disk, new HiddenItemsSetting(store));
+            expect((await firstValueFrom(nextRun.listItemsPage(scope, ''))).rows.length).toBe(5);
+        });
+
+        it('keeps desktop.ini out of view even with hidden items shown', async () => {
+            const hidden = new HiddenItemsSetting(new FakeKeyValueStorage());
+            await hidden.set(true);
+            const disk = new FakeDisk({ '': [{ ...file('desktop.ini'), hidden: true }, file('a.txt')] });
+
+            expect((await firstValueFrom(connector(disk, hidden).listItemsPage(scope, ''))).rows.map(r => r.name)).toEqual(['a.txt']);
         });
 
         it('lists the folder again and skips what was shown when its cursor has closed', async () => {
@@ -304,10 +334,11 @@ describe('DiskConnector', () => {
     });
 
     describe('the walk', () => {
+        // Hidden items included: a copy or move of a folder takes them with it.
         it('walks every page of every folder, a zero-size entry per folder, depth first', async () => {
             const disk = new FakeDisk({
                 'top/': [folder('a'), file('1.txt'), folder('empty'), file('desktop.ini')],
-                'top/a/': [file('2.txt'), file('3.txt'), file('4.txt')],
+                'top/a/': [file('2.txt'), file('3.txt'), hiddenFile('4.txt')],
                 'top/empty/': [],
             }, 2);
 

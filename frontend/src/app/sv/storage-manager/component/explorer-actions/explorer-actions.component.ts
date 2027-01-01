@@ -31,7 +31,7 @@ import { CompareOffer } from '../../file-actions/compare/compare-selection.servi
 
 type ExplorerActionId =
     'upload' | 'create-folder' | 'import-from-drive' | 'paste'
-    | 'refresh' | 'search' | 'show-deleted'
+    | 'refresh' | 'search' | 'show-deleted' | 'show-hidden'
     | 'open' | 'compare' | 'download' | 'send-to-drive' | 'copy' | 'cut' | 'rename' | 'share' | 'ai'
     | 'delete';
 
@@ -45,6 +45,11 @@ interface ExplorerAction {
     icon: string;
     /** The button's hover text; the menu entry shows `label` and the key instead. */
     tooltip: string;
+    /**
+     * The word the button shows beside its icon while the row has room for every control so
+     * (`labelled`): the most used actions alone. Its name for a screen reader stays `label`.
+     */
+    short?: string;
     shortcut?: ShortcutAction;
     disabled: boolean;
     /** Why the control is greyed. Empty where no level withholds it, greyed or not. */
@@ -60,15 +65,20 @@ type RowEntry = { kind: 'action'; action: ExplorerAction } | { kind: 'divider'; 
 
 /**
  * The order the row gives its controls up in when it runs out of width: first to fold first.
- * Upload is not here, so it never folds — it is the row's one labelled, filled control and
- * the thing a first-time user came for. What a double-click or a key already does (Open,
+ * Upload is not here, so it never folds — it is the row's one filled control and the thing a
+ * first-time user came for. Before anything folds, the words beside New folder, Copy, Cut and
+ * Delete go (`labelled`): they are shown only while every control fits with them. What a double-click or a key already does (Open,
  * Rename) and the Drive pair go before the clipboard, which goes before Refresh and Search,
  * which go before Download, New folder and Delete.
  */
 const FOLD_ORDER: readonly ExplorerActionId[] = [
     'ai', 'compare', 'send-to-drive', 'import-from-drive', 'open', 'share', 'rename', 'cut', 'copy', 'paste',
-    'show-deleted', 'refresh', 'search', 'download', 'create-folder', 'delete',
+    'show-hidden', 'show-deleted', 'refresh', 'search', 'download', 'create-folder', 'delete',
 ];
+
+/** What a word beside an icon costs before it has been drawn: the gap and about a glyph a letter. */
+const LABEL_GAP_FALLBACK = 8;
+const LABEL_CHAR_FALLBACK = 7.5;
 
 /** Stands in for a control that has never been measured: the icon buttons are all one size. */
 const ICON_BUTTON_FALLBACK = 40;
@@ -152,6 +162,14 @@ export class ExplorerActionsComponent implements DoCheck, AfterViewInit, OnDestr
     @Input() showDeleted = false;
     /** Azure does not say whether it keeps versions, so Show deleted says what it depends on. */
     @Input() versioningUnknown = false;
+    /**
+     * Whether Show hidden items is offered (`ConnectorCapabilities.hiddenItems`, This PC): left
+     * out elsewhere, where nothing is hidden from the views.
+     */
+    @Input() showHiddenOffered = false;
+    @Input() showHidden = false;
+    /** The primary control's word: Upload, or Add files where the files are already on this computer. */
+    @Input() uploadLabel = 'Upload';
 
     /**
      * Whether the search dialog is up. Search's tooltip is put away each time it opens or
@@ -192,6 +210,7 @@ export class ExplorerActionsComponent implements DoCheck, AfterViewInit, OnDestr
     @Output() importFromDrive = new EventEmitter<void>();
     @Output() deleteSelected = new EventEmitter<void>();
     @Output() showDeletedChange = new EventEmitter<boolean>();
+    @Output() showHiddenChange = new EventEmitter<boolean>();
 
     /** Every control the view wires, in row order, whether or not it fits. */
     actions: ExplorerAction[] = [];
@@ -201,6 +220,8 @@ export class ExplorerActionsComponent implements DoCheck, AfterViewInit, OnDestr
     moreItems: MenuItem[] = [];
 
     private folded = new Set<ExplorerActionId>();
+    /** Whether the most used controls show their word: only while every control fits so. */
+    labelled = false;
     /** Set when a fold changed what is drawn: the next check measures the new controls. */
     private relayoutAfterRender = false;
     private actionKey = '';
@@ -221,7 +242,7 @@ export class ExplorerActionsComponent implements DoCheck, AfterViewInit, OnDestr
     ngDoCheck(): void {
         // Before the template is checked, so every binding below reads one consistent set.
         this.actions = this.buildActions();
-        const actionKey = this.actions.map(action => action.id).join() + (this.foldable ? '' : '|all');
+        const actionKey = this.actions.map(action => `${action.id}:${action.label}`).join() + (this.foldable ? '' : '|all');
         if (actionKey !== this.actionKey || this.relayoutAfterRender) {
             this.actionKey = actionKey;
             this.relayoutAfterRender = false;
@@ -345,13 +366,13 @@ export class ExplorerActionsComponent implements DoCheck, AfterViewInit, OnDestr
         const folderKey = (action: ShortcutAction): ShortcutAction | undefined => this.folderKeys ? action : undefined;
         const all: (ExplorerAction | false)[] = [
             this.showsUpload && {
-                id: 'upload', group: 'place', label: 'Upload', icon: 'sv-icon sv-icon-upload',
+                id: 'upload', group: 'place', label: this.uploadLabel, icon: 'sv-icon sv-icon-upload',
                 tooltip: 'Add files to this folder', disabled: !this.canWriteHere, reason: this.locationReason,
                 // Never folded, so never run from the menu: the button opens its own file picker.
                 run: () => {},
             },
             this.showsCreateFolder && {
-                id: 'create-folder', group: 'place', label: 'New folder', icon: 'sv-icon sv-icon-folder-plus',
+                id: 'create-folder', group: 'place', label: 'New folder', short: 'New folder', icon: 'sv-icon sv-icon-folder-plus',
                 tooltip: 'New folder here', shortcut: folderKey('newFolder'),
                 disabled: !this.canWriteHere, reason: this.locationReason, run: () => this.createFolder.emit(),
             },
@@ -379,6 +400,13 @@ export class ExplorerActionsComponent implements DoCheck, AfterViewInit, OnDestr
                 disabled: false, reason: '', pressed: this.showDeleted,
                 run: () => this.showDeletedChange.emit(!this.showDeleted),
             },
+            this.showHiddenOffered && this.showHiddenChange.observed && {
+                id: 'show-hidden', group: 'browse', label: this.showHidden ? 'Hide hidden items' : 'Show hidden items',
+                icon: this.showHidden ? 'sv-icon sv-icon-eye' : 'sv-icon sv-icon-eye-off',
+                tooltip: this.showHidden ? 'Hide hidden files and folders' : 'Show hidden files and folders, as dot-files and AppData',
+                disabled: false, reason: '', pressed: this.showHidden,
+                run: () => this.showHiddenChange.emit(!this.showHidden),
+            },
             this.searchRequested.observed && this.caps.search !== 'none' && {
                 id: 'search', group: 'browse', label: 'Search', icon: 'sv-icon sv-icon-search',
                 tooltip: 'Find files anywhere in this bucket', shortcut: 'search',
@@ -405,12 +433,12 @@ export class ExplorerActionsComponent implements DoCheck, AfterViewInit, OnDestr
                 disabled: !this.hasSelection, reason: this.selectionRequiredReason, run: () => this.sendToDrive.emit(),
             },
             this.showsCopy && {
-                id: 'copy', group: 'selection', label: 'Copy', icon: 'sv-icon sv-icon-copy',
+                id: 'copy', group: 'selection', label: 'Copy', short: 'Copy', icon: 'sv-icon sv-icon-copy',
                 tooltip: 'Copy the selection, to paste elsewhere', shortcut: 'copy',
                 disabled: !this.hasSelection, reason: this.selectionRequiredReason, run: () => this.copySelected.emit(),
             },
             this.showsCut && {
-                id: 'cut', group: 'selection', label: 'Cut', icon: 'sv-icon sv-icon-scissors',
+                id: 'cut', group: 'selection', label: 'Cut', short: 'Cut', icon: 'sv-icon sv-icon-scissors',
                 tooltip: 'Move the selection, to paste elsewhere', shortcut: 'cut',
                 disabled: !this.hasSelection || !this.canDeleteSelection, reason: this.destructiveReason, run: () => this.cutSelected.emit(),
             },
@@ -431,7 +459,7 @@ export class ExplorerActionsComponent implements DoCheck, AfterViewInit, OnDestr
             },
             this.showsDelete && {
                 id: 'delete', group: 'delete', label: this.caps.trash ? moveToTrashLabel(this.trashName) : 'Delete',
-                icon: 'sv-icon sv-icon-trash-2',
+                short: 'Delete', icon: 'sv-icon sv-icon-trash-2',
                 tooltip: this.caps.trash ? `Move the selection to ${this.trashName}` : 'Delete the selection for good',
                 shortcut: 'delete', danger: true,
                 disabled: !this.hasSelection || !this.canDeleteSelection, reason: this.destructiveReason, run: () => this.deleteSelected.emit(),
@@ -517,19 +545,22 @@ export class ExplorerActionsComponent implements DoCheck, AfterViewInit, OnDestr
         this.measure();
         const next = new Set<ExplorerActionId>();
         const host = this.host.nativeElement;
+        let labelled = false;
         // Not laid out (display:none, a detached fixture): nothing is known, so nothing folds.
         // Laid out at no width is different: the row has no room, so everything foldable folds.
+        // The words go first, before any control folds: a row of icons beats a shorter row.
         if (this.foldable && host.getClientRects().length > 0) {
             const available = host.clientWidth;
             const gap = this.gap();
-            const fits = (folded: Set<ExplorerActionId>): boolean => {
-                const needed = this.rowWidth(folded, gap)
+            const fits = (folded: Set<ExplorerActionId>, words: boolean): boolean => {
+                const needed = this.rowWidth(folded, gap, words)
                     + (folded.size ? 2 * gap + this.widthOf('divider') + this.widthOf('more') : 0);
                 return needed <= available + 0.5;
             };
+            labelled = fits(next, true);
             const ids = new Set(this.actions.map(action => action.id));
             for (const id of FOLD_ORDER) {
-                if (fits(next)) {
+                if (labelled || fits(next, false)) {
                     break;
                 }
                 if (ids.has(id)) {
@@ -537,8 +568,9 @@ export class ExplorerActionsComponent implements DoCheck, AfterViewInit, OnDestr
                 }
             }
         }
-        if (!sameSet(next, this.folded)) {
+        if (!sameSet(next, this.folded) || labelled !== this.labelled) {
             this.folded = next;
+            this.labelled = labelled;
             this.relayoutAfterRender = true;
         }
     }
@@ -548,7 +580,9 @@ export class ExplorerActionsComponent implements DoCheck, AfterViewInit, OnDestr
             const element = entry.nativeElement;
             const width = outerWidth(element);
             if (width > 0) {
-                this.widths.set(element.dataset['entry'] ?? '', width);
+                const entry = element.dataset['entry'] ?? '';
+                // A control drawn with its word is a width of its own, beside its icon's.
+                this.widths.set(this.labelled && this.shortOf(entry) ? labelledKey(entry) : entry, width);
             }
         }
         const more = this.moreButton ? outerWidth(this.moreButton.nativeElement) : 0;
@@ -570,24 +604,43 @@ export class ExplorerActionsComponent implements DoCheck, AfterViewInit, OnDestr
         }
         // Any icon button already measured is the size of every other one.
         for (const [id, width] of this.widths) {
-            if (id !== 'upload' && id !== 'divider') {
+            if (id !== 'upload' && id !== 'divider' && !id.endsWith(LABELLED)) {
                 return width;
             }
         }
         return ICON_BUTTON_FALLBACK;
     }
 
-    private rowWidth(folded: Set<ExplorerActionId>, gap: number): number {
+    private rowWidth(folded: Set<ExplorerActionId>, gap: number, words = false): number {
         const entries = this.withRules(action => !folded.has(action.id));
         return entries.reduce((width, entry) =>
-            width + this.widthOf(entry.kind === 'divider' ? 'divider' : entry.action.id), 0)
+            width + (entry.kind === 'divider' ? this.widthOf('divider') : this.costOf(entry.action, words)), 0)
             + Math.max(0, entries.length - 1) * gap;
+    }
+
+    /** A control's width with its word, where it has one and `words`, else as an icon. */
+    private costOf(action: ExplorerAction, words: boolean): number {
+        if (!words || !action.short) {
+            return this.widthOf(action.id);
+        }
+        return this.widths.get(labelledKey(action.id))
+            ?? this.widthOf(action.id) + LABEL_GAP_FALLBACK + action.short.length * LABEL_CHAR_FALLBACK;
+    }
+
+    private shortOf(id: string): string | undefined {
+        return this.actions.find(action => action.id === id)?.short;
     }
 
     private gap(): number {
         const gap = parseFloat(getComputedStyle(this.host.nativeElement).columnGap);
         return Number.isFinite(gap) ? gap : 0;
     }
+}
+
+const LABELLED = '+word';
+
+function labelledKey(id: string): string {
+    return id + LABELLED;
 }
 
 /** Border box plus margins, which is what the control costs the row: the rules carry margins. */

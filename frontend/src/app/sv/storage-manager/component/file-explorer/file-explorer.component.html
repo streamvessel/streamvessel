@@ -35,6 +35,9 @@
         [showDeletedOffered]="showDeletedOffered" [showDeleted]="showDeleted"
         [versioningUnknown]="breadcrumbScope?.connector === 'azure'"
         (showDeletedChange)="setShowDeleted($event)"
+        [showHiddenOffered]="showHiddenOffered" [showHidden]="showHidden"
+        (showHiddenChange)="setShowHidden($event)"
+        [uploadLabel]="uploadLabel"
         (refresh)="refresh()"></app-explorer-actions>
 </ng-template>
 
@@ -70,6 +73,8 @@
                 (onResizeEnd)="onSplitResize($event)">
         <ng-template pTemplate>
             <app-folder-tree [storageDescriptor]="sd" [folderId]="prefix" [cutPaths]="cutPaths" [deletingPaths]="deletingPaths"
+                             [places]="storageSelector.folderPlaces"
+                             (switchPlace)="storageSelector.pickRoot($event)"
                              [connectionPermission]="$safeNavigationMigration(sd?.permission)"
                              (selectFolder)="onFolderTreeSelect($event)"
                              (folderResolved)="onFolderResolved($event)"

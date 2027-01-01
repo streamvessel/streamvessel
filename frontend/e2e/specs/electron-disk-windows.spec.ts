@@ -3,7 +3,10 @@ import os from 'node:os';
 import path from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { test, expect, resetUserData } from '../fixtures/electron-app';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { makeCloudPlaceholders, openExclusively, removeCloudPlaceholders, reparseReading } from '../helpers/cloud-placeholders';
+import { VIEWS } from '../helpers/explorer-views';
+import { openThisPcFromConnections, setShowHiddenItems } from '../helpers/this-pc';
 
 /**
  * This PC on Windows, the platform it ships for (build-windows, disk only: no server). Two
@@ -44,7 +47,7 @@ async function useTempHome(electronApp: ElectronApplication): Promise<void> {
     await electronApp.evaluate(({ app }, dir) => app.setPath('home', dir), home);
 }
 
-type Listed = { name: string; kind: string; link?: boolean }[];
+type Listed = { name: string; kind: string; link?: boolean; hidden?: boolean }[];
 
 /** What the disk process lists for a folder under Home, through the page's own bridge. */
 function listHome(page: Page, folder: string): Promise<Listed> {
@@ -53,7 +56,7 @@ function listHome(page: Page, folder: string): Promise<Listed> {
             call(id: string, op: string, args: unknown): Promise<{ entries: Listed }>;
         } } }).electronAPI.disk;
         const page = await disk.call(crypto.randomUUID(), 'page.open', { rootId: 'home', path: folder });
-        return page.entries.map(({ name, kind, link }) => ({ name, kind, link }));
+        return page.entries.map(({ name, kind, link, hidden }) => ({ name, kind, link, hidden }));
     }, folder);
 }
 
@@ -188,4 +191,96 @@ test('a read the page abandons leaves no handle open on the file', async ({ elec
     for (const [name, reading] of Object.entries(readings)) {
         expect(reading.freedAfterMs, `${name}: no handle outlives the stalled-body bound`).not.toBeNull();
     }
+});
+
+/** Windows' own `attrib`, as a user or a program would set the attribute. */
+function attrib(flags: string, target: string): void {
+    execFileSync('attrib', [flags, target], { windowsHide: true });
+}
+
+/** How long, in ms, the call the disk process makes for a folder's attributes takes, run here as it runs it. */
+function timedAttributeRead(folder: string): number {
+    const started = performance.now();
+    // spawnSync, not execFileSync: `dir` exits 1 where it finds nothing, which is no failure.
+    spawnSync('cmd.exe', ['/d', '/u', '/v:off', '/c', `dir /a:h /b "${folder}" & dir /a:s /b "${folder}"`],
+        { windowsHide: true, windowsVerbatimArguments: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    return performance.now() - started;
+}
+
+// Node's readdir cannot see the hidden attribute: the disk process asks `cmd` once per folder
+// (electron/main/disk/disk-hidden.ts). AppData is the folder this is for.
+test('what Windows marks hidden or system is left out until Show hidden items', async ({ electronApp, appPage }, testInfo) => {
+    await useTempHome(electronApp);
+    const shown = path.join(home, 'Shown');
+    fs.mkdirSync(shown);
+    fs.mkdirSync(path.join(home, 'AppData'));
+    attrib('+h', path.join(home, 'AppData'));
+    fs.writeFileSync(path.join(home, 'system-file.dat'), 'x');
+    attrib('+s', path.join(home, 'system-file.dat'));
+    // A name in another script comes back through cmd's UTF-16 output as it is on disk.
+    fs.mkdirSync(path.join(home, 'Заметки'));
+    attrib('+h', path.join(home, 'Заметки'));
+    fs.writeFileSync(path.join(home, '.gitconfig'), '[user]');
+    // A folder of many entries, to measure the attribute read where it costs most.
+    const many = path.join(home, 'many');
+    fs.mkdirSync(many);
+    for (let i = 0; i < 3000; i++) fs.writeFileSync(path.join(many, `f${i}.txt`), '');
+    // f1.txt, f10.txt … f1999.txt (1111 files, one call): NTFS lists names in order, so the
+    // first page holds some of them.
+    attrib('+h', path.join(many, 'f1*.txt'));
+
+    const listed = await listHome(appPage, '');
+    const hidden = Object.fromEntries(listed.map(entry => [entry.name, !!entry.hidden]));
+    expect.soft(hidden['Shown']).toBe(false);
+    expect.soft(hidden['AppData']).toBe(true);
+    expect.soft(hidden['system-file.dat']).toBe(true);
+    expect.soft(hidden['Заметки']).toBe(true);
+    expect.soft(hidden['.gitconfig']).toBe(true);
+
+    // The cost, for the record and held to a bound: one `cmd` per folder listed.
+    const readMs = [0, 1, 2].map(() => timedAttributeRead(many));
+    const started = Date.now();
+    const manyListed = await listHome(appPage, 'many');
+    const listMs = Date.now() - started;
+    const timing = { attributeReadMs: readMs.map(Math.round), firstPageMs: listMs, entries: manyListed.length };
+    await testInfo.attach('hidden-attribute-timing.json', { body: JSON.stringify(timing, null, 2), contentType: 'application/json' });
+    console.log('[hidden attribute]', JSON.stringify(timing));
+    const ones = manyListed.filter(entry => entry.name.startsWith('f1'));
+    expect.soft(ones.length, 'some hidden files on the first page').toBeGreaterThan(0);
+    expect.soft(ones.every(entry => entry.hidden), 'each of them marked hidden').toBe(true);
+    expect.soft(manyListed.some(entry => !entry.name.startsWith('f1') && entry.hidden), 'and no other').toBe(false);
+    expect.soft(Math.min(...readMs), 'one attribute read').toBeLessThan(1000);
+    expect.soft(listMs, 'the first page of 3000 entries').toBeLessThan(3000);
+
+    await appPage.reload();
+    await openThisPcFromConnections(appPage);
+    const view = VIEWS[1];
+    await view.activate(appPage);
+    await expect(appPage.locator(view.nameCell('Shown'))).toBeVisible({ timeout: 20_000 });
+    await expect(appPage.locator(view.nameCell('AppData'))).toHaveCount(0);
+    await expect(appPage.locator(view.nameCell('Заметки'))).toHaveCount(0);
+
+    await setShowHiddenItems(appPage, true);
+    await expect(appPage.locator(view.nameCell('AppData'))).toBeVisible({ timeout: 20_000 });
+    await expect(appPage.locator(view.nameCell('Заметки'))).toBeVisible();
+    await expect(appPage.locator(view.nameCell('system-file.dat'))).toBeVisible();
+
+    await setShowHiddenItems(appPage, false);
+    await expect(appPage.locator(view.nameCell('AppData'))).toHaveCount(0);
+});
+
+// The folder tree lists the drives beside Home, as File Explorer's navigation pane does, and a
+// drive picked there opens as the tree's root. The runner's system drive is C:.
+test('the folder tree lists the drives beside Home, and a drive picked there opens', async ({ electronApp, appPage }) => {
+    await useTempHome(electronApp);
+    await appPage.reload();
+    await openThisPcFromConnections(appPage);
+    await VIEWS[1].activate(appPage);
+    const tree = appPage.getByTestId('folder-tree');
+    const drive = tree.getByTestId('folder-place-drive-c');
+    await expect(drive).toHaveText('Drive C:', { timeout: 20_000 });
+
+    await drive.click();
+    await expect(tree.getByTestId('folder-node-root')).toContainText('Drive C:', { timeout: 20_000 });
+    await expect.soft(tree.getByTestId('folder-place-home')).toHaveText('Home');
 });

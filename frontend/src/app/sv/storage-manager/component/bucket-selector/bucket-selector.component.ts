@@ -44,7 +44,8 @@ import { NewBucketOffers } from '../../service/new-bucket-offers';
 import { regionOffer } from '../../common/new-bucket';
 import { describeLoadError, editingFixes, isFederatedCause, LoadProblem } from '../../common/load-problem';
 import { providerOfConnection } from '../../common/connection-provider';
-import { canEditConnection, rootLabelOf } from '../../connectors/connection-types';
+import { canEditConnection, rootLabelOf, rootsAreFolders } from '../../connectors/connection-types';
+import type { FolderPlace } from '../file-explorer/folder-tree/folder-tree.component';
 import { ConnectionEditor } from '../s3-connections/connection-editor';
 
 /** Numbers each selector's toast key: two panes show two selectors. */
@@ -871,6 +872,24 @@ export class BucketSelectorComponent implements OnInit {
 
     @ViewChild('rootList') private rootList?: Popover;
     rootListValue: string | null = null;
+
+    /**
+     * The roots the folder tree lists beside the open one, as File Explorer lists Home and the
+     * drives side by side: only where roots are folders (This PC). The same array until the
+     * roots change, since the tree takes it as an input.
+     */
+    get folderPlaces(): readonly FolderPlace[] | null {
+        if (this.scoped || !rootsAreFolders(this.connector) || !this.buckets?.length) {
+            return null;
+        }
+        if (this.placesOf !== this.buckets) {
+            this.placesOf = this.buckets;
+            this.places = this.buckets.map(option => ({ rootId: option.name, label: option.label ?? option.name }));
+        }
+        return this.places;
+    }
+    private placesOf?: BucketOption[];
+    private places: readonly FolderPlace[] = [];
 
     /** The breadcrumb caret's label, or null when there is nothing to switch to. */
     get switchRootLabel(): string | null {

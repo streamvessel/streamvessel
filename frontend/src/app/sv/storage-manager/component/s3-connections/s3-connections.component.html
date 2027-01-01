@@ -138,6 +138,40 @@
         </div>
     </ng-template>
 
+    <!-- The first screen where this computer's own disk is there: This PC needs nothing set up, so
+         it leads, and adding storage comes beside it. Never "no connections": This PC is one. -->
+    <ng-template #thisPcStart let-rows>
+        <div data-testid="this-pc-start" class="this-pc-start">
+            <section class="this-pc-start-card this-pc-start-lead" aria-labelledby="this-pc-start-title">
+                <i class="sv-icon sv-icon-hard-drive this-pc-start-icon" aria-hidden="true"></i>
+                <h2 id="this-pc-start-title">Browse this PC</h2>
+                <p>Home, Documents, Downloads and your drives. There is nothing to set up.</p>
+                <button pButton type="button" data-testid="this-pc-start-open"
+                        label="Open This PC" icon="pi pi-folder-open"
+                        (click)="onOpen(builtInOf(rows))"></button>
+            </section>
+            <section class="this-pc-start-card" aria-labelledby="this-pc-start-cloud">
+                <i class="pi pi-cloud this-pc-start-icon" aria-hidden="true"></i>
+                <h3 id="this-pc-start-cloud">Connect cloud storage</h3>
+                <p>S3-compatible buckets and other storage you already have.</p>
+                <button pButton type="button" data-testid="this-pc-start-add"
+                        label="Add connection" icon="pi pi-plus" class="p-button-outlined"
+                        (click)="createNewConnection('empty_state')"></button>
+            </section>
+            <section *ngIf="localOnly" class="this-pc-start-card" aria-labelledby="this-pc-start-import">
+                <i class="pi pi-file-import this-pc-start-icon" aria-hidden="true"></i>
+                <h3 id="this-pc-start-import">Already use it elsewhere?</h3>
+                <p>Bring in the connections you exported from Stream Vessel on another computer or browser.</p>
+                <label class="p-button p-button-outlined p-component this-pc-start-import" data-testid="this-pc-start-import">
+                    <span class="p-button-icon p-button-icon-left pi pi-upload" aria-hidden="true"></span>
+                    <span class="p-button-label">Import connections</span>
+                    <input type="file" accept=".json,application/json" class="p-sr-only"
+                           (change)="importConnections($event)">
+                </label>
+            </section>
+        </div>
+    </ng-template>
+
     <ng-template #rowActions let-s3Connection>
         <!-- A connection whose kind the server switched off opens nothing: Delete is what is left. -->
         <button pButton
@@ -385,7 +419,10 @@
     <ng-template #allList>
         <p *ngIf="allAccountNote as note" class="muted" data-testid="all-account-note">{{ note }}</p>
 
-        <div *ngIf="!showLoadingSpinner && userCount(allConnections) === 0 && allAccountNote"
+        <ng-container *ngIf="startsWithThisPc(allConnections)" [ngTemplateOutlet]="thisPcStart"
+                      [ngTemplateOutletContext]="{ $implicit: allConnections }"></ng-container>
+
+        <div *ngIf="!showLoadingSpinner && userCount(allConnections) === 0 && allAccountNote && !startsWithThisPc(allConnections)"
              data-testid="connections-tab-empty" class="empty-state">
             <p *ngIf="!canSignIn">Nothing is stored on this device yet.</p>
             <p *ngIf="canSignIn">
@@ -408,10 +445,10 @@
             </div>
         </div>
 
-        <ng-container *ngIf="!showLoadingSpinner && userCount(allConnections) === 0 && !allAccountNote"
+        <ng-container *ngIf="!showLoadingSpinner && userCount(allConnections) === 0 && !allAccountNote && !startsWithThisPc(allConnections)"
                       [ngTemplateOutlet]="emptyState"></ng-container>
 
-        <p-table *ngIf="showLoadingSpinner || allConnections.length > 0"
+        <p-table *ngIf="showLoadingSpinner || allConnections.length > 0 && !startsWithThisPc(allConnections)"
                  [value]="allConnections" dataKey="connectionId" [tableStyle]="{ 'min-width': '30rem' }"
                  [loading]="showLoadingSpinner" styleClass="connections-table">
             <ng-template pTemplate="header">
@@ -472,7 +509,10 @@
     </ng-template>
 
     <ng-template #ownedList let-rows let-empty="empty" let-emptyCta="emptyCta">
-        <div *ngIf="!showLoadingSpinner && userCount(rows) === 0 && empty"
+        <ng-container *ngIf="startsWithThisPc(rows)" [ngTemplateOutlet]="thisPcStart"
+                      [ngTemplateOutletContext]="{ $implicit: rows }"></ng-container>
+
+        <div *ngIf="!showLoadingSpinner && userCount(rows) === 0 && empty && !startsWithThisPc(rows)"
              data-testid="connections-tab-empty" class="empty-state">
             <p>{{ empty }}</p>
             <button *ngIf="emptyCta" pButton type="button"
@@ -483,10 +523,11 @@
             </button>
         </div>
 
-        <ng-container *ngIf="!showLoadingSpinner && userCount(rows) === 0 && !empty"
+        <ng-container *ngIf="!showLoadingSpinner && userCount(rows) === 0 && !empty && !startsWithThisPc(rows)"
                       [ngTemplateOutlet]="emptyState"></ng-container>
 
-        <p-table #dt *ngIf="showLoadingSpinner || rows.length > 0"
+        <!-- This PC alone is the card above, never a lone row under it. -->
+        <p-table #dt *ngIf="showLoadingSpinner || rows.length > 0 && !startsWithThisPc(rows)"
                  [value]="rows" dataKey="connectionId" [tableStyle]="{ 'min-width': '50rem' }"
                  [loading]="showLoadingSpinner" styleClass="connections-table">
             <ng-template pTemplate="header">

@@ -74,4 +74,12 @@ describe('the theme\'s colours copied outside the preset', () => {
         expect(fallback('html'), 'html').toBe(LIGHT_PAGE_BACKGROUND);
         expect(fallback('html.sv-dark-mode'), 'html.sv-dark-mode').toBe(DARK_SURFACE[950]);
     });
+
+    it('the first paint\'s bar is the preset\'s card in each scheme', async () => {
+        const styles = await source('styles.scss');
+        const fallback = (selector: string) =>
+            /var\(--p-content-background,\s*(#[0-9a-f]+)\)/i.exec(ruleBody(styles, selector))?.[1].toLowerCase();
+        expect(fallback('.sv-app-shell'), '.sv-app-shell').toBe('#ffffff');
+        expect(fallback('html.sv-dark-mode .sv-app-shell'), 'html.sv-dark-mode .sv-app-shell').toBe(DARK_SURFACE[900]);
+    });
 });

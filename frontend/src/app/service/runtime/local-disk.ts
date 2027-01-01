@@ -15,6 +15,8 @@ export interface DiskEntry {
     size?: number;
     /** Milliseconds since the epoch. */
     modified?: number;
+    /** A dot-name, or one Windows marks hidden or system: left out of the views by default. */
+    hidden?: boolean;
 }
 
 /** One page of a folder, at most 1000 entries; `cursor` names the next, absent on the last. */

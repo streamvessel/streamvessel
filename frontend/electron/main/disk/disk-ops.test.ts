@@ -25,6 +25,35 @@ describe('disk operations', () => {
     });
     after(() => rm(dir, { recursive: true, force: true }));
 
+    it('marks a dot-name hidden, and what the folder\'s attribute read names', async () => {
+        const folder = await mkdtemp(path.join(os.tmpdir(), 'sv-disk-hidden-'));
+        try {
+            await mkdir(path.join(folder, '.cache'));
+            await mkdir(path.join(folder, 'AppData'));
+            await writeFile(path.join(folder, 'notes.txt'), 'x');
+            const asked: string[] = [];
+            const ops = new DiskOps('win32', none, undefined, async at => {
+                asked.push(at);
+                return new Set(['appdata']);
+            });
+            const page = await ops.open(folder);
+            const hidden = Object.fromEntries(page.entries.map(e => [e.name, !!e.hidden]));
+            assert.deepEqual(hidden, { '.cache': true, AppData: true, 'notes.txt': false });
+            assert.deepEqual(asked, [folder], 'asked once, for the folder listed');
+            assert.equal((await ops.stat(path.join(folder, '.cache')))?.hidden, true);
+            assert.equal((await ops.stat(path.join(folder, 'notes.txt')))?.hidden, undefined);
+        } finally {
+            await rm(folder, { recursive: true, force: true });
+        }
+    });
+
+    it('lists the folder in full where the attribute read fails', async () => {
+        const ops = new DiskOps('win32', none, undefined, async () => { throw new Error('no cmd'); });
+        const page = await ops.open(path.join(dir, 'mixed'));
+        assert.ok(page.entries.length > 0);
+        assert.ok(page.entries.every(e => !e.hidden));
+    });
+
     it('pages a folder at most a page at a time, and closes its cursor on the last page', async () => {
         const ops = new DiskOps('linux', none);
         const first = await ops.open(path.join(dir, 'big'));

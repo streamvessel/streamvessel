@@ -3,7 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { test, expect, resetUserData } from '../fixtures/electron-app';
-import { sel, rowByName } from '../helpers/selectors';
+import { sel } from '../helpers/selectors';
+import { openThisPcFromConnections, setShowHiddenItems } from '../helpers/this-pc';
 import { VIEWS } from '../helpers/explorer-views';
 import { makeZip } from '../helpers/zip';
 
@@ -26,6 +27,8 @@ test.beforeAll(() => {
     home = fs.mkdtempSync(path.join(os.tmpdir(), 'sv-disk-home-'));
     fs.copyFileSync(path.join(FIXTURES, 'landscape-16x9.webm'), path.join(home, 'clip.webm'));
     fs.mkdirSync(path.join(home, 'docs'));
+    // A dot-folder is hidden, as every file manager hides one, until Show hidden items is on.
+    fs.mkdirSync(path.join(home, '.cache'));
     fs.writeFileSync(path.join(home, 'docs', 'notes.txt'), 'hello from this computer');
     // Windows writes these into folders on its own; the views hide them as Explorer does.
     fs.writeFileSync(path.join(home, 'desktop.ini'), '[.ShellClassInfo]');
@@ -87,8 +90,12 @@ test('This PC lists Home, with the LOCAL_DISK flag on as every build has it', as
     await useTempHome(electronApp);
     await appPage.reload();
 
-    await expect(appPage.locator(rowByName('This PC'))).toBeVisible({ timeout: 20_000 });
-    await appPage.locator(`${rowByName('This PC')} ${sel.connectionRowOpen}`).click();
+    // A fresh profile has This PC alone: the first screen leads with it, and never says there is nothing.
+    await expect(appPage.locator(sel.thisPcStart)).toBeVisible({ timeout: 20_000 });
+    await expect(appPage.locator(sel.thisPcStartAdd)).toBeVisible();
+    await expect.soft(appPage.getByText('No connections yet')).toHaveCount(0);
+    await expect.soft(appPage.locator(sel.connectionRow)).toHaveCount(0);
+    await appPage.locator(sel.thisPcStartOpen).click();
     // Home is the first place, and a connection opens on its first root.
 
     const view = VIEWS[1];
@@ -104,6 +111,27 @@ test('This PC lists Home, with the LOCAL_DISK flag on as every build has it', as
     await expect(appPage.locator(view.nameCell('notes.txt'))).toBeVisible({ timeout: 20_000 });
 });
 
+test('a dot-folder is hidden until Show hidden items, which the app remembers', async ({ electronApp, appPage }) => {
+    await useTempHome(electronApp);
+    await appPage.reload();
+    await openHome(appPage);
+    const view = VIEWS[1];
+    await expect(appPage.locator(view.nameCell('docs'))).toBeVisible({ timeout: 20_000 });
+    await expect(appPage.locator(view.nameCell('.cache'))).toHaveCount(0);
+
+    await setShowHiddenItems(appPage, true);
+    await expect(appPage.locator(view.nameCell('.cache'))).toBeVisible({ timeout: 20_000 });
+    // desktop.ini stays out: Windows' own file, never one the user made.
+    await expect.soft(appPage.locator(view.nameCell('desktop.ini'))).toHaveCount(0);
+
+    await appPage.reload();
+    await openHome(appPage);
+    await expect(appPage.locator(view.nameCell('.cache'))).toBeVisible({ timeout: 20_000 });
+
+    await setShowHiddenItems(appPage, false);
+    await expect(appPage.locator(view.nameCell('.cache'))).toHaveCount(0);
+});
+
 // The zip is read in place through one-fetch tokens with a Range (the disk connector's
 // `withBytes`), as S3 reads one: what proves main answers the suffix read the listing starts with.
 test('a zip on This PC opens as a read-only folder, and an entry in it opens in the editor',
@@ -112,8 +140,7 @@ test('a zip on This PC opens as a read-only folder, and an entry in it opens in 
         await appPage.reload();
         const before = fs.readdirSync(home).sort();
 
-        await expect(appPage.locator(rowByName('This PC'))).toBeVisible({ timeout: 20_000 });
-        await appPage.locator(`${rowByName('This PC')} ${sel.connectionRowOpen}`).click();
+        await openThisPcFromConnections(appPage);
         const view = VIEWS[1];
         await view.activate(appPage);
         // The workspace reopens the folder an earlier test left open (Home/docs): back to Home.
@@ -135,13 +162,14 @@ test('a zip on This PC opens as a read-only folder, and an entry in it opens in 
 
 /** Back to Home in the pane on screen: the workspace reopens whichever folder a test left open. */
 async function openHome(appPage: Page): Promise<void> {
-    await expect(appPage.locator(rowByName('This PC'))).toBeVisible({ timeout: 20_000 });
-    await appPage.locator(`${rowByName('This PC')} ${sel.connectionRowOpen}`).click();
+    await openThisPcFromConnections(appPage);
     await VIEWS[1].activate(appPage);
     const crumb = appPage.locator(sel.feBreadcrumb).getByText('Home', { exact: true });
     await expect(crumb).toBeVisible({ timeout: 20_000 });
     await crumb.click();
     await expect(appPage.locator(VIEWS[1].nameCell('clip.webm'))).toBeVisible({ timeout: 20_000 });
+    // The rows of the folder the workspace reopened show while Home is listed again over them.
+    await expect(appPage.locator(sel.loadingMasks)).toHaveCount(0, { timeout: 20_000 });
 }
 
 // Main shows its own folder picker (answered here by stubbing Electron's dialog) and keeps the
@@ -203,6 +231,47 @@ test('a file made in the folder on screen by another program shows up on its own
         await expect(appPage.locator(view.nameCell('made-outside.txt'))).toHaveCount(0, { timeout: 10_000 });
     } finally {
         fs.rmSync(made, { force: true });
+    }
+});
+
+// As File Explorer's navigation pane lists Home and the drives side by side, the folder tree lists
+// This PC's other roots beside the open one; one picked there opens in its place. A pin is a root
+// on every runner; electron-disk-windows.spec.ts opens a drive.
+test('the folder tree lists This PC\'s other roots beside the open one, and one picked there opens', async ({ electronApp, appPage }) => {
+    await useTempHome(electronApp);
+    const pinned = fs.mkdtempSync(path.join(os.tmpdir(), 'sv-place-'));
+    fs.writeFileSync(path.join(pinned, 'place-note.txt'), 'from a place');
+    try {
+        await electronApp.evaluate(({ dialog }, folder) => {
+            dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [folder] })) as typeof dialog.showOpenDialog;
+        }, pinned);
+        await appPage.reload();
+        await openHome(appPage);
+        const view = VIEWS[1];
+        await view.activate(appPage);
+        const tree = appPage.getByTestId('folder-tree');
+        await appPage.getByTestId('bucket-switch').click();
+        await appPage.getByTestId('bucket-switch-list').getByTestId('pin-folder').click();
+        await expect(appPage.locator(view.nameCell('place-note.txt'))).toBeVisible({ timeout: 20_000 });
+
+        // The pin is open; Home is a place beside it, first, as This PC lists its roots.
+        const home = tree.getByTestId('folder-place-home');
+        await expect(home).toHaveText('Home');
+        await expect.soft(tree.locator('[data-testid^="folder-place-"]').first()).toHaveText('Home');
+
+        await home.click();
+        await expect(appPage.locator(view.nameCell('docs'))).toBeVisible({ timeout: 20_000 });
+        await expect.soft(appPage.locator(sel.feBreadcrumb)).toContainText('Home');
+        // The pin is a place now, and Home the open root with its folders under it.
+        await expect(tree.locator('[data-testid^="folder-place-pin-"]')).toHaveText(path.basename(pinned));
+        await expect(tree.getByTestId('folder-node-docs')).toBeVisible();
+
+        await appPage.getByTestId('bucket-switch').click();
+        const row = appPage.getByTestId('bucket-switch-list').getByRole('option').filter({ hasText: path.basename(pinned) });
+        await row.getByTestId('bucket-unpin').click();
+        await expect(tree.locator('[data-testid^="folder-place-pin-"]')).toHaveCount(0);
+    } finally {
+        fs.rmSync(pinned, { recursive: true, force: true });
     }
 });
 

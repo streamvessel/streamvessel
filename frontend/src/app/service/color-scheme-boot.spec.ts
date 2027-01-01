@@ -51,6 +51,14 @@ describe('color-scheme-boot.js', () => {
         expect(script!.hasAttribute('defer') || script!.hasAttribute('async') || script!.getAttribute('type') === 'module').toBe(false);
     });
 
+    it('paints the bar\'s outline before the app, with no script of its own', async () => {
+        const page = new DOMParser().parseFromString(await (await fetch('/spec-page/index.html')).text(), 'text/html');
+        expect(page.querySelector('app-root > .sv-app-shell'), 'the shell inside app-root').not.toBeNull();
+        // The extension's and desktop's CSP allow no inline script: the boot script is the only one.
+        const scripts = [...page.querySelectorAll('script')];
+        expect(scripts.every(script => script.hasAttribute('src')), 'every script is a file').toBe(true);
+    });
+
     it('reads the service\'s copy of the setting and sets the service\'s class', async () => {
         expect(await boot('dark', false)).toBe(true);
         expect(await boot('light', true)).toBe(false);

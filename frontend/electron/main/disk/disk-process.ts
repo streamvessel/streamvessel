@@ -1,5 +1,6 @@
 import { execFile } from 'child_process';
 import { DiskOps, failureOf } from './disk-ops';
+import { runBytes, windowsHiddenNames } from './disk-hidden';
 import type { DiskRequest, DiskReply } from './disk-host';
 import { openRead } from './disk-reads';
 import { chunkPortOf, MainPortLike } from './read-stream';
@@ -15,7 +16,9 @@ import { DISK_JOURNAL_ARG } from '../../shared/disk';
 const run = (file: string, args: string[]) => new Promise<string>((resolve, reject) => {
     execFile(file, args, { windowsHide: true, timeout: 10_000 }, (error, stdout) => error ? reject(error) : resolve(String(stdout)));
 });
-const ops = new DiskOps(process.platform, run);
+// Windows alone keeps a hidden attribute that a listing cannot see; elsewhere a dot-name says it.
+const ops = new DiskOps(process.platform, run, undefined,
+    process.platform === 'win32' ? windowsHiddenNames(runBytes) : undefined);
 
 /**
  * Electron's `net.fetch` where this process has it (Chromium's network stack: the system's proxy
