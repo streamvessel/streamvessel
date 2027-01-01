@@ -101,7 +101,7 @@ Azure connection saved on this device needs the account key.
 | Connect an AI app through the MCP server | Yes | Account | Account | S3, Azure |
 | Give each app its own permissions, and limit it to a connection, bucket or folder | Yes | Account | Account | S3, Azure |
 | Activity log of what each app did, with a CSV download | Yes | Account | Account | S3, Azure |
-| Chat with the built-in assistant, on your own AI service (Anthropic or OpenAI-compatible) | Off by default | No | No | S3, Azure |
+| Chat with the built-in assistant, on your own AI service (Anthropic or OpenAI-compatible) | Off by default | No | Account, off by default | S3, Azure |
 
 There are setup steps for ChatGPT, Claude, Claude Code, Codex, Cursor, VS Code, Gemini CLI and
 others. An access key always expires, after a year at most.

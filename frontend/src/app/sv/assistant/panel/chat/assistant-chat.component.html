@@ -43,6 +43,19 @@
                   (onClick)="chat.sendAgain()"></p-button>
     </div>
 
+    <div *ngIf="serviceChange() as change; else failed" class="assistant-notice" role="status" data-testid="assistant-service-changed">
+        <p><i class="pi pi-info-circle" aria-hidden="true"></i>
+            This conversation started on <strong>{{ change.from.name }}</strong>. A conversation stays on one AI service, so what
+            it read is not sent to another. To use <strong>{{ change.to.name }}</strong>, start a new conversation.</p>
+        <div class="assistant-failure-actions">
+            <p-button label="Start a new conversation" size="small" data-testid="assistant-restart"
+                      (onClick)="chat.newConversation()"></p-button>
+            <p-button [label]="'Stay on ' + change.from.name" size="small" severity="secondary" [text]="true"
+                      data-testid="assistant-stay-on" (onClick)="stayOn(change.from.id)"></p-button>
+        </div>
+    </div>
+
+    <ng-template #failed>
     <div *ngIf="state.failure() as failure" class="assistant-failure" role="alert" data-testid="assistant-failure"
          [attr.data-code]="failure.code">
         <p>{{ failure.message }}</p>
@@ -62,6 +75,7 @@
             <p-button label="Dismiss" size="small" [text]="true" (onClick)="state.failure.set(null)"></p-button>
         </div>
     </div>
+    </ng-template>
 
     <div *ngIf="chat.running() && !chat.stopping()" class="assistant-working" data-testid="assistant-working">
         <i class="pi pi-spin pi-spinner" aria-hidden="true"></i> Working…</div>

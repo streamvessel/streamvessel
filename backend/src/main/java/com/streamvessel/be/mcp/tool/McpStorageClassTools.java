@@ -13,6 +13,7 @@ import com.streamvessel.be.service.share.ConnectionAccess;
 import com.streamvessel.be.service.storage.FileOperation;
 import com.streamvessel.be.service.storage.StorageException;
 import com.streamvessel.be.service.storage.StorageGateway;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -28,6 +29,9 @@ public class McpStorageClassTools {
 
     /** Sent as the caller spells it: some providers name custom classes in lower case. */
     private static final Pattern STORAGE_CLASS_NAME = Pattern.compile("[A-Za-z0-9_-]{1,64}");
+
+    private static final String STORAGE_CLASS_NAME_REFUSED =
+            "Name the storage class as the S3 API spells it, e.g. STANDARD or STANDARD_IA. Nothing was changed.";
 
     private static final Set<FileOperation> READING_STORAGE_CLASS = Set.of(FileOperation.OPEN);
 
@@ -265,12 +269,13 @@ public class McpStorageClassTools {
         }
     }
 
-    private static String requireStorageClassName(String storageClass) {
+    /** The class as {@code set_storage_class} sends it, stripped; empty when it would refuse the name. */
+    public static Optional<String> storageClassName(String storageClass) {
         String name = storageClass == null ? "" : storageClass.strip();
-        if (!STORAGE_CLASS_NAME.matcher(name).matches()) {
-            throw new McpToolException("Name the storage class as the S3 API spells it, e.g. STANDARD or "
-                    + "STANDARD_IA. Nothing was changed.");
-        }
-        return name;
+        return STORAGE_CLASS_NAME.matcher(name).matches() ? Optional.of(name) : Optional.empty();
+    }
+
+    private static String requireStorageClassName(String storageClass) {
+        return storageClassName(storageClass).orElseThrow(() -> new McpToolException(STORAGE_CLASS_NAME_REFUSED));
     }
 }

@@ -1,8 +1,8 @@
 package com.streamvessel.be.assistant.run;
 
-/** What a confirmation asks about. */
+/** What a tool call does (docs/design-notes/assistant.md, Tools). */
 public enum ChangeAction {
-    /** New files outside the bucket on screen, or after reading another connection. */
+    READ,
     CREATE,
     OVERWRITE,
     MOVE,

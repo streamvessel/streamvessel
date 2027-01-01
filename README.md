@@ -12,7 +12,7 @@ nothing to migrate. The workspace has these tools built in:
 - **Sharing**: invite people with the access you choose, or send a public link.
 - **MCP server**: let Claude, ChatGPT or any other AI agent that supports MCP work with the files you
   choose.
-- **AI assistant**: ask for work on your files in a chat, using your own AI service. *Web app only,
+- **AI assistant**: ask for work on your files in a chat, using your own AI service. *Web and desktop apps,
   off by default.*
 - **Recordings archive**: copy Zoom and Webex recordings to your storage on a schedule.
 - **Bucket care**: restore old versions, find public buckets and clean up unfinished uploads.
@@ -120,7 +120,7 @@ each one works.
   permissions, can be limited to the folders you choose, and expires. An activity log shows what
   each client did.
 - **AI assistant.** Chat with an assistant that can list, open and change your files. It runs on your
-  own AI service: Anthropic, or one that is compatible with OpenAI. *Web app only, off by default.*
+  own AI service: Anthropic, or one that is compatible with OpenAI. *Web and desktop apps, off by default.*
 
 | Invite people | Connect AI apps |
 |---|---|

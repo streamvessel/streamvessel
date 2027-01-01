@@ -12,11 +12,15 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextRepository;
 
 class ClientTokenAuthenticationFilterTest {
 
     private final ClientTokenService clientTokenService = mock(ClientTokenService.class);
-    private final ClientTokenAuthenticationFilter filter = new ClientTokenAuthenticationFilter(clientTokenService);
+    private final SecurityContextRepository contexts = new RequestAttributeSecurityContextRepository();
+    private final ClientTokenAuthenticationFilter filter =
+            new ClientTokenAuthenticationFilter(clientTokenService, contexts);
 
     @AfterEach
     void clear() {
@@ -42,6 +46,9 @@ class ClientTokenAuthenticationFilterTest {
         assertThat(auth.getUserId()).isEqualTo(42L);
         assertThat(auth.getTokenId()).isEqualTo(tokenId);
         assertThat(auth.isAuthenticated()).isTrue();
+        assertThat(contexts.containsContext(request))
+                .as("kept for the async dispatch that ends a stream")
+                .isTrue();
         verify(chain).doFilter(any(), any());
     }
 

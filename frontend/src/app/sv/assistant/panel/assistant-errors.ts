@@ -12,6 +12,8 @@ export interface AssistantFailure {
     message: string;
     remedy: ErrorRemedy;
     aiService?: AiServiceAnswer | null;
+    /** On `AiServiceChanged`: the AI service the conversation runs on, which the user may stay on. */
+    conversationAiServiceId?: string | null;
     /** Once streaming, the server may have run tools and kept their results: the last message is no longer the user's. */
     afterStart: boolean;
 }
@@ -35,7 +37,7 @@ const WORDS: Record<AssistantErrorCode, { message: string; remedy: ErrorRemedy }
     RunLimitReached: { message: 'The assistant stopped after 50 steps. Let it continue, or narrow the request.', remedy: 'continue' },
     VersioningRequestNotOffered: { message: 'The owner cannot be asked from here.', remedy: 'none' },
     TooManyVersioningRequests: { message: 'The owner has been asked too often today. Try again tomorrow.', remedy: 'none' },
-    ConsentNotOffered: { message: '"Don\'t ask again" could not be saved for this change.', remedy: 'none' },
+    AiServiceChanged: { message: 'This conversation runs on another AI service. Start a new conversation to use the one chosen.', remedy: 'new-conversation' },
 };
 
 /** The server's validation refusals, by the field they name. */
@@ -66,7 +68,16 @@ export function wordsFor(code: AssistantErrorCode): string {
     return WORDS[code].message;
 }
 
-export function runErrorFailure(event: { code?: string; message?: string; aiService?: AiServiceAnswer | null }): AssistantFailure {
+export function runErrorFailure(event: {
+    code?: string; message?: string; aiService?: AiServiceAnswer | null; conversationAiServiceId?: string | null;
+}): AssistantFailure {
+    if (event.code === 'AiServiceChanged') {
+        // The server's own words name the AI service the chat would move to; the chat names both when it knows them.
+        return {
+            code: event.code, message: event.message || WORDS[event.code].message, remedy: WORDS[event.code].remedy, aiService: null,
+            conversationAiServiceId: event.conversationAiServiceId ?? null, afterStart: true,
+        };
+    }
     if (isCode(event.code)) {
         return { code: event.code, ...WORDS[event.code], aiService: event.aiService ?? null, afterStart: true };
     }

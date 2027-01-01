@@ -1,6 +1,8 @@
 package com.streamvessel.be.assistant.run;
 
+import com.streamvessel.be.assistant.aiservice.AiServiceKind;
 import com.streamvessel.be.assistant.aiservice.ChatTurn;
+import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -10,6 +12,7 @@ import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -17,10 +20,9 @@ import java.util.concurrent.ConcurrentLinkedDeque;
 
 /**
  * One conversation, held in memory: the turns sent to the AI service, the calls waiting for the
- * user, and every connection read in it. A connection read stays read for the thread's life: what
- * was read stays in the history, so a later write could still carry it out. The tool-call and
- * consent counts cover the current exchange, from the user's message through every answer to its
- * cards. Guarded by its owner's single run.
+ * user, and the AI service its first run used. The tool-call count and the changes allowed cover the
+ * current exchange, from the user's message through every answer to its cards. Guarded by its
+ * owner's single run.
  */
 final class AssistantThread {
 
@@ -37,7 +39,6 @@ final class AssistantThread {
     private long trimmed;
 
     private final Deque<KeptCall> kept = new ConcurrentLinkedDeque<>();
-    private final Set<UUID> readConnections = new HashSet<>();
     private volatile Instant lastUsed = Instant.now();
     /** Kept up to date by {@link #add} and {@link #trimTo}, so the sweep reads it without the turns. */
     private volatile int size;
@@ -45,7 +46,18 @@ final class AssistantThread {
     private int exchangeStart;
 
     private int toolCalls;
-    private long consentedObjects;
+    /** The card groups the user allowed in this exchange. */
+    private final Set<Object> allowedChanges = new HashSet<>();
+
+    /** The explorer view with the selected files, held back until its bucket may be read. */
+    private WithheldSelection withheldSelection;
+
+    private boolean selectionReleased;
+
+    private record WithheldSelection(UUID connectionId, String bucket, ChatTurn.UserText view) {}
+
+    private UUID aiServiceId;
+    private AiServiceAddress aiServiceAddress;
 
     AssistantThread(Long userId, String threadId) {
         this.userId = userId;
@@ -94,7 +106,33 @@ final class AssistantThread {
     synchronized void startExchange() {
         exchangeStart = turns.size();
         toolCalls = 0;
-        consentedObjects = 0;
+        allowedChanges.clear();
+        withheldSelection = null;
+        selectionReleased = false;
+    }
+
+    /** Holds back {@code view}, the explorer view with the selected files, while its bucket may not be read. */
+    synchronized void withholdSelection(UUID connectionId, String bucket, ChatTurn.UserText view) {
+        withheldSelection = new WithheldSelection(connectionId, bucket, view);
+    }
+
+    /** The bucket may now be read: its withheld selection joins the history before the model is next asked. */
+    synchronized void releaseSelection(UUID connectionId, String bucket) {
+        selectionReleased |= withheldSelection != null
+                && Objects.equals(withheldSelection.connectionId(), connectionId)
+                && Objects.equals(withheldSelection.bucket(), bucket);
+    }
+
+    /**
+     * Adds a released selection to the history. Called only when no tool result is missing, since
+     * some AI services refuse a message between a call and its result.
+     */
+    synchronized void addReleasedSelection() {
+        if (selectionReleased) {
+            addExplorerView(withheldSelection.view());
+            withheldSelection = null;
+            selectionReleased = false;
+        }
     }
 
     int toolCalls() {
@@ -105,12 +143,36 @@ final class AssistantThread {
         toolCalls++;
     }
 
-    long consentedObjects() {
-        return consentedObjects;
+    void allowChange(Object cardGroup) {
+        allowedChanges.add(cardGroup);
     }
 
-    void countConsented(long objects) {
-        consentedObjects += objects;
+    void withdrawChange(Object cardGroup) {
+        allowedChanges.remove(cardGroup);
+    }
+
+    boolean changeAllowed(Object cardGroup) {
+        return allowedChanges.contains(cardGroup);
+    }
+
+    /** The AI service the thread is bound to, null before its first run. */
+    synchronized UUID aiServiceId() {
+        return aiServiceId;
+    }
+
+    /** Where an AI service sends what it is given. */
+    record AiServiceAddress(AiServiceKind kind, URI baseUrl) {}
+
+    /**
+     * Binds the thread to its first AI service and that service's address, since its history holds
+     * what was read; false for another service, or for the same one moved to another address.
+     */
+    synchronized boolean runsOn(UUID id, AiServiceAddress address) {
+        if (aiServiceId == null) {
+            aiServiceId = id;
+            aiServiceAddress = address;
+        }
+        return aiServiceId.equals(id) && aiServiceAddress.equals(address);
     }
 
     /**
@@ -144,10 +206,6 @@ final class AssistantThread {
 
     Deque<KeptCall> kept() {
         return kept;
-    }
-
-    Set<UUID> readConnections() {
-        return readConnections;
     }
 
     void touch() {

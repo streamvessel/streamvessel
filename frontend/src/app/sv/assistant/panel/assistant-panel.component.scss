@@ -46,29 +46,6 @@
     }
 }
 
-.assistant-chip {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.375rem;
-    margin: 0.5rem 0.75rem;
-    padding: 0.25rem 0.5rem;
-    border-radius: var(--p-content-border-radius);
-    background: var(--p-subtle-background);
-    color: var(--p-text-color);
-    font-size: 0.8125rem;
-}
-
-.assistant-chip-text {
-    flex: 1;
-}
-
-.assistant-chip-problem {
-    margin: 0 0.75rem 0.5rem;
-    color: var(--p-danger-color);
-    font-size: 0.8125rem;
-}
-
 .assistant-body {
     display: flex;
     flex-direction: column;

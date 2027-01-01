@@ -7,14 +7,13 @@ import { providePrimeNG } from 'primeng/config';
 import { primeNgConfig } from '../../../service/primeng-theme';
 import { AssistantAgent } from './assistant-agent';
 import {
-    AI_SERVICE, answerPanelReads, assistantHostProviders, FakeExplorer, fakeExplorer, runInput, sseResponse, textRun, waitUntil,
+    AI_SERVICE, answerPanelReads, DELETE_CARD, assistantHostProviders, FakeExplorer, fakeExplorer, runInput, sseResponse, textRun, waitUntil,
 } from './assistant-testing';
 import { AssistantPanelComponent, blockedReason, placeLine } from './assistant-panel.component';
 import { AssistantPanelModule } from './assistant-panel.module';
 import { AssistantReasoningComponent } from './assistant-reasoning.component';
 import { ASSISTANT_PACE_MS } from './paced-into-zone';
 import { AssistantChat } from './chat/assistant-chat.service';
-import { Consent } from './api/assistant-api.types';
 
 describe('AssistantPanelComponent', () => {
     let fixture: ComponentFixture<AssistantPanelComponent>;
@@ -24,7 +23,7 @@ describe('AssistantPanelComponent', () => {
     let runs: RunAgentInput[];
     let answer: (input: RunAgentInput) => Response;
 
-    async function open(aiServices = [AI_SERVICE], consents: Consent[] = [], providers: (Provider | EnvironmentProviders)[] = []): Promise<void> {
+    async function open(aiServices = [AI_SERVICE], providers: (Provider | EnvironmentProviders)[] = []): Promise<void> {
         TestBed.configureTestingModule({
             imports: [AssistantPanelModule],
             providers: [...assistantHostProviders(explorer), ...providers],
@@ -32,7 +31,7 @@ describe('AssistantPanelComponent', () => {
         http = TestBed.inject(HttpTestingController);
         fixture = TestBed.createComponent(AssistantPanelComponent);
         fixture.autoDetectChanges();
-        answerPanelReads(http, aiServices, consents);
+        answerPanelReads(http, aiServices);
         await fixture.whenStable();
         agent = TestBed.inject(AssistantAgent);
         runs = [];
@@ -82,7 +81,7 @@ describe('AssistantPanelComponent', () => {
 
     it('keeps part of the place in view beside the AI service picker in the narrowest dock', async () => {
         // The real theme, which gives the picker its width.
-        await open([AI_SERVICE, { ...AI_SERVICE, id: 'ai-2', name: 'Second service', isDefault: false }], [],
+        await open([AI_SERVICE, { ...AI_SERVICE, id: 'ai-2', name: 'Second service', isDefault: false }],
             [providePrimeNG(primeNgConfig)]);
         page().style.cssText = 'display:block;width:288px';
         await fixture.whenStable();
@@ -133,17 +132,6 @@ describe('AssistantPanelComponent', () => {
         expect(bursts).toBeLessThanOrEqual(Math.ceil(streamedMs / ASSISTANT_PACE_MS) + 2);
         expect(passes.length).toBeLessThan(deltas.length);
         expect(page().textContent).toContain('word149');
-    });
-
-    it('says where changes do not ask, how to recover, and undoes it from the chip', async () => {
-        await open([AI_SERVICE], [{ id: 'k-1', connectionId: 'c-1', bucket: 'photos', createdAt: '' }]);
-        http.expectOne(r => r.url.endsWith('/api/s3/connections/c-1/versioning')).flush({ status: 'ON' });
-        await fixture.whenStable();
-        expect(text('assistant-consent-chip')).toContain('restore them from your storage provider\'s console');
-        (page().querySelector('[data-testid="assistant-chip-ask-first"] button') as HTMLButtonElement).click();
-        http.expectOne(r => r.method === 'DELETE' && r.url.endsWith('/api/assistant/consents/k-1')).flush(null);
-        await fixture.whenStable();
-        expect(page().querySelector('[data-testid="assistant-consent-chip"]')).toBeNull();
     });
 
     it('opens a place an answer links to in the explorer, and never follows the link', async () => {
@@ -353,12 +341,9 @@ describe('AssistantPanelComponent', () => {
         expect(runs.at(-1).messages.filter(m => m.role === 'user').length).toBe(1);
     });
 
-    it('asks before a change, and answers with the decision alone', async () => {
+    it('asks before a change, and answers with the choice alone', async () => {
         await open();
-        const args = {
-            confirmationId: 'c-1', action: 'DELETE', connection: { connectionId: 'c-1', connectionName: 'Main', bucket: 'photos' },
-            keys: ['a.jpg'], objects: 1, bytes: 10, versioning: 'NEVER_ON', overwrites: false, canStoreConsent: true, canTurnOnVersioning: true, canAskOwner: false,
-        };
+        const args = DELETE_CARD;
         answer = input => {
             if (runs.length > 1) return sseResponse(textRun(input, ['Deleted.'], 'answer-2'));
             return sseResponse([
@@ -371,18 +356,19 @@ describe('AssistantPanelComponent', () => {
         };
         const asked = runEnded();
         fixture.ngZone.run(() => TestBed.inject(AssistantChat).send('Delete a.jpg'));
-        await waitUntil(() => page().querySelector('[data-testid="confirm-change-allow"] button'));
-        expect(text('confirm-change-where')).toBe('In Main › photos');
+        await waitUntil(() => page().querySelector('[data-choice="ALLOW"] button'));
+        expect(text('confirm-change-title').replace(/\s+/g, ' ')).toBe('Danger: Delete 8 folders from app-logs?');
 
-        (page().querySelector('[data-testid="confirm-change-allow"] button') as HTMLButtonElement).click();
+        (page().querySelector('[data-choice="ALLOW"] button') as HTMLButtonElement).click();
         await asked;
         await waitUntil(() => runs.length >= 2);
         await fixture.whenStable();
 
         expect(runs.length).toBe(2);
         const result = runs[1].messages.find(m => m.role === 'tool');
-        expect(JSON.parse(result.content as string)).toEqual({ confirmationId: 'c-1', decision: 'ALLOW' });
-        expect(page().querySelector('[data-testid="confirm-change-allow"]')).toBeNull();
+        expect(JSON.parse(result.content as string)).toEqual({ confirmationId: 'c3', choice: 'ALLOW' });
+        expect(page().querySelector('[data-choice="ALLOW"]')).toBeNull();
+        expect(text('confirm-change-outcome')).toBe('Allowed: delete 8 folders from app-logs.');
     });
 });
 

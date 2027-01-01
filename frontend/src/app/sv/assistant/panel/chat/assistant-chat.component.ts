@@ -45,8 +45,22 @@ export class AssistantChatComponent {
     protected readonly goOn = 'Continue.';
     /** Sending while a card waits leaves it unanswered, which the server records as NO_ANSWER: the input says so first. */
     protected readonly placeholder = computed(() => {
-        if (this.chat.awaitingAnswer()) return 'Answer the card, or send to skip it';
+        if (this.chat.awaitingAnswer()) return 'Choose an answer above, or type to do something else';
         return this.chat.running() ? 'Add to the answer…' : 'Ask about the files here…';
+    });
+
+    /**
+     * The AI service changed under a conversation: the service it started on, and the one chosen now, by
+     * the names the user gave them. Null for any other failure, or when either is not in the list.
+     */
+    protected readonly serviceChange = computed(() => {
+        const failure = this.state.failure();
+        if (failure?.code !== 'AiServiceChanged' || !failure.conversationAiServiceId) return null;
+        const services = this.state.aiServices() ?? [];
+        const from = services.find(service => service.id === failure.conversationAiServiceId);
+        const chosen = this.state.aiServiceForRun();
+        const to = services.find(service => chosen ? service.id === chosen : service.isDefault);
+        return from && to && from.id !== to.id ? { from, to } : null;
     });
 
     private readonly transcript = viewChild.required<ElementRef<HTMLElement>>('transcript');
@@ -60,6 +74,12 @@ export class AssistantChatComponent {
     protected readonly maxInputHeight = () => (this.host.nativeElement.clientHeight || window.innerHeight) * 0.6;
     /** The height the user gave the box, which the chat's limits may hold it under for now. */
     private keptInputHeight: number | null = null;
+
+    /** Back to the AI service the conversation runs on, and the message sent again there. */
+    stayOn(aiServiceId: string): void {
+        this.state.chosenAiServiceId.set(aiServiceId);
+        this.chat.retry();
+    }
 
     constructor(protected chat: AssistantChat, protected state: AssistantPanelState, private clipboard: ClipboardService,
                 private places: AssistantPlaces, private storage: KeyValueStorage,

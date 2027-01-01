@@ -3,6 +3,7 @@ package com.streamvessel.be.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.streamvessel.be.assistant.aiservice.FakeAiService;
+import com.streamvessel.be.security.client.ClientTokenService;
 import com.streamvessel.be.service.S3ClientProvider;
 import com.streamvessel.be.service.storage.ObjectAttributes;
 import com.streamvessel.be.service.storage.StorageGateway;
@@ -39,9 +40,8 @@ import tools.jackson.databind.node.ObjectNode;
 /**
  * The assistant over a real socket: AG-UI events over server-sent events, a fake AI service on
  * loopback (named in app.assistant.private-hosts, as a dedicated install would name its own), and
- * real storage. A change waits for the user, consent skips the next one on the bucket on screen
- * but never a write beyond it, the stream stays alive while the model thinks, and a client that
- * leaves stops the run.
+ * real storage. The first read of a bucket waits for the user, a change that cannot be undone waits,
+ * the stream stays alive while the model thinks, and a client that leaves stops the run.
  */
 @TestPropertySource(properties = "app.assistant.private-hosts=localhost")
 class AssistantAgentE2ETest extends AbstractS3E2ETest {
@@ -61,9 +61,13 @@ class AssistantAgentE2ETest extends AbstractS3E2ETest {
     private FakeAiService fake;
     private Long userId;
     private UUID connectionId;
+    private UUID aiServiceId;
 
     @Autowired
     private S3ClientProvider s3ClientProvider;
+
+    @Autowired
+    private ClientTokenService clientTokenService;
 
     private Session session;
 
@@ -78,7 +82,7 @@ class AssistantAgentE2ETest extends AbstractS3E2ETest {
         connectionId = seedConnection(userId, "store");
         session = login(EMAIL);
         fake = new FakeAiService();
-        as(session)
+        aiServiceId = UUID.fromString(as(session)
                 .contentType(ContentType.JSON)
                 .body(JSON.createObjectNode()
                         .put("kind", "OPENAI_COMPATIBLE")
@@ -90,7 +94,25 @@ class AssistantAgentE2ETest extends AbstractS3E2ETest {
                 .when()
                 .post("/api/assistant/ai-services")
                 .then()
-                .statusCode(201);
+                .statusCode(201)
+                .extract()
+                .path("id"));
+        // A new user's buckets ask before the first read; most tests start where reads run.
+        allowReading(BUCKET);
+    }
+
+    private void allowReading(String bucket) {
+        as(session)
+                .contentType(ContentType.JSON)
+                .body(JSON.createObjectNode()
+                        .put("aiServiceId", aiServiceId.toString())
+                        .put("connectionId", connectionId.toString())
+                        .put("bucket", bucket)
+                        .toString())
+                .when()
+                .put("/api/assistant/bucket-permissions")
+                .then()
+                .statusCode(200);
     }
 
     @AfterEach
@@ -206,7 +228,7 @@ class AssistantAgentE2ETest extends AbstractS3E2ETest {
                                         .put(
                                                 "confirmationId",
                                                 card.path("confirmationId").asString())
-                                        .put("decision", decision)
+                                        .put("choice", decision)
                                         .toString()));
     }
 
@@ -280,14 +302,41 @@ class AssistantAgentE2ETest extends AbstractS3E2ETest {
                 .containsExactly("Done.");
     }
 
+    /**
+     * The desktop app's token, which no session backs. The stream's end is an ASYNC dispatch through
+     * the security chain again; refused there, the connection is cut without its closing chunk, which
+     * this client reports as an error, as the app's fetch does.
+     */
+    @Test
+    void aRunOnAClientTokenEndsCleanly() throws Exception {
+        says("Two files.");
+        String token = clientTokenService.mint(userId).plaintext();
+        ObjectNode message =
+                JSON.createObjectNode().put("id", "u").put("role", "user").put("content", "What is here?");
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/be/api/assistant/agent"))
+                .header("Authorization", "Bearer " + token)
+                .header("Content-Type", "application/json")
+                .header("Accept", "text/event-stream")
+                .POST(HttpRequest.BodyPublishers.ofString(input("t-token", BUCKET, message)))
+                .build();
+
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThat(types(response.body())).endsWith("RUN_FINISHED");
+        }
+    }
+
     @Test
     void aDeleteWaitsForTheUserAndRunsOnceAllowed() {
         calls("c1", "delete_object", args().put("bucket", BUCKET).put("key", "a.txt"));
 
         JsonNode card = card(say("t-delete", BUCKET, "Delete a.txt"));
 
-        assertThat(card.path("action").asString()).isEqualTo("DELETE");
-        assertThat(card.path("canStoreConsent").asBoolean()).isTrue();
+        assertThat(card.path("kind").asString()).isEqualTo("DELETE");
+        assertThat(card.toString()).contains("Delete").contains("cannot be brought back");
+        assertThat(card.path("choices").get(0).path("id").asString()).isEqualTo("ALLOW");
         assertThat(objectExists(BUCKET, "a.txt")).isTrue();
 
         says("Deleted.");
@@ -303,6 +352,7 @@ class AssistantAgentE2ETest extends AbstractS3E2ETest {
     void anAzureContainerIsReadAndChangedLikeABucket() {
         String container = "c" + UUID.randomUUID();
         StorageGateway storage = connectAzure(container);
+        allowReading(container);
         byte[] content = "first".getBytes(StandardCharsets.UTF_8);
         storage.putObject(container, "a.txt", new ByteArrayInputStream(content), ObjectAttributes.NONE, content.length);
 
@@ -313,8 +363,9 @@ class AssistantAgentE2ETest extends AbstractS3E2ETest {
         // The model is told what the connection is, and reads the container's listing.
         assertThat(fake.last().body()).contains("Azure Blob Storage").contains("a.txt");
         JsonNode card = card(asked);
-        assertThat(card.path("versioning").asString()).isEqualTo("NOT_SUPPORTED");
-        assertThat(card.path("canTurnOnVersioning").asBoolean()).isFalse();
+        assertThat(card.path("kind").asString()).isEqualTo("DELETE");
+        assertThat(card.toString()).contains("This storage does not say whether it keeps old versions of files.");
+        assertThat(card.has("offers")).isFalse();
         assertThat(storage.listKeys(container, "")).containsExactly("a.txt");
 
         says("Deleted.");
@@ -326,29 +377,55 @@ class AssistantAgentE2ETest extends AbstractS3E2ETest {
     }
 
     @Test
-    void consentSkipsTheNextChangeOnTheBucketOnScreen() {
-        calls("c1", "delete_object", args().put("bucket", BUCKET).put("key", "a.txt"));
-        JsonNode card = card(say("t-consent", BUCKET, "Delete a.txt"));
-        as(session)
-                .contentType(ContentType.JSON)
-                .body(JSON.createObjectNode()
-                        .put("confirmationId", card.path("confirmationId").asString())
-                        .put("connectionId", connectionId.toString())
-                        .put("bucket", BUCKET)
-                        .toString())
-                .when()
-                .post("/api/assistant/consents")
-                .then()
-                .statusCode(200);
-        says("Deleted.");
-        answer("t-consent", BUCKET, card, "ALLOW");
+    void theFirstReadOfABucketWaitsAndAllowLetsTheNextOneRun() {
+        calls("c1", "list_objects", args().put("bucket", OTHER_BUCKET));
+        JsonNode card = card(say("t-off", OTHER_BUCKET, "What is here?"));
 
-        calls("c2", "delete_object", args().put("bucket", BUCKET).put("key", "b.txt"));
-        says("Deleted too.");
-        String stream = say("t-consent", BUCKET, "And b.txt");
+        assertThat(card.path("kind").asString()).isEqualTo("READ");
+        assertThat(card.toString()).contains("Let the assistant read ").contains("\"value\":\"fake · localhost\"");
+        assertThat(fake.received.stream().map(FakeAiService.Received::body).collect(Collectors.joining()))
+                .doesNotContain("c.txt");
+
+        says("One file.");
+        answer("t-off", OTHER_BUCKET, card, "ALLOW");
+        assertThat(fake.last().body()).contains("c.txt");
+
+        calls("c2", "read_object", args().put("bucket", OTHER_BUCKET).put("key", "c.txt"));
+        says("It says third.");
+        String stream = say("t-off-2", OTHER_BUCKET, "Open c.txt");
 
         assertThat(card(stream)).isNull();
-        assertThat(objectExists(BUCKET, "b.txt")).isFalse();
+        assertThat(as(session)
+                        .when()
+                        .get("/api/assistant/bucket-permissions")
+                        .then()
+                        .statusCode(200)
+                        .extract()
+                        .asString())
+                .contains(OTHER_BUCKET);
+    }
+
+    /** A metadata change keeps the content, so it runs; a delete without versioning asks. */
+    @Test
+    void aMetadataChangeRunsButADeleteWithoutVersioningAsks() {
+        calls(
+                "c1",
+                "set_object_metadata",
+                args().put("bucket", BUCKET)
+                        .put("key", "a.txt")
+                        .set("set", JSON.createObjectNode().put("team", "red")));
+        says("Tagged.");
+
+        String tagged = say("t-auto", BUCKET, "Tag a.txt");
+
+        assertThat(card(tagged)).isNull();
+        assertThat(tagged).contains("Tagged.");
+
+        calls("c2", "delete_object", args().put("bucket", BUCKET).put("key", "b.txt"));
+        JsonNode card = card(say("t-auto", BUCKET, "Delete b.txt"));
+
+        assertThat(card.path("kind").asString()).isEqualTo("DELETE");
+        assertThat(objectExists(BUCKET, "b.txt")).isTrue();
     }
 
     @Test

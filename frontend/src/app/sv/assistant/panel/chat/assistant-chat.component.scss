@@ -236,6 +236,24 @@
     }
 }
 
+/* Not a fault: the conversation stays where its data went, and the user chooses how to go on. */
+.assistant-notice {
+    margin: 0.5rem 0.75rem 0;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--p-content-border-color);
+    border-radius: var(--p-content-border-radius);
+    background: var(--p-content-background);
+
+    p {
+        margin: 0 0 0.5rem;
+    }
+
+    .pi {
+        color: var(--p-info-notice-color);
+        margin-right: 0.25rem;
+    }
+}
+
 .assistant-failure-actions {
     display: flex;
     flex-wrap: wrap;

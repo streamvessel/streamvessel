@@ -20,7 +20,8 @@ record ChangeArguments(
         String destinationKey,
         boolean overwrite,
         boolean ifMatch,
-        String storageClass) {
+        String storageClass,
+        boolean includeRecent) {
 
     static ChangeArguments of(JsonNode args) {
         String prefix = text(args, "sourcePrefix", "keyPrefix");
@@ -37,7 +38,8 @@ record ChangeArguments(
                 destinationBucket != null && prefix == null ? text(args, "destinationKey") : null,
                 args.path("overwrite").asBoolean(false),
                 !args.path("ifMatch").asString("").isBlank(),
-                text(args, "storageClass"));
+                text(args, "storageClass"),
+                args.path("includeRecent").asBoolean(false));
     }
 
     /** A copy or move: it writes in a destination. */

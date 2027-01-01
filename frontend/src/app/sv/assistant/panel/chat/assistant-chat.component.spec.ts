@@ -91,7 +91,30 @@ describe('AssistantChatComponent', () => {
         streams[0].end();
         await waitUntil(() => !chat.running());
         await fixture.whenStable();
-        expect(input().placeholder).toBe('Answer the card, or send to skip it');
+        expect(input().placeholder).toBe('Choose an answer above, or type to do something else');
+    });
+
+    it('says in neutral words that a conversation stays on its AI service, and can stay there', async () => {
+        const state = TestBed.inject(AssistantPanelState);
+        state.aiServices.set([
+            { id: 'ai-1', kind: 'ANTHROPIC', name: 'Work (Claude)', runBy: 'Anthropic', baseUrl: null, model: 'm', isDefault: true, createdAt: '' },
+            { id: 'ai-2', kind: 'OPENAI_COMPATIBLE', name: 'Office Llama', runBy: 'llama.office.lan', baseUrl: 'https://llama.office.lan',
+                model: 'm', isDefault: false, createdAt: '' },
+        ]);
+        state.chosenAiServiceId.set('ai-2');
+        state.failure.set({ code: 'AiServiceChanged', message: 'x', remedy: 'new-conversation', conversationAiServiceId: 'ai-1', afterStart: true });
+        await fixture.whenStable();
+        const notice = page().querySelector<HTMLElement>('[data-testid="assistant-service-changed"]');
+        expect(notice.querySelector('p').textContent.replace(/\s+/g, ' ').trim()).toBe('This conversation started on Work (Claude). '
+            + 'A conversation stays on one AI service, so what it read is not sent to another. To use Office Llama, start a new conversation.');
+        expect(Array.from(notice.querySelectorAll('button')).map(button => button.textContent.trim()))
+            .toEqual(['Start a new conversation', 'Stay on Work (Claude)']);
+        expect(notice.getAttribute('role')).toBe('status');
+        expect(page().querySelector('[data-testid="assistant-failure"]')).toBeNull();
+        page().querySelector<HTMLButtonElement>('[data-testid="assistant-stay-on"] button').click();
+        await fixture.whenStable();
+        expect(state.chosenAiServiceId()).toBe('ai-1');
+        expect(state.failure()).toBeNull();
     });
 
     it('lets a run that hit its step limit continue', async () => {

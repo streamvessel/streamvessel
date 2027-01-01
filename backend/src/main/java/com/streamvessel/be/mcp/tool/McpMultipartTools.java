@@ -391,6 +391,13 @@ public class McpMultipartTools {
         return note.toString();
     }
 
+    /** How an unfinished upload stops being billed, in the note list_multipart_uploads answers. */
+    public static final String UNFINISHED_REMEDY =
+            "until you finish it with complete_multipart_upload or discard it with abort_multipart_upload.";
+
+    /** The start of the refusal for an uploadId that cannot be one. */
+    public static final String UPLOAD_ID_REFUSAL = "Give the uploadId start_multipart_upload returned: ";
+
     /** Never claims nothing is open: rows the caller cannot reach are filtered out, and this
      *  text is relayed to the user verbatim. */
     private String unfinishedNote(int listed, boolean truncated, String prefix) {
@@ -400,9 +407,8 @@ public class McpMultipartTools {
                             + "only read, or one outside what it reaches, is not listed here.")
                     .formatted(where);
         }
-        return ("%d unfinished upload(s) under %s. Each is holding its parts, and they are billed "
-                        + "until you finish it with complete_multipart_upload or discard it with "
-                        + "abort_multipart_upload.%s")
+        return ("%d unfinished upload(s) under %s. Each is holding its parts, and they are billed " + UNFINISHED_REMEDY
+                        + "%s")
                 .formatted(
                         listed,
                         where,
@@ -640,7 +646,7 @@ public class McpMultipartTools {
      *  refusal there is a 400 the model is told nothing about. */
     private static void requireUsableUploadId(String uploadId) {
         MultipartRules.uploadIdViolation(uploadId).ifPresent(detail -> {
-            throw new McpToolException("Give the uploadId start_multipart_upload returned: " + detail + ".");
+            throw new McpToolException(UPLOAD_ID_REFUSAL + detail + ".");
         });
     }
 

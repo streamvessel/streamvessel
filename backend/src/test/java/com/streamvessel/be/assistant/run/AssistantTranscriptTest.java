@@ -7,7 +7,6 @@ import com.streamvessel.be.assistant.aiservice.ToolCall;
 import com.streamvessel.be.assistant.run.dto.ThreadTranscript;
 import com.streamvessel.be.assistant.run.dto.TranscriptMessage;
 import java.util.List;
-import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -67,18 +66,25 @@ class AssistantTranscriptTest {
         ConfirmChangeArgs card = ConfirmChangeArgs.builder()
                 .confirmationId("conf-1")
                 .toolCallId("c1")
-                .action(ChangeAction.DELETE)
-                .connection(new ConfirmChangeArgs.ChangePlace(UUID.randomUUID(), "store", "photos"))
-                .keys(List.of("a.txt"))
-                .objects(1L)
-                .versioning(ConfirmCardVersioning.NEVER_ON)
-                .canStoreConsent(true)
-                .canTurnOnVersioning(true)
+                .kind(ConfirmChangeArgs.CardKind.DELETE)
+                .tone(ConfirmChangeArgs.CardTone.DANGER)
+                .title(List.of(
+                        ConfirmChangeArgs.CardText.text("Delete 1 file in "),
+                        ConfirmChangeArgs.CardText.value("photos")))
+                .choices(List.of(
+                        new ConfirmChangeArgs.CardChoice(
+                                "ALLOW", "Delete", ConfirmChangeArgs.ChoiceStyle.DANGER, "Allowed."),
+                        new ConfirmChangeArgs.CardChoice(
+                                "DENY", "Don't delete", ConfirmChangeArgs.ChoiceStyle.PLAIN, "Not done.")))
                 .build();
+        ClassifiedCall classified = new ClassifiedCall(delete, CallClass.CHANGE, ChangeAction.DELETE, null, List.of());
         thread.kept()
                 .addLast(new KeptCall(
-                        new ClassifiedCall(delete, CallClass.CHANGE, ChangeAction.DELETE, null, List.of(), false),
-                        card));
+                        classified,
+                        card,
+                        CardQuestion.LoseData.of(
+                                classified,
+                                new ChangeInspector.ChangeFacts(new ChangeInspector.Count(1, null), null, null))));
         thread.showCard("confirm-conf-1");
 
         ThreadTranscript transcript = AssistantTranscript.of(thread, false);

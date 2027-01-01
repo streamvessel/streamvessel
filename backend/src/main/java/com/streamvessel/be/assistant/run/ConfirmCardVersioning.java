@@ -4,7 +4,7 @@ import com.streamvessel.be.service.storage.BucketVersioning;
 
 /**
  * A bucket's versioning as the confirm card says it: what the storage answered, or {@code UNKNOWN}
- * when the read failed or the storage will not say. Only the card has {@code UNKNOWN}; the versioning routes answer
+ * when the read failed. Only the card has {@code UNKNOWN}; the versioning routes answer
  * {@link BucketVersioning} and pass a failure on as the provider's refusal.
  */
 public enum ConfirmCardVersioning {
@@ -12,6 +12,8 @@ public enum ConfirmCardVersioning {
     SUSPENDED,
     NEVER_ON,
     NOT_SUPPORTED,
+    /** The storage may keep versions but does not say whether it does, as Azure, which sets it on the account. */
+    NOT_REPORTED,
     /** The read failed, for example refused by keys that may change objects but not read bucket settings. */
     UNKNOWN;
 
@@ -21,7 +23,7 @@ public enum ConfirmCardVersioning {
             case SUSPENDED -> SUSPENDED;
             case NEVER_ON -> NEVER_ON;
             case NOT_SUPPORTED -> NOT_SUPPORTED;
-            case NOT_REPORTED -> UNKNOWN;
+            case NOT_REPORTED -> NOT_REPORTED;
         };
     }
 

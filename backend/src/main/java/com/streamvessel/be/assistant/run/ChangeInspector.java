@@ -15,8 +15,9 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Reads what a change would touch, through the caller's own read tools, once per call: how many
- * objects it changes, whether a destination it may not overwrite is taken, and what an overwrite
- * finds there. The checks before a card, the consent budget and the card all use these facts.
+ * objects it changes, whether a destination it may not overwrite is taken, what an overwrite finds
+ * there, and the storage class of a file whose class would change. The checks before a card and the
+ * card use these facts.
  */
 @Component
 @ConditionalOnSwitch(FeatureSwitch.ASSISTANT)
@@ -68,7 +69,7 @@ public class ChangeInspector {
 
     /**
      * Counts what {@code classified} would change: its keys, or a folder's objects counted now. A
-     * folder that cannot be counted counts as more than any budget, so it asks.
+     * folder that cannot be counted is shown on its card without a count.
      */
     Count count(ToolCaller caller, ClassifiedCall classified) {
         ChangeArguments args = classified.arguments();
@@ -148,6 +149,55 @@ public class ChangeInspector {
         return counted.path("truncated").asBoolean(false)
                 ? null
                 : counted.path("objects").asLong(0);
+    }
+
+    /**
+     * The storage class {@code key} is in now, read with the caller's own {@code get_storage_class},
+     * or null when it could not be read or the provider names none.
+     */
+    String storageClassOf(ToolCaller caller, UUID connectionId, String bucket, String key) {
+        try {
+            ToolRun read = probe(caller, "get_storage_class", connectionId, bucket, node -> node.put("key", key));
+            if (read.refused()) {
+                return null;
+            }
+            String storageClass =
+                    JSON.readTree(read.content()).path("storageClass").asString("");
+            return storageClass.isBlank() ? null : storageClass;
+        } catch (RuntimeException unreadable) {
+            return null;
+        }
+    }
+
+    /**
+     * Whether one unfinished upload started at least a day ago, as {@code abort_unfinished_uploads}
+     * judges an upload no longer running. False when it is younger, has no start time, is not on the
+     * listing's first page, or cannot be listed.
+     */
+    boolean uploadStartedADayAgo(ToolCaller caller, UUID connectionId, String bucket, String key, String uploadId) {
+        if (key == null || uploadId == null) {
+            return false;
+        }
+        try {
+            ToolRun listed = probe(
+                    caller,
+                    "list_multipart_uploads",
+                    connectionId,
+                    bucket,
+                    node -> node.put("prefix", key).put("olderThanDays", 1));
+            if (listed.refused()) {
+                return false;
+            }
+            for (JsonNode upload : JSON.readTree(listed.content()).path("uploads")) {
+                if (key.equals(upload.path("key").asString(""))
+                        && uploadId.equals(upload.path("uploadId").asString(""))) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (RuntimeException unreadable) {
+            return false;
+        }
     }
 
     /** A refusal cannot tell a missing file from one the caller may not read: both read as absent. */

@@ -6,11 +6,11 @@ import { AssistantForwardedProps } from './api/assistant-api.types';
 import { pacedIntoZone } from './paced-into-zone';
 
 /** What the agent needs from the app, kept apart so a spec can stand in for it. */
-export interface AssistantSession {
-    /** The `XSRF-TOKEN` cookie, read again for every run: the token can change while the panel is open. */
-    xsrfToken(): string | null;
-    /** The backend refused the session (401): send the user to sign in, as `NotAuthorizedInterceptor` does. */
-    signIn(): void;
+export abstract class AssistantSession {
+    /** What proves the user to the server, read again for every run: it can change while the panel is open. */
+    abstract headers(): Record<string, string>;
+    /** The backend refused the session (401): send the user to sign in, as the interceptors do. */
+    abstract signIn(): void;
 }
 
 /** What goes with each run: the explorer's view and the AI service; null while no bucket is open. */
@@ -25,8 +25,8 @@ export class NoBucketOnScreen extends Error {
 }
 
 /**
- * `HttpAgent` calls `fetch`, not `HttpClient`, so no interceptor sees a run: the CSRF header and
- * the 401 sign-in are done here. The stream is read outside the Angular zone (`pacedIntoZone`).
+ * `HttpAgent` calls `fetch`, not `HttpClient`, so no interceptor sees a run: the session's headers
+ * and the 401 sign-in are done here. The stream is read outside the Angular zone (`pacedIntoZone`).
  */
 /** The server's CUSTOM event: the run took a message queued while it was going (`value.messageId`). */
 export const QUEUED_MESSAGE_TAKEN = 'sv.queued_message_taken';
@@ -64,8 +64,7 @@ export class AssistantAgent extends HttpAgent {
         this.sentWith = props;
         const sent: RunAgentInput = { ...input, forwardedProps: { ...input.forwardedProps, ...props } };
         return defer(() => {
-            const token = this.session.xsrfToken();
-            this.headers = token ? { ...this.config.headers, 'X-XSRF-TOKEN': token } : { ...this.config.headers };
+            this.headers = { ...this.config.headers, ...this.session.headers() };
             // HttpAgent's error carries the status and body, not the headers.
             const fetchOnce = this.fetch;
             this.fetch = async (url, init) => {
@@ -107,7 +106,8 @@ export class AssistantAgent extends HttpAgent {
     }
 
     protected override requestInit(input: RunAgentInput): RequestInit {
-        // Same origin on web, the only target the assistant runs on: the session cookie goes, nothing else.
+        // On web the server is the page's origin, so the session cookie goes. The desktop app's page has
+        // another, so no cookie does: its token is in the headers.
         return { ...super.requestInit(input), credentials: 'same-origin' };
     }
 

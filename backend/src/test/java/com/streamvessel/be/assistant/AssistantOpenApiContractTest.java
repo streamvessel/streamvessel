@@ -11,11 +11,9 @@ import com.streamvessel.be.assistant.aiservice.dto.AiServiceTestResult;
 import com.streamvessel.be.assistant.aiservice.dto.ListedModel;
 import com.streamvessel.be.assistant.aiservice.dto.ModelList;
 import com.streamvessel.be.assistant.aiservice.dto.ModelListRequest;
-import com.streamvessel.be.assistant.consent.dto.ConsentDto;
-import com.streamvessel.be.assistant.consent.dto.ConsentRequest;
+import com.streamvessel.be.assistant.permission.dto.BucketPermissionDto;
+import com.streamvessel.be.assistant.permission.dto.BucketPermissionRequest;
 import com.streamvessel.be.assistant.run.AgUiEvent;
-import com.streamvessel.be.assistant.run.ChangeAction;
-import com.streamvessel.be.assistant.run.ConfirmCardVersioning;
 import com.streamvessel.be.assistant.run.ConfirmChangeArgs;
 import com.streamvessel.be.assistant.run.RunAgentInput;
 import com.streamvessel.be.assistant.run.dto.QueuedMessageAccepted;
@@ -66,13 +64,19 @@ class AssistantOpenApiContractTest {
             Map.entry(ModelListRequest.class, "ModelListRequest"),
             Map.entry(ModelList.class, "ModelList"),
             Map.entry(ListedModel.class, "ListedModel"),
-            Map.entry(ConsentDto.class, "Consent"),
-            Map.entry(ConsentRequest.class, "ConsentRequest"),
+            Map.entry(BucketPermissionDto.class, "BucketPermission"),
+            Map.entry(BucketPermissionRequest.class, "BucketPermissionRequest"),
             Map.entry(VersioningRequestBody.class, "VersioningRequestBody"),
             Map.entry(VersioningRequestSent.class, "VersioningRequest"),
             Map.entry(OpenVersioningRequest.class, "OpenVersioningRequest"),
             Map.entry(ConfirmChangeArgs.class, "ConfirmChangeArgs"),
-            Map.entry(ConfirmChangeArgs.ChangePlace.class, "ChangePlace"),
+            Map.entry(ConfirmChangeArgs.CardText.class, "CardText"),
+            Map.entry(ConfirmChangeArgs.CardPlace.class, "CardPlace"),
+            Map.entry(ConfirmChangeArgs.CardFact.class, "CardFact"),
+            Map.entry(ConfirmChangeArgs.CardList.class, "CardList"),
+            Map.entry(ConfirmChangeArgs.CardChoice.class, "CardChoice"),
+            Map.entry(ConfirmChangeArgs.CardOffer.class, "CardOffer"),
+            Map.entry(ConfirmChangeArgs.StorageClassChange.class, "StorageClassChange"),
             Map.entry(RunAgentInput.ExplorerView.class, "ExplorerView"),
             Map.entry(RunAgentInput.ForwardedProps.class, "AssistantForwardedProps"),
             Map.entry(AgUiEvent.RunStarted.class, "RunStartedEvent"),
@@ -96,8 +100,11 @@ class AssistantOpenApiContractTest {
     private static final Map<Class<? extends Enum<?>>, String> ENUMS = Map.of(
             AiServiceKind.class, "AiServiceKind",
             ModelListSource.class, "ModelListSource",
-            ChangeAction.class, "ChangeAction",
-            ConfirmCardVersioning.class, "Versioning");
+            ConfirmChangeArgs.CardKind.class, "CardKind",
+            ConfirmChangeArgs.CardTone.class, "CardTone",
+            ConfirmChangeArgs.ChoiceStyle.class, "ChoiceStyle",
+            ConfirmChangeArgs.OfferType.class, "OfferType",
+            ConfirmChangeArgs.Weight.class, "CardTextWeight");
 
     @Autowired
     @Qualifier("requestMappingHandlerMapping")

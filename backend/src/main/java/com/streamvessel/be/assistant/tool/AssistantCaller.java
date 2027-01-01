@@ -11,20 +11,21 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * The signed-in user running the assistant. It holds all four file permissions: what the user's own
- * access allows is decided per connection, by ownership or the share's level inside the gateway. No
+ * The signed-in user running the assistant, holding MCP file permissions and places as a token does
+ * (docs/design-notes/assistant.md, The limit). The two-argument form holds everything the user
+ * reaches: the runner reads with it to build a card, never to run a call the model asked for. No
  * automations: the assistant leaves those tools out.
  */
-public record AssistantCaller(Long userId, boolean auditLogEnabled) implements ToolCaller {
+public record AssistantCaller(Long userId, boolean auditLogEnabled, FilePermissions filePermissions, TokenScopes scopes)
+        implements ToolCaller {
 
-    @Override
-    public FilePermissions filePermissions() {
-        return FilePermissions.ON_CURRENT_FILE;
+    public AssistantCaller(Long userId, boolean auditLogEnabled) {
+        this(userId, auditLogEnabled, FilePermissions.ON_CURRENT_FILE, TokenScopes.UNRESTRICTED);
     }
 
-    @Override
-    public TokenScopes scopes() {
-        return TokenScopes.UNRESTRICTED;
+    /** The same user, holding only {@code permissions} in {@code places}. */
+    public AssistantCaller limitedTo(FilePermissions permissions, TokenScopes places) {
+        return new AssistantCaller(userId, auditLogEnabled, permissions, places);
     }
 
     @Override
@@ -48,7 +49,7 @@ public record AssistantCaller(Long userId, boolean auditLogEnabled) implements T
         return null;
     }
 
-    /** Not reached: the caller holds every permission. Worded for the model all the same. */
+    /** Reached only if a call was classified wrong: the runner asks before a call needs more. */
     @Override
     public String missingPermissionsRefusal(Set<FilePermission> missing) {
         return "The assistant is not allowed to do this here.";
