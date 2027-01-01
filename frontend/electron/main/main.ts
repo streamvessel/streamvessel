@@ -89,6 +89,8 @@ function start(): void {
         if (win) {
             if (win.isMinimized()) win.restore();
             win.focus();
+        } else {
+            openWindowIfNone();
         }
     };
     app.on('second-instance', showApp);

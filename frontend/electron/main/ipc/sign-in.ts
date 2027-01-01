@@ -21,7 +21,7 @@ const FAILED_PAGE = page('Sign-in didn\'t complete', 'Return to Stream Vessel to
 export interface SignInHost {
     /** Opens the system browser. */
     openExternal(url: string): Promise<void>;
-    /** Brings the app back in front of the browser once the browser's part is done. */
+    /** Brings the app back in front of the browser once the browser's part is done, in a new window if it has none. */
     showApp(): void;
 }
 
@@ -47,9 +47,9 @@ export function registerSignInHandlers(ipc: IpcRegistrar, host: SignInHost, time
 
     ipc.on(Channels.SignInCancel, () => current?.giveUp());
 
-    ipc.handle(Channels.SignInListen, async (): Promise<string> => {
+    ipc.handle(Channels.SignInListen, async (event): Promise<string> => {
         current?.giveUp();
-        const attempt = await listen(timeoutMs);
+        const attempt = await listen(timeoutMs, () => event.sender.isDestroyed());
         // Another call may have got here first while this one waited for its port.
         current?.giveUp();
         current = attempt;
@@ -75,7 +75,8 @@ function leadsBackTo(callback: string, url: string): boolean {
         && parsed.searchParams.get('client_callback') === callback;
 }
 
-async function listen(timeoutMs: number): Promise<Attempt> {
+/** `pageGone`: whether the window that asked was closed, as a Mac's can be with the app still running. */
+async function listen(timeoutMs: number, pageGone: () => boolean): Promise<Attempt> {
     let resolve!: (redirect: string | null) => void;
     let reject!: (error: Error) => void;
     const redirect = new Promise<string | null>((res, rej) => { resolve = res; reject = rej; });
@@ -98,7 +99,8 @@ async function listen(timeoutMs: number): Promise<Attempt> {
             answer(404, '');
             return;
         }
-        answer(200, url.searchParams.get('code') ? DONE_PAGE : FAILED_PAGE);
+        // The verifier went with the page, so a code it did not wait for is no use to anyone.
+        answer(200, url.searchParams.get('code') && !pageGone() ? DONE_PAGE : FAILED_PAGE);
         settle(() => resolve(url.href));
     });
 

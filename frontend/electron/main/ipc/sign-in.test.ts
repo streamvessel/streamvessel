@@ -8,6 +8,7 @@ describe('registerSignInHandlers', () => {
     let handlers: Map<string, (event: unknown, ...args: any[]) => any>;
     let opened: string[];
     let shown: number;
+    let pageGone: boolean;
     let openExternal: (url: string) => Promise<void>;
 
     const register = (timeoutMs?: number) => {
@@ -15,7 +16,7 @@ describe('registerSignInHandlers', () => {
         const add = (channel: string, fn: (event: unknown, ...args: any[]) => any) => { handlers.set(channel, fn); };
         registerSignInHandlers({ handle: add, on: add }, { openExternal: url => openExternal(url), showApp: () => { shown++; } }, timeoutMs);
     };
-    const listen = (): Promise<string> => handlers.get(Channels.SignInListen)!({});
+    const listen = (): Promise<string> => handlers.get(Channels.SignInListen)!({ sender: { isDestroyed: () => pageGone } });
     const open = (url: string): Promise<string | null> => handlers.get(Channels.SignInOpen)!({}, url);
     const cancel = () => handlers.get(Channels.SignInCancel)!({});
     const authUrl = (callback: string) =>
@@ -31,6 +32,7 @@ describe('registerSignInHandlers', () => {
     beforeEach(() => {
         opened = [];
         shown = 0;
+        pageGone = false;
         openExternal = async url => { opened.push(url); };
         register();
     });
@@ -49,6 +51,18 @@ describe('registerSignInHandlers', () => {
         assert.equal(await redirect, `${callback}?code=one-shot`);
         assert.equal(shown, 1);
         await assert.rejects(request(`${callback}?code=again`), /ECONNREFUSED/);
+    });
+
+    it('asks to try again, and brings the app back, when the window was closed meanwhile', async () => {
+        const callback = await listen();
+        const redirect = open(authUrl(callback));
+        pageGone = true;
+
+        const page = await request(`${callback}?code=one-shot`);
+
+        assert.match(page.body, /try again/);
+        await redirect;
+        assert.equal(shown, 1);
     });
 
     it('hands back a refusal too, so the page stops waiting', async () => {
