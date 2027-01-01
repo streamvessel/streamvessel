@@ -5,11 +5,11 @@ package com.streamvessel.be.service.comparison;
  *
  * @param whyNotComparable null when the two were diffed as text
  * @param identical        the bytes are equal; null when a side was not read whole
- * @param sameETag         the two ETags are equal, as a fact and not a verdict; null when a side has none
+ * @param sameEtag         the two ETags are equal, as a fact and not a verdict; null when a side has none
  * @param diff             the line diff, or for TOO_DIFFERENT its line counts; null otherwise
  */
 public record ObjectComparison(
-        NotComparable whyNotComparable, Boolean identical, Boolean sameETag, TextDiffResult diff) {
+        NotComparable whyNotComparable, Boolean identical, Boolean sameEtag, TextDiffResult diff) {
 
     /** Why two files could not be diffed as text. */
     public enum NotComparable {

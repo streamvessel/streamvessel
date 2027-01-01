@@ -19,6 +19,7 @@ import com.streamvessel.be.service.share.ConnectionAccess;
 import com.streamvessel.be.service.storage.FileOperation;
 import com.streamvessel.be.service.storage.StorageException;
 import com.streamvessel.be.service.storage.StorageGateway;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -37,16 +38,16 @@ import org.springframework.stereotype.Component;
 @Component
 public class McpCompareTools {
 
-    static final Set<FileOperation> OPENING = Set.of(FileOperation.OPEN);
-    static final Set<FileOperation> OPENING_VERSION = Set.of(FileOperation.OPEN, FileOperation.HISTORY);
+    private static final Set<FileOperation> OPENING = Set.of(FileOperation.OPEN);
+    private static final Set<FileOperation> OPENING_VERSION = Set.of(FileOperation.OPEN, FileOperation.HISTORY);
 
-    static final int DEFAULT_CONTEXT = 3;
-    static final int MAX_CONTEXT = 20;
+    private static final int DEFAULT_CONTEXT = 3;
+    private static final int MAX_CONTEXT = 20;
 
-    static final String DIFF_POOL_FULL = "The server is comparing too many files at once and this call was "
+    private static final String DIFF_POOL_FULL = "The server is comparing too many files at once and this call was "
             + "refused. Wait a few seconds and retry; repeating immediately may be refused again.";
 
-    static final String CHANGING = "The file changed while it was being read, and again on a second read, so "
+    private static final String CHANGING = "The file changed while it was being read, and again on a second read, so "
             + "there is no one revision to compare. Try again once it stops changing.";
 
     private final McpCallContext callContext;
@@ -69,6 +70,13 @@ public class McpCompareTools {
 
         String path() {
             return bucket + "/" + key + (versionId == null ? "" : "@" + versionId);
+        }
+
+        boolean namesSameFileAs(Side other) {
+            return connectionId.equals(other.connectionId)
+                    && bucket.equals(other.bucket)
+                    && key.equals(other.key)
+                    && Objects.equals(versionId, other.versionId);
         }
     }
 
@@ -159,7 +167,7 @@ public class McpCompareTools {
                 blankToNull(toVersionId));
         requireNamed(from);
         requireNamed(to);
-        if (from.equals(new Side("from", to.connectionId(), to.bucket(), to.key(), to.versionId()))) {
+        if (from.namesSameFileAs(to)) {
             throw new McpToolException("Both sides name the same file. Name another file with toKey (and "
                     + "toBucket or toConnectionId), or an old version with versionId or toVersionId.");
         }
@@ -205,7 +213,10 @@ public class McpCompareTools {
         try {
             return objectComparisonService.read(gw, side.bucket(), side.key(), side.versionId(), limit);
         } catch (StorageException e) {
-            if (e.getKind() == StorageException.Kind.SERVICE && e.getStatusCode() == 404) {
+            // A missing bucket is a 404 too, and its own message says so better than "no file".
+            if (e.getKind() == StorageException.Kind.SERVICE
+                    && e.getStatusCode() == 404
+                    && !"NoSuchBucket".equals(e.getErrorCode())) {
                 throw new McpToolException(
                         side.versionId() == null
                                 ? "There is no file at %s.".formatted(side.path())
@@ -262,9 +273,9 @@ public class McpCompareTools {
                 why == null,
                 why == null ? null : why.name(),
                 comparison.identical(),
-                comparison.sameETag(),
+                comparison.sameEtag(),
                 summary,
-                why == null && diff != null ? diff.diff() : null,
+                diff == null ? null : diff.diff(),
                 diff != null && diff.truncated(),
                 reason(why, fromObject, toObject, diff, limit));
     }
@@ -287,12 +298,9 @@ public class McpCompareTools {
             TextDiffResult diff,
             int limit) {
         if (why == ObjectComparison.NotComparable.TOO_LARGE) {
-            String sides;
-            if (from.tooLarge() && to.tooLarge()) {
-                sides = "Both files are";
-            } else {
-                sides = from.tooLarge() ? "The from file is" : "The to file is";
-            }
+            String sides = from.tooLarge() && to.tooLarge()
+                    ? "Both files are"
+                    : from.tooLarge() ? "The from file is" : "The to file is";
             return ("%s larger than the %d bytes this tool reads, so nothing was compared. read_object with "
                             + "head, tail or offset reads part of a file.")
                     .formatted(sides, limit);

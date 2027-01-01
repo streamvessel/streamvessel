@@ -50,7 +50,7 @@ public record DecodedText(String text, boolean bom) {
     }
 
     /** Bytes that start no valid UTF-8 sequence, or are cut short in one. */
-    static int invalidUtf8Bytes(byte[] bytes) {
+    private static int invalidUtf8Bytes(byte[] bytes) {
         int invalid = 0;
         int index = 0;
         while (index < bytes.length) {

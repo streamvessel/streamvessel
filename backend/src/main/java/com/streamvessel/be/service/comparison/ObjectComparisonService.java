@@ -2,6 +2,7 @@ package com.streamvessel.be.service.comparison;
 
 import com.streamvessel.be.mcp.TextTypes;
 import com.streamvessel.be.service.comparison.ObjectComparison.NotComparable;
+import com.streamvessel.be.service.storage.MultipartETag;
 import com.streamvessel.be.service.storage.ObjectMeta;
 import com.streamvessel.be.service.storage.StorageException;
 import com.streamvessel.be.service.storage.StorageGateway;
@@ -116,41 +117,38 @@ public class ObjectComparisonService {
                     : gw.getObjectVersionMetadata(bucket, key, versionId);
             Long size = meta.contentLength();
             if (size != null && size > limit) {
-                return side(bucket, key, versionId, meta, size, null);
+                return side(key, meta, size, null);
             }
-            byte[] bytes;
+            byte[] bytes = null;
+            boolean replaced;
             try {
                 StoredObjectContent content = versionId == null
                         ? gw.getObject(bucket, key, meta.eTag())
                         : gw.getObjectVersion(bucket, key, versionId);
                 bytes = readCapped(content, limit + 1);
+                // A provider that ignores If-Match on a GET still shows a replaced file by its length,
+                // so that is checked before the ceiling: a file that grew is read again.
+                replaced = versionId == null && size != null && size != bytes.length;
+                if (!replaced && bytes.length > limit) {
+                    return side(key, meta, size, null);
+                }
             } catch (StorageException e) {
-                if (versionId == null && e.isPreconditionFailed()) {
-                    if (attempt == 1) {
-                        continue;
-                    }
-                    throw new ObjectChangingException();
+                if (versionId != null || !e.isPreconditionFailed()) {
+                    throw e;
                 }
-                throw e;
+                replaced = true;
             }
-            if (bytes.length > limit) {
-                return side(bucket, key, versionId, meta, size, null);
+            if (!replaced) {
+                return side(key, meta, (long) bytes.length, bytes);
             }
-            if (versionId == null && size != null && size != bytes.length) {
-                // A provider that ignores If-Match on a GET still shows a replaced file by its length.
-                if (attempt == 1) {
-                    continue;
-                }
+            if (attempt > 1) {
                 throw new ObjectChangingException();
             }
-            return side(bucket, key, versionId, meta, (long) bytes.length, bytes);
         }
     }
 
-    private static ComparedObject side(
-            String bucket, String key, String versionId, ObjectMeta meta, Long size, byte[] bytes) {
-        return new ComparedObject(
-                bucket, key, versionId, size, meta.eTag(), meta.lastModified(), meta.contentType(), bytes);
+    private static ComparedObject side(String key, ObjectMeta meta, Long size, byte[] bytes) {
+        return new ComparedObject(key, size, meta.eTag(), meta.lastModified(), meta.contentType(), bytes);
     }
 
     /**
@@ -160,51 +158,41 @@ public class ObjectComparisonService {
      * @throws DiffPoolFullException when every diff thread is busy and the queue is full
      */
     public ObjectComparison compare(ComparedObject from, ComparedObject to, ComparisonSettings settings) {
-        Boolean sameETag = from.eTag() == null || to.eTag() == null
+        Boolean sameEtag = from.eTag() == null || to.eTag() == null
                 ? null
-                : unquoted(from.eTag()).equalsIgnoreCase(unquoted(to.eTag()));
+                : MultipartETag.normalise(from.eTag()).equalsIgnoreCase(MultipartETag.normalise(to.eTag()));
         if (from.tooLarge() || to.tooLarge()) {
-            return new ObjectComparison(NotComparable.TOO_LARGE, null, sameETag, null);
+            return new ObjectComparison(NotComparable.TOO_LARGE, null, sameEtag, null);
         }
         boolean identical = Arrays.equals(from.bytes(), to.bytes());
         DecodedText fromText = textOf(from);
         DecodedText toText = textOf(to);
         if (fromText == null || toText == null) {
-            return new ObjectComparison(NotComparable.NOT_TEXT, identical, sameETag, null);
+            return new ObjectComparison(NotComparable.NOT_TEXT, identical, sameEtag, null);
         }
         if (identical) {
-            int lines = TextDiff.Lines.of(fromText.text()).size();
             return new ObjectComparison(
                     null,
                     true,
-                    sameETag,
-                    new TextDiffResult(
-                            false, lines, lines, 0, 0, 0, 0, null, settings.summaryOnly() ? null : "", false, null));
+                    sameEtag,
+                    TextDiffResult.identical(TextDiff.Lines.count(fromText.text()), settings.summaryOnly()));
         }
-        TextDiffResult diff = textDiffRunner.run(new TextDiffRequest(
-                settings.fromLabel(),
-                settings.toLabel(),
-                fromText,
-                toText,
-                settings.ignoreWhitespace(),
-                settings.context(),
-                settings.maxDiffBytes(),
-                settings.summaryOnly()));
-        return new ObjectComparison(diff.tooDifferent() ? NotComparable.TOO_DIFFERENT : null, false, sameETag, diff);
+        TextDiffResult diff = textDiffRunner.run(new TextDiffRequest(fromText, toText, settings));
+        return new ObjectComparison(diff.tooDifferent() ? NotComparable.TOO_DIFFERENT : null, false, sameEtag, diff);
     }
 
     /**
      * The side as text, or null. A declared text type, a text name or a type that declares nothing
      * lets the bytes decide; any other declared type (an image, a PDF) is not text.
      */
-    static DecodedText textOf(ComparedObject side) {
+    private static DecodedText textOf(ComparedObject side) {
         if (!TextTypes.isTextual(side.contentType()) && !isTextName(side.key()) && !isUndeclared(side.contentType())) {
             return null;
         }
         return DecodedText.of(side.bytes());
     }
 
-    static boolean isTextName(String key) {
+    private static boolean isTextName(String key) {
         String name = key.substring(key.lastIndexOf('/') + 1).toLowerCase(Locale.ROOT);
         int dot = name.lastIndexOf('.');
         if (dot < 0) {
@@ -219,12 +207,6 @@ public class ObjectComparisonService {
             return true;
         }
         return UNDECLARED_TYPES.contains(contentType.split(";")[0].trim().toLowerCase(Locale.ROOT));
-    }
-
-    private static String unquoted(String eTag) {
-        return eTag.startsWith("\"") && eTag.endsWith("\"") && eTag.length() >= 2
-                ? eTag.substring(1, eTag.length() - 1)
-                : eTag;
     }
 
     private static byte[] readCapped(StoredObjectContent content, int limit) {

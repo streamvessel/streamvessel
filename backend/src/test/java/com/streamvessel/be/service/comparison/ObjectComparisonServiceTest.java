@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import software.amazon.awssdk.http.Abortable;
 
 /** Reading each side under the ceiling, the GET pinned to the HEAD, and how bytes and names decide. */
 class ObjectComparisonServiceTest {
@@ -97,7 +98,7 @@ class ObjectComparisonServiceTest {
 
         ObjectComparison comparison = service.compare(from, to, settings());
 
-        assertThat(comparison.sameETag()).isTrue();
+        assertThat(comparison.sameEtag()).isTrue();
         assertThat(comparison.identical()).isFalse();
         assertThat(comparison.diff().linesAdded()).isEqualTo(1);
     }
@@ -110,7 +111,7 @@ class ObjectComparisonServiceTest {
         ObjectComparison comparison = service.compare(from, to, settings());
 
         assertThat(comparison.identical()).isTrue();
-        assertThat(comparison.sameETag()).isFalse();
+        assertThat(comparison.sameEtag()).isFalse();
         assertThat(comparison.diff().hunks()).isZero();
     }
 
@@ -173,6 +174,57 @@ class ObjectComparisonServiceTest {
     }
 
     @Test
+    void aFileThatGrewPastTheCeilingSinceItsHeadIsReadAgain() {
+        byte[] small = "small\n".getBytes(StandardCharsets.UTF_8);
+        when(gw.getObjectMetadata(BUCKET, "a.txt"))
+                .thenReturn(meta((long) small.length, "text/plain", "\"old\""))
+                .thenReturn(meta((long) LIMIT + 10, "text/plain", "\"new\""));
+        when(gw.getObject(BUCKET, "a.txt", "\"old\"")).thenReturn(body(new byte[LIMIT + 10], new AtomicInteger()));
+
+        ComparedObject read = service.read(gw, BUCKET, "a.txt", null, LIMIT);
+
+        assertThat(read.tooLarge()).isTrue();
+        assertThat(read.size()).isEqualTo(LIMIT + 10L);
+        assertThat(read.eTag()).isEqualTo("\"new\"");
+    }
+
+    @Test
+    void aFullReadIsAbortedNotDrained() throws IOException {
+        AtomicInteger aborted = new AtomicInteger();
+        AtomicInteger closed = new AtomicInteger();
+        InputStream body = new AbortableStream(new byte[LIMIT * 4], aborted, closed);
+        when(gw.getObjectMetadata(BUCKET, "unsized.txt")).thenReturn(meta(null, "text/plain", "\"u\""));
+        when(gw.getObject(BUCKET, "unsized.txt", "\"u\"")).thenReturn(new StoredObjectContent(body, -1));
+
+        assertThat(service.read(gw, BUCKET, "unsized.txt", null, LIMIT).tooLarge())
+                .isTrue();
+
+        assertThat(aborted.get()).isEqualTo(1);
+        assertThat(closed.get()).isZero();
+    }
+
+    private static final class AbortableStream extends ByteArrayInputStream implements Abortable {
+        private final AtomicInteger aborted;
+        private final AtomicInteger closed;
+
+        AbortableStream(byte[] bytes, AtomicInteger aborted, AtomicInteger closed) {
+            super(bytes);
+            this.aborted = aborted;
+            this.closed = closed;
+        }
+
+        @Override
+        public void abort() {
+            aborted.incrementAndGet();
+        }
+
+        @Override
+        public void close() {
+            closed.incrementAndGet();
+        }
+    }
+
+    @Test
     void aFileOfExactlyTheCeilingIsReadWhole() {
         AtomicInteger read = new AtomicInteger();
         byte[] exact = "a".repeat(LIMIT).getBytes(StandardCharsets.UTF_8);
@@ -224,8 +276,8 @@ class ObjectComparisonServiceTest {
 
         ComparedObject version = service.read(gw, BUCKET, "a.txt", "v1", LIMIT);
 
-        assertThat(version.versionId()).isEqualTo("v1");
         assertThat(version.bytes()).isEqualTo(old);
         verify(gw, never()).getObjectMetadata(BUCKET, "a.txt");
+        verify(gw, never()).getObject(anyString(), anyString(), anyString());
     }
 }

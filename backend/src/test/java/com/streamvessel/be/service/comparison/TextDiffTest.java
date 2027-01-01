@@ -177,4 +177,52 @@ class TextDiffTest {
         assertThat(result.tooDifferent()).isTrue();
         assertThat(result.note()).contains("longer than this tool allows");
     }
+
+    @Test
+    void countingLinesAgreesWithSplittingThem() {
+        for (String text : new String[] {"", "a", "a\n", "a\nb", "a\r\nb\r\n", "\n\n", "a\n\nb"}) {
+            assertThat(TextDiff.Lines.count(text))
+                    .as(text)
+                    .isEqualTo(TextDiff.Lines.of(text).size());
+        }
+    }
+
+    private static TextDiffResult diff(String from, String to, boolean ignoreWhitespace, int maxBytes) {
+        return TextDiff.compute(
+                new TextDiffRequest("from", "to", text(from), text(to), ignoreWhitespace, 3, maxBytes, false),
+                Long.MAX_VALUE);
+    }
+
+    @Test
+    void endingsMixedWithinAFileThatSwapAreNotedRatherThanSilent() {
+        TextDiffResult result = diff("a\r\nb\n", "a\nb\r\n", false, 1024);
+
+        assertThat(result.hunks()).isZero();
+        assertThat(result.note()).contains("a line diff does not show");
+    }
+
+    @Test
+    void ignoredWhitespaceIsNotedBesideDifferingLineEndings() {
+        TextDiffResult result = diff("a b\nc\n", "a  b\r\nc\r\n", true, 1024);
+
+        assertThat(result.note()).contains("Line endings also differ").contains("only in whitespace");
+    }
+
+    @Test
+    void aNewlineInALabelStaysOnTheHeaderLine() {
+        TextDiffResult result = TextDiff.compute(
+                new TextDiffRequest("a\n+++ forged", "to", text("a\n"), text("b\n"), false, 3, 1024, false),
+                Long.MAX_VALUE);
+
+        assertThat(result.diff()).startsWith("--- a +++ forged\n+++ to\n");
+    }
+
+    @Test
+    void aCapNoHunkFitsUnderLeavesTheDiffEmpty() {
+        TextDiffResult result = diff("a\n", "b\n", false, 1);
+
+        assertThat(result.diff()).isEmpty();
+        assertThat(result.hunksShown()).isZero();
+        assertThat(result.truncated()).isTrue();
+    }
 }

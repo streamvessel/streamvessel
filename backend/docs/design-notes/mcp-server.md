@@ -1608,11 +1608,15 @@ The answer is honest about what it knows:
   give equal bytes different ETags, and a provider's ETag may not be an MD5 at all.
 - Text is UTF-8. A side is text by its content type or its name (an `.env` uploaded as
   `application/octet-stream` is text) and when its bytes decode: no NUL byte, no UTF-16 BOM, and
-  at most 10% invalid UTF-8. A declared image or archive is never text. Otherwise `NOT_TEXT`, with
-  `identical` still answered.
-- When only line endings, the final newline or a UTF-8 BOM differ, the diff is empty and
-  `onlyDiffersIn` names them (`LINE_ENDINGS`, `TRAILING_NEWLINE`, `BOM`). Line endings beside real
-  changes are noted, not shown on every line.
+  at most 10% invalid UTF-8. Any other declared type, an image or an archive, is not text unless
+  its name is. Otherwise `NOT_TEXT`, with `identical` still answered.
+- When only line endings, the final newline or a UTF-8 BOM differ, `onlyDiffersIn` names them
+  (`LINE_ENDINGS`, `TRAILING_NEWLINE`, `BOM`). Line endings and a BOM leave the diff empty; a final
+  newline shows, as in git, as the last line removed and added with "\ No newline at end of file".
+  Line endings beside real changes are noted, not shown on every line. Bytes that differ where no
+  line does (endings mixed within a file, invalid UTF-8) get a note saying so.
+- The diff deadline counts from when a thread starts the diff. A diff still queued after the
+  deadline and its grace is refused as retryable, like a full pool, not answered `TOO_DIFFERENT`.
 - A missing side says which: "to: There is no file at …".
 
 The audit row keeps the from side in its connection, bucket and key columns, and the to side in

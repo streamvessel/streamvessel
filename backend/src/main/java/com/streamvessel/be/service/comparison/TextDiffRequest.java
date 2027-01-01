@@ -18,4 +18,17 @@ public record TextDiffRequest(
         boolean ignoreWhitespace,
         int context,
         int maxDiffBytes,
-        boolean summaryOnly) {}
+        boolean summaryOnly) {
+
+    TextDiffRequest(DecodedText from, DecodedText to, ComparisonSettings settings) {
+        this(
+                settings.fromLabel(),
+                settings.toLabel(),
+                from,
+                to,
+                settings.ignoreWhitespace(),
+                settings.context(),
+                settings.maxDiffBytes(),
+                settings.summaryOnly());
+    }
+}

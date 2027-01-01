@@ -7,8 +7,12 @@ import com.github.difflib.patch.DeltaType;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.BiPredicate;
+import java.util.function.Function;
+import java.util.regex.Pattern;
 
 /**
  * A bounded unified line diff of two texts. The common start and end are trimmed off first, so a
@@ -18,19 +22,23 @@ import java.util.function.BiPredicate;
 final class TextDiff {
 
     /** The most lines a side may have once the common start and end are trimmed off. */
-    static final int MAX_LINES = 20_000;
+    private static final int MAX_LINES = 20_000;
 
     /**
      * The most edits Myers' diff may explore. Its memory grows with the square of the edits: at
      * 2,000 a worst case holds under 8 MB, which two at once can afford on a 128 MB heap.
      */
-    static final int MAX_EDITS = 2_000;
+    private static final int MAX_EDITS = 2_000;
 
     /** A line longer than this is shown cut, around where it first differs from its counterpart. */
     static final int MAX_LINE_CHARS = 1_000;
 
     /** How much of a long changed line is kept before the point where it first differs. */
     private static final int LEAD_BEFORE_CHANGE = 100;
+
+    private static final Pattern WHITESPACE_RUN = Pattern.compile("\\s+");
+
+    private static final Pattern CONTROL = Pattern.compile("\\p{Cntrl}");
 
     private static final String NO_NEWLINE = "\\ No newline at end of file\n";
 
@@ -60,6 +68,17 @@ final class TextDiff {
             return new Lines(List.copyOf(lines), crlf, lf, start == text.length());
         }
 
+        /** How many lines {@link #of} would split {@code text} into, without splitting it. */
+        static int count(String text) {
+            int count = 0;
+            int start = 0;
+            for (int newline = text.indexOf('\n'); newline >= 0; newline = text.indexOf('\n', start)) {
+                count++;
+                start = newline + 1;
+            }
+            return start < text.length() ? count + 1 : count;
+        }
+
         int size() {
             return lines.size();
         }
@@ -82,7 +101,7 @@ final class TextDiff {
     static TextDiffResult compute(TextDiffRequest request, long deadlineNanos) {
         Lines from = Lines.of(request.from().text());
         Lines to = Lines.of(request.to().text());
-        BiPredicate<Line, Line> equal = request.ignoreWhitespace() ? TextDiff::equalIgnoringWhitespace : Line::equals;
+        BiPredicate<Line, Line> equal = request.ignoreWhitespace() ? equalIgnoringWhitespace() : Line::equals;
 
         int fromSize = from.size();
         int toSize = to.size();
@@ -137,8 +156,8 @@ final class TextDiff {
         if (!request.summaryOnly()) {
             StringBuilder text = new StringBuilder();
             if (!hunks.isEmpty()) {
-                text.append("--- ").append(request.fromLabel()).append('\n');
-                text.append("+++ ").append(request.toLabel()).append('\n');
+                text.append("--- ").append(oneLine(request.fromLabel())).append('\n');
+                text.append("+++ ").append(oneLine(request.toLabel())).append('\n');
             }
             int bytes = utf8Length(text);
             for (List<Change> hunk : hunks) {
@@ -152,18 +171,26 @@ final class TextDiff {
                 bytes += hunkBytes;
                 hunksShown++;
             }
-            diff = text.toString();
+            // A header with no hunk under it says nothing.
+            diff = hunksShown == 0 ? "" : text.toString();
         }
 
         List<TextDifference> kinds = differencesBesideLines(request, from, to);
-        boolean sameLines = contentsOf(from).equals(contentsOf(to));
+        boolean sameLines = sameContents(from, to);
         List<TextDifference> onlyDiffersIn = sameLines && !kinds.isEmpty() ? kinds : null;
-        String note = null;
+        List<String> notes = new ArrayList<>();
         if (!sameLines && kinds.contains(TextDifference.LINE_ENDINGS)) {
-            note = "Line endings also differ (CRLF on one side, LF on the other); the diff does not show them.";
-        } else if (!sameLines && changes.isEmpty()) {
-            note = "The files differ only in whitespace, which ignoreWhitespace leaves out.";
+            notes.add("Line endings also differ (CRLF on one side, LF on the other); the diff does not show them.");
         }
+        if (!sameLines && changes.isEmpty()) {
+            notes.add("The files differ only in whitespace, which ignoreWhitespace leaves out.");
+        }
+        if (sameLines && kinds.isEmpty()) {
+            // Only differing bytes reach a diff, so something the lines cannot show differs.
+            notes.add("The bytes differ in ways a line diff does not show: line endings mixed within a file,"
+                    + " or bytes that are not valid UTF-8.");
+        }
+        String note = notes.isEmpty() ? null : String.join(" ", notes);
         return new TextDiffResult(
                 false,
                 fromSize,
@@ -322,13 +349,16 @@ final class TextDiff {
         return index;
     }
 
-    private static boolean equalIgnoringWhitespace(Line one, Line other) {
-        return one.lastWithoutNewline() == other.lastWithoutNewline()
-                && squeezed(one.content()).equals(squeezed(other.content()));
-    }
-
-    private static String squeezed(String content) {
-        return content.strip().replaceAll("\\s+", " ");
+    /**
+     * Lines equal once stripped and with each whitespace run made one space. Each line is squeezed
+     * once, not on every one of the diff's comparisons.
+     */
+    private static BiPredicate<Line, Line> equalIgnoringWhitespace() {
+        Map<Line, String> squeezed = new HashMap<>();
+        Function<Line, String> squeeze =
+                line -> WHITESPACE_RUN.matcher(line.content().strip()).replaceAll(" ");
+        return (one, other) -> one.lastWithoutNewline() == other.lastWithoutNewline()
+                && squeezed.computeIfAbsent(one, squeeze).equals(squeezed.computeIfAbsent(other, squeeze));
     }
 
     /** What differs between the texts that the lines themselves do not carry. */
@@ -347,8 +377,21 @@ final class TextDiff {
         return kinds;
     }
 
-    private static List<String> contentsOf(Lines lines) {
-        return lines.lines().stream().map(Line::content).toList();
+    private static boolean sameContents(Lines from, Lines to) {
+        if (from.size() != to.size()) {
+            return false;
+        }
+        for (int index = 0; index < from.size(); index++) {
+            if (!from.get(index).content().equals(to.get(index).content())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** A key or connection name with its control characters shown as spaces, so it stays one line. */
+    private static String oneLine(String label) {
+        return CONTROL.matcher(label).replaceAll(" ");
     }
 
     private static int utf8Length(CharSequence text) {

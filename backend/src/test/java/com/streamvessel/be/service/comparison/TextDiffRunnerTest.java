@@ -69,4 +69,24 @@ class TextDiffRunnerTest {
             runner.stop();
         }
     }
+
+    @Test
+    void aDiffStillQueuedAtItsDeadlineIsRefusedForARetry() throws InterruptedException {
+        TextDiffRunner runner = new TextDiffRunner(1, 1, Duration.ofMillis(100));
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        try {
+            runner.submit(() -> {
+                started.countDown();
+                release.await();
+                return null;
+            });
+            started.await();
+
+            assertThatThrownBy(() -> runner.run(request("a\n", "b\n"))).isInstanceOf(DiffPoolFullException.class);
+        } finally {
+            release.countDown();
+            runner.stop();
+        }
+    }
 }

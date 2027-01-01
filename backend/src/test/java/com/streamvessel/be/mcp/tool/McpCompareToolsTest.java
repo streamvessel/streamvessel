@@ -15,14 +15,11 @@ import static org.mockito.Mockito.when;
 import com.streamvessel.be.mcp.McpCallContext;
 import com.streamvessel.be.mcp.McpTestAccess;
 import com.streamvessel.be.mcp.McpTestProperties;
+import com.streamvessel.be.mcp.McpTestSecurityContext;
 import com.streamvessel.be.mcp.McpToolException;
 import com.streamvessel.be.mcp.dto.McpObjectComparison;
 import com.streamvessel.be.mcp.token.FilePermission;
 import com.streamvessel.be.mcp.token.FilePermissions;
-import com.streamvessel.be.mcp.token.McpAutomationPermission;
-import com.streamvessel.be.mcp.token.McpTokenKind;
-import com.streamvessel.be.mcp.token.TokenScopes;
-import com.streamvessel.be.mcp.transport.McpTokenAuthentication;
 import com.streamvessel.be.repository.entity.HistoryAccess;
 import com.streamvessel.be.repository.entity.S3ConnectionEntity;
 import com.streamvessel.be.repository.entity.SharePermission;
@@ -117,17 +114,7 @@ class McpCompareToolsTest {
     }
 
     private static void key(Long userId, FilePermission... permissions) {
-        var context = SecurityContextHolder.createEmptyContext();
-        context.setAuthentication(new McpTokenAuthentication(
-                userId,
-                FilePermissions.of(permissions),
-                UUID.randomUUID(),
-                TokenScopes.UNRESTRICTED,
-                false,
-                McpTokenKind.PERSONAL,
-                McpAutomationPermission.NONE,
-                "agent"));
-        SecurityContextHolder.setContext(context);
+        McpTestSecurityContext.authenticate(userId, FilePermissions.of(permissions));
     }
 
     private static ObjectMeta meta(int size, String eTag) {
@@ -252,6 +239,24 @@ class McpCompareToolsTest {
     }
 
     @Test
+    void aMissingBucketIsNotCalledAMissingFile() {
+        key(OWNER, FilePermission.OPEN);
+        reaching(
+                OWNER,
+                ConnectionAccess.asOwner(connection(FIRST, OWNER)),
+                ConnectionAccess.asOwner(connection(SECOND, OWNER)));
+        holding(firstStorage, "app.yaml", "a: 1\n", "\"e1\"");
+        when(firstStorage.getObjectMetadata("gone", "app.yaml"))
+                .thenThrow(StorageException.service("NoSuchBucket", 404, "The bucket does not exist", null));
+
+        assertThatThrownBy(() -> tools.compareObjects(
+                        FIRST, BUCKET, "app.yaml", null, null, "gone", null, null, null, null, null, null))
+                .isInstanceOf(McpToolException.class)
+                .hasMessageStartingWith("to: ")
+                .satisfies(refused -> assertThat(refused.getMessage()).doesNotContain("There is no file"));
+    }
+
+    @Test
     void bothSidesNamingOneFileIsRefused() {
         key(OWNER, FilePermission.OPEN);
 
@@ -265,14 +270,14 @@ class McpCompareToolsTest {
     }
 
     @Test
-    void aFullDiffPoolAnswers429() {
+    void aFullDiffPoolAsksTheModelToRetry() {
         key(OWNER, FilePermission.OPEN);
         reaching(
                 OWNER,
                 ConnectionAccess.asOwner(connection(FIRST, OWNER)),
                 ConnectionAccess.asOwner(connection(SECOND, OWNER)));
         ObjectComparisonService full = mock(ObjectComparisonService.class);
-        ComparedObject object = new ComparedObject(BUCKET, "x", null, 2L, "\"e\"", null, "text/plain", new byte[2]);
+        ComparedObject object = new ComparedObject("x", 2L, "\"e\"", null, "text/plain", new byte[2]);
         when(full.read(any(), anyString(), anyString(), any(), anyInt())).thenReturn(object);
         when(full.compare(any(), any(), any())).thenThrow(new DiffPoolFullException());
         McpCompareTools refusing = new McpCompareTools(callContext, full, McpTestProperties.defaults());

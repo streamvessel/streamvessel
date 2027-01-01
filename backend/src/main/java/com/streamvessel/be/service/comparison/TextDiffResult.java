@@ -30,6 +30,11 @@ public record TextDiffResult(
         boolean truncated,
         String note) {
 
+    /** Two texts equal line for line: no change, and an empty diff unless none is rendered. */
+    static TextDiffResult identical(int lines, boolean summaryOnly) {
+        return new TextDiffResult(false, lines, lines, 0, 0, 0, 0, null, summaryOnly ? null : "", false, null);
+    }
+
     static TextDiffResult tooDifferent(int fromLines, int toLines, String note) {
         return new TextDiffResult(true, fromLines, toLines, 0, 0, 0, 0, null, null, false, note);
     }
