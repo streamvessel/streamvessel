@@ -13,6 +13,13 @@
     border-bottom: 1px solid var(--p-content-border-color);
 }
 
+.assistant-head-text {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 5.5rem;
+}
+
 .assistant-context {
     display: flex;
     align-items: center;
@@ -43,6 +50,57 @@
     // The picker gives up width before the place is cut to its first letter; PrimeNG ends its name in an ellipsis.
     .p-select {
         min-width: 0;
+    }
+}
+
+// Beside the panes the dock's own header says Assistant and closes it; these are the phone sheet's.
+// Keep in step with NARROW_SCREEN_QUERY.
+@media (min-width: 768px) {
+    .assistant-sheet-only {
+        display: none !important;
+    }
+}
+
+.assistant-sheet-title {
+    margin: 0;
+    color: var(--p-heading-color);
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.25;
+
+    &:focus {
+        outline: none;
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--p-focus-ring-color, var(--p-primary-color));
+        outline-offset: 2px;
+    }
+}
+
+// On a phone: one 52 px header, the way back first and each control a 44 px target.
+@media (max-width: 767.98px) {
+    .assistant-head {
+        min-height: 52px;
+        gap: 0.125rem;
+        padding: 0.25rem;
+
+        .p-button.p-button-icon-only {
+            width: 44px;
+            height: 44px;
+        }
+    }
+
+    .assistant-context {
+        font-size: 0.8125rem;
+    }
+
+    // Settings has its own title, and nothing to act on in the head.
+    .assistant-head.is-settings {
+        .assistant-context,
+        .assistant-head-actions {
+            display: none;
+        }
     }
 }
 

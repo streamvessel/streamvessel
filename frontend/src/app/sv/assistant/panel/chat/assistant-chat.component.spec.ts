@@ -91,6 +91,7 @@ describe('AssistantChatComponent', () => {
         streams[0].end();
         await waitUntil(() => !chat.running());
         await fixture.whenStable();
+        // Outside a phone's sheet the long form; the sheet's short one is in the phone e2e spec.
         expect(input().placeholder).toBe('Choose an answer above, or type to do something else');
     });
 

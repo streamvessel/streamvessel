@@ -4,6 +4,7 @@ import { Location } from '@angular/common';
 import { DestroyRef, ElementRef, NgZone, TemplateRef } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Observable, Subject, of } from 'rxjs';
+import { AssistantSheet } from '../../../assistant/assistant-sheet.service';
 import { ExplorerShellComponent } from './explorer-shell.component';
 import { PersistedWorkspace, S3StateService } from '../../service/s3-state.service';
 import { ExplorerView } from '../file-explorer/file-explorer-types';
@@ -56,7 +57,7 @@ describe('ExplorerShellComponent', () => {
         // A hand-built component has no host in the document, so the boot-time seed
         // measures nothing by default and leaves the width below to stand.
         { nativeElement: { getBoundingClientRect: () => ({ width: hostWidth }) } } as ElementRef<HTMLElement>, { run: (fn: () => unknown) => fn() } as NgZone, { onDestroy: (fn: () => void) => { destroyCallbacks.push(fn); return () => { }; } } as DestroyRef,
-            { shown: () => false } as unknown as ServerFeatures);
+            { shown: () => false } as unknown as ServerFeatures, new AssistantSheet(location));
         // Stands in for the ResizeObserver, which never runs on a hand-built component.
         (built as any).rowWidth = rowWidth;
         return built;
@@ -83,7 +84,7 @@ describe('ExplorerShellComponent', () => {
         state.whenReady.mockReturnValue(Promise.resolve());
         state.getWorkspace.mockReturnValue(null);
         analytics = spyObj<AnalyticsService>('AnalyticsService', ['trackExplorerViewSelected', 'trackPaneAdded', 'trackPaneRemoved']);
-        location = spyObj<Location>('Location', ['replaceState']);
+        location = spyObj<Location>('Location', ['replaceState', 'getState', 'subscribe', 'go', 'path', 'back']);
         router = spyObj<Router>('Router', ['navigate']);
         router.navigate.mockReturnValue(Promise.resolve(true));
         component = buildComponent();

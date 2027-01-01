@@ -12,6 +12,8 @@ import { ClipboardContents, ExplorerClipboardService } from '../../file-actions/
 export class ExplorerStatusStripComponent {
 
     @Input() selectionCount = 0;
+    /** Drawn with nothing selected or held, for what is projected at its end (the assistant, on a phone). */
+    @Input() shown = false;
 
     contents: ClipboardContents | null = null;
 

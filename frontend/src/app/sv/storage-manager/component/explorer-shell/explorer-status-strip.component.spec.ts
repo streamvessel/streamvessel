@@ -88,4 +88,13 @@ describe('ExplorerStatusStripComponent', () => {
         expect(selection().textContent.trim()).toBe('1 selected');
         expect(status()).not.toBeNull();
     });
+
+    // On a phone the shell puts the assistant at its end, so it is there with nothing selected or held.
+    it('is drawn empty when asked, for what is projected at its end', () => {
+        fixture.componentRef.setInput('shown', true);
+        fixture.detectChanges();
+        expect(status()).not.toBeNull();
+        expect(selection()).toBeNull();
+        expect(clipboardStatus()).toBeNull();
+    });
 });

@@ -1,9 +1,19 @@
-<div class="assistant-head">
-    <div class="assistant-context" data-testid="assistant-context" [attr.data-state]="place().state" [title]="line()">
-        <i class="pi pi-database" aria-hidden="true"></i>
-        <span class="assistant-context-place">{{ line() }}</span>
-        <span *ngIf="selected() > 0" class="assistant-context-selection" data-testid="assistant-context-selection">
-            · {{ selected().toLocaleString() }} selected</span>
+<!-- On a phone this is the sheet's one header: the way back, the title over what the assistant works on, and its actions. -->
+<div class="assistant-head" [class.is-settings]="state.view() === 'settings'">
+    <p-button *ngIf="sheet?.narrow()" icon="pi pi-arrow-left" [text]="true" [rounded]="true" styleClass="assistant-head-back"
+              [ariaLabel]="state.view() === 'settings' ? 'Back to assistant' : 'Back to files'"
+              [attr.data-testid]="state.view() === 'settings' ? 'assistant-settings-back' : 'assistant-sheet-close'"
+              (onClick)="state.view() === 'settings' ? toggleSettings() : closeSheet()"></p-button>
+    <div class="assistant-head-text">
+        <h2 class="assistant-sheet-only assistant-sheet-title" tabindex="-1" data-sheet-heading
+            data-testid="assistant-sheet-title">{{ state.view() === 'settings' ? 'Settings' : 'Assistant' }}</h2>
+        <div class="assistant-context" data-testid="assistant-context" [attr.data-state]="place().state" [title]="line()"
+             [attr.aria-label]="'Assistant works on: ' + line() + (selected() > 0 ? ', ' + selected() + ' selected' : '')">
+            <i class="pi pi-database" aria-hidden="true"></i>
+            <span class="assistant-context-place">{{ line() }}</span>
+            <span *ngIf="selected() > 0" class="assistant-context-selection" data-testid="assistant-context-selection">
+                · {{ selected().toLocaleString() }} selected</span>
+        </div>
     </div>
     <div class="assistant-head-actions">
         <p-select *ngIf="chooseService()" [options]="serviceOptions()" optionLabel="label" optionValue="value"

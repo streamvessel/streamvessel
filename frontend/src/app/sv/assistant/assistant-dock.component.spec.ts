@@ -6,6 +6,9 @@ import { assistantHostProviders, FakeExplorer, fakeExplorer, waitUntil } from '.
 import { ASSISTANT_DOCK_WIDTH_KEY, AssistantDockComponent } from './assistant-dock.component';
 import { KeyValueStorage } from '../../service/runtime/key-value-storage';
 import { FakeKeyValueStorage } from '../../service/runtime/testing/fake-key-value-storage';
+import { Location } from '@angular/common';
+import { SpyLocation } from '@angular/common/testing';
+import { AssistantSheet } from './assistant-sheet.service';
 
 describe('AssistantDockComponent', () => {
     let fixture: ComponentFixture<AssistantDockComponent>;
@@ -85,5 +88,46 @@ describe('AssistantDockComponent', () => {
         edge.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
         await waitUntil(() => !store.has(ASSISTANT_DOCK_WIDTH_KEY));
         expect(page().style.flexBasis).toBe('');
+    });
+
+    describe('on a phone', () => {
+        let sheet: AssistantSheet;
+
+        beforeEach(() => {
+            TestBed.resetTestingModule();
+            TestBed.configureTestingModule({
+                declarations: [AssistantDockComponent],
+                imports: [ButtonModule, ProgressSpinnerModule, ResizeEdgeDirective],
+                providers: [...assistantHostProviders(explorer = fakeExplorer()), AssistantSheet,
+                    { provide: Location, useClass: SpyLocation }],
+            });
+            sheet = TestBed.inject(AssistantSheet);
+            sheet.setNarrow(true);
+            sheet.attach();
+            sheet.open();
+            fixture = TestBed.createComponent(AssistantDockComponent);
+        });
+
+        // The sheet holds the focus and reads its heading first, not the input, whose keyboard would hide the transcript.
+        it('is a dialog sized to the visual viewport, which reads its heading and lets the focus go when it closes', async () => {
+            await loaded();
+            await waitUntil(() => document.activeElement?.hasAttribute('data-sheet-heading') ?? false);
+            expect(page().getAttribute('role')).toBe('dialog');
+            expect(page().getAttribute('aria-label')).toBe('Assistant');
+            expect(page().style.getPropertyValue('--sv-sheet-height')).toBe(`${window.visualViewport.height}px`);
+            expect(document.activeElement.textContent.trim()).toBe('Assistant');
+
+            fixture.componentRef.setInput('open', false);
+            fixture.detectChanges();
+            expect(page().hasAttribute('role')).toBe(false);
+            expect(page().style.getPropertyValue('--sv-sheet-height')).toBe('');
+        });
+
+        it('closes by the back arrow in its head', async () => {
+            await loaded();
+            page().querySelector<HTMLButtonElement>('[data-testid="assistant-sheet-close"] button').click();
+            expect(sheet.mode()).toBe('closed');
+            expect(sheet.activity()).toBeNull();
+        });
     });
 });

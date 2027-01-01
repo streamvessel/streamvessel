@@ -227,6 +227,17 @@
     }
 }
 
+// A finger needs a 44 px target; the layout stays as it is.
+@media (pointer: coarse) {
+    .confirm-change-answers p-button .p-button {
+        min-height: 44px;
+    }
+
+    .confirm-change-answers {
+        gap: 0.5rem;
+    }
+}
+
 .confirm-change-step-title {
     font-weight: 600;
 }

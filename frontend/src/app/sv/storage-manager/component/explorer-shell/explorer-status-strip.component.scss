@@ -65,3 +65,15 @@
         padding-inline: 0.5rem;
     }
 }
+
+// What the shell projects at the end: the assistant's button, or its way back, on a phone.
+.status-end {
+    display: flex;
+    flex: 0 1 auto;
+    min-width: 0;
+    margin-left: auto;
+
+    &:empty {
+        display: none;
+    }
+}

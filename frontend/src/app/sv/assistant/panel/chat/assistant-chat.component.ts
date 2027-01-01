@@ -1,5 +1,5 @@
 import {
-    afterNextRender, afterRenderEffect, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, NgZone, signal, viewChild,
+    afterNextRender, afterRenderEffect, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, NgZone, Optional, signal, viewChild,
     ViewEncapsulation,
 } from '@angular/core';
 import { CdkTextareaAutosize } from '@angular/cdk/text-field';
@@ -14,6 +14,7 @@ import { ChatRow } from './chat-rows';
 import { AssistantPlaces } from '../places/assistant-places.service';
 import { parsePlaceHref } from '../places/place';
 import { PLACE_LINK, PLACE_VIEW } from '../safe-markdown';
+import { AssistantSheet } from '../../assistant-sheet.service';
 
 /** How near the end of the transcript still counts as at it, so the answer is followed. */
 const AT_END_PX = 48;
@@ -40,12 +41,13 @@ const INPUT_MAX_ROWS = 8;
 export class AssistantChatComponent {
     protected readonly confirmChange = CONFIRM_CHANGE;
     protected readonly draft = signal('');
+    /** A phone's width, where the long placeholder is cut. */
     protected readonly atEnd = signal(true);
     /** What Continue sends after the run limit: the message the failure asks the user to send. */
     protected readonly goOn = 'Continue.';
     /** Sending while a card waits leaves it unanswered, which the server records as NO_ANSWER: the input says so first. */
     protected readonly placeholder = computed(() => {
-        if (this.chat.awaitingAnswer()) return 'Choose an answer above, or type to do something else';
+        if (this.chat.awaitingAnswer()) return this.sheet?.narrow() ? 'Answer above, or type' : 'Choose an answer above, or type to do something else';
         return this.chat.running() ? 'Add to the answer…' : 'Ask about the files here…';
     });
 
@@ -83,7 +85,8 @@ export class AssistantChatComponent {
 
     constructor(protected chat: AssistantChat, protected state: AssistantPanelState, private clipboard: ClipboardService,
                 private places: AssistantPlaces, private storage: KeyValueStorage,
-                private host: ElementRef<HTMLElement>, zone: NgZone, destroyRef: DestroyRef) {
+                private host: ElementRef<HTMLElement>, zone: NgZone, destroyRef: DestroyRef,
+                @Optional() private sheet: AssistantSheet) {
         afterNextRender(() => {
             void this.storage.get<number>(ASSISTANT_INPUT_HEIGHT_KEY).then(height => {
                 if (typeof height !== 'number') return;
