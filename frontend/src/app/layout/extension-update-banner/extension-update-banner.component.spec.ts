@@ -52,6 +52,12 @@ describe('ExtensionUpdateBannerComponent', () => {
         expect(svc.applyUpdate).toHaveBeenCalledTimes(1);
     });
 
+    it('offers a download where the app cannot install the update itself', () => {
+        updateAvailable$.next({ version: '1.2.3', detectedAt: 1000, manual: true });
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('button.ext-update-apply').textContent).toContain('Download');
+    });
+
     it('calls dismissForSession when Later is clicked', () => {
         updateAvailable$.next({ version: '1.2.3', detectedAt: 1000 });
         fixture.detectChanges();

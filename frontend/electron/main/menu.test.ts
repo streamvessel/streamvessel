@@ -40,6 +40,13 @@ describe('buildMenuTemplate', () => {
         assert.deepEqual(labels(t), ['appMenu', 'File', 'Edit', 'View', 'windowMenu', 'Help']);
     });
 
+    it('names the app in a Mac\'s app menu as people read it', () => {
+        const t = buildMenuTemplate({ platform: 'darwin', isPackaged: true, entries: [], send, appName: 'Stream Vessel Community' });
+        const items = t[0].submenu as { label?: string }[];
+        assert.deepEqual(items.filter(i => i.label).map(i => i.label),
+            ['About Stream Vessel Community', 'Hide Stream Vessel Community', 'Quit Stream Vessel Community']);
+    });
+
     it('puts the native edit menu on a Mac before the page sends its entries', () => {
         const t = buildMenuTemplate({ platform: 'darwin', isPackaged: true, entries: [], send });
         assert.ok(t.some(m => m.role === 'editMenu'));
@@ -136,6 +143,7 @@ describe('registerMenuHandlers', () => {
     let focusedWindow: any;
     const BrowserWindow = { getAllWindows: () => windows, getFocusedWindow: () => focusedWindow };
     let focused: any;
+    let opened: number;
     const edits = (calls: string[], name: string) => ({
         copy: () => calls.push(`${name}:copy`), cut: () => calls.push(`${name}:cut`),
         paste: () => calls.push(`${name}:paste`), selectAll: () => calls.push(`${name}:selectAll`),
@@ -145,11 +153,12 @@ describe('registerMenuHandlers', () => {
         ipcMain = new FakeIpcMain();
         set = [];
         focused = null;
+        opened = 0;
         windows = [{ webContents: pageContents }];
         focusedWindow = null;
         sentToOther.length = 0;
         registerMenuHandlers({ ipc: ipcMain as any, Menu: Menu as any, BrowserWindow: BrowserWindow as any,
-            focusedWebContents: () => focused, platform: 'win32', isPackaged: true });
+            focusedWebContents: () => focused, platform: 'win32', isPackaged: true, openWindow: () => { opened++; } });
     });
 
     it('sets a menu at once', () => {
@@ -194,6 +203,24 @@ describe('registerMenuHandlers', () => {
         sub(set[1], '&File').find(i => i.id === 'rename').click();
         assert.equal(sentToWindow.length, before);
         assert.deepEqual(sentToOther, []);
+    });
+
+    it('opens a window for a pick made with none open, and hands it over once the page listens', () => {
+        windows = [];
+        item(CHECK_FOR_UPDATES_COMMAND).click();
+        assert.equal(opened, 1);
+        const sent: unknown[][] = [];
+        const sender = { send: (...a: unknown[]) => sent.push(a) };
+        ipcMain.listeners.get(Channels.MenuSet)!({ sender }, ENTRIES);
+        ipcMain.listeners.get(Channels.MenuSet)!({ sender }, ENTRIES);
+        assert.deepEqual(sent, [[Channels.MenuCommand, CHECK_FOR_UPDATES_COMMAND]], 'once');
+    });
+
+    it('opens no window for a copy with none open', () => {
+        ipcMain.listeners.get(Channels.MenuSet)!({}, ENTRIES);
+        windows = [];
+        item('copy').click();
+        assert.equal(opened, 0);
     });
 
     it('copies in focused DevTools without asking the page', () => {

@@ -97,3 +97,23 @@ test('Google signs in through the system browser on the default server, and can 
     expect(exchanged.code).toBe('one-shot');
     expect(exchanged.codeVerifier).toBeTruthy();
 });
+
+// A Mac keeps the app running once its window is closed; here it is only kept from quitting.
+test('a window closed during a browser sign-in comes back, and the browser says to try again', async ({ electronApp, appPage }) => {
+    await electronApp.evaluate(({ app, shell }) => {
+        app.removeAllListeners('window-all-closed');
+        app.on('window-all-closed', () => undefined);
+        shell.openExternal = async (url: string) => { (globalThis as any).openedInBrowser = url; };
+    });
+    const opened = () => electronApp.evaluate(() => (globalThis as any).openedInBrowser as string | undefined);
+
+    await openSignIn(appPage);
+    await appPage.getByTestId('login-google').click();
+    await expect.poll(opened).toBeTruthy();
+    const callback = new URL((await opened())!).searchParams.get('client_callback')!;
+    await appPage.close();
+
+    const reopened = electronApp.waitForEvent('window');
+    expect(await (await fetch(`${callback}?code=one-shot`)).text()).toContain('to try again');
+    await reopened;
+});

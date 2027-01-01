@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { appUserModelId, DEFAULT_DISPLAY_NAME, displayName } from './app-identity';
+import { appUserModelId, DEFAULT_DISPLAY_NAME, displayName, downloadPage } from './app-identity';
+
+const dirWith = (pkg: string) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sv-identity-'));
+    fs.writeFileSync(path.join(dir, 'package.json'), pkg);
+    return dir;
+};
 
 describe('appUserModelId', () => {
-    const dirWith = (pkg: string) => {
-        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sv-aumid-'));
-        fs.writeFileSync(path.join(dir, 'package.json'), pkg);
-        return dir;
-    };
-
     it('reads the id the build stamped into package.json', () => {
         assert.equal(appUserModelId(dirWith('{"name":"x","appUserModelId":"com.example.app"}')), 'com.example.app');
     });
@@ -26,13 +26,15 @@ describe('appUserModelId', () => {
     });
 });
 
-describe('displayName', () => {
-    const dirWith = (pkg: string) => {
-        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sv-name-'));
-        fs.writeFileSync(path.join(dir, 'package.json'), pkg);
-        return dir;
-    };
+describe('downloadPage', () => {
+    it('reads the page the build stamped, and takes only an https address', () => {
+        assert.equal(downloadPage(dirWith('{"downloadPage":"https://example.com/latest"}')), 'https://example.com/latest');
+        assert.equal(downloadPage(dirWith('{"downloadPage":"file:///etc/passwd"}')), undefined);
+        assert.equal(downloadPage(dirWith('{}')), undefined);
+    });
+});
 
+describe('displayName', () => {
     it('reads the name the build stamped into package.json', () => {
         assert.equal(displayName(dirWith('{"name":"stream-vessel-community","displayName":"Stream Vessel Community"}')),
             'Stream Vessel Community');

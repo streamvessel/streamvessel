@@ -8,7 +8,7 @@ What Stream Vessel does, and which app does it.
 - **No**: not in this app.
 
 The web app always needs an account. In the extension and the desktop app it is optional.
-The desktop app is for Windows and Linux (x86-64). A self-hosted server can switch some features off; the
+The desktop app is for Windows and Linux (x86-64) and macOS (Apple silicon and Intel). A self-hosted server can switch some features off; the
 [configuration guide](../backend/docs/configuration.md) lists the switches.
 
 ## Storage you can connect

@@ -68,8 +68,22 @@ export function buildMenuTemplate({ platform, isPackaged, entries, send, enabled
     const helpMenu: MenuItemConstructorOptions =
         { label: title('help'), submenu: [...help, ...(help.length ? [{ type: 'separator' as const }] : []), checkForUpdates, ...about] };
 
+    // The role's own items, written out for their labels: Electron would name the app by the
+    // package name.
+    const appMenu: MenuItemConstructorOptions = { role: 'appMenu', submenu: [
+        { role: 'about', label: `About ${appName}` },
+        { type: 'separator' },
+        { role: 'services' },
+        { type: 'separator' },
+        { role: 'hide', label: `Hide ${appName}` },
+        { role: 'hideOthers' },
+        { role: 'unhide' },
+        { type: 'separator' },
+        { role: 'quit', label: `Quit ${appName}` },
+    ] };
+
     return mac
-        ? [{ role: 'appMenu' }, fileMenu, editMenu, viewMenu, { role: 'windowMenu' }, helpMenu]
+        ? [appMenu, fileMenu, editMenu, viewMenu, { role: 'windowMenu' }, helpMenu]
         : [fileMenu, editMenu, viewMenu, helpMenu];
 }
 
@@ -107,16 +121,27 @@ interface MenuDeps {
     platform: NodeJS.Platform;
     isPackaged: boolean;
     appName?: string;
+    /** Opens the app's window for an item picked with none open, as a Mac's menu bar allows. */
+    openWindow: () => void;
 }
 
-export function registerMenuHandlers({ ipc, Menu, BrowserWindow, focusedWebContents, platform, isPackaged, appName }: MenuDeps): void {
+export function registerMenuHandlers({ ipc, Menu, BrowserWindow, focusedWebContents, platform, isPackaged, appName, openWindow }: MenuDeps): void {
     // To the one window the item was picked in, never every window: with two open, a
     // broadcast would rename or delete in both.
+    let waiting: string | null = null;
     const send = (id: string, picked?: WindowLike) => {
         const windows = BrowserWindow.getAllWindows();
         const focused = focusedWebContents();
         if (focused && isNativeRole(id) && !windows.some(win => win.webContents === (focused as object))) {
             focused[id]();
+            return;
+        }
+        if (!windows.length) {
+            // Nothing to copy from or paste into; anything else waits for the new window's page.
+            if (!isNativeRole(id)) {
+                waiting = id;
+                openWindow();
+            }
             return;
         }
         const target = picked ?? BrowserWindow.getFocusedWindow() ?? (windows.length === 1 ? windows[0] : null);
@@ -132,9 +157,14 @@ export function registerMenuHandlers({ ipc, Menu, BrowserWindow, focusedWebConte
     };
 
     apply([]);
-    ipc.on(Channels.MenuSet, (_event, entries: unknown) => {
+    ipc.on(Channels.MenuSet, (event, entries: unknown) => {
         if (Array.isArray(entries)) {
             apply(entries.filter(isEntry));
+        }
+        // The page sends its entries as it starts to listen, so it hears what was picked before.
+        if (waiting !== null) {
+            event.sender.send(Channels.MenuCommand, waiting);
+            waiting = null;
         }
     });
     // In place, never by rebuilding: a rebuild closes a menu the user has open, and the state
