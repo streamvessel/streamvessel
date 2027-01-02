@@ -91,7 +91,11 @@ it. Rules that are load-bearing:
   carries its version in its scope and offers no History. There is no "revert one change". While an
   older version is shown, Copy link and Properties are left out: both are of the file as it is now.
 - **The bar's Restore is the dialog's**, pinned to the current version it listed; a file saved since
-  reads the list again and says so. It offers no Undo: the dialog keeps that.
+  reads the list again and says so. It offers no Undo: the dialog keeps that. As in the dialog, it
+  reads the bucket's versioning again before restoring and asks again if that changed, and it is
+  disabled, with the reason (`restoreRefusal`), for a recipient who may not write.
+- **The bar names what the viewer shows.** The viewer tells it when it kept the file (an editor's
+  unsaved edits), and the bar goes back to the version and mode it last showed.
 - **A text version opens on Changes** (Version history's detail), only where the file's kind is known
   to be text (`opensInTextEditor`): an unknown kind opens on Preview and is compared when asked. This
   version is on the left, the file

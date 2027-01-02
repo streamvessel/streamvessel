@@ -1,17 +1,18 @@
 import {
     ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, Input, OnChanges, OnDestroy, Output, inject,
 } from '@angular/core';
-import { Subscription } from 'rxjs';
+import { Subscription, take } from 'rxjs';
 import { ConnectionScope } from '../../../common/connection-scope';
 import { ExplorerItem } from '../../../common/explorer-item';
 import { ConnectorRegistry } from '../../../connectors/connector-registry.service';
-import { BucketVersioningStore } from '../../../service/bucket-versioning-store.service';
-import { ObjectVersion } from '../../../service/dto/object-version';
+import { BucketVersioningStore, KnownVersioning } from '../../../service/bucket-versioning-store.service';
+import { BucketVersioningStatus, ObjectVersion } from '../../../service/dto/object-version';
 import { AppMessagesService, summarizeError } from '../../../../../service/app-messages.service';
 import { isWriteConflict, WriteConflict } from '../../../service/dto/stored-file';
 import { ComparePair, CompareSide } from '../../compare/compare-side';
 import { VersionPager } from '../version-pager';
-import { restoreConfirmation, versionMoment, versionNames } from '../version-history-model';
+import { restoreConfirmation, VERSIONING_CHANGED, versionMoment, versionNames } from '../version-history-model';
+import { restoreRefusal } from '../version-history-access';
 import { VersionRestoreService } from '../version-restore.service';
 
 /** What the viewer shows for an older version: the label its read-only chip and its scope carry. */
@@ -25,6 +26,14 @@ export interface VersionToShow {
 }
 
 export type HistoryBarMode = 'view' | 'compare';
+
+/** Where the bar stands: which mode, and which versions it names. */
+interface BarPosition {
+    mode: HistoryBarMode;
+    shown: number;
+    left: number;
+    right: number;
+}
 
 interface VersionOption {
     label: string;
@@ -76,6 +85,10 @@ export class ViewerHistoryBarComponent implements OnChanges, OnDestroy {
     confirming: string | null = null;
     restoring = false;
 
+    /** What the viewer last showed: a change it refused, to keep unsaved edits, goes back to it. */
+    private shownByViewer: BarPosition = { mode: 'view', shown: 0, left: 1, right: 0 };
+    /** The status the restore's confirmation spoke of. */
+    private confirmedFor: BucketVersioningStatus | undefined;
     private pager: VersionPager | null = null;
     private loadingSub: Subscription | null = null;
     private restoreSub: Subscription | null = null;
@@ -85,6 +98,8 @@ export class ViewerHistoryBarComponent implements OnChanges, OnDestroy {
     get hasNewer(): boolean { return this.shown > 0; }
     get canCompare(): boolean { return this.comparable && (this.versions.length > 1 || !this.complete); }
     get onOlder(): boolean { return this.mode === 'view' && this.shown > 0; }
+    /** Why this caller cannot restore here, or '': a share can grant history without write. */
+    get restoreRefused(): string { return this.scope && this.item ? restoreRefusal(this.scope, this.item) : ''; }
     /** Said where the history holds nothing but the file itself. */
     get onlyVersion(): boolean { return !this.loading && !this.problem && this.versions.length === 1 && this.complete; }
 
@@ -97,6 +112,7 @@ export class ViewerHistoryBarComponent implements OnChanges, OnDestroy {
         this.right = 0;
         this.confirming = null;
         this.restoring = false;
+        this.shownByViewer = { mode: 'view', shown: 0, left: 1, right: 0 };
         this.versions = [];
         this.options = [];
         this.problem = null;
@@ -166,21 +182,51 @@ export class ViewerHistoryBarComponent implements OnChanges, OnDestroy {
         this.swapped.emit({ left: this.side(this.left), right: this.side(this.right) });
     }
 
-    askRestore(): void {
-        const version = this.versions[this.shown];
-        if (!version || this.shown === 0) { return; }
-        const status = this.store.peek(this.scope);
-        this.confirming = restoreConfirmation(version, this.versions[0], status === 'UNKNOWN' ? undefined : status,
-            this.item.name, this.versions);
+    /** The viewer showed what the bar last emitted. */
+    accepted(): void {
+        this.shownByViewer = { mode: this.mode, shown: this.shown, left: this.left, right: this.right };
     }
 
-    /** Restores the version shown, pinned to the current one the bar listed, then shows the file as it now is. */
+    /** The viewer kept what it showed (unsaved edits): the bar goes back to naming that. */
+    refused(): void {
+        ({ mode: this.mode, shown: this.shown, left: this.left, right: this.right } = this.shownByViewer);
+        this.confirming = null;
+        this.cdr.markForCheck();
+    }
+
+    askRestore(status: KnownVersioning | undefined = this.store.peek(this.scope)): void {
+        const version = this.versions[this.shown];
+        if (!version || this.shown === 0 || this.restoreRefused) { return; }
+        this.confirmedFor = status === 'UNKNOWN' ? undefined : status;
+        this.confirming = restoreConfirmation(version, this.versions[0], this.confirmedFor, this.item.name, this.versions);
+    }
+
+    /**
+     * Reads the bucket's versioning again before restoring, as Version history does: suspended since
+     * the confirmation, the file as it is now would be overwritten rather than kept, so the
+     * confirmation is asked again with what holds now. A read that fails keeps the state it had.
+     */
     restore(): void {
         const version = this.versions[this.shown];
         if (!version || this.restoring) { return; }
-        const name = this.options[this.shown].label;
         this.restoring = true;
         this.problem = null;
+        this.restoreSub = this.store.refresh(this.scope).pipe(take(1)).subscribe(fresh => {
+            const status = fresh === 'UNKNOWN' ? this.confirmedFor : fresh;
+            if (status !== this.confirmedFor) {
+                this.restoring = false;
+                this.askRestore(status);
+                this.confirming = `${VERSIONING_CHANGED} ${this.confirming}`;
+                this.cdr.markForCheck();
+                return;
+            }
+            this.restoreNow(version);
+        });
+    }
+
+    /** Restores `version`, pinned to the current one the bar listed, then shows the file as it now is. */
+    private restoreNow(version: ObjectVersion): void {
+        const name = this.options[this.shown].label;
         this.restoreSub = this.restorer.restore(this.scope, this.item, version, this.versions[0]).subscribe({
             next: () => {
                 this.restoring = false;

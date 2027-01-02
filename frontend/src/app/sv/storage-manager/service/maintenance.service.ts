@@ -467,7 +467,7 @@ export class MaintenanceService {
                         || counted >= MEASURE_CEILING_OBJECTS || chunks >= MAX_CHUNKS_PER_PRESS;
                     const written = from(walk.store(next, done)).pipe(
                         catchError(error => {
-                            console.warn(`Maintenance: could not store the ${walk.what} reading`, error);
+                            console.warn('Maintenance: could not store a reading:', walk.what, error);
                             return of(undefined);
                         }),
                         map(() => next),

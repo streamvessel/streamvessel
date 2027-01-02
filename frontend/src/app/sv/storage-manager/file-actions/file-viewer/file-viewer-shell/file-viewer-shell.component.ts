@@ -606,16 +606,18 @@ export class FileViewerShellComponent implements OnInit, AfterViewInit, ViewerHo
         if (!this.history) { return Promise.resolve(); }
         if (!shown && !this.shownVersion && !this.comparing) { return Promise.resolve(); }
         return this.afterLeave(() => {
+            this.historyBar?.accepted();
             this.comparing = null;
             this.shownVersion = shown;
             this.show(this.index, false, undefined, shown ?? undefined);
-        });
+        }, () => this.historyBar?.refused());
     }
 
     /** Shows two versions in the diff, in place of the file, with the bar naming the sides. */
     showCompare(pair: ComparePair): Promise<void> {
         if (!this.history) { return Promise.resolve(); }
         return this.afterLeave(() => {
+            this.historyBar?.accepted();
             this.generation++;
             this.clearContent();
             this.shownVersion = null;
@@ -624,7 +626,7 @@ export class FileViewerShellComponent implements OnInit, AfterViewInit, ViewerHo
             this.progress = null;
             this.details = null;
             this.present({ component: FileDiffComponent, data: { pair, embedded: true } satisfies FileDiffData });
-        });
+        }, () => this.historyBar?.refused());
     }
 
     /** The same two sides the other way round: the diff on screen turns, without reading both again. */
@@ -841,16 +843,19 @@ export class FileViewerShellComponent implements OnInit, AfterViewInit, ViewerHo
 
     /**
      * Runs `go` once the viewer lets the file go: at once when it holds nothing, which is
-     * every viewer but an editor with unsaved changes.
+     * every viewer but an editor with unsaved changes. `refused` runs when the user keeps the file.
      */
-    private afterLeave(go: () => void): Promise<void> {
+    private afterLeave(go: () => void, refused?: () => void): Promise<void> {
         const content = this.contentRef?.instance;
         if (!isLeaveGuard(content)) {
             go();
             return Promise.resolve();
         }
         return content.canLeave().then(leave => {
-            if (!leave) { return; }
+            if (!leave) {
+                refused?.();
+                return;
+            }
             go();
             this.cdr.markForCheck();
         });

@@ -42,8 +42,10 @@
     </div>
 
     <div *ngIf="onOlder" class="history-actions">
-        <button pButton type="button" size="small" label="Restore this version" icon="sv-icon sv-icon-history"
-                data-testid="history-restore" [disabled]="restoring" (click)="askRestore()"></button>
+        <span [pTooltip]="restoreRefused" tooltipPosition="bottom" data-testid="history-restore-reason">
+            <button pButton type="button" size="small" label="Restore this version" icon="sv-icon sv-icon-history"
+                    data-testid="history-restore" [disabled]="restoring || !!restoreRefused" (click)="askRestore()"></button>
+        </span>
         <button pButton type="button" size="small" class="p-button-text" label="Back to current"
                 data-testid="history-back-current" (click)="backToCurrent()"></button>
     </div>

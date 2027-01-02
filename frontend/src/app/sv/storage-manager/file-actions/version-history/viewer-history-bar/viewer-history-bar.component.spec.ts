@@ -16,7 +16,7 @@ import { VersionRestoreService } from '../version-restore.service';
 import { ExplorerItem } from '../../../common/explorer-item';
 import { spyObj } from '../../../../../../testing/spy-obj';
 
-const scope = { connectionId: 'c1', rootId: 'b' };
+const scope = { connectionId: 'c1', rootId: 'b', ownsConnection: true };
 const item: ExplorerItem = { id: 'notes/a.txt', parentId: 'notes/', name: 'a.txt', displayPath: 'notes/a.txt', isFolder: false, extension: 'txt' };
 const version = (id: string, minutes: number, extra: Partial<ObjectVersion> = {}): ObjectVersion => ({
     key: item.id, versionId: id, latest: false, deleteMarker: false, size: minutes,
@@ -32,6 +32,7 @@ describe('ViewerHistoryBarComponent', () => {
     let views: (VersionToShow | null)[];
     let pairs: ComparePair[];
     let swaps: ComparePair[];
+    let bucketStatus: string;
 
     const el = (id: string) => fixture.nativeElement.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
 
@@ -58,12 +59,13 @@ describe('ViewerHistoryBarComponent', () => {
             providers: [
                 { provide: ConnectorRegistry, useValue: fakeRegistry(connector) },
                 { provide: VersionRestoreService, useValue: restorer },
-                { provide: BucketVersioningStore, useValue: { peek: () => 'ON' } },
+                { provide: BucketVersioningStore, useValue: { peek: () => 'ON', refresh: () => of(bucketStatus) } },
                 { provide: AppMessagesService, useValue: messages },
             ],
         });
         fixture = TestBed.createComponent(ViewerHistoryBarComponent);
         bar = fixture.componentInstance;
+        bucketStatus = 'ON';
         views = [];
         pairs = [];
         swaps = [];
@@ -166,6 +168,45 @@ describe('ViewerHistoryBarComponent', () => {
         expect(messages.showSuccess).toHaveBeenCalled();
         expect(views[views.length - 1]).toBeNull();
         expect(connector.listVersions).toHaveBeenCalledTimes(2);
+    });
+
+    it('asks again, and restores nothing, when versioning was suspended since the confirmation', () => {
+        openOn([[version('v3', 3, { latest: true }), version('v2', 2)]]);
+        bar.step(1);
+        bar.askRestore();
+        bucketStatus = 'SUSPENDED';
+
+        bar.restore();
+
+        expect(restorer.restore).not.toHaveBeenCalled();
+        expect(bar.confirming).toContain('versioning has just changed');
+    });
+
+    it('offers no restore, and says why, to a recipient who may only read', () => {
+        openOn([[version('v3', 3, { latest: true }), version('v2', 2)]]);
+        bar.scope = { ...scope, ownsConnection: false, history: 'SEE', permission: 'READ' };
+        bar.step(1);
+        fixture.detectChanges();
+
+        expect((el('history-restore') as HTMLButtonElement).disabled).toBe(true);
+        expect(bar.restoreRefused).toBe('Restoring needs read and write access');
+        bar.askRestore();
+        expect(bar.confirming).toBeNull();
+    });
+
+    it('goes back to what the viewer shows when it keeps the file, as with unsaved edits', () => {
+        openOn([[version('v3', 3, { latest: true }), version('v2', 2), version('v1', 1)]]);
+        bar.step(1);
+        bar.accepted();
+
+        bar.step(1);
+        bar.refused();
+        expect(bar.shown).toBe(1);
+
+        bar.setMode('compare');
+        bar.refused();
+        expect(bar.mode).toBe('view');
+        expect(bar.shown).toBe(1);
     });
 
     it('says so when the file was saved since the list was read', () => {
