@@ -594,8 +594,7 @@ describe('FileListComponent column geometry', () => {
         ['mid-length names', [folder, { ...file, name: 'quarterly-report-000-fy.txt' }]],
     ];
 
-    // A name long enough that the list, held to its columns, is still wider than the
-    // 700px the resize tests shrink to: under that cap a narrower pane changes nothing.
+    // A name longer than the 700px the resize tests shrink to can hold.
     const WIDE_ROWS: ExplorerItem[] = [folder, { ...file, name: 'w'.repeat(70) + '.txt' }];
 
     function renderSized(rows: ExplorerItem[] = [folder, file]): HTMLElement {
@@ -640,7 +639,7 @@ describe('FileListComponent column geometry', () => {
     // columnWidths directly skips the half of it that was wrong. Reads laid-out
     // widths, not the returned strings, because under table-layout: fixed a
     // shortfall is redistributed and a correct-looking string still stretches.
-    NAME_REGIMES.forEach(([regime, rows]) => it(`sizes every column to its content and ends the list there, with ${regime}`, () => {
+    NAME_REGIMES.forEach(([regime, rows]) => it(`sizes the metadata to its content and gives Name the rest of the pane, with ${regime}`, () => {
         const host = renderSized(rows);
 
         const widthOf = (selector: string) => (host.querySelector(selector) as HTMLElement).getBoundingClientRect().width;
@@ -649,64 +648,35 @@ describe('FileListComponent column geometry', () => {
 
         // Hard pixel bounds: against a share of the constant under test, a runaway
         // constant passes.
-        expect(widthOf('[data-testid="file-list-sort-name"]')).toBeLessThan(300);
         expect(widthOf('[data-testid="file-list-sort-size"]')).toBeLessThan(200);
         expect(widthOf('[data-testid="file-list-sort-lastModified"]')).toBeLessThan(240);
-        // The 1400px pane has room to spare, and the list leaves it rather than
-        // trailing blank row across it.
-        expect(component.fittedWidth, 'the list must be held to its columns').not.toBeNull();
-        expect(host.getBoundingClientRect().width).toBeLessThan(800);
+        expect(widthOf('[data-testid="file-list-sort-name"]')).toBeGreaterThan(900);
+        // The list fills the pane, and says how little of it the columns need.
+        expect(host.getBoundingClientRect().width).toBeCloseTo(1400, 0);
+        expect(Number(host.dataset['neededWidth'])).toBeGreaterThan(500);
+        expect(Number(host.dataset['neededWidth'])).toBeLessThan(800);
         // Read against the header, not the declared string: the columns must still
         // fill the table, with the action gutter last and flush to its edge.
         const table = (host.querySelector('table') as HTMLElement).getBoundingClientRect();
         const actions = (host.querySelector('[data-testid="file-list-actions"]') as HTMLElement).getBoundingClientRect();
         expect(actions.right).toBeCloseTo(table.right, 0);
+        expect(table.width, 'no gap beside the table').toBeGreaterThan(1380);
     }));
 
-    // Only content decides the cap, so a long name the pane cannot hold leaves the
-    // list uncapped at the pane's width, with Name taking what the metadata leaves.
-    it('fills the pane, uncapped, when the columns need more than it has', () => {
-        const host = renderSized([folder, { ...file, name: 'n'.repeat(400) + '.txt' }]);
-
-        expect(component.fittedWidth).toBeNull();
-        expect(host.getBoundingClientRect().width).toBeCloseTo(1400, 0);
-    });
-
-    // The host is pinned by its cap, so it does not resize when spliced rows overflow the
-    // scroller: the scrollbar then comes out of the table, cutting the names that set its width.
-    it('re-fits the list when spliced rows bring a scrollbar', () => {
-        const long = { ...file, id: 'long.txt', name: 'long-name-that-sets-the-column.txt' };
-        const host = renderSized([folder, long]);
-        const label = () => host.querySelector('[data-testid="file-row-long-name-that-sets-the-column.txt"] .name-cell-label') as HTMLElement;
-        const container = () => (host.querySelector('table') as HTMLElement).parentElement!;
-        expect(component.fittedWidth, 'precondition: the list starts held to its columns').not.toBeNull();
-        const before = container().clientWidth;
+    // The scrollbar comes out of the table without the host resizing.
+    it('re-fits the columns when spliced rows bring a scrollbar', () => {
+        const host = renderSized();
+        const sizeWidth = () => (host.querySelector('[data-testid="file-list-sort-size"]') as HTMLElement)
+            .getBoundingClientRect().width;
+        const before = sizeWidth();
 
         component.rows = [...component.rows,
             ...Array.from({ length: 100 }, (_, i) => ({ ...file, id: `f${i}.txt`, name: `f${i}.txt` }))];
         fixture.detectChanges();
 
-        expect(container().clientWidth, 'the table keeps its room beside the scrollbar').toBeCloseTo(before, -1);
-        expect(label().scrollWidth).toBeLessThanOrEqual(label().clientWidth);
-    });
-
-    // Otherwise a pane dragged wider keeps the list at the width it was squeezed to.
-    it('widens the list again when its pane grows back past a long name', async () => {
-        const long = { ...file, name: 'n'.repeat(120) + '.txt' };
-        const host = renderSized([folder, long]);
-        const capped = host.getBoundingClientRect().width;
-        expect(component.fittedWidth, 'precondition: the list starts held to its columns').not.toBeNull();
-
-        host.style.width = '500px';
-        await settleResizeObserver();
-        fixture.detectChanges();
-        expect(component.fittedWidth, 'a squeezed list is uncapped').toBeNull();
-
-        host.style.width = '1400px';
-        await settleResizeObserver();
-        fixture.detectChanges();
-
-        expect(host.getBoundingClientRect().width).toBeCloseTo(capped, 0);
+        const table = host.querySelector('table') as HTMLElement;
+        expect(table.getBoundingClientRect().width).toBeCloseTo(table.parentElement!.clientWidth, 0);
+        expect(sizeWidth()).toBeCloseTo(before, 0);
     });
 
     // The declared widths are percentages of the width they were measured at, so
@@ -731,24 +701,32 @@ describe('FileListComponent column geometry', () => {
         expect(headerWidth('file-list-sort-lastModified')).toBeCloseTo(modifiedAt1400, 0);
     });
 
-    // A drag writes `!important` px widths for every column; re-measuring under them
-    // reads the dragged widths back as if they were content.
-    it('leaves a dragged column alone when the pane changes width', async () => {
+    // PrimeNG pins a dragged column in px, which left a gap beside the columns or a sideways
+    // scroll, at once and again when the pane changed width.
+    [-60, 60].forEach(dx => it(`keeps the columns filling the pane after a ${dx}px drag, and as it changes width`, async () => {
         const host = renderSized(WIDE_ROWS);
-        // The containing block the declared percentages resolve against — not the
-        // table, which the drag has pinned wider than its container.
-        const paneWidth = () => (host.querySelector('table') as HTMLElement).parentElement!.clientWidth;
-        const declared = component.columnWidths;
+        const table = host.querySelector('table') as HTMLElement;
+        const paneWidth = () => table.parentElement!.clientWidth;
+        const nameWidth = () => (host.querySelector('[data-testid="file-list-sort-name"]') as HTMLElement)
+            .getBoundingClientRect().width;
+        const name = nameWidth();
         const before = paneWidth();
-        dragNameDivider(host, -60);
+
+        dragNameDivider(host, dx);
+
+        expect(Math.abs(nameWidth() - (name + dx)), 'the drag must have moved the column').toBeLessThan(2);
+        expect(pinnedColumnRules(host)).toBe(0);
+        expect(table.getBoundingClientRect().width).toBeCloseTo(before, 0);
+        const dragged = component.columnWidths;
 
         host.style.width = '700px';
         await settleResizeObserver();
 
         // Otherwise an observer that never fired reads as a respected drag.
         expect(paneWidth(), 'control: the pane must actually have narrowed').toBeLessThan(before - 100);
-        expect(component.columnWidths).toBe(declared);
-    });
+        expect(component.columnWidths, 'the drag is kept').toBe(dragged);
+        expect(table.getBoundingClientRect().width).toBeCloseTo(paneWidth(), 0);
+    }));
 
     // Otherwise a folder of long names keeps the widths of the folder you left,
     // with its own names ellipsised.
@@ -782,7 +760,7 @@ describe('FileListComponent column geometry', () => {
     it('keeps the width an earlier folder of the same storage needed', () => {
         component.listingId = 1;
         const host = renderSized([folder, { ...file, name: 'q'.repeat(60) + '.txt' }]);
-        const wide = host.getBoundingClientRect().width;
+        const wide = Number(host.dataset['neededWidth']);
         const sizeAt = () => (host.querySelector('[data-testid="file-list-sort-size"]') as HTMLElement)
             .getBoundingClientRect().left;
         const sizeBefore = sizeAt();
@@ -792,7 +770,7 @@ describe('FileListComponent column geometry', () => {
         component.listingId = 2;
         fixture.detectChanges();
 
-        expect(host.getBoundingClientRect().width).toBeCloseTo(wide, 0);
+        expect(Number(host.dataset['neededWidth'])).toBeCloseTo(wide, 0);
         expect(sizeAt()).toBeCloseTo(sizeBefore, 0);
     });
 
@@ -801,28 +779,27 @@ describe('FileListComponent column geometry', () => {
         component.storageDescriptor = scope('one');
         component.listingId = 1;
         const host = renderSized([folder, { ...file, name: 'q'.repeat(60) + '.txt' }]);
-        const wide = host.getBoundingClientRect().width;
+        const wide = Number(host.dataset['neededWidth']);
 
         component.storageDescriptor = scope('two');
         component.rows = [{ ...file, id: 'a.txt', name: 'a.txt' }];
         component.listingId = 2;
         fixture.detectChanges();
 
-        expect(host.getBoundingClientRect().width).toBeLessThan(wide - 20);
+        expect(Number(host.dataset['neededWidth'])).toBeLessThan(wide - 20);
     });
 
-    // The px pins outrank the percentages declared for the new listing, so without
-    // this the folder you open renders in the columns of the one you left.
-    it('drops the pinned column widths when the listing is replaced', () => {
+    it('drops the dragged widths when the listing is replaced', () => {
         const host = renderSized();
+        const declared = component.columnWidths;
         dragNameDivider(host, -60);
-        expect(pinnedColumnRules(host), 'precondition: the drag must have pinned the columns').toBe(1);
+        expect(component.columnWidths, 'precondition: the drag must have landed').not.toEqual(declared);
 
         component.rows = [folder, { ...file, name: 'c.txt' }];
         component.listingId = 2;
         fixture.detectChanges();
 
-        expect(pinnedColumnRules(host)).toBe(0);
+        expect(component.columnWidths).toEqual(declared);
     });
 
     // An upload or a copy splices one row per object into the listing on screen. A
@@ -845,11 +822,10 @@ describe('FileListComponent column geometry', () => {
     // The one exception: a row the declared Name column cannot hold widens it, once and
     // without a pass back through auto layout. Kept as measured, an upload of one long
     // name into a folder of short ones sat cut until the folder was listed again.
-    it('widens a column for a spliced row that does not fit it', () => {
+    it('needs more width for a spliced row with a longer name', () => {
         const host = renderSized();
-        const nameWidth = () => (host.querySelector('[data-testid="file-list-sort-name"]') as HTMLElement)
-            .getBoundingClientRect().width;
-        const before = nameWidth();
+        const needed = () => Number(host.dataset['neededWidth']);
+        const neededBefore = needed();
         const reset = vi.spyOn(component as any, 'resetColumnWidths');
 
         component.rows = [...component.rows, { ...file, id: 'z.txt', name: 'z'.repeat(80) + '.txt' }];
@@ -857,7 +833,7 @@ describe('FileListComponent column geometry', () => {
 
         expect(reset).not.toHaveBeenCalled();
         expect(component.columnWidths, 'the widths must stay declared').not.toBeNull();
-        expect(nameWidth()).toBeGreaterThan(before + 100);
+        expect(needed()).toBeGreaterThan(neededBefore + 100);
     });
 
     // A mousedown and mouseup with no movement between them reaches onColResize too:

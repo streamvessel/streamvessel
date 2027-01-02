@@ -83,27 +83,15 @@
         }
     }
 
-    // The list and what the pane puts after it (Add pane), side by side, filling the panel.
-    .fe-list-row {
-        display: flex;
-        flex: 1;
-        min-height: 0;
-        gap: 0.5rem;
-        align-items: flex-start;
-    }
-
     // The file table uses PrimeNG flex scroll (scrollHeight="flex"): the host and
     // the p-table form a flex column so the virtual-scroll body fills the panel
     // exactly — one scrollbar instead of a fixed-height (60vh) double-scroll.
-    // The list sets its own max-width to the width its columns need (FileListComponent
-    // `fittedWidth`), border-box so that width includes this border. A basis of the
-    // whole row, shrinking for whatever follows it, so uncapped it fills what is left.
+    // It fills the panel in both directions, so no border the user moves opens a gap beside it.
     app-file-list {
         display: flex;
         flex-direction: column;
         box-sizing: border-box;
-        flex: 0 1 100%;
-        align-self: stretch;
+        flex: 1;
         min-width: 0;
         min-height: 0;
         border: 1px solid var(--surface-border);

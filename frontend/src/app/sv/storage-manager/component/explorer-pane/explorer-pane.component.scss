@@ -26,8 +26,9 @@
     padding: 0.5rem 0.625rem;
 }
 
-// Projected into FileExplorer's row beside the list, where its own styles cannot reach it:
-// it keeps its size rather than shrinking with the list.
-[listEnd] {
+// The identity line aligns text baselines, and the two icons, a mask and a font glyph, have
+// different ones.
+.pane-action {
     flex: none;
+    align-self: center;
 }

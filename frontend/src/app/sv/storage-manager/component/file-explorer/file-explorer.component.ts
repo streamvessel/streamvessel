@@ -9,7 +9,6 @@ import { PANE_KEYS } from '../../common/keyboard/pane-keys';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Location } from '@angular/common';
 import { MessageService } from 'primeng/api';
-import { Splitter } from 'primeng/splitter';
 import { BehaviorSubject, EMPTY, Observable, Subject, asyncScheduler, combineLatest, from, of } from 'rxjs';
 import { catchError, distinctUntilChanged, filter, first, map, mergeMap, switchMap, take, tap, throttleTime } from 'rxjs/operators';
 import { ConnectionScope, sameScopedStorage, sameStorage, StorageRef, storageRef } from '../../common/connection-scope';
@@ -66,6 +65,14 @@ const RELOAD_THROTTLE_MS = 300;
 /** `down` runs from the folder on screen to the changed folder, both included. */
 type PathPlace = { at: 'here' } | { at: 'above' } | { at: 'below'; down: ExplorerItem[] };
 
+
+/**
+ * The folder tree's percentage as the splitter's two sizes. PrimeNG reads a size of 0 as none
+ * given and lays the panel out at half, so a tree dragged shut sprang open again.
+ */
+function splitterSizes(folder: number): number[] {
+    return [folder, 100 - folder].map(size => size || 0.0001);
+}
 
 @Component({
     selector: 'app-file-explorer',
@@ -130,7 +137,7 @@ export class FileExplorerComponent implements OnInit, AfterViewInit, OnDestroy {
     pasteAvailable = false;
     cutPaths = CutPaths.EMPTY;
     deletingPaths = CutPaths.EMPTY;
-    panelSizes: number[] = [FOLDER_PANE_DEFAULT, 100 - FOLDER_PANE_DEFAULT];
+    panelSizes: number[] = splitterSizes(FOLDER_PANE_DEFAULT);
     readonly itemMenuRequests = new Subject<ItemMenuEvent>();
     readonly actionTarget: ActionTarget = {
         rows: () => this.actionRows(),
@@ -149,7 +156,6 @@ export class FileExplorerComponent implements OnInit, AfterViewInit, OnDestroy {
 
     @ViewChild(FolderTreeComponent) private folderTree?: FolderTreeComponent;
     @ViewChild(FileListComponent) private fileList?: FileListComponent;
-    @ViewChild(Splitter) private splitter?: Splitter;
     @ViewChild('toolbarActions') private toolbarActionsTemplate!: TemplateRef<void>;
 
     private readonly destroyRef = inject(DestroyRef);
@@ -270,7 +276,7 @@ export class FileExplorerComponent implements OnInit, AfterViewInit, OnDestroy {
             return;
         }
         const size = Math.round(Math.min(Math.max(folder, 0), 100));
-        this.panelSizes = [size, 100 - size];
+        this.panelSizes = splitterSizes(size);
         this.panes.setFolderPaneSize(this.paneId, size);
     }
 
@@ -278,7 +284,7 @@ export class FileExplorerComponent implements OnInit, AfterViewInit, OnDestroy {
     @Input() set folderPaneSize(size: number | undefined) {
         const folder = size ?? FOLDER_PANE_DEFAULT;
         if (folder !== this.panelSizes[0]) {
-            this.panelSizes = [folder, 100 - folder];
+            this.panelSizes = splitterSizes(folder);
         }
     }
 
@@ -709,12 +715,6 @@ export class FileExplorerComponent implements OnInit, AfterViewInit, OnDestroy {
     // S3ExplorerComponent.ngAfterViewInit.
     ngAfterViewInit(): void {
         queueMicrotask(() => this.toolbarSlot.setTemplate(this.toolbarActionsTemplate));
-        // PrimeNG's splitter re-derives its sizes in its own ngAfterViewInit with
-        // `size || 100 / panels`, which turns a collapsed 0 into half the pane. Its
-        // panelSizes setter uses ?? and is correct, so assigning through it again wins.
-        if (this.splitter) {
-            this.splitter.panelSizes = this.panelSizes;
-        }
     }
 
     ngOnDestroy(): void {

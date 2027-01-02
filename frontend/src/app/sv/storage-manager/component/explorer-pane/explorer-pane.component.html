@@ -6,12 +6,12 @@
 
 <app-s3-explorer *ngIf="view === 'tree-table'"></app-s3-explorer>
 <app-file-explorer *ngIf="view === 'explorer'" [folderPaneSize]="pane?.folderPaneSize">
+    <button *ngIf="addable" pButton type="button"
+            class="pane-action p-button-text p-button-sm" icon="sv-icon sv-icon-plus" aria-label="Add pane"
+            data-testid="add-pane" pTooltip="Add pane" tooltipPosition="bottom"
+            (click)="addRequested.emit()"></button>
     <button *ngIf="multiPane" pButton type="button"
-            class="p-button-text p-button-sm" icon="pi pi-times"
+            class="pane-action p-button-text p-button-sm" icon="pi pi-times"
             data-testid="pane-close" pTooltip="Close pane" tooltipPosition="bottom"
             (click)="closeRequested.emit()"></button>
-    <button listEnd *ngIf="addable"
-            pButton type="button" icon="sv-icon sv-icon-plus" data-testid="add-pane" aria-label="Add pane"
-            pTooltip="Add pane" tooltipPosition="bottom"
-            (click)="addRequested.emit()"></button>
 </app-file-explorer>

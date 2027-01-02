@@ -7,7 +7,7 @@ import { DroppedFiles, ExistingFileDrop } from '../../../../common/directives/fi
 import { ConnectionScope, sameScopedStorage } from '../../../common/connection-scope';
 import { compareEntries } from '../../../common/entry-sort';
 import { AnalyticsService } from '../../../../../service/analytics.service';
-import { ColumnWidths, naturalTableWidth, toColumnWidths, TWO_LINE_WIDTHS, UTILITY_COLUMN_REM } from './file-list-column-widths';
+import { ColumnWidths, draggedColumnWidths, naturalTableWidth, toColumnWidths, TWO_LINE_WIDTHS, UTILITY_COLUMN_REM } from './file-list-column-widths';
 import { compactDate, fullDate } from '../../../common/compact-date';
 import { exactBytes, sizeAndDate, sizeLabel } from '../../../common/format-bytes';
 import { canWrite, permissionAt, PlacePermission, writeOnly } from '../../../common/access-level';
@@ -337,13 +337,6 @@ export class FileListComponent implements DoCheck, AfterViewInit, AfterViewCheck
 
     readonly utilityColumnWidth = `${UTILITY_COLUMN_REM}rem`;
 
-    /**
-     * The host's `max-width` while the columns fit with room to spare: the list ends
-     * where its columns do instead of trailing blank row across a wide window. Null
-     * while uncapped.
-     */
-    fittedWidth: string | null = null;
-
     /** Width `columnWidths` was derived at; 0 while nothing is declared. */
     private measuredAtWidth = 0;
     /** The content widths `columnWidths` was derived from; null while nothing is declared. */
@@ -359,10 +352,7 @@ export class FileListComponent implements DoCheck, AfterViewInit, AfterViewCheck
      */
     private widestContent: number[] | null = null;
 
-    /**
-     * Set by a divider drag, which pins every column at `!important` px.
-     * Those outrank anything declared here, so a re-measure under them changes nothing.
-     */
+    /** Set by a divider drag: the widths are the user's, so nothing measures over them. */
     private draggedColumns = false;
 
     private widthObserver: ResizeObserver | null = null;
@@ -442,7 +432,7 @@ export class FileListComponent implements DoCheck, AfterViewInit, AfterViewCheck
         if (typeof ResizeObserver === 'undefined') {
             return;
         }
-        // A frame later, not in the callback: re-measuring can cap the host, and a size
+        // A frame later, not in the callback: re-measuring redraws the table, and a size
         // changed inside the callback is a "ResizeObserver loop" error.
         this.widthObserver = new ResizeObserver(() => {
             cancelAnimationFrame(this.pendingResize);
@@ -463,28 +453,26 @@ export class FileListComponent implements DoCheck, AfterViewInit, AfterViewCheck
         this.measureItemSizeOnce();
     }
 
-    /** The user's widths win until the listing they were dragged on is replaced. */
+    /**
+     * The user's widths win until the listing they were dragged on is replaced. PrimeNG pins
+     * every column and the table at px widths, which leave a gap or a sideways scroll beside
+     * the pane's edge, now or when the pane changes width. The drag is declared as shares of
+     * the pane instead, so the columns always fill it.
+     */
     onColumnDrag(event: TableColResizeEvent): void {
-        // PrimeNG emits this for a click that never moved — its helper starts at the
-        // press point, so the delta is a rounding fraction rather than 0 — having
-        // already pinned every column at `!important` px.
-        if (Math.abs(event.delta) < 1 && !this.draggedColumns) {
-            this.clearPrimeResizeStyles();
-        }
-        this.draggedColumns = !!this.table?.styleElement;
-        if (this.draggedColumns) {
-            this.fitToDraggedTable();
-        }
-    }
-
-    /** Expand mode resizes the table itself; the list follows it rather than scrolling. */
-    private fitToDraggedTable(): void {
-        if (this.isTwoLine) {
+        this.clearPrimeResizeStyles();
+        // PrimeNG emits this for a click that never moved too: its helper starts at the
+        // press point, so the delta is a rounding fraction rather than 0.
+        if (Math.abs(event.delta) < 1 || this.isTwoLine) {
             return;
         }
-        const table = (this.host.nativeElement as HTMLElement).querySelector('table.p-datatable-table');
-        if (table) {
-            this.capHostTo(table.getBoundingClientRect().width);
+        const headers = this.headerCells();
+        const widths = draggedColumnWidths(headers.map(header => header.getBoundingClientRect().width),
+            headers.indexOf(event.element), event.delta);
+        if (widths) {
+            this.columnWidths = widths;
+            this.draggedColumns = true;
+            this.cd.detectChanges();
         }
     }
 
@@ -521,14 +509,14 @@ export class FileListComponent implements DoCheck, AfterViewInit, AfterViewCheck
         this.measuredAtWidth = 0;
         this.growPending = false;
         this.draggedColumns = false;
-        this.setFittedWidth(null);
+        this.setNeededWidth(null);
         this.clearPrimeResizeStyles();
     }
 
     /**
      * Expand-mode resizing pins both every column and the table itself. PrimeNG's
      * public cleanup only removes the column rules, so clear the inline table
-     * width too when a new listing replaces the user's drag.
+     * width too.
      */
     private clearPrimeResizeStyles(): void {
         this.table?.destroyStyleElement();
@@ -561,48 +549,36 @@ export class FileListComponent implements DoCheck, AfterViewInit, AfterViewCheck
         return widest;
     }
 
-    /**
-     * Declares the columns for `content`, and holds the host to the width they need when
-     * that is less than the room it has. The cap comes off first, so the room read is the
-     * panel's and not the last cap's: a listing of longer names, or a panel dragged wider,
-     * must be able to widen the list again.
-     */
+    /** Declares the columns for `content` over the whole pane, Name taking what the others leave. */
     private declareColumns(content: number[]): void {
-        this.setFittedWidth(null);
         const available = this.containerWidth();
-        const natural = naturalTableWidth(content);
-        const width = Math.min(natural ?? 0, available);
-        const widths = toColumnWidths(content, width);
+        const widths = toColumnWidths(content, available);
         if (!widths) {
             return;
         }
-        if (width < available) {
-            this.capHostTo(width);
-        }
         this.columnWidths = widths;
         this.measuredContent = content;
-        this.measuredAtWidth = width;
+        this.measuredAtWidth = available;
+        // The scrollbar and borders around the table are part of what the list needs.
+        const chrome = (this.host.nativeElement as HTMLElement).getBoundingClientRect().width - available;
+        this.setNeededWidth(Math.ceil(naturalTableWidth(content) + chrome));
         this.cd.detectChanges();
     }
 
-    /** Holds the host to a table `tableWidth` wide, plus the scrollbar and borders around it. */
-    private capHostTo(tableWidth: number): void {
-        const chrome = (this.host.nativeElement as HTMLElement).getBoundingClientRect().width - this.containerWidth();
-        this.setFittedWidth(`${Math.ceil(tableWidth + chrome)}px`);
-    }
-
-    // Written to the element rather than bound: the cap has to be off before the room is
-    // read, in the same pass, and a host binding is applied only by the parent's next check.
-    private setFittedWidth(width: string | null): void {
-        this.fittedWidth = width;
-        (this.host.nativeElement as HTMLElement).style.maxWidth = width ?? '';
+    /** The width at which every column holds its content, for the shell: a new pane takes the rest. */
+    private setNeededWidth(width: number | null): void {
+        const { dataset } = this.host.nativeElement as HTMLElement;
+        if (width === null) {
+            delete dataset['neededWidth'];
+        } else {
+            dataset['neededWidth'] = String(width);
+        }
     }
 
     /**
      * A row spliced into a declared listing is measured once, after the scroller has
      * rendered it, and a column grows when the row asks for more than was declared: a
-     * long name would otherwise sit cut beside room the list was held out of until the
-     * folder is listed again. Grow only, and never back through auto layout: the widths
+     * long name would otherwise sit cut until the folder is listed again. Grow only, and never back through auto layout: the widths
      * stay declared throughout, so nothing moves when the row fits, and the row that set
      * a width may have scrolled out of the measured set since.
      */
@@ -620,7 +596,7 @@ export class FileListComponent implements DoCheck, AfterViewInit, AfterViewCheck
         }
         const content = measured.map((width, column) => Math.max(width, this.measuredContent[column]));
         // The room changes too, without the host resizing: rows that overflow the scroller
-        // bring a scrollbar that takes its width out of the capped table.
+        // bring a scrollbar that takes its width out of the table.
         if (content.every((width, column) => width === this.measuredContent[column])
             && Math.abs(this.containerWidth() - this.measuredAtWidth) <= 1) {
             return;
@@ -652,6 +628,11 @@ export class FileListComponent implements DoCheck, AfterViewInit, AfterViewCheck
         return (table?.parentElement as HTMLElement)?.clientWidth ?? 0;
     }
 
+    private headerCells(): HTMLElement[] {
+        return Array.from((this.host.nativeElement as HTMLElement)
+            .querySelectorAll<HTMLElement>('table.p-datatable-table > thead > tr > th'));
+    }
+
     // The empty-state row is a <tr> too, so rows must be non-empty; and the virtual
     // scroller renders nothing until its viewport has a size.
     private measureColumnContent(): number[] | null {
@@ -659,7 +640,7 @@ export class FileListComponent implements DoCheck, AfterViewInit, AfterViewCheck
             return null;
         }
         const table = (this.host.nativeElement as HTMLElement).querySelector('table.p-datatable-table');
-        const headers = table ? Array.from(table.querySelectorAll('thead > tr > th')) as HTMLElement[] : [];
+        const headers = this.headerCells();
         const rendered = table ? Array.from(table.querySelectorAll(SCROLLING_ROWS)) : [];
         // The action gutter is an output, never a measurement input. The
         // arity check keeps the content columns' index-based reads honest.

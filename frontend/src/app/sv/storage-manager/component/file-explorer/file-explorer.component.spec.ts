@@ -3428,24 +3428,25 @@ describe('FileExplorerComponent restores its own pane folder', () => {
         const component = fixture.componentInstance;
 
         component.onSplitResize({ sizes: [-8, 108] });
-        expect(component.panelSizes).toEqual([0, 100]);
+        expect(component.panelSizes.map(Math.round)).toEqual([0, 100]);
 
         component.onSplitResize({ sizes: [140, -40] });
-        expect(component.panelSizes).toEqual([100, 0]);
+        expect(component.panelSizes.map(Math.round)).toEqual([100, 0]);
     });
 
-    // The component field was always right; PrimeNG's own ngAfterViewInit is what
-    // turned the stored 0 into half the pane, so the reading has to come off it.
-    it('reopens a folder pane that was dragged shut still shut', () => {
+    // PrimeNG lays a size of 0 out as half the pane, so the reading has to come off the panel.
+    it('keeps a folder pane that was dragged shut shut, and reopens it so', () => {
+        const width = (f: ComponentFixture<FileExplorerComponent>) =>
+            (f.nativeElement as HTMLElement).querySelector('.fe-splitter > .p-splitterpanel')!.getAttribute('style');
         const { fixture } = mount('');
         fixture.componentInstance.onSplitResize({ sizes: [0, 100] });
+        fixture.detectChanges();
+        expect(width(fixture)).toContain('calc(0.0001%');
 
         const reopened = TestBed.createComponent(FileExplorerComponent);
         reopened.componentRef.setInput('folderPaneSize', TestBed.inject(ExplorerPanesService).panes[0].folderPaneSize);
         reopened.detectChanges();
-
-        const splitter = reopened.debugElement.query(By.directive(Splitter)).componentInstance as Splitter;
-        expect(splitter.panelSizes).toEqual([0, 100]);
+        expect(width(reopened)).toContain('calc(0.0001%');
     });
 });
 

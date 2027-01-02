@@ -1,4 +1,4 @@
-import { AfterViewChecked, AfterViewInit, Directive, ElementRef, Input, inject } from '@angular/core';
+import { AfterViewChecked, AfterViewInit, Directive, ElementRef, Input, NgZone, OnDestroy, OnInit, inject } from '@angular/core';
 import { Splitter } from 'primeng/splitter';
 
 /**
@@ -19,18 +19,39 @@ import { Splitter } from 'primeng/splitter';
  * a panel's empty space then focused the whole panel, and the next key press drew the
  * browser's focus ring around it. Without it, `KeepFocusDirective` gives that click to the list.
  *
+ * A drag of the gutter is kept from becoming a drag of a row. The first move shifts the gutter off
+ * the point that was pressed, and the browser then looks there for something draggable and finds
+ * the file or folder row now under it. Its drag took the mouse events, the release among them, so
+ * the gutter stopped short and then followed the pointer with no button held.
+ *
  * The role and orientation are applied once: PrimeNG binds the gutter's role statically
  * and the handle's orientation to a constant, so neither is written again.
  */
 @Directive({ selector: 'p-splitter[appSplitterLabel]', standalone: false })
-export class SplitterLabelDirective implements AfterViewInit, AfterViewChecked {
+export class SplitterLabelDirective implements OnInit, OnDestroy, AfterViewInit, AfterViewChecked {
     @Input({ alias: 'appSplitterLabel', required: true }) label!: string;
 
     private readonly splitter = inject(Splitter, { self: true });
     private handles: Element[] = [];
     private sizesShown?: number[];
 
-    constructor(private el: ElementRef<HTMLElement>) {}
+    constructor(private el: ElementRef<HTMLElement>, private zone: NgZone) {}
+
+    ngOnInit(): void {
+        // Capture: before the row, which would announce the drag to its drop targets.
+        this.zone.runOutsideAngular(() => this.el.nativeElement.addEventListener('dragstart', this.onDragStart, true));
+    }
+
+    ngOnDestroy(): void {
+        this.el.nativeElement.removeEventListener('dragstart', this.onDragStart, true);
+    }
+
+    private readonly onDragStart = (event: DragEvent): void => {
+        if (this.el.nativeElement.classList.contains('p-splitter-resizing')) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+    };
 
     ngAfterViewInit(): void {
         // PrimeNG 21 puts the splitter's classes and gutters on the host element itself.

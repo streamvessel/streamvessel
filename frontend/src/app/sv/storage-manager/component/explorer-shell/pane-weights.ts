@@ -35,8 +35,7 @@ export function dragWeights(left: PaneSide, right: PaneSide, dx: number, minWidt
 
 /**
  * The widths once a pane is added after the last one: the last keeps what it shows (`used`, its
- * folder tree and the list, which ends where its columns do) and the new pane takes the room beside
- * that. Null where that room holds no pane of `minWidth`: the row is then shared out instead.
+ * folder tree and the width its list's columns need) and the new pane takes the rest. Null where that room holds no pane of `minWidth`: the row is then shared out instead.
  */
 export function widthsWithNewPane(widths: readonly number[], used: number, minWidth: number, gutter: number): number[] | null {
     const last = widths[widths.length - 1];
