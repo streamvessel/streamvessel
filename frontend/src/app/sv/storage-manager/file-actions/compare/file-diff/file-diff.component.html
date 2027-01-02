@@ -1,5 +1,5 @@
 <div class="file-diff" data-testid="file-diff" role="document" aria-label="Compare files">
-    <header class="file-diff-header">
+    <header *ngIf="!embedded" class="file-diff-header">
         <div class="file-diff-title">
             <div class="file-diff-side-title">
                 <span class="file-diff-name" data-testid="compare-left-name" [pTooltip]="leftPath"

@@ -20,3 +20,24 @@
 .versioning-problem {
     color: var(--sv-danger-text);
 }
+
+.history-reading {
+    flex-wrap: wrap;
+}
+
+.history-figures {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+}
+
+.history-actions {
+    display: flex;
+    gap: .5rem;
+    align-items: center;
+}
+
+.history-attention {
+    color: var(--sv-warning-text);
+}

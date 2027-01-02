@@ -27,6 +27,7 @@ import { ConnectionTypeResolver } from '../../service/connection-type-resolver';
 import { UnfinishedUpload, UnfinishedUploadParts } from '../../service/dto/unfinished-upload';
 import { BucketExposure } from '../../service/dto/bucket-exposure';
 import { BucketSizeChunk, BucketMetrics } from '../../service/dto/bucket-size';
+import { HistorySizeChunk } from '../../service/dto/history-size';
 import { ByteSpan } from '../../service/dto/byte-span';
 import { ObjectRead } from '../../service/dto/object-read';
 import { MultipartTransferRequest } from '../../service/dto/multipart';
@@ -355,6 +356,14 @@ export class DynamicS3Service implements S3Service {
             storageDescriptor.connectionId,
             () => this.s3BackendService.measureBucketChunk(storageDescriptor, resumeFrom),
             () => this.s3LocalService.measureBucketChunk(storageDescriptor, resumeFrom),
+        );
+    }
+
+    measureHistoryChunk(storageDescriptor: ConnectionScope, start?: VersionCursor): Observable<HistorySizeChunk> {
+        return this.handleConnection<HistorySizeChunk>(
+            storageDescriptor.connectionId,
+            () => this.s3BackendService.measureHistoryChunk(storageDescriptor, start),
+            () => this.s3LocalService.measureHistoryChunk(storageDescriptor, start),
         );
     }
 

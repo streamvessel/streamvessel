@@ -6,6 +6,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { NgxFilesizeModule } from 'ngx-filesize';
 import { of, Subject } from 'rxjs';
 import { bucketItem, MaintenanceComponent } from './maintenance.component';
+import { HISTORY_ATTENTION_BYTES } from '../../service/dto/history-size';
 import { UploadRow } from './upload-row';
 import { sizeLabel } from '../../common/bucket-size-wording';
 import { BucketExposureComponent } from './bucket-exposure.component';
@@ -430,5 +431,18 @@ describe('bucketItem', () => {
         expect(bucketItem(checked, [row(false), row(false)], 'private', size).detail)
             .toBe(`${sizeLabel(size)} · 2 unfinished uploads`);
         expect(bucketItem(checked, [], 'private', undefined).detail).toBe('Size not measured · No unfinished uploads');
+    });
+
+    it('flags a large history nothing expires, after a public bucket and stale uploads', () => {
+        const history = {
+            bucket: 'b', noncurrentBytes: HISTORY_ATTENTION_BYTES, noncurrentVersions: 9, deleteMarkers: 0, partial: false,
+            passes: 1, startedAt: '', measuredAt: '', expiryRule: false,
+        };
+        expect(bucketItem(checked, [], 'private', undefined, history))
+            .toEqual(expect.objectContaining({ label: 'History kept for ever', tone: 'warn' }));
+        expect(bucketItem(checked, [], 'private', undefined, { ...history, expiryRule: true }).label).toBe('Healthy');
+        expect(bucketItem(checked, [], 'private', undefined, { ...history, noncurrentBytes: 1024 }).label).toBe('Healthy');
+        expect(bucketItem(checked, [row(true)], 'private', undefined, history).label).toBe('1 stale');
+        expect(bucketItem(checked, [], 'public', undefined, history).label).toBe('Public');
     });
 });

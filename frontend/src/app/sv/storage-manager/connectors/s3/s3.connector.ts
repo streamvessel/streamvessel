@@ -53,6 +53,7 @@ import {
     BucketVersioningFacts, BucketVersioningStatus, ExpectedCurrent, ObjectVersionPage, RestoredVersion, VersionCursor,
     VersionRef,
 } from '../../service/dto/object-version';
+import { HistorySizeChunk } from '../../service/dto/history-size';
 import { userFacing } from '../../../../service/user-facing-error';
 
 const S3_CONNECTOR_CAPABILITIES: ConnectorCapabilities = Object.freeze({
@@ -387,6 +388,10 @@ export class S3Connector implements Connector {
 
     deleteVersion(scope: ConnectionScope, ref: VersionRef): Observable<void> {
         return this.s3.deleteObjectVersion(scope, ref);
+    }
+
+    measureHistoryChunk(scope: ConnectionScope, start?: VersionCursor): Observable<HistorySizeChunk> {
+        return this.s3.measureHistoryChunk(scope, start);
     }
 
     listVersions(scope: ConnectionScope, id: string, cursor?: VersionCursor): Observable<ObjectVersionPage> {

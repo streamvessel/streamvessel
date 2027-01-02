@@ -1,5 +1,5 @@
 import {
-    ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, HostListener, NgZone, OnDestroy, OnInit, inject,
+    ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, HostListener, Injector, NgZone, OnDestroy, OnInit, inject,
 } from '@angular/core';
 import { DynamicDialogConfig, DynamicDialogRef } from 'primeng/dynamicdialog';
 import { MessageService } from 'primeng/api';
@@ -14,13 +14,15 @@ import { BucketVersioningStore } from '../../service/bucket-versioning-store.ser
 import { isWriteConflict, WriteConflict } from '../../service/dto/stored-file';
 import { summarizeError } from '../../../../service/app-messages.service';
 import { decodeText } from '../../common/text-encoding';
-import { viewerFor } from '../file-viewer/viewer-routing';
+import { opensInTextEditor, viewerFor } from '../file-viewer/viewer-routing';
 import { TEXT_GUARD_BYTES } from '../text-editor/text-guard';
 import { formatBytes } from '../../common/format-bytes';
 import { fullDate } from '../../common/compact-date';
 import { FileViewService } from '../file-viewer/FileViewService';
 import { FileDownloaderService } from '../file-downloader/file-downloader.service';
 import { FileCompareService } from '../compare/file-compare.service';
+import { FileDiffComponent, FileDiffData } from '../compare/file-diff/file-diff.component';
+import { ComparePair } from '../compare/compare-side';
 import { isTopmostWindow } from '../file-viewer/viewer-dialogs';
 import {
     actionsFor, historyRows, HistoryRow, historySize, LARGE_RESTORE_BYTES, openingRow, purgeConfirmation, restoreConfirmation, RowActions,
@@ -38,6 +40,13 @@ export interface VersionHistoryData {
 
 /** At most this much of a version is shown as text; the rest says to open it. */
 const PREVIEW_LINES = 400;
+
+/** What the detail shows of a text version: what changed since it, or the version itself. */
+export type DetailView = 'changes' | 'preview';
+
+/** Said where Changes is withdrawn: the diff reads both files whole, as the editor would. */
+export const CHANGES_TOO_LARGE = `Changes are shown for files up to ${formatBytes(TEXT_GUARD_BYTES)}, the most the editor reads. `
+    + 'Preview shows the start of this version; download both to compare them.';
 
 type Preview =
     | { kind: 'loading' }
@@ -82,6 +91,7 @@ export class VersionHistoryComponent implements OnInit, OnDestroy {
     private readonly messages = inject(MessageService);
     private readonly undo = inject(UndoService);
     private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+    private readonly injector = inject(Injector);
 
     readonly scope: ConnectionScope;
     readonly item: ExplorerItem;
@@ -95,6 +105,17 @@ export class VersionHistoryComponent implements OnInit, OnDestroy {
     selected: HistoryRow | undefined;
     actions: RowActions = { restore: false, read: false };
     preview: Preview = { kind: 'loading' };
+    /** A text version opens on Changes: older (this version) on the left, the file as it is now on the right. */
+    detailView: DetailView = 'preview';
+    readonly detailViews = [
+        { label: 'Changes', value: 'changes' as DetailView },
+        { label: 'Preview', value: 'preview' as DetailView },
+    ];
+    readonly diffComponent = FileDiffComponent;
+    /** The injector the Changes diff is made with: a new one per version, so the diff is made again. */
+    changesInjector: Injector | null = null;
+    /** Why Changes is not offered on a text version: it is past the editor's size guard. */
+    changesWithdrawn: string | null = null;
     contentType: string | undefined;
     loading = true;
     loadingOlder = false;
@@ -272,7 +293,17 @@ export class VersionHistoryComponent implements OnInit, OnDestroy {
         this.barNotice = null;
         this.actions = row ? this.actionsOf(row) : { restore: false, read: false };
         if (show) { this.showingDetail = true; }
+        this.chooseDetailView(row);
         this.loadPreview();
+        this.changeDetector.markForCheck();
+    }
+
+    /** Changes, or the version itself; Preview reads the version only once asked for. */
+    setDetailView(view: DetailView): void {
+        if (view === this.detailView) { return; }
+        if (view === 'changes' && !this.changesInjector) { return; }
+        this.detailView = view;
+        if (view === 'preview') { this.loadPreview(); }
         this.changeDetector.markForCheck();
     }
 
@@ -446,12 +477,7 @@ export class VersionHistoryComponent implements OnInit, OnDestroy {
     compareWithCurrent(): void {
         const shown = this.shownVersion();
         if (!shown || this.selected.current || !this.current()) { return; }
-        const current = this.current();
-        this.compare.open({
-            left: { scope: { ...this.scope, version: shown }, item: this.itemAt(this.selected.version), versionId: shown.versionId,
-                label: this.nameOf(this.selected.version) },
-            right: { scope: this.scope, item: this.currentItem(), label: current ? `${versionMoment(current)} · current` : 'current' },
-        });
+        this.compare.open(this.pairWithCurrent(shown));
     }
 
     copyVersionId(): void {
@@ -508,6 +534,37 @@ export class VersionHistoryComponent implements OnInit, OnDestroy {
     }
 
     // ── internals ────────────────────────────────────────────────────────────────────────────────
+
+    /** The selected version on the left, the file as it is now on the right. */
+    private pairWithCurrent(shown: ShownVersion): ComparePair {
+        const current = this.current();
+        return {
+            left: { scope: { ...this.scope, version: shown }, item: this.itemAt(this.selected.version), versionId: shown.versionId,
+                label: this.nameOf(this.selected.version) },
+            right: { scope: this.scope, item: this.currentItem(), label: current ? `${versionMoment(current)} · current` : 'current' },
+        };
+    }
+
+    /** Changes where a text version can be compared and both files are within the editor's guard; else Preview. */
+    private chooseDetailView(row: HistoryRow | undefined): void {
+        this.changesInjector = null;
+        this.changesWithdrawn = null;
+        this.detailView = 'preview';
+        const shown = this.shownVersion();
+        // Changes opens on its own, so only for a file known to be text: an unknown kind is compared when asked.
+        if (!row || !shown || !this.showsCompare() || !opensInTextEditor(this.item.extension, this.item.name)) { return; }
+        const current = this.current();
+        if ((row.version.size ?? 0) > TEXT_GUARD_BYTES || (current?.size ?? 0) > TEXT_GUARD_BYTES) {
+            this.changesWithdrawn = CHANGES_TOO_LARGE;
+            return;
+        }
+        const data: FileDiffData = { pair: this.pairWithCurrent(shown), embedded: true, layout: 'unified' };
+        this.changesInjector = Injector.create({
+            parent: this.injector,
+            providers: [{ provide: DynamicDialogConfig, useValue: Object.assign(new DynamicDialogConfig(), { data }) }],
+        });
+        this.detailView = 'changes';
+    }
 
     private current(): ObjectVersion | undefined {
         return currentOf(this.rows.map(row => row.version));
@@ -728,6 +785,11 @@ export class VersionHistoryComponent implements OnInit, OnDestroy {
         const subscription = new Subscription();
         this.previewSubscription = subscription;
         this.loadContentType(known, ref, subscription);
+        // Changes reads the version itself; Preview reads it when asked for.
+        if (this.detailView === 'changes') {
+            this.preview = known.preview ?? { kind: 'loading' };
+            return;
+        }
         this.choosePreview(row.version, known, ref, subscription);
     }
 

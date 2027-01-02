@@ -2,7 +2,7 @@ import { ObjectVersion } from '../../service/dto/object-version';
 import { formatBytes } from '../../common/format-bytes';
 import {
     purgeConfirmation,
-    actionsFor, ageOf, dayLabel, historyRows, historySize, openingRow, restoreConfirmation, statusTag, undoable, unversionedNotice, versionName,
+    actionsFor, ageOf, dayLabel, historyRows, historySize, openingRow, restoreConfirmation, statusTag, undoable, unversionedNotice, versionName, versionNames,
 } from './version-history-model';
 
 const NOW = new Date('2026-12-21T15:00:00');
@@ -79,6 +79,17 @@ describe('the Version history model', () => {
         expect(versionName(c, [a, b, c], 'en-GB')).toBe('21 Dec 2026, 10:00:00');
         expect(versionName(a, [a, b, c], 'en-GB')).toBe('21 Dec 2026, 14:00:12 (3HL4kqtJ…)');
         expect(versionName(b, [a, b, c], 'en-GB')).toBe('21 Dec 2026, 14:00:12 (aQ9zLmN0)');
+    });
+
+    it('names every version of a list at once as versionName names each', () => {
+        const a = version('3HL4kqtJlcpXroDTDmJ', '2026-12-21T14:00:12');
+        const b = version('aQ9zLmN0', '2026-12-21T14:00:12');
+        const c = version('v1', '2026-12-21T10:00:00');
+        const marker = version('m1', '2026-12-21T10:00:00', { deleteMarker: true });
+        const undated = version('u1', '');
+        const all = [a, b, c, marker, undated];
+
+        expect(versionNames(all, 'en-GB')).toEqual(all.map(each => versionName(each, all, 'en-GB')));
     });
 
     it('notes a version with the same content as the one below it, after a restore', () => {

@@ -36,3 +36,7 @@ read-only. Rules that are load-bearing:
   Shift+Alt+F5), so they work wherever the focus is and cost no pass for any other key.
 - **Each side carries an optional `versionId`**; `readSide` reads it only through a scope that names that
   version (`atVersion`), never the current file under its name.
+- **Embedded, the diff has no header and leaves Esc alone** (`FileDiffData.embedded`): the viewer's
+  History bar and Version history's Changes host it, name the sides themselves, and own Esc. It is the
+  same component, so it runs in the same worker on every target; `layout` opens it unified where it
+  is narrow.

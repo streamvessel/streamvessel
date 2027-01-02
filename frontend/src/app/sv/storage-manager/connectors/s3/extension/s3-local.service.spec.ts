@@ -2597,3 +2597,73 @@ describe('S3LocalService moves objects outside the Angular zone', () => {
         expect(delivered).toBe(true);
     });
 });
+
+describe('S3LocalService.measureHistoryChunk', () => {
+    let service: S3LocalService;
+    let clients: MockedObject<S3ClientService>;
+
+    const scope = { connectionId: 'c1', rootId: 'b1' } as any;
+
+    function pagingClient(pages: any[]): { client: any; inputs: any[] } {
+        const inputs: any[] = [];
+        let n = 0;
+        return { inputs, client: fakeS3Client(async (cmd: any) => { inputs.push(cmd.input); return pages[n++]; }) };
+    }
+
+    beforeEach(() => {
+        clients = spyObj<S3ClientService>('S3ClientService', ['getS3Client', 'createS3Client']);
+        const creds = spyObj<CredentialsStorageService>('CredentialsStorageService', ['getS3', 'put', 'remove', 'getAll']);
+        creds.getS3.mockResolvedValue({ connectionId: 'c1', serviceEndpoint: 'https://s3.amazonaws.com' } as any);
+        TestBed.configureTestingModule({
+            providers: [
+                S3LocalService,
+                ...exposureDeps(),
+                { provide: S3ClientService, useValue: clients },
+                { provide: CredentialsStorageService, useValue: creds },
+            ],
+        });
+        service = TestBed.inject(S3LocalService);
+    });
+
+    it('counts old versions and delete markers across pages, and not the current versions\' bytes', async () => {
+        const { client, inputs } = pagingClient([
+            {
+                Versions: [{ Key: 'a', Size: 10, IsLatest: true }, { Key: 'a', Size: 7, IsLatest: false }],
+                DeleteMarkers: [{ Key: 'b', IsLatest: true }],
+                IsTruncated: true, NextKeyMarker: 'a', NextVersionIdMarker: 'v1',
+            },
+            { Versions: [{ Key: 'b', Size: 3, IsLatest: false }], IsTruncated: false },
+        ]);
+        clients.getS3Client.mockResolvedValue(client);
+
+        const chunk = await firstValueFrom(service.measureHistoryChunk(scope));
+
+        expect(chunk).toEqual({ noncurrentBytes: 10, noncurrentVersions: 2, deleteMarkers: 1, entries: 4 });
+        expect(inputs[1]).toEqual(expect.objectContaining({ KeyMarker: 'a', VersionIdMarker: 'v1' }));
+    });
+
+    it('stops at the page budget and hands back where to continue', async () => {
+        const pages = Array.from({ length: CHUNK_PAGES + 2 }, (_, i) => ({
+            Versions: [], IsTruncated: true, NextKeyMarker: `k${i}`, NextVersionIdMarker: `v${i}`,
+        }));
+        const { client, inputs } = pagingClient(pages);
+        clients.getS3Client.mockResolvedValue(client);
+
+        const chunk = await firstValueFrom(service.measureHistoryChunk(scope, { keyMarker: 'start' }));
+
+        expect(inputs.length).toBe(CHUNK_PAGES);
+        expect(inputs[0].KeyMarker).toBe('start');
+        expect(chunk.next).toEqual({ keyMarker: `k${CHUNK_PAGES - 1}`, versionIdMarker: `v${CHUNK_PAGES - 1}` });
+    });
+
+    it('ends the walk when the provider hands back the same position', async () => {
+        const stuck = { Versions: [], IsTruncated: true, NextKeyMarker: 'same', NextVersionIdMarker: 'same' };
+        const { client, inputs } = pagingClient([stuck, stuck, stuck]);
+        clients.getS3Client.mockResolvedValue(client);
+
+        const chunk = await firstValueFrom(service.measureHistoryChunk(scope));
+
+        expect(inputs.length).toBe(2);
+        expect(chunk.next).toBeUndefined();
+    });
+});

@@ -1,6 +1,7 @@
 import { FakeKeyValueStorage } from '../../../service/runtime/testing/fake-key-value-storage';
 import { BucketSize } from './dto/bucket-size';
-import { ExposureSummary, MaintenanceResultStore, MaintenanceSummary, SIZE_WRITE_INTERVAL_MS } from './maintenance-result.store';
+import { ExposureSummary, MaintenanceResultStore, MaintenanceSummary, SIZE_WRITE_INTERVAL_MS, touches } from './maintenance-result.store';
+import { HistorySize } from './dto/history-size';
 
 describe('MaintenanceResultStore', () => {
     const summary: MaintenanceSummary = { checkedAt: '2026-09-20T10:00:00Z', total: 3, stale: 1, bucketsChecked: 2, bucketsFailed: 0 };
@@ -221,6 +222,35 @@ describe('MaintenanceResultStore', () => {
 
             expect(storage.set).toHaveBeenCalledTimes(2);
             expect(await store.getSize('c1', 'b1')).toEqual(size('b1', 2));
+        });
+    });
+
+    describe('history sizes', () => {
+        const history = (bucket: string, bytes: number): HistorySize => ({
+            bucket, noncurrentBytes: bytes, noncurrentVersions: 1, deleteMarkers: 0, partial: false, passes: 1,
+            startedAt: '2026-09-20T10:00:00Z', measuredAt: '2026-09-20T10:00:00Z', expiryRule: false,
+        });
+
+        it('keeps one history reading per bucket, keyed by bucket, and announces it', async () => {
+            const keys: (string | undefined)[] = [];
+            store.keyChanges$.subscribe(key => keys.push(key));
+
+            await store.setHistory('c1', 'b1', history('b1', 5));
+            await store.setHistory('c9', 'b1', history('b1', 9));
+
+            expect(await store.allHistories('c1')).toEqual({ b1: history('b1', 5) });
+            expect(keys.some(key => touches(key, 'history', 'c1'))).toBe(true);
+            expect(touches('maintenance_size/c1/b1', 'history', 'c1')).toBe(false);
+        });
+
+        it('sweeps the history readings with the connection', async () => {
+            await store.setHistory('c1', 'b1', history('b1', 5));
+            await store.setHistory('c9', 'b1', history('b1', 9));
+
+            await store.remove('c1');
+
+            expect(await store.allHistories('c1')).toEqual({});
+            expect(await store.allHistories('c9')).toEqual({ b1: history('b1', 9) });
         });
     });
 });

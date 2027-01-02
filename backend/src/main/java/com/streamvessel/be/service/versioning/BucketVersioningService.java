@@ -149,21 +149,28 @@ public class BucketVersioningService {
         }
         StorageGateway gateway = s3ClientProvider.getStorageGateway(connection, bucket);
         boolean enabled = request.enabled();
-        try {
-            gateway.setBucketVersioning(bucket, enabled);
-        } catch (StorageException e) {
-            throw e.isNotImplemented() ? new VersioningNotSupportedException(e) : e;
+        // Turning on a bucket that is already on sends no toggle and records no activity: nothing was turned on.
+        boolean alreadyOn = enabled && isOn(gateway, bucket);
+        if (!alreadyOn) {
+            try {
+                gateway.setBucketVersioning(bucket, enabled);
+            } catch (StorageException e) {
+                throw e.isNotImplemented() ? new VersioningNotSupportedException(e) : e;
+            }
+            activity.recordDone(
+                    ConnectionActor.owner(connectionId, userId),
+                    enabled
+                            ? ConnectionActivityAction.VERSIONING_TURNED_ON
+                            : ConnectionActivityAction.VERSIONING_SUSPENDED,
+                    bucket,
+                    null,
+                    null,
+                    null);
         }
-        activity.recordDone(
-                ConnectionActor.owner(connectionId, userId),
-                enabled ? ConnectionActivityAction.VERSIONING_TURNED_ON : ConnectionActivityAction.VERSIONING_SUSPENDED,
-                bucket,
-                null,
-                null,
-                null);
         if (!enabled) {
             return new BucketVersioningChangeDto(BucketVersioning.SUSPENDED, OldVersionExpiry.UNCHANGED, null, null);
         }
+        // Already on or turned on now, the bucket keeps versions: open requests for it are answered either way.
         events.publishEvent(new BucketVersioningTurnedOn(userId, connectionId, bucket));
         Integer days = request.expireOldVersionsAfterDays();
         try {
@@ -182,6 +189,15 @@ public class BucketVersioningService {
         return days == null
                 ? new BucketVersioningChangeDto(BucketVersioning.ON, OldVersionExpiry.KEPT_UNTIL_DELETED, null, null)
                 : new BucketVersioningChangeDto(BucketVersioning.ON, OldVersionExpiry.EXPIRES, days, null);
+    }
+
+    /** Whether the bucket keeps versions now; a status that cannot be read counts as not on, so the toggle is sent. */
+    private static boolean isOn(StorageGateway gateway, String bucket) {
+        try {
+            return gateway.getBucketVersioning(bucket) == BucketVersioning.ON;
+        } catch (StorageException e) {
+            return false;
+        }
     }
 
     private static void requireBucket(String bucket) {

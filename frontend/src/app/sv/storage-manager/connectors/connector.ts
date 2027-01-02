@@ -27,6 +27,7 @@ import { MultipartTransferRequest } from '../service/dto/multipart';
 import {
     BucketVersioningFacts, BucketVersioningStatus, ExpectedCurrent, ObjectVersionPage, RestoredVersion, VersionCursor, VersionRef,
 } from '../service/dto/object-version';
+import { HistorySizeChunk } from '../service/dto/history-size';
 
 /**
  * What a feature may ask of storage. Arguments are connector-opaque ids
@@ -189,6 +190,9 @@ export interface Connector {
 
     /** Deletes one version or delete marker forever: Version history's Delete version. Emits once. */
     deleteVersion?(scope: ConnectionScope, ref: VersionRef): Observable<void>;
+
+    /** @see S3Service.measureHistoryChunk: one bounded piece of the bucket's history size, never drained. */
+    measureHistoryChunk?(scope: ConnectionScope, start?: VersionCursor): Observable<HistorySizeChunk>;
 
     /** ONE page of `id`'s history, newest first; pass `next` back for the page after. Nothing drains. */
     listVersions?(scope: ConnectionScope, id: string, cursor?: VersionCursor): Observable<ObjectVersionPage>;

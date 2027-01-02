@@ -17,6 +17,8 @@ import { BucketExposure, isPublic } from './dto/bucket-exposure';
 import { UnsupportedByConnector } from './dto/unsupported-by-connector';
 import { BucketMetrics, BucketSize, BucketSizeChunk, MAX_CHUNKS_PER_PRESS, MEASURE_CEILING_OBJECTS } from './dto/bucket-size';
 import { spyObj } from '../../../../testing/spy-obj';
+import { addHistoryChunk, HistorySizeChunk } from './dto/history-size';
+import { VersionCursor } from './dto/object-version';
 
 const NOW = Date.parse('2026-09-20T12:00:00Z');
 const daysAgo = (days: number) => new Date(NOW - days * 24 * 3600 * 1000).toISOString();
@@ -503,6 +505,93 @@ describe('MaintenanceService', () => {
 
             expect(analytics.trackMaintenanceAbort).toHaveBeenCalledTimes(2);
             expect(connector.abortMultipartUpload).toHaveBeenCalledTimes(2);
+        });
+    });
+
+    describe('measureHistory', () => {
+        const historyChunk = (overrides: Partial<HistorySizeChunk> = {}): HistorySizeChunk => ({
+            noncurrentBytes: 100, noncurrentVersions: 2, deleteMarkers: 1, entries: 5, ...overrides,
+        });
+
+        it('adds the chunks up, stores each one and clears the position at the end', async () => {
+            vi.spyOn(store, 'setHistory');
+            const starts: (VersionCursor | undefined)[] = [];
+            connector.measureHistoryChunk.mockImplementation((_scope, start) => {
+                starts.push(start);
+                return start === undefined
+                    ? of(historyChunk({ noncurrentBytes: 1000, next: { keyMarker: 'k', versionIdMarker: 'v' } }))
+                    : of(historyChunk({ noncurrentBytes: 24 }));
+            });
+
+            const readings = await lastValueFrom(service.measureHistory(connection, 'b', false).pipe(toArray()));
+
+            expect(starts).toEqual([undefined, { keyMarker: 'k', versionIdMarker: 'v' }]);
+            expect(readings[0]).toEqual(expect.objectContaining({ noncurrentBytes: 1000, partial: true }));
+            expect(readings[1]).toEqual(expect.objectContaining({
+                noncurrentBytes: 1024, noncurrentVersions: 4, deleteMarkers: 2, partial: false, expiryRule: false,
+            }));
+            expect(readings[1].resumeFrom).toBeUndefined();
+            expect(store.setHistory).toHaveBeenCalledTimes(2);
+            expect((await store.allHistories('c1'))['b']).toEqual(readings[1]);
+        });
+
+        it('continues a stored partial reading from its position', async () => {
+            const stored = addHistoryChunk(undefined, 'b', historyChunk({ noncurrentBytes: 50, next: { keyMarker: 'k', versionIdMarker: 'v' } }),
+                daysAgo(1), false);
+            connector.measureHistoryChunk.mockReturnValue(of(historyChunk({ noncurrentBytes: 50 })));
+
+            const reading = await lastValueFrom(service.measureHistory(connection, 'b', true, stored));
+
+            expect(connector.measureHistoryChunk).toHaveBeenCalledWith(expect.anything(), { keyMarker: 'k', versionIdMarker: 'v' });
+            expect(reading.noncurrentBytes).toBe(100);
+            expect(reading.passes).toBe(2);
+            expect(reading.startedAt).toBe(stored.startedAt);
+            expect(reading.expiryRule).toBe(true);
+        });
+
+        it('pauses at the ceiling with the position kept', async () => {
+            connector.measureHistoryChunk.mockReturnValue(of(historyChunk({
+                entries: MEASURE_CEILING_OBJECTS, next: { keyMarker: 'k', versionIdMarker: 'v' },
+            })));
+
+            const reading = await lastValueFrom(service.measureHistory(connection, 'b', false));
+
+            expect(connector.measureHistoryChunk).toHaveBeenCalledTimes(1);
+            expect(reading.partial).toBe(true);
+            expect(reading.resumeFrom).toEqual({ keyMarker: 'k', versionIdMarker: 'v' });
+        });
+
+        it('stops between chunks: the chunk in flight still counts', async () => {
+            const inFlight = new Subject<HistorySizeChunk>();
+            connector.measureHistoryChunk.mockReturnValue(inFlight);
+            const stop$ = new Subject<void>();
+
+            const result = lastValueFrom(service.measureHistory(connection, 'b', false, undefined, stop$));
+            stop$.next();
+            inFlight.next(historyChunk({ noncurrentBytes: 7, next: { keyMarker: 'k', versionIdMarker: 'v' } }));
+            inFlight.complete();
+            const reading = await result;
+
+            expect(reading.noncurrentBytes).toBe(7);
+            expect(reading.partial).toBe(true);
+            expect(connector.measureHistoryChunk).toHaveBeenCalledTimes(1);
+        });
+
+        it('says the connector cannot when it has no history walk', async () => {
+            const withoutWalk = fakeConnector();
+            delete (withoutWalk as Partial<typeof withoutWalk>).measureHistoryChunk;
+            connector = withoutWalk;
+
+            await expect(lastValueFrom(service.measureHistory(connection, 'b', false))).rejects.toBeInstanceOf(UnsupportedByConnector);
+        });
+
+        it('marks a stored reading as expiring once the rule is added', async () => {
+            const stored = addHistoryChunk(undefined, 'b', historyChunk(), daysAgo(1), false);
+            await store.setHistory('c1', 'b', stored);
+
+            await service.noteExpiryRule('c1', 'b', stored);
+
+            expect((await store.allHistories('c1'))['b']?.expiryRule).toBe(true);
         });
     });
 

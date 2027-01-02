@@ -81,6 +81,41 @@ it. Rules that are load-bearing:
 - **A delete says it can be brought back only while versioning is on** (`restorableNote`), to a caller
   who can see Show deleted, with the bucket's rule named where one expires old versions; elsewhere the
   wording is as it was, suspended buckets included. Azure does not tell, so there the note says "if".
+- **The viewer's History lists nothing until it is pressed** (`ViewerHistoryBarComponent`): opening
+  a file costs no LIST. The bar keeps the file's own scope and row, and the shell shows what it emits:
+  an older version through a scope carrying it (labelled "Older version", so the chip reads "Older
+  version · read-only"), or the embedded diff in the content area. `[` and `]` step older and newer
+  outside a field and the editor; in Compare both sides move, so each step shows the next change.
+  Compare opens on the version before the one shown against it, and only on text. Another file, Next,
+  Previous or Back closes the bar on the file as it is now. A version opened from Version history
+  carries its version in its scope and offers no History. There is no "revert one change". While an
+  older version is shown, Copy link and Properties are left out: both are of the file as it is now.
+- **The bar's Restore is the dialog's**, pinned to the current version it listed; a file saved since
+  reads the list again and says so. It offers no Undo: the dialog keeps that. As in the dialog, it
+  reads the bucket's versioning again before restoring and asks again if that changed, and it is
+  disabled, with the reason (`restoreRefusal`), for a recipient who may not write.
+- **The bar names what the viewer shows.** The viewer tells it when it kept the file (an editor's
+  unsaved edits), and the bar goes back to the version and mode it last showed.
+- **A text version opens on Changes** (Version history's detail), only where the file's kind is known
+  to be text (`opensInTextEditor`): an unknown kind opens on Preview and is compared when asked. This
+  version is on the left, the file
+  as it is now on the right, unified, under "Changed since this version". Preview shows the version
+  and reads it only when chosen. Past the editor's guard (`TEXT_GUARD_BYTES`) on either side, Changes
+  is withdrawn with the reason (`CHANGES_TOO_LARGE`) and the detail opens on Preview.
+- **The history's size is walked one bounded chunk per call** (`MaintenanceService.measureHistory`,
+  the server's `GET /object/bucket/versions/size`, the device's `ListObjectVersions`), as the Size
+  card counts files: each chunk is stored (`maintenance_versioning/<connection>/<bucket>`), so Stop,
+  the press ceiling or a closed tab leave a reading that Continue picks up. It counts old versions'
+  bytes and number and delete markers; the current files are the Size card's. A store read that
+  answers after a walk never replaces it.
+- **A history needs attention at 5 GiB of old versions with no rule expiring them**
+  (`HISTORY_ATTENTION_BYTES`): where it starts to show on a bill, and with nothing removing it, it only
+  grows. The rule reads the stored reading, which records whether a rule expired old versions when it
+  was measured; adding the rule from the card clears it at once.
+- **Expire old versions on a bucket already on sends the same turn-on request**; the server then
+  only writes the expiry rule beside the bucket's others and records no "turned on". The history
+  stops needing attention only on an answer of `EXPIRES`: a 200 can still say the rule failed or is
+  not supported, and the card then says so.
 
 ## An AI app's history
 

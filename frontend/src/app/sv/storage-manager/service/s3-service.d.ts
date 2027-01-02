@@ -9,6 +9,7 @@ import { FolderPageOptions, ListPage } from './dto/list-page';
 import { UnfinishedUpload, UnfinishedUploadParts } from './dto/unfinished-upload';
 import { BucketExposure } from './dto/bucket-exposure';
 import { BucketSizeChunk, BucketMetrics } from './dto/bucket-size';
+import { HistorySizeChunk } from './dto/history-size';
 import { ByteSpan } from './dto/byte-span';
 import { StoredFile, WrittenFile } from './dto/stored-file';
 import {
@@ -164,6 +165,13 @@ interface S3Service {
      * error — is an ordinary error that leaves the caller's stored position untouched.
      */
     measureBucketChunk(scope: ConnectionScope, resumeFrom?: string): Observable<BucketSizeChunk>;
+
+    /**
+     * One bounded piece of a walk over the bucket's history under the scope's root: old versions'
+     * bytes and count and the delete markers, with where to continue. Never drains: the caller
+     * loops, as with `measureBucketChunk`.
+     */
+    measureHistoryChunk(scope: ConnectionScope, from?: VersionCursor): Observable<HistorySizeChunk>;
 
     /**
      * The provider's own stored-size figure, which counts what a walk cannot see: noncurrent

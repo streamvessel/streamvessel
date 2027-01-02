@@ -156,6 +156,12 @@ app-file-viewer-shell {
     font-size: 1.1rem;
 }
 
+// A header action that is on: History while its bar is open.
+.viewer-action.viewer-action-on {
+    background: var(--p-highlight-background);
+    color: var(--p-highlight-color);
+}
+
 .viewer-body {
     display: flex;
     flex: 1 1 auto;

@@ -2,6 +2,7 @@ package com.streamvessel.be.service;
 
 import static com.streamvessel.be.util.KeyPrefixes.toFolderPrefix;
 
+import com.streamvessel.be.controller.dto.BucketHistorySizeChunkDto;
 import com.streamvessel.be.controller.dto.BucketSizeChunkDto;
 import com.streamvessel.be.controller.dto.FolderDeletePageDto;
 import com.streamvessel.be.controller.dto.ListPageDto;
@@ -41,6 +42,8 @@ import com.streamvessel.be.service.storage.NameTakenException;
 import com.streamvessel.be.service.storage.ObjectAttributes;
 import com.streamvessel.be.service.storage.ObjectMeta;
 import com.streamvessel.be.service.storage.ObjectPage;
+import com.streamvessel.be.service.storage.ObjectVersion;
+import com.streamvessel.be.service.storage.ObjectVersionPage;
 import com.streamvessel.be.service.storage.PrefixScan;
 import com.streamvessel.be.service.storage.PresignedPut;
 import com.streamvessel.be.service.storage.ScopeDeniedException;
@@ -66,6 +69,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
@@ -668,6 +672,83 @@ public class S3Service {
             }
             throw asMaintenanceFailure(e);
         }
+    }
+
+    /** Entries one history-size chunk lists at most: as many as a size chunk counts. */
+    public static final int HISTORY_CHUNK_ENTRIES = CHUNK_OBJECTS;
+
+    /**
+     * One bounded piece of a walk over a bucket's history under {@code prefix}: its old versions'
+     * bytes and count and its delete markers, listed with ListObjectVersions until
+     * {@link #HISTORY_CHUNK_ENTRIES} entries, as many pages as those fill, or the end, with both
+     * markers to continue from. Bounded
+     * for the reasons {@link #measureBucketChunk} is; each page is summed and dropped, so the heap
+     * holds one page at a time. Failures map as the size chunk's do.
+     */
+    public BucketHistorySizeChunkDto measureBucketHistoryChunk(
+            StorageGateway gw, String bucket, String prefix, String keyMarker, String versionIdMarker) {
+        return measureBucketHistoryChunk(
+                gw, bucket, prefix, keyMarker, versionIdMarker, MAX_PAGE_SIZE, HISTORY_CHUNK_ENTRIES);
+    }
+
+    /** {@link #measureBucketHistoryChunk} with its page size and ceiling named, so a test can cross chunks. */
+    public BucketHistorySizeChunkDto measureBucketHistoryChunk(
+            StorageGateway gw,
+            String bucket,
+            String prefix,
+            String keyMarker,
+            String versionIdMarker,
+            int pageSize,
+            int chunkEntries) {
+        if (bucket == null || bucket.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A bucket is required");
+        }
+        String fromKey = isBlank(keyMarker) ? null : keyMarker;
+        String fromVersion = fromKey == null || isBlank(versionIdMarker) ? null : versionIdMarker;
+        long noncurrentBytes = 0;
+        int noncurrentVersions = 0;
+        int deleteMarkers = 0;
+        int entries = 0;
+        // Pages bound the chunk too: on a share the gateway drops entries outside the grant, so a
+        // page can count nothing and the entry bound alone would let one call walk the whole bucket.
+        int pageBudget = Math.max(1, (chunkEntries + pageSize - 1) / pageSize);
+        int pages = 0;
+        try {
+            while (entries < chunkEntries && pages < pageBudget) {
+                pages++;
+                int asked = Math.min(pageSize, chunkEntries - entries);
+                ObjectVersionPage page =
+                        gw.listVersionsPage(bucket, prefix == null ? "" : prefix, null, asked, fromKey, fromVersion);
+                for (ObjectVersion entry : page.versions()) {
+                    entries++;
+                    if (entry.deleteMarker()) {
+                        deleteMarkers++;
+                    } else if (!entry.latest()) {
+                        noncurrentVersions++;
+                        noncurrentBytes += entry.size() == null ? 0 : entry.size();
+                    }
+                }
+                String nextKey = isBlank(page.nextKeyMarker()) ? null : page.nextKeyMarker();
+                String nextVersion = isBlank(page.nextVersionIdMarker()) ? null : page.nextVersionIdMarker();
+                boolean ended = nextKey == null && nextVersion == null;
+                // A marker that does not move would walk the same page for ever.
+                boolean stuck = !ended && Objects.equals(nextKey, fromKey) && Objects.equals(nextVersion, fromVersion);
+                if (stuck) {
+                    log.warn("Provider repeated its version-listing markers in bucket {}; ending the walk", bucket);
+                }
+                if (ended || stuck) {
+                    fromKey = null;
+                    fromVersion = null;
+                    break;
+                }
+                fromKey = nextKey;
+                fromVersion = nextVersion;
+            }
+        } catch (StorageException e) {
+            throw asMaintenanceFailure(e);
+        }
+        return new BucketHistorySizeChunkDto(
+                bucket, noncurrentBytes, noncurrentVersions, deleteMarkers, entries, fromKey, fromVersion);
     }
 
     private BucketSizeChunkDto countChunk(

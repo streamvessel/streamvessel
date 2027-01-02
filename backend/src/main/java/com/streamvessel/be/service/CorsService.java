@@ -16,9 +16,16 @@ public class CorsService {
     private static final List<String> ALLOWED_METHODS = List.of("GET", "PUT", "POST", "DELETE", "HEAD");
     private static final List<String> ALLOWED_HEADERS = List.of("*");
     /** Content-Range is read by the in-browser AVI/WMV player, which streams a file with ranged GETs
-     *  and needs each answer's total size. Not required: a rule without it serves everything else. */
-    private static final List<String> EXPOSED_HEADERS =
-            List.of("Access-Control-Allowed-Origin", "x-amz-acl", "ETag", "Content-Range");
+     *  and needs each answer's total size. x-amz-version-id and x-amz-delete-marker name the version
+     *  a browser's own write or delete made. None of them is required: a rule without them serves
+     *  everything else, so a bucket set up before they were added is not out of date. */
+    private static final List<String> EXPOSED_HEADERS = List.of(
+            "Access-Control-Allowed-Origin",
+            "x-amz-acl",
+            "ETag",
+            "Content-Range",
+            "x-amz-version-id",
+            "x-amz-delete-marker");
 
     /** The one exposed header the browser genuinely needs: a multipart upload reads each part's ETag
      *  to complete. Checked on its own, case-insensitively, so the check never depends on a provider

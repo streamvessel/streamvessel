@@ -15,11 +15,16 @@
                       data-testid="viewer-chip-size">{{ size | filesize }}</span>
                 <span *ngIf="details" class="viewer-chip viewer-chip-details" data-testid="viewer-chip-details">{{ details }}</span>
                 <span *ngIf="readOnly" class="viewer-chip" data-testid="viewer-chip-readonly"
-                      [pTooltip]="readOnlyReason" tooltipPosition="bottom">Read-only</span>
+                      [pTooltip]="readOnlyReason" tooltipPosition="bottom">{{ readOnlyLabel }}</span>
                 <span *ngIf="position" class="viewer-position" data-testid="viewer-position">{{ position }}</span>
             </div>
         </div>
         <div class="viewer-actions">
+            <button *ngIf="offersHistory" type="button" class="viewer-action" data-testid="viewer-history"
+                    [class.viewer-action-on]="!!history" [attr.aria-pressed]="!!history"
+                    pTooltip="History" tooltipPosition="bottom" aria-label="History" (click)="toggleHistory()">
+                <i class="sv-icon sv-icon-history" aria-hidden="true"></i>
+            </button>
             <button *ngIf="canDownload" type="button" class="viewer-action" data-testid="viewer-download"
                     pTooltip="Download" tooltipPosition="bottom" aria-label="Download" (click)="download()">
                 <i class="sv-icon sv-icon-download" aria-hidden="true"></i>
@@ -64,6 +69,10 @@
             </button>
         </div>
     </header>
+
+    <app-viewer-history-bar *ngIf="history" [scope]="history.scope" [item]="history.item"
+                            [comparable]="historyComparable" (view)="showVersion($event)"
+                            (compare)="showCompare($event)" (swapped)="swapCompare($event)"></app-viewer-history-bar>
 
     <app-file-opening></app-file-opening>
 

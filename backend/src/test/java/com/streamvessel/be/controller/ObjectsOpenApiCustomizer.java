@@ -292,6 +292,16 @@ public class ObjectsOpenApiCustomizer implements OpenApiCustomizer, OperationCus
                                     + " what it sees",
                             Errors.MAINTENANCE_READ)),
             entry(
+                    "measureBucketHistoryChunk",
+                    new Call(
+                            MAINTENANCE,
+                            "Count one bounded chunk of a bucket's history",
+                            "Old versions' bytes and number and delete markers, walked from keyMarker and"
+                                    + " versionIdMarker; pass the next pair back until both are null.",
+                            "Count only keys under this prefix; a scoped connection passes its own so it measures"
+                                    + " what it sees",
+                            Errors.MAINTENANCE_READ)),
+            entry(
                     "readBucketMetrics",
                     new Call(MAINTENANCE, "Amazon's CloudWatch figures for a bucket", Errors.OWNED_METRICS)),
             entry(

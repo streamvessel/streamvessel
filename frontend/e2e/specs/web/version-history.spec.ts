@@ -39,9 +39,13 @@ test('the history lists every version, and an old one shows its own text', async
     await expect(rows).toHaveCount(3, { timeout: 15_000 });
     await expect.soft(dialog.getByTestId('version-history-count')).toHaveText('3 versions');
     await expect.soft(dialog.getByTestId('version-history-status')).toHaveText('VERSIONING ON');
+    // A text version opens on Changes; Preview shows the version itself.
+    await expect.soft(dialog.getByTestId('version-changes')).toContainText('Changed since this version');
+    await dialog.getByTestId('version-detail-view').getByText('Preview').click();
     await expect.soft(dialog.getByTestId('version-preview')).toContainText('two');
 
     await rows.last().click();
+    await dialog.getByTestId('version-detail-view').getByText('Preview').click();
     await expect(dialog.getByTestId('version-preview')).toContainText('one');
     await expect.soft(dialog.getByTestId('version-id')).toHaveText('v1');
     await expect.soft(dialog.getByTestId('version-history-restore')).toBeVisible();

@@ -8,6 +8,7 @@ import { filter, toArray } from 'rxjs/operators';
 import { MaintenanceReport, MaintenanceService, scopeFor, summarize, withoutUploads } from '../../service/maintenance.service';
 import { ExposureSummary, MaintenanceResultStore, storedVerdict, touches } from '../../service/maintenance-result.store';
 import { BucketSize } from '../../service/dto/bucket-size';
+import { HistorySize, historyNeedsAttention } from '../../service/dto/history-size';
 import { ExposureVerdict } from '../../service/dto/bucket-exposure';
 import { InFlightUploadsService } from '../../service/in-flight-uploads.service';
 import { DynamicS3ConnectionService } from '../../service/dynamic-s3-connection.service';
@@ -48,7 +49,7 @@ export interface BucketItem {
  *  holds: the upload report, the stored exposure reading and the stored size. Exposure comes
  *  first because a public bucket is the only finding that is a leak rather than a bill. */
 export function bucketItem(outcome: BucketOutcome, rows: UploadRow[], verdict: ExposureVerdict | undefined,
-                           size: BucketSize | undefined): BucketItem {
+                           size: BucketSize | undefined, history?: HistorySize): BucketItem {
     const stale = rows.filter(r => r.stale).length;
     const sizeText = size ? sizeLabel(size) : 'Size not measured';
     const uploadsText = outcome.status !== 'checked'
@@ -63,6 +64,10 @@ export function bucketItem(outcome: BucketOutcome, rows: UploadRow[], verdict: E
     }
     if (stale > 0) {
         return item('warn', 1, `${stale} stale`);
+    }
+    // A bill that only grows: old versions past the threshold with no rule removing them.
+    if (historyNeedsAttention(history)) {
+        return item('warn', 1, 'History kept for ever');
     }
     if (outcome.status === 'unsupported') {
         return item('none', 2, 'Uploads not offered');
@@ -115,7 +120,7 @@ export class MaintenanceComponent implements OnInit {
     selectedRows: UploadRow[] = [];
     selectedOutcome: BucketOutcome | null = null;
     selectedItem: BucketItem | undefined;
-    /** Buckets that are public or hold stale uploads: the headline's count. */
+    /** Buckets that are public, hold stale uploads or keep a large history for ever: the headline's count. */
     attention = 0;
     publicCount = 0;
     exposure: ExposureSummary | null = null;
@@ -134,6 +139,7 @@ export class MaintenanceComponent implements OnInit {
     private checkSubscription?: Subscription;
     private innerRows: UploadRow[] = [];
     private sizes: Record<string, BucketSize> = {};
+    private histories: Record<string, HistorySize> = {};
     /** Drops a store read that a later one has overtaken. */
     private storedReads = 0;
     /** True once the panel's bucket is settled: the user picked a bucket or acted on one, or the
@@ -187,7 +193,8 @@ export class MaintenanceComponent implements OnInit {
         // this page's own write, and a count elsewhere writes every few seconds.
         this.store.keyChanges$.pipe(
             filter(key => !!this.selected && (touches(key, 'exposure', this.selected.connectionId)
-                || touches(key, 'size', this.selected.connectionId))),
+                || touches(key, 'size', this.selected.connectionId)
+                || touches(key, 'history', this.selected.connectionId))),
             takeUntilDestroyed(this.destroyRef),
         ).subscribe(() => this.readStored());
     }
@@ -349,13 +356,15 @@ export class MaintenanceComponent implements OnInit {
             return;
         }
         const read = ++this.storedReads;
-        void Promise.all([this.store.getExposure(connection.connectionId), this.store.allSizes(connection.connectionId)])
-            .then(([exposure, sizes]) => {
+        void Promise.all([this.store.getExposure(connection.connectionId), this.store.allSizes(connection.connectionId),
+            this.store.allHistories(connection.connectionId)])
+            .then(([exposure, sizes, histories]) => {
                 if (read !== this.storedReads || connection.connectionId !== this.selected?.connectionId) {
                     return;
                 }
                 this.exposure = exposure ?? null;
                 this.sizes = sizes;
+                this.histories = histories;
                 this.storedLoaded = true;
                 this.project();
             });
@@ -375,7 +384,7 @@ export class MaintenanceComponent implements OnInit {
         }
         this.bucketItems = outcomes
             .map(outcome => bucketItem(outcome, byBucket.get(outcome.bucket) ?? [],
-                storedVerdict(this.exposure, outcome.bucket), this.sizes[outcome.bucket]))
+                storedVerdict(this.exposure, outcome.bucket), this.sizes[outcome.bucket], this.histories[outcome.bucket]))
             // Stable: equal ranks keep the connection's own bucket order.
             .sort((a, b) => a.rank - b.rank);
         if (!this.picked || !this.bucketItems.some(item => item.bucket === this.selectedBucket)) {

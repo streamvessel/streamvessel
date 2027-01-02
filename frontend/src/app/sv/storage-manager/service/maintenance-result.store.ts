@@ -3,6 +3,7 @@ import { merge, Observable, Subject } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { KeyValueStorage } from '../../../service/runtime/key-value-storage';
 import { BucketSize } from './dto/bucket-size';
+import { HistorySize } from './dto/history-size';
 import { ExposureVerdict } from './dto/bucket-exposure';
 
 // Key scheme for every record this store keeps: `maintenance_<kind>/<connectionId>[/<bucket>]`.
@@ -15,6 +16,7 @@ const PREFIX = 'maintenance_';
 const RESULT_PREFIX = 'maintenance_result/';
 const EXPOSURE_PREFIX = 'maintenance_exposure/';
 const SIZE_PREFIX = 'maintenance_size/';
+const HISTORY_PREFIX = 'maintenance_versioning/';
 const DISMISSED_KEY = 'maintenance_banner_dismissed';
 
 /** One store write per key per window, so a count of twenty chunks does not cost forty
@@ -23,20 +25,30 @@ const DISMISSED_KEY = 'maintenance_banner_dismissed';
  *  one. */
 export const SIZE_WRITE_INTERVAL_MS = 5_000;
 
+/** Where a connection's per-bucket records of one kind start: `maintenance_size/<connection>/`. */
+function bucketPrefix(kindPrefix: string, connectionId: string): string {
+    return kindPrefix + connectionId + '/';
+}
+
 function sizeKey(connectionId: string, bucket: string): string {
-    return SIZE_PREFIX + connectionId + '/' + bucket;
+    return bucketPrefix(SIZE_PREFIX, connectionId) + bucket;
+}
+
+function historyKey(connectionId: string, bucket: string): string {
+    return bucketPrefix(HISTORY_PREFIX, connectionId) + bucket;
 }
 
 /** Whether a change to `key` can concern this connection's record of `kind`. An unknown key
  *  (a `remove`, which sweeps every kind at once) concerns everything. */
-export function touches(key: string | undefined, kind: 'result' | 'exposure' | 'size', connectionId: string): boolean {
+export function touches(key: string | undefined, kind: 'result' | 'exposure' | 'size' | 'history', connectionId: string): boolean {
     if (key === undefined) {
         return true;
     }
     switch (kind) {
         case 'result': return key === RESULT_PREFIX + connectionId;
         case 'exposure': return key === EXPOSURE_PREFIX + connectionId;
-        case 'size': return key.startsWith(SIZE_PREFIX + connectionId + '/');
+        case 'size': return key.startsWith(bucketPrefix(SIZE_PREFIX, connectionId));
+        case 'history': return key.startsWith(bucketPrefix(HISTORY_PREFIX, connectionId));
     }
 }
 
@@ -116,18 +128,19 @@ export class MaintenanceResultStore {
     }
 
     /** Drops every maintenance record kind for this connection — the upload summary, the
-     *  exposure summary and every per-bucket size record — so deleting a connection leaves
+     *  exposure summary and every per-bucket size and history record — so deleting a connection leaves
      *  nothing behind. The size records are swept by prefix rather than by a computed key,
      *  since this kind no longer has just one: which buckets a connection has been measured
      *  on is not known here without reading the store.
      */
     async remove(connectionId: string): Promise<void> {
-        const sizePrefix = SIZE_PREFIX + connectionId + '/';
-        const sizeKeys = Object.keys(await this.storage.getAllWithPrefix(sizePrefix));
+        const sizeKeys = Object.keys(await this.storage.getAllWithPrefix(bucketPrefix(SIZE_PREFIX, connectionId)));
+        const historyKeys = Object.keys(await this.storage.getAllWithPrefix(bucketPrefix(HISTORY_PREFIX, connectionId)));
         await Promise.all([
             this.storage.remove(RESULT_PREFIX + connectionId),
             this.storage.remove(EXPOSURE_PREFIX + connectionId),
             ...sizeKeys.map(key => this.storage.remove(key)),
+            ...historyKeys.map(key => this.storage.remove(key)),
         ]);
         sizeKeys.forEach(key => this.lastSizeWrite.delete(key));
         this.ownWrites.next(undefined);
@@ -183,14 +196,34 @@ export class MaintenanceResultStore {
         this.ownWrites.next(key);
     }
 
-    async allSizes(connectionId: string): Promise<Record<string, BucketSize>> {
-        const prefix = SIZE_PREFIX + connectionId + '/';
+    allSizes(connectionId: string): Promise<Record<string, BucketSize>> {
+        return this.byBucket<BucketSize>(bucketPrefix(SIZE_PREFIX, connectionId));
+    }
+
+    /** A bucket's history size, written after every chunk: a chunk is up to fifty pages, rarely seconds apart. */
+    async setHistory(connectionId: string, bucket: string, history: HistorySize): Promise<void> {
+        const key = historyKey(connectionId, bucket);
+        await this.storage.set(key, history);
+        this.ownWrites.next(key);
+    }
+
+    allHistories(connectionId: string): Promise<Record<string, HistorySize>> {
+        return this.byBucket<HistorySize>(bucketPrefix(HISTORY_PREFIX, connectionId));
+    }
+
+    /** One bucket's history size, without reading the connection's others. */
+    getHistory(connectionId: string, bucket: string): Promise<HistorySize | undefined> {
+        return this.storage.get<HistorySize>(historyKey(connectionId, bucket));
+    }
+
+    /** Every record under `prefix`, by the bucket its key ends with. */
+    private async byBucket<T>(prefix: string): Promise<Record<string, T>> {
         const raw = await this.storage.getAllWithPrefix(prefix);
-        const sizes: Record<string, BucketSize> = {};
+        const records: Record<string, T> = {};
         for (const key of Object.keys(raw)) {
-            sizes[key.slice(prefix.length)] = raw[key] as BucketSize;
+            records[key.slice(prefix.length)] = raw[key] as T;
         }
-        return sizes;
+        return records;
     }
 
     getDismissal(): Promise<BannerDismissal | undefined> {

@@ -569,6 +569,99 @@
         "tags" : [ "Maintenance" ]
       }
     },
+    "/api/s3/object/bucket/versions/size" : {
+      "get" : {
+        "description" : "Old versions' bytes and number and delete markers, walked from keyMarker and versionIdMarker; pass the next pair back until both are null.",
+        "operationId" : "measureBucketHistoryChunk",
+        "parameters" : [ {
+          "description" : "The caller's own connection, or one shared with them",
+          "in" : "query",
+          "name" : "connectionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Bucket name; blank is a 400 before any storage call",
+          "in" : "query",
+          "name" : "bucket",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Count only keys under this prefix; a scoped connection passes its own so it measures what it sees",
+          "in" : "query",
+          "name" : "prefix",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "default" : ""
+          }
+        }, {
+          "description" : "The previous page's nextKeyMarker; absent for the first page",
+          "in" : "query",
+          "name" : "keyMarker",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The previous page's nextVersionIdMarker, sent with its keyMarker",
+          "in" : "query",
+          "name" : "versionIdMarker",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BucketHistorySizeChunkDto"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/MaintenanceBadRequest"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/MaintenanceForbidden"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/SecretKeyUnreadable"
+          },
+          "422" : {
+            "$ref" : "#/components/responses/ProviderRefused"
+          },
+          "429" : {
+            "$ref" : "#/components/responses/ProviderThrottled"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/StorageFailed"
+          },
+          "501" : {
+            "$ref" : "#/components/responses/MaintenanceNotImplemented"
+          },
+          "502" : {
+            "$ref" : "#/components/responses/NoAnswer"
+          }
+        },
+        "summary" : "Count one bounded chunk of a bucket's history",
+        "tags" : [ "Maintenance" ]
+      }
+    },
     "/api/s3/object/content" : {
       "get" : {
         "operationId" : "getObjectContent",
@@ -2969,6 +3062,36 @@
           }
         },
         "required" : [ "bucket", "checkedAt", "listing", "objects" ]
+      },
+      "BucketHistorySizeChunkDto" : {
+        "type" : "object",
+        "properties" : {
+          "bucket" : {
+            "type" : "string"
+          },
+          "deleteMarkers" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "entries" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "nextKeyMarker" : {
+            "type" : "string"
+          },
+          "nextVersionIdMarker" : {
+            "type" : "string"
+          },
+          "noncurrentBytes" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "noncurrentVersions" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
       },
       "BucketMetricsDto" : {
         "type" : "object",

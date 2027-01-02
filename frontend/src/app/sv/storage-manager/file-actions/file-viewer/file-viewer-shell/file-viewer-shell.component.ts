@@ -32,7 +32,7 @@ import { ImageViewerComponent } from '../../../../common/components/viewers/imag
 import { PdfViewerComponent } from '../../../../common/components/viewers/pdf-viewer/pdf-viewer.component';
 import { OfficeViewerComponent } from '../../../../common/components/viewers/office-viewer/office-viewer.component';
 import { ObjectViewEvent } from '../ObjectViewEvent';
-import { isLegacyVideo, ViewerKind, viewerFor } from '../viewer-routing';
+import { isLegacyVideo, opensInTextEditor, ViewerKind, viewerFor } from '../viewer-routing';
 import { canEditShown, editDenial, ViewerRequest, viewEventFor, viewerPathLabel } from '../viewer-request';
 import { isLeaveGuard, isSaveChord, isViewerKeys, isViewerSave, isViewState, ViewerFailure, ViewerHost } from '../viewer-host';
 import { findItem } from '../find-item';
@@ -46,6 +46,11 @@ import { FileCompareService } from '../../compare/file-compare.service';
 import { baseName, fileTypeOf, kindLabel, mimeOf, defaultAppName } from '../../../common/file-types';
 import { BrowserReadBlocked, browserReadBlocked } from '../../../common/cors-remedy/browser-read-blocked';
 import { desktopApp, packagedApp } from '../../../../../service/target';
+import { FileDiffComponent, FileDiffData } from '../../compare/file-diff/file-diff.component';
+import { ComparePair } from '../../compare/compare-side';
+import { BucketVersioningStore, historyMayExist } from '../../../service/bucket-versioning-store.service';
+import { historyOffered } from '../../version-history/version-history-access';
+import { ViewerHistoryBarComponent, VersionToShow } from '../../version-history/viewer-history-bar/viewer-history-bar.component';
 
 /** What replaces the content area. Null while the hosted viewer is the content. */
 export type ViewerState =
@@ -104,6 +109,9 @@ const MAX_TRAIL = 20;
 /** The keys the window answers; every other keystroke leaves it without entering the zone. */
 const SHELL_KEYS: ReadonlySet<string> = new Set(['Escape', 'ArrowLeft', 'ArrowRight']);
 
+/** The History bar's keys: an older and a newer version, outside the editor and any field. */
+const HISTORY_KEYS: ReadonlySet<string> = new Set(['[', ']']);
+
 /**
  * Where the arrow keys move a caret, slider or playhead instead of changing files. A viewer region
  * that scrolls with the keys (a rendered file) opts in with `data-owns-arrows`.
@@ -145,12 +153,15 @@ export class FileViewerShellComponent implements OnInit, AfterViewInit, ViewerHo
     private readonly destroyRef = inject(DestroyRef);
     private readonly saves = inject(TextEditorChanges);
     private readonly compare = inject(CompareSelection);
+    private readonly versioning = inject(BucketVersioningStore);
 
     @ViewChild('content', { read: ViewContainerRef, static: true }) private contentHost!: ViewContainerRef;
 
     @ViewChild('shell', { static: true }) private shell!: ElementRef<HTMLElement>;
 
     @ViewChild(FileOpeningComponent, { static: true }) private opening!: FileOpeningComponent;
+
+    @ViewChild(ViewerHistoryBarComponent) private historyBar?: ViewerHistoryBarComponent;
 
     storageDescriptor: ConnectionScope | null = null;
     items: readonly ExplorerItem[] = [];
@@ -180,6 +191,17 @@ export class FileViewerShellComponent implements OnInit, AfterViewInit, ViewerHo
     private trail: Array<{ items: readonly ExplorerItem[]; index: number; state: unknown }> = [];
     /** View state handed to the next viewer when Back recreates it. */
     private pendingViewState: unknown;
+
+    /**
+     * The History bar's file: the scope and row of the file as it is now, kept while the bar shows an
+     * older version or a comparison in its place. Null while the bar is closed. Its list is read only
+     * when the bar opens, never when a file does.
+     */
+    history: { scope: ConnectionScope; item: ExplorerItem } | null = null;
+    /** The older version shown in place of the file; null for the file as it is now. */
+    shownVersion: VersionToShow | null = null;
+    /** The two versions compared in place of the file. */
+    comparing: ComparePair | null = null;
 
     ngOnInit(): void {
         this.shows.pipe(
@@ -224,6 +246,25 @@ export class FileViewerShellComponent implements OnInit, AfterViewInit, ViewerHo
     }
 
     get readOnly(): boolean { return !!this.event && !canEditShown(this.event); }
+    /** The chip's words: an older version says what it is, as its tooltip does. */
+    get readOnlyLabel(): string { return this.shownVersion ? `${this.shownVersion.scope.version?.label} · read-only` : 'Read-only'; }
+
+    /**
+     * History, on a file whose bucket keeps versions, for the owner and a recipient given history. Not
+     * on a version opened from Version history (its scope carries one), which has its own way back.
+     */
+    get offersHistory(): boolean {
+        if (this.history) { return true; }
+        const sd = this.storageDescriptor;
+        const item = this.item;
+        return !!sd && !sd.version && !!item && !item.isFolder && !!this.caps?.history && historyOffered(sd)
+            && historyMayExist(this.versioning.peek(sd));
+    }
+
+    /** Only text is compared, as in Version history: two binaries would be read whole for a verdict. */
+    get historyComparable(): boolean {
+        return opensInTextEditor(this.event?.extension ?? '', this.event?.name);
+    }
     /** Why the file cannot be changed, for the read-only chip's tooltip. */
     get readOnlyReason(): string { return editDenial(this.event); }
 
@@ -248,7 +289,8 @@ export class FileViewerShellComponent implements OnInit, AfterViewInit, ViewerHo
 
     get hasPrevious(): boolean { return this.index > 0; }
     get hasNext(): boolean { return this.index < this.items.length - 1; }
-    get canDownload(): boolean { return !!this.caps?.download; }
+    /** None of the file's own actions while two versions are compared in its place. */
+    get canDownload(): boolean { return !!this.caps?.download && !this.comparing; }
     /** Left out where it would not work, rather than refused after the click. */
     get canOpenTab(): boolean {
         const event = this.event;
@@ -263,20 +305,21 @@ export class FileViewerShellComponent implements OnInit, AfterViewInit, ViewerHo
     /** The desktop app has no tabs: the link goes to the system browser. */
     get openTabLabel(): string { return desktopApp() ? 'Open in browser' : 'Open in new tab'; }
     /** The viewer only ever holds a file, which always has its pre-signed link. */
-    get canShare(): boolean { return this.caps?.share === 'presigned'; }
-    get canShowProperties(): boolean { return !!this.caps?.properties; }
+    // A link and the properties are of the file as it is now, not of an older version on screen.
+    get canShare(): boolean { return this.caps?.share === 'presigned' && !this.comparing && !this.shownVersion; }
+    get canShowProperties(): boolean { return !!this.caps?.properties && !this.comparing && !this.shownVersion; }
     /** "Compare with '…'" on the file shown, once another was chosen with Select for compare. */
     get compareWith(): string {
         const sd = this.storageDescriptor;
         const item = this.item;
-        return sd && item && this.compare.canCompareWith(sd, item) ? this.compare.compareWithLabel() : '';
+        return sd && item && !this.history && this.compare.canCompareWith(sd, item) ? this.compare.compareWithLabel() : '';
     }
     /**
      * Select for compare, until a file is chosen: the header has room for one compare button, and
      * once a file is chosen it offers Compare with on every other. Choosing again is the item menu's.
      */
     get offersSelectForCompare(): boolean {
-        return !!this.storageDescriptor && !!this.item && !this.compare.first;
+        return !!this.storageDescriptor && !!this.item && !this.history && !this.compare.first;
     }
     get position(): string { return this.items.length > 1 ? `${this.index + 1} of ${this.items.length}` : ''; }
     get percent(): number | undefined {
@@ -425,6 +468,14 @@ export class FileViewerShellComponent implements OnInit, AfterViewInit, ViewerHo
      * outside the zone, through the same gate.
      */
     onKeydown(event: KeyboardEvent): void {
+        if (this.history && HISTORY_KEYS.has(event.key)) {
+            if (!event.defaultPrevented && !event.ctrlKey && !event.metaKey && !event.altKey
+                && !this.ownsText(event.target) && this.isTopmost()) {
+                event.preventDefault();
+                this.zone.run(() => this.historyBar?.step(event.key === '[' ? 1 : -1));
+            }
+            return;
+        }
         if (SHELL_KEYS.has(event.key)) {
             this.zone.run(() => this.onShellKey(event));
             return;
@@ -447,6 +498,11 @@ export class FileViewerShellComponent implements OnInit, AfterViewInit, ViewerHo
         if (event.defaultPrevented || !this.isTopmost()) { return; }
         if (event.key === 'Escape') {
             event.preventDefault();
+            // Esc leaves a comparison for the version it was opened from, then closes the window.
+            if (this.comparing && this.historyBar) {
+                this.historyBar.setMode('view');
+                return;
+            }
             void this.close();
             return;
         }
@@ -458,10 +514,12 @@ export class FileViewerShellComponent implements OnInit, AfterViewInit, ViewerHo
 
     // ── actions ─────────────────────────────────────────────────────────────────
 
+    /** The file shown: an older version where the History bar shows one. */
     download(): void {
-        const item = this.item;
-        if (!item || !this.storageDescriptor) { return; }
-        this.downloader.download({ storageDescriptor: this.storageDescriptor, key: item.id, name: item.name, size: item.size });
+        const item = this.shownVersion?.item ?? this.item;
+        const sd = this.shownVersion?.scope ?? this.storageDescriptor;
+        if (!item || !sd) { return; }
+        this.downloader.download({ storageDescriptor: sd, key: item.id, name: item.name, size: item.size });
     }
 
     openWithDefaultApp(): void {
@@ -516,14 +574,89 @@ export class FileViewerShellComponent implements OnInit, AfterViewInit, ViewerHo
     }
 
     retry(): void {
-        this.show(this.index, !!this.event?.edit);
+        if (this.comparing) {
+            void this.showCompare(this.comparing);
+            return;
+        }
+        this.show(this.index, !!this.event?.edit, undefined, this.shownVersion ?? undefined);
+    }
+
+    // ── the History bar ─────────────────────────────────────────────────────────
+
+    /** Opens the bar, which lists the history now; closing it shows the file as it is now again. */
+    toggleHistory(): Promise<void> {
+        if (!this.history) {
+            const sd = this.storageDescriptor;
+            const item = this.item;
+            if (sd && item) { this.history = { scope: sd, item }; }
+            return Promise.resolve();
+        }
+        if (!this.shownVersion && !this.comparing) {
+            this.history = null;
+            return Promise.resolve();
+        }
+        return this.afterLeave(() => {
+            this.leaveHistory();
+            this.show(this.index);
+        });
+    }
+
+    /** Shows an older version read-only in place of the file, or the file again for null. */
+    showVersion(shown: VersionToShow | null): Promise<void> {
+        if (!this.history) { return Promise.resolve(); }
+        if (!shown && !this.shownVersion && !this.comparing) { return Promise.resolve(); }
+        return this.afterLeave(() => {
+            this.historyBar?.accepted();
+            this.comparing = null;
+            this.shownVersion = shown;
+            this.show(this.index, false, undefined, shown ?? undefined);
+        }, () => this.historyBar?.refused());
+    }
+
+    /** Shows two versions in the diff, in place of the file, with the bar naming the sides. */
+    showCompare(pair: ComparePair): Promise<void> {
+        if (!this.history) { return Promise.resolve(); }
+        return this.afterLeave(() => {
+            this.historyBar?.accepted();
+            this.generation++;
+            this.clearContent();
+            this.shownVersion = null;
+            this.comparing = pair;
+            this.state = null;
+            this.progress = null;
+            this.details = null;
+            this.present({ component: FileDiffComponent, data: { pair, embedded: true } satisfies FileDiffData });
+        }, () => this.historyBar?.refused());
+    }
+
+    /** The same two sides the other way round: the diff on screen turns, without reading both again. */
+    swapCompare(pair: ComparePair): void {
+        const diff = this.contentRef?.instance;
+        if (this.comparing && diff instanceof FileDiffComponent) {
+            this.comparing = pair;
+            diff.swap();
+            return;
+        }
+        void this.showCompare(pair);
+    }
+
+    /** Back to the file as it is now, the bar closed: another file, or Back, leaves its history. */
+    private leaveHistory(): void {
+        this.history = null;
+        this.shownVersion = null;
+        this.comparing = null;
     }
 
     // ── internals ───────────────────────────────────────────────────────────────
 
-    private show(index: number, edit = false, viewState?: unknown): void {
-        const sd = this.storageDescriptor;
-        const item = this.items[index];
+    /**
+     * `at` shows an older version of the file at `index` in its place (the History bar). Any other
+     * file than the one the bar lists (Next, Previous, Back, a link, a new request) closes the bar.
+     */
+    private show(index: number, edit = false, viewState?: unknown, at?: { scope: ConnectionScope; item: ExplorerItem }): void {
+        if (!at && this.history && this.items[index] !== this.history.item) { this.leaveHistory(); }
+        const sd = at?.scope ?? this.storageDescriptor;
+        const item = at?.item ?? this.items[index];
         if (!sd || !item) { return; }
         this.pendingViewState = viewState;
         const connector = this.connectors.for(sd);
@@ -710,16 +843,19 @@ export class FileViewerShellComponent implements OnInit, AfterViewInit, ViewerHo
 
     /**
      * Runs `go` once the viewer lets the file go: at once when it holds nothing, which is
-     * every viewer but an editor with unsaved changes.
+     * every viewer but an editor with unsaved changes. `refused` runs when the user keeps the file.
      */
-    private afterLeave(go: () => void): Promise<void> {
+    private afterLeave(go: () => void, refused?: () => void): Promise<void> {
         const content = this.contentRef?.instance;
         if (!isLeaveGuard(content)) {
             go();
             return Promise.resolve();
         }
         return content.canLeave().then(leave => {
-            if (!leave) { return; }
+            if (!leave) {
+                refused?.();
+                return;
+            }
             go();
             this.cdr.markForCheck();
         });
@@ -728,6 +864,11 @@ export class FileViewerShellComponent implements OnInit, AfterViewInit, ViewerHo
     /** False while something opened over the shell (Properties, a confirmation) has the keys. */
     private isTopmost(): boolean {
         return isTopmostWindow(this.host.nativeElement);
+    }
+
+    /** Where `[` and `]` are typed or belong to the editor, never a step through versions. */
+    private ownsText(target: EventTarget | null): boolean {
+        return takesText(target) || !!(target as HTMLElement | null)?.closest?.('.monaco-editor');
     }
 
     /** Arrows that move a caret, a slider or a media position are not Next and Previous. */

@@ -131,6 +131,7 @@ import { FileViewService } from "./storage-manager/file-actions/file-viewer/File
 import { FileCompareService } from "./storage-manager/file-actions/compare/file-compare.service";
 import { FileDiffComponent } from "./storage-manager/file-actions/compare/file-diff/file-diff.component";
 import { VersionHistoryComponent } from './storage-manager/file-actions/version-history/version-history.component';
+import { ViewerHistoryBarComponent } from './storage-manager/file-actions/version-history/viewer-history-bar/viewer-history-bar.component';
 import { VersionHistoryService } from './storage-manager/file-actions/version-history/version-history.service';
 import { ActionsService } from "./storage-manager/file-actions/actions.service";
 import { DeleteObjectService } from "./storage-manager/file-actions/delete-object/delete-object.service";
@@ -225,6 +226,7 @@ import { CorsPauseComponent, CorsPausePrompt } from './storage-manager/common/co
         ValidationErrorComponent,
         FileDiffComponent,
         VersionHistoryComponent,
+        ViewerHistoryBarComponent,
         MyProfileComponent,
         S3ExplorerComponent,
         ExplorerShellComponent,
