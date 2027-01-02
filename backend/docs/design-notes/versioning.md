@@ -99,8 +99,9 @@ are not built; this note holds what the code relies on.
   provider's own connection on a dedicated install, where `POST` is 403 `FederatedConnectionLocked`
   as every other change to that connection is.
 - **Turning on a bucket that is already on only sets the expiry rule.** `POST /versioning` with
-  `enabled: true` reads the status first; when it is `ON`, nothing is toggled, no activity row is
-  written and no "turned on" event goes out. That is how the Maintenance card adds "expire old
+  `enabled: true` reads the status first; when it is `ON`, nothing is toggled and no activity row is
+  written. The "turned on" event still goes out, so the open versioning requests for the bucket are
+  answered: it keeps versions either way. That is how the Maintenance card adds "expire old
   versions after N days" to a bucket that keeps them for ever. The rule is ours alone
   (`EXPIRY_RULE_ID`): the bucket's configuration is read, our rule replaced, every other rule and
   the bucket-wide transition setting written back.

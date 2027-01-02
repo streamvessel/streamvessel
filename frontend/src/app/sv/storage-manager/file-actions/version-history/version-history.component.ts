@@ -14,7 +14,7 @@ import { BucketVersioningStore } from '../../service/bucket-versioning-store.ser
 import { isWriteConflict, WriteConflict } from '../../service/dto/stored-file';
 import { summarizeError } from '../../../../service/app-messages.service';
 import { decodeText } from '../../common/text-encoding';
-import { viewerFor } from '../file-viewer/viewer-routing';
+import { opensInTextEditor, viewerFor } from '../file-viewer/viewer-routing';
 import { TEXT_GUARD_BYTES } from '../text-editor/text-guard';
 import { formatBytes } from '../../common/format-bytes';
 import { fullDate } from '../../common/compact-date';
@@ -551,7 +551,8 @@ export class VersionHistoryComponent implements OnInit, OnDestroy {
         this.changesWithdrawn = null;
         this.detailView = 'preview';
         const shown = this.shownVersion();
-        if (!row || !shown || !this.showsCompare()) { return; }
+        // Changes opens on its own, so only for a file known to be text: an unknown kind is compared when asked.
+        if (!row || !shown || !this.showsCompare() || !opensInTextEditor(this.item.extension, this.item.name)) { return; }
         const current = this.current();
         if ((row.version.size ?? 0) > TEXT_GUARD_BYTES || (current?.size ?? 0) > TEXT_GUARD_BYTES) {
             this.changesWithdrawn = CHANGES_TOO_LARGE;

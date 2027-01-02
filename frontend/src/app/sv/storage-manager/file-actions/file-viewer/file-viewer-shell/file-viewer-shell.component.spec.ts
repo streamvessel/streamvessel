@@ -1310,6 +1310,19 @@ describe('FileViewerShellComponent', () => {
             expect(shell.readOnlyLabel).toBe('Read-only');
         });
 
+        it('offers no link or properties while an older version is shown: both are of the file as it is now', async () => {
+            openOwned([file('cat.png')]);
+            await shell.toggleHistory();
+            const before = { share: shell.canShare, properties: shell.canShowProperties };
+
+            await shell.showVersion(older);
+
+            expect(shell.canShare).toBe(false);
+            expect(shell.canShowProperties).toBe(false);
+            await shell.showVersion(null);
+            expect({ share: shell.canShare, properties: shell.canShowProperties }).toEqual(before);
+        });
+
         it('downloads the version shown, not the file as it is now', async () => {
             openOwned([file('cat.png', { size: 9 })]);
             await shell.toggleHistory();

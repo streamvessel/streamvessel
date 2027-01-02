@@ -102,6 +102,15 @@ export function historyFailureMessage(error: unknown): string {
     return summarizeError(error, 'The history could not be measured');
 }
 
+/** Why the expiry rule was not added, from the server's answer to the change. */
+export function expiryFailureMessage(expiry: string | undefined, provider: string | undefined): string {
+    if (expiry === 'NOT_SUPPORTED') {
+        return 'This provider does not let Stream Vessel add a lifecycle rule: old versions are still kept until deleted.';
+    }
+    const reason = provider ? ` The provider said: ${provider}` : '';
+    return `The rule could not be added: old versions are still kept until deleted.${reason}`;
+}
+
 /** The confirmation of adding the expiry rule to a bucket that keeps old versions for ever. */
 export const EXPIRY_WARNING = 'A lifecycle rule will remove each old version this many days after it is replaced, for good: '
     + 'it can no longer be restored after that. The files as they are now are never touched, and the bucket\'s other rules are kept.';

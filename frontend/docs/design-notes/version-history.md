@@ -88,10 +88,13 @@ it. Rules that are load-bearing:
   outside a field and the editor; in Compare both sides move, so each step shows the next change.
   Compare opens on the version before the one shown against it, and only on text. Another file, Next,
   Previous or Back closes the bar on the file as it is now. A version opened from Version history
-  carries its version in its scope and offers no History. There is no "revert one change".
+  carries its version in its scope and offers no History. There is no "revert one change". While an
+  older version is shown, Copy link and Properties are left out: both are of the file as it is now.
 - **The bar's Restore is the dialog's**, pinned to the current version it listed; a file saved since
   reads the list again and says so. It offers no Undo: the dialog keeps that.
-- **A text version opens on Changes** (Version history's detail): this version on the left, the file
+- **A text version opens on Changes** (Version history's detail), only where the file's kind is known
+  to be text (`opensInTextEditor`): an unknown kind opens on Preview and is compared when asked. This
+  version is on the left, the file
   as it is now on the right, unified, under "Changed since this version". Preview shows the version
   and reads it only when chosen. Past the editor's guard (`TEXT_GUARD_BYTES`) on either side, Changes
   is withdrawn with the reason (`CHANGES_TOO_LARGE`) and the detail opens on Preview.
@@ -106,7 +109,9 @@ it. Rules that are load-bearing:
   grows. The rule reads the stored reading, which records whether a rule expired old versions when it
   was measured; adding the rule from the card clears it at once.
 - **Expire old versions on a bucket already on sends the same turn-on request**; the server then
-  only writes the expiry rule beside the bucket's others and records no "turned on".
+  only writes the expiry rule beside the bucket's others and records no "turned on". The history
+  stops needing attention only on an answer of `EXPIRES`: a 200 can still say the rule failed or is
+  not supported, and the card then says so.
 
 ## An AI app's history
 

@@ -202,6 +202,14 @@ describe('VersionHistoryComponent', () => {
             expect(el('version-detail-view')).toBeNull();
         });
 
+        it('opens a file of a kind it does not know on Preview: Changes waits to be asked for', () => {
+            const unknown: ExplorerItem = { ...item, id: 'firmware.img', name: 'firmware.img', displayPath: 'firmware.img', extension: 'img' };
+            create([{ versions: [version('v3', 1, true), version('v2', 2)] }], 'ON', unknown);
+
+            expect(component.detailView).toBe('preview');
+            expect(hostedDiff()).toBeUndefined();
+        });
+
         it('withdraws Changes, with the reason, past the editor\'s size guard', () => {
             create([{ versions: [version('v3', 1, true), { ...version('v2', 2), size: TEXT_GUARD_BYTES + 1 }] }]);
 

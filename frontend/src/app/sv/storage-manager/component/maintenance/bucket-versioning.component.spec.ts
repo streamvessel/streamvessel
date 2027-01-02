@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
-import { BehaviorSubject, of, throwError } from 'rxjs';
+import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
 import { TagModule } from 'primeng/tag';
 import { ButtonModule } from 'primeng/button';
 import { BucketVersioningComponent } from './bucket-versioning.component';
@@ -189,6 +189,7 @@ describe('BucketVersioningComponent', () => {
     });
 
     it('adds the expiry rule to a bucket already on, and the history stops needing attention', async () => {
+        requests.turnOn.mockReturnValue(of({ status: 'ON', oldVersionExpiry: 'EXPIRES' }));
         stored = { photos: measured({ noncurrentBytes: HISTORY_ATTENTION_BYTES }) };
         show(owned, { status: 'ON', canChange: true, deletedFiles: true, oldVersionExpiry: 'KEPT_UNTIL_DELETED' });
         await fixture.whenStable();
@@ -203,6 +204,41 @@ describe('BucketVersioningComponent', () => {
         expect(requests.turnOn).toHaveBeenCalledWith('c1', 'photos', component.days);
         expect(maintenance.noteExpiryRule).toHaveBeenCalledWith('c1', 'photos', expect.objectContaining({ expiryRule: false }));
         expect(byId('maintenance-versioning-history-attention')).toBeNull();
+    });
+
+    it('keeps the history flagged and says why when the provider refuses the rule', async () => {
+        requests.turnOn.mockReturnValue(of({ status: 'ON', oldVersionExpiry: 'FAILED', provider: { message: 'Access Denied' } }));
+        stored = { photos: measured({ noncurrentBytes: HISTORY_ATTENTION_BYTES }) };
+        show(owned, { status: 'ON', canChange: true, deletedFiles: true, oldVersionExpiry: 'KEPT_UNTIL_DELETED' });
+        await fixture.whenStable();
+        fixture.detectChanges();
+
+        byId('maintenance-versioning-expire')!.click();
+        fixture.detectChanges();
+        byId('maintenance-versioning-apply')!.click();
+        fixture.detectChanges();
+
+        expect(maintenance.noteExpiryRule).not.toHaveBeenCalled();
+        expect(byId('maintenance-versioning-history-attention')).not.toBeNull();
+        expect(fixture.nativeElement.textContent).toContain('The rule could not be added');
+        expect(fixture.nativeElement.textContent).toContain('Access Denied');
+    });
+
+    it('keeps Stop on the new bucket\'s walk when the one it replaced ends late', () => {
+        const first = new Subject<HistorySize>();
+        const second = new Subject<HistorySize>();
+        maintenance.measureHistory.mockReturnValueOnce(first).mockReturnValueOnce(second);
+        show(owned, { status: 'ON', canChange: true, deletedFiles: true });
+        byId('maintenance-versioning-history-measure')!.click();
+
+        component.bucket = 'archive';
+        component.ngOnChanges();
+        fixture.detectChanges();
+        byId('maintenance-versioning-history-measure')!.click();
+        first.complete();
+        fixture.detectChanges();
+
+        expect(component.measuring).toBe(true);
     });
 
     it('offers no expiry rule where one already removes old versions', () => {

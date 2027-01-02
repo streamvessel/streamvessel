@@ -14,7 +14,7 @@ import {
 } from '../../../assistant/versioning-requests/versioning-requests.service';
 import { summarizeError } from '../../../../service/app-messages.service';
 import {
-    EXPIRY_WARNING, HISTORY_ATTENTION_NOTE, HISTORY_GAP_NOTE, historyFailureMessage, historyLabel,
+    EXPIRY_WARNING, expiryFailureMessage, HISTORY_ATTENTION_NOTE, HISTORY_GAP_NOTE, historyFailureMessage, historyLabel,
     lifecycleFact, SUSPEND_WARNING, unchangeableReason, versioningReading, VersioningReading,
 } from './bucket-versioning-wording';
 import { actionLabel } from '../../common/bucket-size-wording';
@@ -217,8 +217,10 @@ export class BucketVersioningComponent implements OnChanges, OnDestroy {
         const walk = { stop, sub: new Subscription() };
         this.walk = walk;
         const expiryRule = this.facts?.oldVersionExpiry === 'EXPIRES';
+        // A walk stopped by a change of bucket ends after the next one starts: only the card's own walk clears it.
         const ended = () => {
-            if (this.walk === walk) { this.walk = null; }
+            if (this.walk !== walk) { return; }
+            this.walk = null;
             this.measuring = false;
             this.changeDetector.markForCheck();
         };
@@ -258,10 +260,15 @@ export class BucketVersioningComponent implements OnChanges, OnDestroy {
             ? this.requests.suspend(scope.connectionId, scope.rootId)
             : this.requests.turnOn(scope.connectionId, scope.rootId, this.days);
         change$.subscribe({
-            next: () => {
+            next: change => {
                 this.changing = false;
                 this.asking = null;
-                if (asked === 'expire' && this.history) {
+                const expires = change?.oldVersionExpiry === 'EXPIRES';
+                if (asked === 'expire' && !expires) {
+                    // A 200 can still carry a rule the provider refused or does not offer.
+                    this.problem = expiryFailureMessage(change?.oldVersionExpiry, change?.provider?.message);
+                }
+                if (asked === 'expire' && expires && this.history) {
                     const measured = this.history;
                     this.history = { ...measured, expiryRule: true };
                     void this.maintenance.noteExpiryRule(scope.connectionId, scope.rootId, measured);

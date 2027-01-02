@@ -149,7 +149,7 @@ public class BucketVersioningService {
         }
         StorageGateway gateway = s3ClientProvider.getStorageGateway(connection, bucket);
         boolean enabled = request.enabled();
-        // Turning on a bucket that is already on only sets the expiry rule: nothing was turned on.
+        // Turning on a bucket that is already on sends no toggle and records no activity: nothing was turned on.
         boolean alreadyOn = enabled && isOn(gateway, bucket);
         if (!alreadyOn) {
             try {
@@ -166,13 +166,12 @@ public class BucketVersioningService {
                     null,
                     null,
                     null);
-            if (enabled) {
-                events.publishEvent(new BucketVersioningTurnedOn(userId, connectionId, bucket));
-            }
         }
         if (!enabled) {
             return new BucketVersioningChangeDto(BucketVersioning.SUSPENDED, OldVersionExpiry.UNCHANGED, null, null);
         }
+        // Already on or turned on now, the bucket keeps versions: open requests for it are answered either way.
+        events.publishEvent(new BucketVersioningTurnedOn(userId, connectionId, bucket));
         Integer days = request.expireOldVersionsAfterDays();
         try {
             gateway.expireNoncurrentVersions(bucket, EXPIRY_RULE_ID, days);

@@ -680,7 +680,8 @@ public class S3Service {
     /**
      * One bounded piece of a walk over a bucket's history under {@code prefix}: its old versions'
      * bytes and count and its delete markers, listed with ListObjectVersions until
-     * {@link #HISTORY_CHUNK_ENTRIES} entries or the end, with both markers to continue from. Bounded
+     * {@link #HISTORY_CHUNK_ENTRIES} entries, as many pages as those fill, or the end, with both
+     * markers to continue from. Bounded
      * for the reasons {@link #measureBucketChunk} is; each page is summed and dropped, so the heap
      * holds one page at a time. Failures map as the size chunk's do.
      */
@@ -708,8 +709,13 @@ public class S3Service {
         int noncurrentVersions = 0;
         int deleteMarkers = 0;
         int entries = 0;
+        // Pages bound the chunk too: on a share the gateway drops entries outside the grant, so a
+        // page can count nothing and the entry bound alone would let one call walk the whole bucket.
+        int pageBudget = Math.max(1, (chunkEntries + pageSize - 1) / pageSize);
+        int pages = 0;
         try {
-            while (entries < chunkEntries) {
+            while (entries < chunkEntries && pages < pageBudget) {
+                pages++;
                 int asked = Math.min(pageSize, chunkEntries - entries);
                 ObjectVersionPage page =
                         gw.listVersionsPage(bucket, prefix == null ? "" : prefix, null, asked, fromKey, fromVersion);

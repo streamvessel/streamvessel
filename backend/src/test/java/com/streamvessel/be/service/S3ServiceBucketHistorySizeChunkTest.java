@@ -96,6 +96,20 @@ class S3ServiceBucketHistorySizeChunkTest {
         verify(gateway).listVersionsPage(BUCKET, "", null, 2, "more", "more-v");
     }
 
+    /** On a share the gateway drops entries outside the grant: empty pages still end the chunk. */
+    @Test
+    void stopsAfterThePagesTheCeilingWouldFillEvenWhenTheyCountNothing() {
+        int[] asked = {0};
+        when(gateway.listVersionsPage(any(), any(), any(), anyInt(), any(), any()))
+                .thenAnswer(call -> page(0, "more-" + ++asked[0], "v"));
+
+        BucketHistorySizeChunkDto chunk = s3Service.measureBucketHistoryChunk(gateway, BUCKET, "", null, null, 3, 7);
+
+        assertThat(chunk.entries()).isZero();
+        assertThat(chunk.nextKeyMarker()).isEqualTo("more-3");
+        verify(gateway, times(3)).listVersionsPage(any(), any(), any(), anyInt(), any(), any());
+    }
+
     /** A provider whose markers never move would be walked for ever. */
     @Test
     void endsTheWalkWhenTheMarkersDoNotMove() {

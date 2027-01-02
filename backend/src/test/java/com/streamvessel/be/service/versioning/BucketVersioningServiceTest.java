@@ -57,7 +57,10 @@ class BucketVersioningServiceTest {
         assertThat(change.expireOldVersionsAfterDays()).isEqualTo(30);
     }
 
-    /** The card's "Expire old versions" on a bucket already on: the rule changes, nothing is turned on. */
+    /**
+     * The card's "Expire old versions" on a bucket already on: the rule changes and nothing is turned on,
+     * but the bucket keeps versions, so the open requests for it are still answered.
+     */
     @Test
     void onABucketAlreadyOnOnlyTheExpiryRuleChanges() {
         owns(connection(null));
@@ -68,7 +71,8 @@ class BucketVersioningServiceTest {
 
         verify(gateway, never()).setBucketVersioning(anyString(), anyBoolean());
         verify(gateway).expireNoncurrentVersions(BUCKET, RULE, 90);
-        verifyNoInteractions(activity, events);
+        verifyNoInteractions(activity);
+        verify(events).publishEvent(new BucketVersioningTurnedOn(42L, CONNECTION, BUCKET));
         assertThat(change.oldVersionExpiry()).isEqualTo(OldVersionExpiry.EXPIRES);
         assertThat(change.expireOldVersionsAfterDays()).isEqualTo(90);
     }

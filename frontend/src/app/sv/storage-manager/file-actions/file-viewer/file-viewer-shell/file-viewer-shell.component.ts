@@ -305,8 +305,9 @@ export class FileViewerShellComponent implements OnInit, AfterViewInit, ViewerHo
     /** The desktop app has no tabs: the link goes to the system browser. */
     get openTabLabel(): string { return desktopApp() ? 'Open in browser' : 'Open in new tab'; }
     /** The viewer only ever holds a file, which always has its pre-signed link. */
-    get canShare(): boolean { return this.caps?.share === 'presigned' && !this.comparing; }
-    get canShowProperties(): boolean { return !!this.caps?.properties && !this.comparing; }
+    // A link and the properties are of the file as it is now, not of an older version on screen.
+    get canShare(): boolean { return this.caps?.share === 'presigned' && !this.comparing && !this.shownVersion; }
+    get canShowProperties(): boolean { return !!this.caps?.properties && !this.comparing && !this.shownVersion; }
     /** "Compare with '…'" on the file shown, once another was chosen with Select for compare. */
     get compareWith(): string {
         const sd = this.storageDescriptor;
