@@ -307,11 +307,6 @@ export class VersionHistoryComponent implements OnInit, OnDestroy {
         this.changeDetector.markForCheck();
     }
 
-    /** The toggle shows on a text version that can be compared with the file as it is now. */
-    get changesOffered(): boolean {
-        return this.showsCompare();
-    }
-
     backToList(): void {
         this.showingDetail = false;
     }

@@ -11,7 +11,7 @@ import { AppMessagesService, summarizeError } from '../../../../../service/app-m
 import { isWriteConflict, WriteConflict } from '../../../service/dto/stored-file';
 import { ComparePair, CompareSide } from '../../compare/compare-side';
 import { VersionPager } from '../version-pager';
-import { restoreConfirmation, versionMoment, versionName } from '../version-history-model';
+import { restoreConfirmation, versionMoment, versionNames } from '../version-history-model';
 import { VersionRestoreService } from '../version-restore.service';
 
 /** What the viewer shows for an older version: the label its read-only chip and its scope carry. */
@@ -117,14 +117,7 @@ export class ViewerHistoryBarComponent implements OnChanges, OnDestroy {
             this.choose(this.shown + delta);
             return;
         }
-        const left = this.left + delta;
-        const right = this.right + delta;
-        if (Math.min(left, right) < 0) { return; }
-        if (Math.max(left, right) >= this.versions.length) {
-            this.loadOlder(() => this.pick(left, right));
-            return;
-        }
-        this.pick(left, right);
+        this.pick(this.left + delta, this.right + delta);
     }
 
     /** Shows version `index` in View: 0 is the file as it is now. */
@@ -150,15 +143,18 @@ export class ViewerHistoryBarComponent implements OnChanges, OnDestroy {
         }
         // Previous → this: what the version shown changed.
         const right = Math.min(this.shown, Math.max(0, this.versions.length - 2));
-        if (right + 1 >= this.versions.length) {
-            this.loadOlder(() => this.pick(right + 1, right));
-            return;
-        }
         this.pick(right + 1, right);
     }
 
+    /** Compares version `left` with version `right`, loading older versions first where one is past the list. */
     pick(left: number, right: number): void {
-        if (left < 0 || right < 0 || left >= this.versions.length || right >= this.versions.length) { return; }
+        if (left < 0 || right < 0) { return; }
+        if (Math.max(left, right) >= this.versions.length) {
+            this.loadOlder(() => {
+                if (Math.max(left, right) < this.versions.length) { this.pick(left, right); }
+            });
+            return;
+        }
         this.left = left;
         this.right = right;
         if (Math.max(left, right) === this.versions.length - 1) { this.loadOlder(); }
@@ -182,7 +178,7 @@ export class ViewerHistoryBarComponent implements OnChanges, OnDestroy {
     restore(): void {
         const version = this.versions[this.shown];
         if (!version || this.restoring) { return; }
-        const name = versionName(version, this.versions);
+        const name = this.options[this.shown].label;
         this.restoring = true;
         this.problem = null;
         this.restoreSub = this.restorer.restore(this.scope, this.item, version, this.versions[0]).subscribe({
@@ -216,10 +212,6 @@ export class ViewerHistoryBarComponent implements OnChanges, OnDestroy {
         this.choose(0);
     }
 
-    labelOf(index: number): string {
-        return this.options[index]?.label ?? '';
-    }
-
     private emitView(): void {
         const version = this.versions[this.shown];
         if (!version || this.shown === 0) {
@@ -230,12 +222,10 @@ export class ViewerHistoryBarComponent implements OnChanges, OnDestroy {
     }
 
     private side(index: number): CompareSide {
+        const label = this.options[index].label;
+        if (index === 0) { return { scope: this.scope, item: this.itemAt(0), label }; }
         const version = this.versions[index];
-        if (index === 0) {
-            return { scope: this.scope, item: this.itemAt(0), label: `${versionMoment(version)} · current` };
-        }
-        return { scope: this.versionScope(version), item: this.itemAt(index), versionId: version.versionId,
-            label: versionName(version, this.versions) };
+        return { scope: this.versionScope(version), item: this.itemAt(index), versionId: version.versionId, label };
     }
 
     private versionScope(version: ObjectVersion): ConnectionScope {
@@ -287,8 +277,9 @@ export class ViewerHistoryBarComponent implements OnChanges, OnDestroy {
         this.loading = false;
         // The current file first: a file deleted and written again lists its deletion below it.
         this.versions = versions.filter(version => !version.deleteMarker);
+        const names = versionNames(this.versions);
         this.options = this.versions.map((version, index) => ({
-            label: index === 0 ? `${versionMoment(version)} · current` : versionName(version, this.versions),
+            label: index === 0 ? `${versionMoment(version)} · current` : names[index],
             value: index,
         }));
         this.modes = this.modesNow();

@@ -14,9 +14,17 @@ import {
 } from '../../../assistant/versioning-requests/versioning-requests.service';
 import { summarizeError } from '../../../../service/app-messages.service';
 import {
-    EXPIRY_WARNING, HISTORY_ATTENTION_NOTE, HISTORY_GAP_NOTE, historyActionLabel, historyFailureMessage, historyLabel,
+    EXPIRY_WARNING, HISTORY_ATTENTION_NOTE, HISTORY_GAP_NOTE, historyFailureMessage, historyLabel,
     lifecycleFact, SUSPEND_WARNING, unchangeableReason, versioningReading, VersioningReading,
 } from './bucket-versioning-wording';
+import { actionLabel } from '../../common/bucket-size-wording';
+
+/** What each change's confirmation says. */
+const CONFIRMATIONS: Record<'on' | 'suspend' | 'expire', { title: string; text: string; label: string }> = {
+    on: { title: 'Turn on versioning?', text: VERSIONING_WARNING, label: 'Turn on' },
+    suspend: { title: 'Suspend versioning?', text: SUSPEND_WARNING, label: 'Suspend' },
+    expire: { title: 'Expire old versions?', text: EXPIRY_WARNING, label: 'Add the rule' },
+};
 
 /**
  * The bucket's versioning beside its exposure, uploads and size: its state, the facts that bind it
@@ -83,14 +91,14 @@ import {
                     <div *ngIf="asking" class="sv-note sv-note-warn versioning-confirm" role="alertdialog"
                          data-testid="maintenance-versioning-confirm">
                         <div class="versioning-confirm-text">
-                            <strong>{{ confirmTitle }}</strong>
-                            <span>{{ confirmText }}</span>
+                            <strong>{{ confirm.title }}</strong>
+                            <span>{{ confirm.text }}</span>
                             <app-old-version-days *ngIf="asking !== 'suspend'" [(days)]="days"></app-old-version-days>
                             <div class="versioning-confirm-actions">
                                 <button pButton type="button" class="p-button-text p-button-sm" label="Cancel"
                                         data-testid="maintenance-versioning-cancel" (click)="asking = null"></button>
                                 <button pButton type="button" class="p-button-sm" [class.p-button-warning]="asking === 'suspend'"
-                                        [label]="confirmLabel" [loading]="changing"
+                                        [label]="confirm.label" [loading]="changing"
                                         data-testid="maintenance-versioning-apply" (click)="apply()"></button>
                             </div>
                         </div>
@@ -117,7 +125,7 @@ export class BucketVersioningComponent implements OnChanges, OnDestroy {
     private scope: ConnectionScope | null = null;
 
     readonly historyLabel = historyLabel;
-    readonly historyActionLabel = historyActionLabel;
+    readonly historyActionLabel = actionLabel;
     readonly historyGapNote = HISTORY_GAP_NOTE;
     readonly attentionNote = HISTORY_ATTENTION_NOTE;
 
@@ -156,28 +164,9 @@ export class BucketVersioningComponent implements OnChanges, OnDestroy {
         return historyNeedsAttention(this.history);
     }
 
-    get confirmTitle(): string {
-        switch (this.asking) {
-            case 'on': return 'Turn on versioning?';
-            case 'suspend': return 'Suspend versioning?';
-            default: return 'Expire old versions?';
-        }
-    }
-
-    get confirmText(): string {
-        switch (this.asking) {
-            case 'on': return VERSIONING_WARNING;
-            case 'suspend': return SUSPEND_WARNING;
-            default: return EXPIRY_WARNING;
-        }
-    }
-
-    get confirmLabel(): string {
-        switch (this.asking) {
-            case 'on': return 'Turn on';
-            case 'suspend': return 'Suspend';
-            default: return 'Add the rule';
-        }
+    /** The confirmation of the change asked for. */
+    get confirm(): { title: string; text: string; label: string } {
+        return CONFIRMATIONS[this.asking ?? 'expire'];
     }
 
     ngOnChanges(): void {
@@ -203,9 +192,9 @@ export class BucketVersioningComponent implements OnChanges, OnDestroy {
         const bucket = this.bucket;
         if (!connection || !bucket) { return; }
         const generation = ++this.historyGeneration;
-        void this.results.allHistories(connection.connectionId).then(histories => {
+        void this.results.getHistory(connection.connectionId, bucket).then(history => {
             if (generation !== this.historyGeneration) { return; }
-            this.history = histories[bucket];
+            this.history = history;
             this.changeDetector.markForCheck();
         });
     }

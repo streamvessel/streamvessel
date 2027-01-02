@@ -25,12 +25,17 @@ const DISMISSED_KEY = 'maintenance_banner_dismissed';
  *  one. */
 export const SIZE_WRITE_INTERVAL_MS = 5_000;
 
+/** Where a connection's per-bucket records of one kind start: `maintenance_size/<connection>/`. */
+function bucketPrefix(kindPrefix: string, connectionId: string): string {
+    return kindPrefix + connectionId + '/';
+}
+
 function sizeKey(connectionId: string, bucket: string): string {
-    return SIZE_PREFIX + connectionId + '/' + bucket;
+    return bucketPrefix(SIZE_PREFIX, connectionId) + bucket;
 }
 
 function historyKey(connectionId: string, bucket: string): string {
-    return HISTORY_PREFIX + connectionId + '/' + bucket;
+    return bucketPrefix(HISTORY_PREFIX, connectionId) + bucket;
 }
 
 /** Whether a change to `key` can concern this connection's record of `kind`. An unknown key
@@ -42,8 +47,8 @@ export function touches(key: string | undefined, kind: 'result' | 'exposure' | '
     switch (kind) {
         case 'result': return key === RESULT_PREFIX + connectionId;
         case 'exposure': return key === EXPOSURE_PREFIX + connectionId;
-        case 'size': return key.startsWith(SIZE_PREFIX + connectionId + '/');
-        case 'history': return key.startsWith(HISTORY_PREFIX + connectionId + '/');
+        case 'size': return key.startsWith(bucketPrefix(SIZE_PREFIX, connectionId));
+        case 'history': return key.startsWith(bucketPrefix(HISTORY_PREFIX, connectionId));
     }
 }
 
@@ -129,9 +134,8 @@ export class MaintenanceResultStore {
      *  on is not known here without reading the store.
      */
     async remove(connectionId: string): Promise<void> {
-        const sizePrefix = SIZE_PREFIX + connectionId + '/';
-        const sizeKeys = Object.keys(await this.storage.getAllWithPrefix(sizePrefix));
-        const historyKeys = Object.keys(await this.storage.getAllWithPrefix(HISTORY_PREFIX + connectionId + '/'));
+        const sizeKeys = Object.keys(await this.storage.getAllWithPrefix(bucketPrefix(SIZE_PREFIX, connectionId)));
+        const historyKeys = Object.keys(await this.storage.getAllWithPrefix(bucketPrefix(HISTORY_PREFIX, connectionId)));
         await Promise.all([
             this.storage.remove(RESULT_PREFIX + connectionId),
             this.storage.remove(EXPOSURE_PREFIX + connectionId),
@@ -192,14 +196,8 @@ export class MaintenanceResultStore {
         this.ownWrites.next(key);
     }
 
-    async allSizes(connectionId: string): Promise<Record<string, BucketSize>> {
-        const prefix = SIZE_PREFIX + connectionId + '/';
-        const raw = await this.storage.getAllWithPrefix(prefix);
-        const sizes: Record<string, BucketSize> = {};
-        for (const key of Object.keys(raw)) {
-            sizes[key.slice(prefix.length)] = raw[key] as BucketSize;
-        }
-        return sizes;
+    allSizes(connectionId: string): Promise<Record<string, BucketSize>> {
+        return this.byBucket<BucketSize>(bucketPrefix(SIZE_PREFIX, connectionId));
     }
 
     /** A bucket's history size, written after every chunk: a chunk is up to fifty pages, rarely seconds apart. */
@@ -209,14 +207,23 @@ export class MaintenanceResultStore {
         this.ownWrites.next(key);
     }
 
-    async allHistories(connectionId: string): Promise<Record<string, HistorySize>> {
-        const prefix = HISTORY_PREFIX + connectionId + '/';
+    allHistories(connectionId: string): Promise<Record<string, HistorySize>> {
+        return this.byBucket<HistorySize>(bucketPrefix(HISTORY_PREFIX, connectionId));
+    }
+
+    /** One bucket's history size, without reading the connection's others. */
+    getHistory(connectionId: string, bucket: string): Promise<HistorySize | undefined> {
+        return this.storage.get<HistorySize>(historyKey(connectionId, bucket));
+    }
+
+    /** Every record under `prefix`, by the bucket its key ends with. */
+    private async byBucket<T>(prefix: string): Promise<Record<string, T>> {
         const raw = await this.storage.getAllWithPrefix(prefix);
-        const histories: Record<string, HistorySize> = {};
+        const records: Record<string, T> = {};
         for (const key of Object.keys(raw)) {
-            histories[key.slice(prefix.length)] = raw[key] as HistorySize;
+            records[key.slice(prefix.length)] = raw[key] as T;
         }
-        return histories;
+        return records;
     }
 
     getDismissal(): Promise<BannerDismissal | undefined> {

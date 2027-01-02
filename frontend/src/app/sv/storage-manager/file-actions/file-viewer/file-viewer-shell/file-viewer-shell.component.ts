@@ -32,7 +32,7 @@ import { ImageViewerComponent } from '../../../../common/components/viewers/imag
 import { PdfViewerComponent } from '../../../../common/components/viewers/pdf-viewer/pdf-viewer.component';
 import { OfficeViewerComponent } from '../../../../common/components/viewers/office-viewer/office-viewer.component';
 import { ObjectViewEvent } from '../ObjectViewEvent';
-import { isLegacyVideo, ViewerKind, viewerFor } from '../viewer-routing';
+import { isLegacyVideo, opensInTextEditor, ViewerKind, viewerFor } from '../viewer-routing';
 import { canEditShown, editDenial, ViewerRequest, viewEventFor, viewerPathLabel } from '../viewer-request';
 import { isLeaveGuard, isSaveChord, isViewerKeys, isViewerSave, isViewState, ViewerFailure, ViewerHost } from '../viewer-host';
 import { findItem } from '../find-item';
@@ -263,8 +263,7 @@ export class FileViewerShellComponent implements OnInit, AfterViewInit, ViewerHo
 
     /** Only text is compared, as in Version history: two binaries would be read whole for a verdict. */
     get historyComparable(): boolean {
-        const viewer = this.viewer;
-        return viewer === 'text' || viewer === 'unknown';
+        return opensInTextEditor(this.event?.extension ?? '', this.event?.name);
     }
     /** Why the file cannot be changed, for the read-only chip's tooltip. */
     get readOnlyReason(): string { return editDenial(this.event); }
@@ -372,7 +371,6 @@ export class FileViewerShellComponent implements OnInit, AfterViewInit, ViewerHo
         return this.afterLeave(() => {
             // A file opened from the explorer clears Back, which only covers followed links.
             this.trail = [];
-            this.leaveHistory();
             this.storageDescriptor = request.storageDescriptor;
             this.items = request.items;
             this.show(request.index, !!request.edit);
@@ -419,7 +417,6 @@ export class FileViewerShellComponent implements OnInit, AfterViewInit, ViewerHo
             if (this.trail.length > MAX_TRAIL) {
                 this.trail.shift();
             }
-            this.leaveHistory();
             this.items = [item];
             this.show(0);
         });
@@ -437,18 +434,17 @@ export class FileViewerShellComponent implements OnInit, AfterViewInit, ViewerHo
         if (!this.canGoBack) { return Promise.resolve(); }
         return this.afterLeave(() => {
             const { items, index, state } = this.trail.pop();
-            this.leaveHistory();
             this.items = items;
             this.show(index, false, state);
         });
     }
 
     previous(): Promise<void> {
-        return this.hasPrevious ? this.afterLeave(() => { this.leaveHistory(); this.show(this.index - 1); }) : Promise.resolve();
+        return this.hasPrevious ? this.afterLeave(() => this.show(this.index - 1)) : Promise.resolve();
     }
 
     next(): Promise<void> {
-        return this.hasNext ? this.afterLeave(() => { this.leaveHistory(); this.show(this.index + 1); }) : Promise.resolve();
+        return this.hasNext ? this.afterLeave(() => this.show(this.index + 1)) : Promise.resolve();
     }
 
     /** Once: a second Esc while the editor asks about unsaved changes is not a second close. */
@@ -519,11 +515,10 @@ export class FileViewerShellComponent implements OnInit, AfterViewInit, ViewerHo
 
     /** The file shown: an older version where the History bar shows one. */
     download(): void {
-        const item = this.item;
+        const item = this.shownVersion?.item ?? this.item;
         const sd = this.shownVersion?.scope ?? this.storageDescriptor;
         if (!item || !sd) { return; }
-        this.downloader.download({ storageDescriptor: sd, key: item.id, name: item.name,
-            size: this.shownVersion ? this.shownVersion.item.size : item.size });
+        this.downloader.download({ storageDescriptor: sd, key: item.id, name: item.name, size: item.size });
     }
 
     openWithDefaultApp(): void {
@@ -651,8 +646,12 @@ export class FileViewerShellComponent implements OnInit, AfterViewInit, ViewerHo
 
     // ── internals ───────────────────────────────────────────────────────────────
 
-    /** `at` shows an older version of the file at `index` in its place (the History bar). */
+    /**
+     * `at` shows an older version of the file at `index` in its place (the History bar). Any other
+     * file than the one the bar lists (Next, Previous, Back, a link, a new request) closes the bar.
+     */
     private show(index: number, edit = false, viewState?: unknown, at?: { scope: ConnectionScope; item: ExplorerItem }): void {
+        if (!at && this.history && this.items[index] !== this.history.item) { this.leaveHistory(); }
         const sd = at?.scope ?? this.storageDescriptor;
         const item = at?.item ?? this.items[index];
         if (!sd || !item) { return; }

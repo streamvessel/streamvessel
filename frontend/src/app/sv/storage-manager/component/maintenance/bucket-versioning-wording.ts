@@ -3,6 +3,7 @@ import { BucketVersioningFacts, BucketVersioningStatus } from '../../service/dto
 import { HistorySize } from '../../service/dto/history-size';
 import { formatBytes } from '../../common/format-bytes';
 import { summarizeError } from '../../../../service/app-messages.service';
+import { isEndpointMissing } from '../../service/maintenance.service';
 
 type Severity = 'success' | 'warn' | 'secondary' | 'info';
 
@@ -77,12 +78,6 @@ export function historyLabel(history: HistorySize): string {
     return `${bytes}${history.partial ? ' counted so far' : ''} in ${versions} · ${markers}`;
 }
 
-/** Measure with nothing stored, Continue while a walk is partial, Re-measure once it is complete. */
-export function historyActionLabel(history: HistorySize | undefined): string {
-    if (!history) { return 'Measure'; }
-    return history.partial ? 'Continue' : 'Re-measure';
-}
-
 /** Why the walk and the provider's own figure can differ, as the size card says it for files. */
 export const HISTORY_GAP_NOTE = 'The Size card counts the files as they are now. Old versions and delete markers are billed too, and '
     + 'CloudWatch\'s figure for the bucket includes them, so it reads higher than the Size card by about this much. '
@@ -101,7 +96,7 @@ export function historyFailureMessage(error: unknown): string {
     if (status === 501 || name === 'NotImplemented' || name === 'UnsupportedByConnector') {
         return 'This provider cannot list old versions, so their size cannot be counted.';
     }
-    if (status === 404) {
+    if (isEndpointMissing(error)) {
         return 'This server cannot measure history yet.';
     }
     return summarizeError(error, 'The history could not be measured');

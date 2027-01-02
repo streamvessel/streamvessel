@@ -1174,9 +1174,7 @@ export class S3LocalService implements S3Service {
             }
             chunk.deleteMarkers += (output.DeleteMarkers ?? []).length;
             chunk.entries += (output.DeleteMarkers ?? []).length;
-            const next = output.IsTruncated && output.NextKeyMarker
-                ? { keyMarker: output.NextKeyMarker, ...(output.NextVersionIdMarker ? { versionIdMarker: output.NextVersionIdMarker } : {}) }
-                : undefined;
+            const next = nextVersionCursor(output);
             if (!next || (next.keyMarker === cursor?.keyMarker && next.versionIdMarker === cursor?.versionIdMarker)) {
                 return chunk;
             }

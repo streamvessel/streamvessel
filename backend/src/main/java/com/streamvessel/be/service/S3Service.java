@@ -674,8 +674,8 @@ public class S3Service {
         }
     }
 
-    /** Entries one history-size chunk lists at most: about fifty provider pages, as a size chunk. */
-    public static final int HISTORY_CHUNK_ENTRIES = 50_000;
+    /** Entries one history-size chunk lists at most: as many as a size chunk counts. */
+    public static final int HISTORY_CHUNK_ENTRIES = CHUNK_OBJECTS;
 
     /**
      * One bounded piece of a walk over a bucket's history under {@code prefix}: its old versions'
@@ -724,14 +724,13 @@ public class S3Service {
                 }
                 String nextKey = isBlank(page.nextKeyMarker()) ? null : page.nextKeyMarker();
                 String nextVersion = isBlank(page.nextVersionIdMarker()) ? null : page.nextVersionIdMarker();
-                if (nextKey == null && nextVersion == null) {
-                    fromKey = null;
-                    fromVersion = null;
-                    break;
-                }
-                if (Objects.equals(nextKey, fromKey) && Objects.equals(nextVersion, fromVersion)) {
-                    // A marker that does not move would walk the same page for ever.
+                boolean ended = nextKey == null && nextVersion == null;
+                // A marker that does not move would walk the same page for ever.
+                boolean stuck = !ended && Objects.equals(nextKey, fromKey) && Objects.equals(nextVersion, fromVersion);
+                if (stuck) {
                     log.warn("Provider repeated its version-listing markers in bucket {}; ending the walk", bucket);
+                }
+                if (ended || stuck) {
                     fromKey = null;
                     fromVersion = null;
                     break;

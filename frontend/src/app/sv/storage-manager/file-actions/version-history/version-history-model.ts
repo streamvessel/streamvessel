@@ -52,6 +52,29 @@ export function versionName(version: ObjectVersion, among: readonly ObjectVersio
     return tied ? `${moment} (${shortVersionId(version.versionId)})` : moment;
 }
 
+/**
+ * `versionName` for every version of a list at once, in its order: one formatter and one count of
+ * each moment, rather than a scan of the list per version.
+ */
+export function versionNames(versions: readonly ObjectVersion[], locale?: string): string[] {
+    const format = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'medium' });
+    const moments = versions.map(version => {
+        const when = toDate(version.lastModified);
+        return when ? format.format(when) : '';
+    });
+    const counts = new Map<string, number>();
+    versions.forEach((version, index) => {
+        if (!version.deleteMarker && moments[index]) { counts.set(moments[index], (counts.get(moments[index]) ?? 0) + 1); }
+    });
+    return versions.map((version, index) => {
+        const moment = moments[index];
+        if (!moment) { return `undated (${shortVersionId(version.versionId)})`; }
+        // Another version of the same second: every one counted but this one, which a deletion is not.
+        const others = (counts.get(moment) ?? 0) - (version.deleteMarker ? 0 : 1);
+        return others > 0 ? `${moment} (${shortVersionId(version.versionId)})` : moment;
+    });
+}
+
 /** The heading for a day: Today and Yesterday by the reader's calendar, else the date. */
 export function dayLabel(when: Date, now: Date, locale?: string): string {
     const midnight = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();

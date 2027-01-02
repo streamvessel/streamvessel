@@ -22,15 +22,6 @@ import { BucketExposure } from '../../../service/dto/bucket-exposure';
 import { BucketSizeChunk, BucketMetrics } from '../../../service/dto/bucket-size';
 import { HistorySizeChunk } from '../../../service/dto/history-size';
 
-/** The server's history-size chunk, as it is sent. */
-interface HistorySizeChunkAnswer {
-    noncurrentBytes: number;
-    noncurrentVersions: number;
-    deleteMarkers: number;
-    entries: number;
-    nextKeyMarker?: string | null;
-    nextVersionIdMarker?: string | null;
-}
 import { MAX_SINGLE_COPY_BYTES } from '../../../service/multipart-plan';
 import { noRetry } from '../../../../../interceptors/http-context-tokens';
 import { userFacing } from '../../../../../service/user-facing-error';
@@ -113,6 +104,23 @@ function versionCursorParams(cursor: VersionCursor | undefined): Record<string, 
     };
 }
 
+/** The server's history-size chunk, as it is sent. */
+interface HistorySizeChunkAnswer {
+    noncurrentBytes: number;
+    noncurrentVersions: number;
+    deleteMarkers: number;
+    entries: number;
+    nextKeyMarker?: string | null;
+    nextVersionIdMarker?: string | null;
+}
+
+/** The cursor a page's next markers name, as `{ next }` to spread, or nothing on the last page. */
+function nextCursorOf(page: { nextKeyMarker?: string | null; nextVersionIdMarker?: string | null }): { next?: VersionCursor } {
+    return page.nextKeyMarker
+        ? { next: { keyMarker: page.nextKeyMarker, ...(page.nextVersionIdMarker ? { versionIdMarker: page.nextVersionIdMarker } : {}) } }
+        : {};
+}
+
 /** A version page's entries, and the cursor to its next page if it has one. */
 function versionPageOf(page: WireVersionPage): { entries: ObjectVersion[]; next?: VersionCursor } {
     return {
@@ -121,9 +129,7 @@ function versionPageOf(page: WireVersionPage): { entries: ObjectVersion[]; next?
             ...withoutNulls(version),
             ...(version.permission === null ? { permission: 'NONE' as const } : {}),
         }) as ObjectVersion),
-        ...(page.nextKeyMarker
-            ? { next: { keyMarker: page.nextKeyMarker, ...(page.nextVersionIdMarker ? { versionIdMarker: page.nextVersionIdMarker } : {}) } }
-            : {}),
+        ...nextCursorOf(page),
     };
 }
 
@@ -769,30 +775,20 @@ export class S3BackendService extends AbstractApiService implements S3Service{
     }
 
     measureHistoryChunk(storageDescriptor: ConnectionScope, start?: VersionCursor): Observable<HistorySizeChunk> {
+        const prefix = scopeRoot(storageDescriptor);
         const params: Record<string, string> = {
             connectionId: storageDescriptor.connectionId,
             bucket: storageDescriptor.rootId,
+            ...(prefix ? { prefix } : {}),
+            ...versionCursorParams(start),
         };
-        const prefix = scopeRoot(storageDescriptor);
-        if (prefix) {
-            params['prefix'] = prefix;
-        }
-        if (start) {
-            params['keyMarker'] = start.keyMarker;
-            if (start.versionIdMarker) {
-                params['versionIdMarker'] = start.versionIdMarker;
-            }
-        }
         return this.http.get<HistorySizeChunkAnswer>(this.getApiRoute() + '/object/bucket/versions/size', { params }).pipe(
             map(answer => ({
                 noncurrentBytes: answer.noncurrentBytes,
                 noncurrentVersions: answer.noncurrentVersions,
                 deleteMarkers: answer.deleteMarkers,
                 entries: answer.entries,
-                ...(answer.nextKeyMarker ? { next: {
-                    keyMarker: answer.nextKeyMarker,
-                    ...(answer.nextVersionIdMarker ? { versionIdMarker: answer.nextVersionIdMarker } : {}),
-                } } : {}),
+                ...nextCursorOf(answer),
             })),
         );
     }

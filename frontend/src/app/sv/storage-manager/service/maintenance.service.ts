@@ -12,11 +12,10 @@ import { AnalyticsService } from '../../../service/analytics.service';
 import { ConnectionTypeEnum, S3Connection } from './dto/S3Connection';
 import { UnfinishedUpload, UnfinishedUploadParts } from './dto/unfinished-upload';
 import { BucketExposure, ExposureVerdict, isPublic, unsupportedReading } from './dto/bucket-exposure';
-import { addChunk, BucketMetrics, BucketSize, MAX_CHUNKS_PER_PRESS, MEASURE_CEILING_OBJECTS, seedFrom } from './dto/bucket-size';
+import { addChunk, BucketMetrics, BucketSize, BucketSizeChunk, MAX_CHUNKS_PER_PRESS, MEASURE_CEILING_OBJECTS, seedFrom } from './dto/bucket-size';
 import { answered, errorFacts } from '../common/storage-error-facts';
 import { UnsupportedByConnector } from './dto/unsupported-by-connector';
 import { addHistoryChunk, HistorySize, HistorySizeChunk, seedHistory } from './dto/history-size';
-import { VersionCursor } from './dto/object-version';
 
 /** Buckets checked at once. Two keeps a many-bucket connection from opening a burst of clients. */
 const CHECK_CONCURRENCY = 2;
@@ -399,49 +398,21 @@ export class MaintenanceService {
         const scope = scopeFor(connection, bucket);
         const prefix = scopeRoot(scope) || undefined;
         const connector = this.storage.for(scope);
-        // Everything mutable is built inside the `defer`, per subscription: on the cloud path
-        // `HostAccessService.recoverMissingGrant` re-invokes a recovered source from the
-        // beginning, and an accumulator that survived that re-invocation would count the chunk
-        // which triggered grant recovery twice.
+        // Inside a `defer`, per subscription, as `walkChunks` needs.
         return defer(() => {
-            let stopRequested = false;
-            const watching = new Subscription();
-            if (stop) {
-                watching.add(stop.subscribe(() => stopRequested = true));
-            }
             let reported: BucketSize | undefined;
-
-            const step = (acc: BucketSize | undefined, countedThisPress: number,
-                          chunksThisPress: number): Observable<BucketSize> =>
-                connector.measureBucketChunk(scope, acc?.resumeToken).pipe(
-                    mergeMap(chunk => {
-                        const next = addChunk(acc, chunk, new Date().toISOString(), prefix);
-                        // Work done is work done: a restart does not refund the objects this
-                        // press already walked, so the ceiling keeps bounding the real cost.
-                        const counted = countedThisPress + chunk.objects;
-                        const chunks = chunksThisPress + 1;
-                        // Three ways to be done, and the chunk count is not redundant: a chunk
-                        // that spends its page budget on a sparse region counts almost nothing
-                        // and still hands back a position, so the object ceiling alone would let
-                        // a press run for ever.
-                        const done = !next.resumeToken || stopRequested
-                            || counted >= MEASURE_CEILING_OBJECTS || chunks >= MAX_CHUNKS_PER_PRESS;
-                        const written = from(this.store.setSize(connection.connectionId, bucket, next, { force: done }))
-                            .pipe(
-                                catchError(error => {
-                                    console.warn('Maintenance: could not store the size reading', error);
-                                    return of(undefined);
-                                }),
-                                map(() => next),
-                            );
-                        return done ? written : concat(written, defer(() => step(next, counted, chunks)));
-                    }),
-                );
-
-            return step(seedFrom(stored), 0, 0).pipe(
+            return this.walkChunks<BucketSize, BucketSizeChunk>({
+                seed: seedFrom(stored),
+                stop,
+                chunkOf: acc => connector.measureBucketChunk(scope, acc?.resumeToken),
+                add: (acc, chunk) => addChunk(acc, chunk, new Date().toISOString(), prefix),
+                counted: chunk => chunk.objects,
+                more: next => !!next.resumeToken,
+                store: (next, done) => this.store.setSize(connection.connectionId, bucket, next, { force: done }),
+                what: 'size',
+            }).pipe(
                 tap(size => reported = size),
                 finalize(() => {
-                    watching.unsubscribe();
                     if (reported) {
                         this.analytics.trackBucketMeasure({
                             connectionKind: connection.type === ConnectionTypeEnum.cloud ? 'cloud' : 'device',
@@ -454,6 +425,57 @@ export class MaintenanceService {
                 }),
             );
         });
+    }
+
+    /**
+     * One press of a chunked walk: a chunk at a time from where `seed` stopped, each stored before
+     * the next is asked for, until the walk is complete, Stop is pressed, or the press reaches its
+     * ceiling. Called inside the caller's `defer`, so everything mutable is built per subscription:
+     * on the cloud path `HostAccessService.recoverMissingGrant` re-invokes a recovered source from
+     * the beginning, and an accumulator that survived that would count the chunk that triggered
+     * grant recovery twice.
+     */
+    private walkChunks<A, C>(walk: {
+        seed: A | undefined;
+        stop?: Observable<void>;
+        chunkOf: (acc: A | undefined) => Observable<C>;
+        add: (acc: A | undefined, chunk: C) => A;
+        /** What the chunk walked, toward the press's ceiling. */
+        counted: (chunk: C) => number;
+        /** Whether the reading still hands back a position. */
+        more: (acc: A) => boolean;
+        store: (acc: A, done: boolean) => Promise<unknown>;
+        what: string;
+    }): Observable<A> {
+        let stopRequested = false;
+        const watching = new Subscription();
+        if (walk.stop) {
+            watching.add(walk.stop.subscribe(() => stopRequested = true));
+        }
+        const step = (acc: A | undefined, countedThisPress: number, chunksThisPress: number): Observable<A> =>
+            walk.chunkOf(acc).pipe(
+                mergeMap(chunk => {
+                    const next = walk.add(acc, chunk);
+                    // Work done is work done: a restart does not refund what this press already
+                    // walked, so the ceiling keeps bounding the real cost.
+                    const counted = countedThisPress + walk.counted(chunk);
+                    const chunks = chunksThisPress + 1;
+                    // Three ways to be done, and the chunk count is not redundant: a chunk that
+                    // spends its page budget on a sparse region counts almost nothing and still
+                    // hands back a position, so the ceiling alone would let a press run for ever.
+                    const done = !walk.more(next) || stopRequested
+                        || counted >= MEASURE_CEILING_OBJECTS || chunks >= MAX_CHUNKS_PER_PRESS;
+                    const written = from(walk.store(next, done)).pipe(
+                        catchError(error => {
+                            console.warn(`Maintenance: could not store the ${walk.what} reading`, error);
+                            return of(undefined);
+                        }),
+                        map(() => next),
+                    );
+                    return done ? written : concat(written, defer(() => step(next, counted, chunks)));
+                }),
+            );
+        return step(walk.seed, 0, 0).pipe(finalize(() => watching.unsubscribe()));
     }
 
     /**
@@ -472,31 +494,16 @@ export class MaintenanceService {
             if (!connector.measureHistoryChunk) {
                 return throwError(() => new UnsupportedByConnector('measureHistoryChunk', scope.connector ?? 's3'));
             }
-            const measure = (at: ConnectionScope, from?: VersionCursor): Observable<HistorySizeChunk> =>
-                connector.measureHistoryChunk(at, from);
-            let stopRequested = false;
-            const watching = new Subscription();
-            if (stop) {
-                watching.add(stop.subscribe(() => stopRequested = true));
-            }
-            const step = (acc: HistorySize | undefined, listedThisPress: number, chunks: number): Observable<HistorySize> =>
-                measure(scope, acc?.resumeFrom).pipe(
-                    mergeMap(chunk => {
-                        const next = addHistoryChunk(acc, bucket, chunk, new Date().toISOString(), expiryRule, prefix);
-                        const listed = listedThisPress + chunk.entries;
-                        const done = !next.resumeFrom || stopRequested
-                            || listed >= MEASURE_CEILING_OBJECTS || chunks + 1 >= MAX_CHUNKS_PER_PRESS;
-                        const written = from(this.store.setHistory(connection.connectionId, bucket, next)).pipe(
-                            catchError(error => {
-                                console.warn('Maintenance: could not store the history reading', error);
-                                return of(undefined);
-                            }),
-                            map(() => next),
-                        );
-                        return done ? written : concat(written, defer(() => step(next, listed, chunks + 1)));
-                    }),
-                );
-            return step(seedHistory(stored), 0, 0).pipe(finalize(() => watching.unsubscribe()));
+            return this.walkChunks<HistorySize, HistorySizeChunk>({
+                seed: seedHistory(stored),
+                stop,
+                chunkOf: acc => connector.measureHistoryChunk!(scope, acc?.resumeFrom),
+                add: (acc, chunk) => addHistoryChunk(acc, bucket, chunk, new Date().toISOString(), expiryRule, prefix),
+                counted: chunk => chunk.entries,
+                more: next => !!next.resumeFrom,
+                store: next => this.store.setHistory(connection.connectionId, bucket, next),
+                what: 'history',
+            });
         });
     }
 

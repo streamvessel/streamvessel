@@ -87,7 +87,9 @@ describe('BucketVersioningComponent', () => {
                 } },
                 { provide: VersioningRequestsService, useValue: requests },
                 { provide: MaintenanceService, useValue: maintenance },
-                { provide: MaintenanceResultStore, useValue: { allHistories: () => Promise.resolve(stored) } },
+                { provide: MaintenanceResultStore, useValue: {
+                    getHistory: (_connection: string, bucket: string) => Promise.resolve(stored[bucket]),
+                } },
             ],
         }).compileComponents();
         fixture = TestBed.createComponent(BucketVersioningComponent);

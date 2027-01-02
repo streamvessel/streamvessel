@@ -166,12 +166,12 @@ public class BucketVersioningService {
                     null,
                     null,
                     null);
+            if (enabled) {
+                events.publishEvent(new BucketVersioningTurnedOn(userId, connectionId, bucket));
+            }
         }
         if (!enabled) {
             return new BucketVersioningChangeDto(BucketVersioning.SUSPENDED, OldVersionExpiry.UNCHANGED, null, null);
-        }
-        if (!alreadyOn) {
-            events.publishEvent(new BucketVersioningTurnedOn(userId, connectionId, bucket));
         }
         Integer days = request.expireOldVersionsAfterDays();
         try {

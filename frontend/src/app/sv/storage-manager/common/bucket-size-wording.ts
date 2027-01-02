@@ -8,7 +8,7 @@ import { formatBytes } from './format-bytes';
 
 /** Measure with nothing stored, Continue while a reading is partial, Re-measure once it is
  *  complete — a metrics reading is never partial, so it always offers Re-measure too. */
-export function actionLabel(size?: BucketSize): string {
+export function actionLabel(size?: Pick<BucketSize, 'partial'>): string {
     if (!size) {
         return 'Measure';
     }
